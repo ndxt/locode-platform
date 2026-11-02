@@ -7,7 +7,7 @@ export const objReadProps: ContractProps = [
     'file',
     fileProp('文件数据源，支持 JSON 和 XML 格式', {
       required: true,
-      setter: { type: 'file', valueKinds: ['fileId', 'filePath', 'variable'] },
+      setter: { type: 'file', valueKinds: ['filePath', 'fileId', 'variable'] },
     }),
   ),
   propEntry(

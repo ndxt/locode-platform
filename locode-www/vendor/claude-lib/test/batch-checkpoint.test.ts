@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryStorageAdapter } from '../packages/core/src/adapters/memoryStorage.js';
-import { ClaudeCodeRuntime } from '../packages/core/src/runtime/ClaudeCodeRuntime.js';
-import { createMemoryWorkspaceAdapter, ScriptedBrowserModel } from './browserHarness.js';
 import {
   batchCheckpointKey,
   persistBatch,
@@ -60,7 +58,14 @@ describe('checkpoint scope integrity', () => {
   });
 
   const invalid: Array<[string, (batch: BatchProgress) => unknown]> = [
-    ['old unscoped format', ({ scopes: _scopes, ...batch }) => batch],
+    [
+      'old unscoped format',
+      (batch) => {
+        const raw = structuredClone(batch);
+        Reflect.deleteProperty(raw, 'scopes');
+        return raw;
+      },
+    ],
     ['empty scopes', (batch) => ({ ...batch, scopes: [] })],
     ['missing phase', (batch) => ({ ...batch, id: 'absent' })],
     ['different active objective', (batch) => ({ ...batch, objective: 'Changed' })],
@@ -118,23 +123,5 @@ describe('checkpoint scope integrity', () => {
       'Invalid batch checkpoint',
     );
     expect(await restoreBatch(storage, sessionId)).toEqual(checkpoint());
-  });
-
-  it('refuses Max session resume before any model or tool work on incomplete scopes', async () => {
-    const storage = createMemoryStorageAdapter();
-    const batch = checkpoint();
-    batch.scopes.pop();
-    const saved = { version: 1, batch };
-    await storage.writeAgentMetadata(key, saved, sessionId);
-    const model = new ScriptedBrowserModel(async () => {
-      throw new Error('Must not invoke model');
-    });
-    const workspace = createMemoryWorkspaceAdapter();
-    const runtime = new ClaudeCodeRuntime({ adapters: { storage, model, workspace } });
-    await expect(
-      runtime.createSession({ sessionId, cwd: workspace.cwd(), resume: true }),
-    ).rejects.toThrow('Invalid batch checkpoint');
-    expect(model.requests).toHaveLength(0);
-    expect(await storage.readAgentMetadata(key)).toEqual(saved);
   });
 });

@@ -34,6 +34,239 @@ it('uses the same directory identity as MCP and refreshes without reconciling un
 });
 
 describe('locode workspace adapter glob semantics', () => {
+  it('returns hashes and change events for the actual normalized created and written bodies', async () => {
+    const { vfs } = createAdapter();
+    let revision = 1;
+    const readFileVersioned = async (project: string, file: string) => ({
+      node: await vfs.getNode(project, file),
+      content: await vfs.readFile(project, file),
+      localRevision: revision,
+    });
+    const createFile = vfs.createFile.getMockImplementation()!;
+    vi.mocked(vfs.createFile).mockImplementation(
+      async (project, parent, name, type, content, options) =>
+        createFile(
+          project,
+          parent,
+          name,
+          type,
+          { ...(content as object), normalized: true },
+          options,
+        ),
+    );
+    const onDidChange = vi.fn();
+    const adapter = createLocodeWorkspaceAdapter({
+      projectId: 'app-1',
+      onDidChange,
+      vfs: {
+        ...vfs,
+        readFileVersioned,
+        writeFileAtomic: async (project: string, file: string, content: object) => {
+          await vfs.writeFile(project, file, { ...content, normalized: true });
+          revision += 1;
+          return readFileVersioned(project, file);
+        },
+      } as never,
+    });
+    try {
+      const path = '/workspace/Normalized.api.json';
+      const created = await adapter.writeTextAtomic(
+        path,
+        JSON.stringify({ id: 'normalized', value: 1 }),
+        {},
+      );
+      const first = await adapter.readTextWithMetadata(path);
+      expect(created.contentHash).toBe(first.contentHash);
+      expect(onDidChange.mock.calls.at(-1)?.[0].content).toMatchObject({
+        normalized: true,
+        value: 1,
+      });
+      const written = await adapter.writeTextAtomic(
+        path,
+        JSON.stringify({ id: 'normalized', value: 2 }),
+        {
+          expectedVersion: first.version,
+          expectedContentHash: first.contentHash,
+        },
+      );
+      expect(written.contentHash).toBe((await adapter.readTextWithMetadata(path)).contentHash);
+      expect(onDidChange.mock.calls.at(-1)?.[0].content).toMatchObject({
+        normalized: true,
+        value: 2,
+      });
+    } finally {
+      adapter.dispose();
+    }
+  });
+  it('binds partial text ranges to the existing whole-file snapshot', async () => {
+    const { adapter } = createAdapter();
+    const path = '/workspace/Snapshot.md';
+    await adapter.writeTextAtomic(path, 'one\ntwo\nthree', {});
+    const range = await adapter.readTextRange(path, { offsetLine: 2, limitLines: 1 });
+    const full = await adapter.readTextWithMetadata(path);
+    expect(range.content).toBe('two');
+    expect(full.contentHash).toBeTruthy();
+    expect(range.contentHash).toBe(full.contentHash);
+    expect(range.version).toBe(full.version);
+  });
+
+  it('projects original synchronization facts without flushing, leaking errors, or inventing native saves', async () => {
+    const { vfs } = createAdapter();
+    let syncStatus: 'pending' | 'error' | 'clean' = 'pending';
+    let pending = true;
+    let issueFileId: string | undefined;
+    const flush = vi.fn();
+    const adapter = createLocodeWorkspaceAdapter({
+      projectId: 'app-1',
+      vfs: {
+        ...vfs,
+        flushPendingChanges: flush,
+        readFileVersioned: async (projectId: string, fileId: string) => ({
+          node: await vfs.getNode(projectId, fileId),
+          content: await vfs.readFile(projectId, fileId),
+          localRevision: 3,
+        }),
+        getFileSyncState: async () => ({
+          fileId: 'native-api',
+          remoteId: 'native-api',
+          status: syncStatus,
+          localRevision: 3,
+          remoteNodeRevision: '7',
+          remoteContentRevision: '8',
+          updatedAt: 10,
+          lastError: 'Private raw SQL and credentials must remain private.',
+        }),
+        getSyncDetails: async () => ({
+          summary: {
+            blocked:
+              issueFileId === 'another-file'
+                ? { code: 'UNRELATED_FILE_BLOCKED', fileIds: ['another-file'] }
+                : { code: 'LOCODE_API_ID_INVALID', operationId: 'original-op' },
+          },
+          fileIssues: issueFileId
+            ? [{ fileId: issueFileId, code: 'WORKSPACE_RELOAD_LINK_UPDATE_FAILED' }]
+            : [],
+          operations: pending
+            ? [
+                {
+                  id: 'original-op',
+                  aggregateIds: ['native-api'],
+                  state: syncStatus === 'error' ? 'failed' : 'retry',
+                  attempts: 1,
+                },
+              ]
+            : [],
+        }),
+      } as never,
+    });
+    const path = '/workspace/Sync.api.json';
+    const written = await adapter.writeTextAtomic(path, JSON.stringify({ id: 'native-api' }), {});
+    expect(written.persistence).toMatchObject({
+      syncStatus: 'pending',
+      nativeSaved: false,
+      operations: [{ id: 'original-op', state: 'retry', attempts: 1 }],
+    });
+    const sourceBeforeStatusChange = await adapter.readTextWithMetadata(path);
+    syncStatus = 'error';
+    const failed = await adapter.readTextRange(path, {});
+    expect(failed.persistence).toMatchObject({
+      syncStatus: 'error',
+      nativeSaved: false,
+      errorCode: 'LOCODE_API_ID_INVALID',
+      operations: [{ id: 'original-op', state: 'failed', attempts: 1 }],
+    });
+    expect(JSON.stringify(failed.persistence)).not.toContain('Private raw');
+    syncStatus = 'clean';
+    pending = false;
+    expect((await adapter.readTextWithMetadata(path)).persistence).toMatchObject({
+      syncStatus: 'clean',
+      nativeSaved: true,
+      operations: [],
+      remoteContentRevision: '8',
+    });
+    issueFileId = 'native-api';
+    expect((await adapter.readTextWithMetadata(path)).persistence).toMatchObject({
+      syncStatus: 'clean',
+      nativeSaved: false,
+      errorCode: 'WORKSPACE_RELOAD_LINK_UPDATE_FAILED',
+    });
+    issueFileId = 'another-file';
+    expect((await adapter.readTextWithMetadata(path)).persistence).toMatchObject({
+      syncStatus: 'clean',
+      nativeSaved: true,
+    });
+    const finalSource = await adapter.readTextWithMetadata(path);
+    expect(finalSource.content).toBe(sourceBeforeStatusChange.content);
+    expect(JSON.parse(finalSource.content)).toEqual({ id: 'native-api' });
+    expect(finalSource.contentHash).toBe(sourceBeforeStatusChange.contentHash);
+    expect(flush).not.toHaveBeenCalled();
+  });
+
+  it('does not infer a native save from missing synchronization capability', async () => {
+    const { adapter } = createAdapter();
+    const written = await adapter.writeTextAtomic('/workspace/Sync.api.json', '{"id":"api"}', {});
+    expect(written.persistence).toMatchObject({ syncStatus: 'unknown', nativeSaved: false });
+  });
+
+  it('does not interpret unavailable operation details as an empty queue', async () => {
+    const { vfs } = createAdapter();
+    const adapter = createLocodeWorkspaceAdapter({
+      projectId: 'app-1',
+      vfs: {
+        ...vfs,
+        readFileVersioned: async (projectId: string, fileId: string) => ({
+          node: await vfs.getNode(projectId, fileId),
+          content: await vfs.readFile(projectId, fileId),
+          localRevision: 3,
+        }),
+        getFileSyncState: async () => ({
+          fileId: 'api',
+          remoteId: 'api',
+          status: 'clean',
+          localRevision: 3,
+          remoteNodeRevision: '7',
+          remoteContentRevision: '8',
+          updatedAt: 10,
+        }),
+      } as never,
+    });
+    const written = await adapter.writeTextAtomic('/workspace/Sync.api.json', '{"id":"api"}', {});
+    expect(written.persistence).toMatchObject({ syncStatus: 'clean', nativeSaved: false });
+  });
+
+  it('rejects an overlong API identity before creating the file or its directories', async () => {
+    const { adapter, vfs } = createAdapter();
+    await expect(
+      adapter.writeTextAtomic(
+        '/workspace/new-api-folder/Sync.api.json',
+        JSON.stringify({ id: 'R05_mini_g4_1025_full_paged_merge', type: 'api-gateway' }),
+        { createDirs: true },
+      ),
+    ).rejects.toMatchObject({ code: 'LOCODE_API_ID_INVALID' });
+    expect(vfs.createFile).not.toHaveBeenCalled();
+    expect(vfs.createDirectory).not.toHaveBeenCalled();
+  });
+
+  it.each(['short', 'a'.repeat(22), 'a'.repeat(32), '  padded-api  '])(
+    'normalizes API identity %j without gating unrelated graph diagnostics',
+    async (id) => {
+      const { adapter, vfs } = createAdapter();
+      const content = { id, type: 'api-gateway', nodes: [], edges: [] };
+      await adapter.writeTextAtomic('/workspace/Sync.api.json', JSON.stringify(content), {});
+      expect(vfs.createFile).toHaveBeenCalledWith(
+        'app-1',
+        null,
+        'Sync',
+        'api',
+        { ...content, id: id.trim() },
+        {
+          id: id.trim(),
+          expectedPathAbsent: false,
+        },
+      );
+    },
+  );
+
   it('marks only the explicitly designated new Markdown plan with docType plan', async () => {
     const { adapter, vfs } = createAdapter();
     adapter.setPlanDocumentPath('/workspace/modules/plan.md');
@@ -44,9 +277,9 @@ describe('locode workspace adapter glob semantics', () => {
       'app-1',
       expect.any(String),
       'plan',
-      'md',
+      'plan',
       '# Module plan',
-      expect.objectContaining({ docType: 'plan' }),
+      expect.objectContaining({ expectedPathAbsent: false }),
     );
     await adapter.writeTextAtomic('/workspace/notes.md', '# Notes', {});
     expect(vfs.createFile.mock.calls.at(-1)?.[5]).not.toHaveProperty('docType');
@@ -238,9 +471,16 @@ describe('locode workspace adapter hidden DB context files', () => {
       createDirs: true,
     });
 
-    expect(vfs.createFile).toHaveBeenCalledWith('app-1', null, 'README', 'md', '# Title\n\nBody', {
-      expectedPathAbsent: false,
-    });
+    expect(vfs.createFile).toHaveBeenCalledWith(
+      'app-1',
+      null,
+      'README',
+      'requirement',
+      '# Title\n\nBody',
+      {
+        expectedPathAbsent: false,
+      },
+    );
   });
 
   it('writes mobile files with the mobile file type', async () => {
@@ -282,13 +522,13 @@ describe('locode workspace adapter hidden DB context files', () => {
     expect(readBack.contentHash).toBe(written.contentHash);
   });
 
-  it.each(['ontology', 'document'] as const)(
+  it.each(['ontology'] as const)(
     'creates, reads and renames %s JSON with its storage identity',
-    async (fileType) => {
+    async (docType) => {
       const { adapter, vfs } = createAdapter();
-      const path = `/workspace/model.${fileType}.json`;
+      const path = `/workspace/model.${docType}.json`;
       const content =
-        fileType === 'ontology'
+        docType === 'ontology'
           ? {
               $schema: 'locode.business-ontology/v1',
               ontologyId: 'example',
@@ -298,27 +538,26 @@ describe('locode workspace adapter hidden DB context files', () => {
               objects: [],
             }
           : { id: 'allocated-document-id', description: 'Document' };
-      const storageId = fileType === 'ontology' ? 'model-id' : 'allocated-document-id';
+      const storageId = docType === 'ontology' ? 'model-id' : 'allocated-document-id';
       await adapter.writeTextAtomic(path, JSON.stringify(content), { createDirs: true });
-      expect(vfs.createFile).toHaveBeenCalledWith('app-1', null, 'model', fileType, content, {
-        ...(fileType === 'document' ? { id: storageId } : {}),
+      expect(vfs.createFile).toHaveBeenCalledWith('app-1', null, 'model', docType, content, {
         expectedPathAbsent: false,
       });
       expect(JSON.parse((await adapter.readTextWithMetadata(path)).content)).toEqual(content);
       expect(await adapter.fileIdForPath(path)).toBe(storageId);
-      expect(await adapter.pathForFileId(storageId)).toBe(`model.${fileType}.json`);
+      expect(await adapter.pathForFileId(storageId)).toBe(`model.${docType}.json`);
       expect(await adapter.listFiles()).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            path: `model.${fileType}.json`,
-            name: `model.${fileType}.json`,
+            path: `model.${docType}.json`,
+            name: `model.${docType}.json`,
           }),
         ]),
       );
-      await adapter.movePath!(path, `/workspace/renamed.${fileType}.json`);
-      expect(await adapter.fileIdForPath(`/workspace/renamed.${fileType}.json`)).toBe(storageId);
+      await adapter.movePath!(path, `/workspace/renamed.${docType}.json`);
+      expect(await adapter.fileIdForPath(`/workspace/renamed.${docType}.json`)).toBe(storageId);
       await expect(
-        adapter.movePath!(`/workspace/renamed.${fileType}.json`, '/workspace/model.md'),
+        adapter.movePath!(`/workspace/renamed.${docType}.json`, '/workspace/model.md'),
       ).rejects.toThrow(/file type changes/);
     },
   );
@@ -385,6 +624,67 @@ describe('locode workspace adapter hidden DB context files', () => {
 });
 
 describe('locode project-relative file references', () => {
+  it('rejects absolute dot-segment scope escapes and accepts native report paths without aliases', async () => {
+    const { adapter: setup, vfs } = createAdapter();
+    const revisions = new Map<string, number>();
+    const readFileVersioned = async (project: string, file: string) => ({
+      node: await vfs.getNode(project, file),
+      content: await vfs.readFile(project, file),
+      localRevision: revisions.get(file) ?? 1,
+    });
+    const adapter = createLocodeWorkspaceAdapter({
+      projectId: 'app-1',
+      vfs: {
+        ...vfs,
+        readFileVersioned,
+        async writeFileAtomic(
+          project: string,
+          file: string,
+          content: Record<string, unknown> | string,
+          options: { expectedLocalRevision: number },
+        ) {
+          expect(options.expectedLocalRevision).toBe(revisions.get(file) ?? 1);
+          await vfs.writeFile(project, file, content);
+          revisions.set(file, options.expectedLocalRevision + 1);
+          return readFileVersioned(project, file);
+        },
+      } as never,
+    });
+    try {
+      await setup.writeTextAtomic('实现区/合法.api.json', JSON.stringify({ id: 'legal-api' }), {
+        createDirs: true,
+      });
+      const scoped = await createScopedWorkspaceAdapter(adapter, adapter.cwd(), 'write', [
+        '实现区',
+      ]);
+      for (const path of [
+        '/workspace/实现区/../域外.api.json',
+        '/实现区/../域外.api.json',
+        '实现区/../域外.api.json',
+      ]) {
+        await expect(
+          scoped.writeTextAtomic(path, JSON.stringify({ id: 'outside-api' }), {}),
+        ).rejects.toMatchObject({ code: 'AGENT_WRITE_SCOPE_VIOLATION' });
+        expect((await adapter.readTextWithMetadata('/域外.api.json')).exists).toBe(false);
+      }
+      const initial = await adapter.readTextWithMetadata('实现区/合法.api.json');
+      for (const path of [
+        '实现区/合法.api.json',
+        '/实现区/合法.api.json',
+        '/workspace/实现区/合法.api.json',
+      ]) {
+        const before = await scoped.readTextWithMetadata(path);
+        expect(before.content).toBe(initial.content);
+        await scoped.writeTextAtomic(path, initial.content, {
+          expectedVersion: before.version,
+          expectedContentHash: before.contentHash,
+        });
+      }
+    } finally {
+      adapter.dispose();
+      setup.dispose();
+    }
+  });
   it('keeps scoped writes isolated when reading relative directory entries in a real workspace directory', async () => {
     const { adapter: setup, vfs } = createAdapter();
     await setup.writeTextAtomic('workspace/组内/计划.md', 'first', { createDirs: true });
@@ -561,7 +861,7 @@ type TestNode = {
   id: string;
   name: string;
   type: 'file' | 'directory';
-  fileType?: string;
+  docType?: string;
   parentId: string | null;
   path: string;
   createdAt: number;
@@ -578,7 +878,7 @@ function createAdapter(options?: {
     id: 'page-1',
     name: 'home',
     type: 'file',
-    fileType: 'page',
+    docType: 'page',
     parentId: null,
     path: '/home.page.json',
     createdAt: 1,
@@ -589,7 +889,7 @@ function createAdapter(options?: {
     id: '__db_resource__svc__context',
     name: 'AI测试库',
     type: 'file',
-    fileType: 'db',
+    docType: 'tableDesign',
     parentId: null,
     path: '/__db_resource__svc__context.db.json',
     createdAt: 3,
@@ -610,7 +910,7 @@ function createAdapter(options?: {
     id: 'readme-1',
     name: 'README',
     type: 'file',
-    fileType: 'md',
+    docType: 'requirement',
     parentId: null,
     path: '/README.md',
     createdAt: 7,
@@ -621,7 +921,7 @@ function createAdapter(options?: {
     id: 'api-root',
     name: 'root-api',
     type: 'file',
-    fileType: 'api',
+    docType: 'api',
     parentId: null,
     path: '/root-api.api.json',
     createdAt: 9,
@@ -632,7 +932,7 @@ function createAdapter(options?: {
     id: 'page-nested',
     name: 'nested',
     type: 'file',
-    fileType: 'page',
+    docType: 'page',
     parentId: folderNode.id,
     path: '/folder/nested.page.json',
     createdAt: 11,
@@ -643,7 +943,7 @@ function createAdapter(options?: {
     id: 'api-nested',
     name: 'nested',
     type: 'file',
-    fileType: 'api',
+    docType: 'api',
     parentId: folderNode.id,
     path: '/folder/nested.api.json',
     createdAt: 13,
@@ -701,8 +1001,8 @@ function createAdapter(options?: {
     if (index >= 0) visibleNodes[index] = node;
     else visibleNodes.push(node);
   };
-  const fileDisplayName = (node: { name: string; fileType?: string }) => {
-    return `${node.name}${node.fileType === 'md' ? '.md' : `.${node.fileType}.json`}`;
+  const fileDisplayName = (node: { name: string; docType?: string }) => {
+    return `${node.name}${node.docType === 'requirement' ? '.md' : `.${node.docType}.json`}`;
   };
   const vfs = {
     capabilities: options?.directoryCas ? { atomicCreateDirectoryCas: true } : undefined,
@@ -718,7 +1018,7 @@ function createAdapter(options?: {
         _projectId: string,
         parentId: string | null,
         name: string,
-        fileType: string,
+        docType: string,
         content: Record<string, unknown> | string,
         createOptions?: { id?: string },
       ) => {
@@ -727,9 +1027,9 @@ function createAdapter(options?: {
           id: createOptions?.id ?? `${name}-id`,
           name,
           type: 'file',
-          fileType,
+          docType,
           parentId,
-          path: `${parent?.path ?? ''}/${fileDisplayName({ name, fileType })}`,
+          path: `${parent?.path ?? ''}/${fileDisplayName({ name, docType })}`,
           createdAt: 7,
           updatedAt: 8,
           size: typeof content === 'string' ? content.length : JSON.stringify(content).length,

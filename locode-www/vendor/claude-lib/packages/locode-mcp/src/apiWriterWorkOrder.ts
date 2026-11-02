@@ -1,5 +1,9 @@
 import Ajv from 'ajv';
-import { readReviewedApiMetadata } from './apiDocumentation.js';
+import { GATEWAY_API_ID_MAX_LENGTH } from '@shenbi/schema';
+import {
+  LOCODE_API_PARAMETER_DESCRIPTOR_SCHEMA,
+  LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA,
+} from './apiDocumentation.js';
 import { validateProjectGeneration } from './projectGeneration.js';
 
 /** Reviewed input to one local API writer; these versions never grant native writes. */
@@ -25,7 +29,7 @@ export interface LocodeApiWriterWorkOrder {
   nodeKinds: string[];
   artifactDependencies: Array<{
     fileId: string;
-    fileType: 'api' | 'ontology' | 'db' | 'document';
+    docType: 'api' | 'ontology' | 'tableDesign';
     nodeRevision: string;
     contentRevision: string;
     pointers: string[];
@@ -41,31 +45,46 @@ export interface LocodeApiWriterWorkOrder {
   acceptanceCriteria: string[];
 }
 
-const text = { type: 'string', minLength: 1, maxLength: 500, pattern: '^\\S(?:[\\s\\S]*\\S)?$' };
+const text = { type: 'string', minLength: 1, pattern: '^\\S(?:[\\s\\S]*\\S)?$' };
 const revision = { type: 'string', pattern: '^(0|[1-9][0-9]*)$' };
-const texts = (maxItems: number, minItems = 0) => ({
+const texts = (minItems = 0) => ({
   type: 'array',
   minItems,
-  maxItems,
   uniqueItems: true,
   items: text,
 });
 const record = { type: 'object' };
 const closed = (properties: Record<string, unknown>, required = Object.keys(properties)) => ({
-  type: 'object',
+  type: 'object' as const,
   properties,
   required,
   additionalProperties: false,
 });
+const targetIdentity = {
+  fileId: { ...text, maxLength: GATEWAY_API_ID_MAX_LENGTH },
+  name: text,
+};
+const request = closed({
+  method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'DELETE'] },
+  path: text,
+});
+const contract = closed(
+  {
+    parameters: { type: 'array', items: LOCODE_API_PARAMETER_DESCRIPTOR_SCHEMA },
+    requestBody: record,
+    responses: { type: 'array', minItems: 1, items: LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA },
+    effect: { type: 'string', enum: ['read', 'write'] },
+  },
+  ['parameters', 'responses', 'effect'],
+);
 
 export const LOCODE_API_WRITER_WORK_ORDER_SCHEMA = closed({
   applicationId: text,
   generation: revision,
   moduleId: text,
-  objective: { ...text, maxLength: 1800 },
+  objective: text,
   target: closed({
-    fileId: text,
-    name: text,
+    ...targetIdentity,
     path: text,
     mode: { type: 'string', enum: ['create', 'edit'] },
     base: {
@@ -79,79 +98,60 @@ export const LOCODE_API_WRITER_WORK_ORDER_SCHEMA = closed({
       ],
     },
   }),
-  request: closed({
-    method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'DELETE'] },
-    path: text,
-  }),
-  contract: closed(
-    {
-      parameters: { type: 'array', maxItems: 40, items: record },
-      requestBody: record,
-      responses: { type: 'array', minItems: 1, maxItems: 10, items: record },
-      effect: { type: 'string', enum: ['read', 'write'] },
-    },
-    ['parameters', 'responses', 'effect'],
-  ),
-  nodeKinds: texts(16, 2),
+  request,
+  contract,
+  nodeKinds: {
+    type: 'array',
+    uniqueItems: true,
+    items: text,
+    description:
+      'Node contracts selected for reference; this is not a whitelist of allowed graph nodes.',
+  },
   artifactDependencies: {
     type: 'array',
-    maxItems: 8,
     items: closed({
       fileId: text,
-      fileType: { type: 'string', enum: ['api', 'ontology', 'db', 'document'] },
+      docType: { type: 'string', enum: ['api', 'ontology', 'tableDesign'] },
       nodeRevision: revision,
       contentRevision: revision,
       pointers: {
         type: 'array',
         minItems: 1,
-        maxItems: 20,
         uniqueItems: true,
-        items: { type: 'string', pattern: '^(|/.*)$', maxLength: 300 },
+        items: { type: 'string', pattern: '^(|/.*)$' },
       },
       purpose: text,
     }),
   },
   databaseDependencies: {
     type: 'array',
-    maxItems: 4,
     items: closed(
       {
         resourceId: text,
         metadataTableId: text,
         metadataFingerprint: { type: 'string', pattern: '^[a-f0-9]{64}$' },
-        properties: texts(40, 1),
+        properties: texts(1),
         purpose: text,
       },
       ['resourceId', 'metadataTableId', 'properties', 'purpose'],
     ),
   },
-  acceptanceCriteria: texts(20, 1),
+  acceptanceCriteria: texts(1),
 });
 
 const validator = new Ajv({ allErrors: true, strict: false });
 const validate = validator.compile<LocodeApiWriterWorkOrder>(LOCODE_API_WRITER_WORK_ORDER_SCHEMA);
-
 export function parseLocodeApiWriterWorkOrder(input: unknown): LocodeApiWriterWorkOrder {
   if (!validate(input))
     throw new Error(`Incomplete API work order: ${validator.errorsText(validate.errors)}.`);
   const order = structuredClone(input);
-  readReviewedApiMetadata({
-    params: order.contract.parameters,
-    ...(order.contract.requestBody === undefined
-      ? {}
-      : { requestBody: order.contract.requestBody }),
-    responses: order.contract.responses,
-  });
   validateProjectGeneration(order.generation);
   if ((order.target.mode === 'edit') !== order.target.base.exists)
     throw new Error('API mode must match the reviewed native target existence.');
   const path = locodeApiWriterRelativePath(order.target.path);
   if (path.split('/').at(-1) !== `${order.target.name}.api.json`)
     throw new Error('API target path must name the exact reviewed API name and .api.json type.');
-  if (!order.request.path.startsWith('/') || order.request.path.includes('?'))
-    throw new Error('API request path must be an absolute route without query parameters.');
-  if (!order.nodeKinds.includes('start') || !order.nodeKinds.includes('end'))
-    throw new Error('The selected API node contracts must include start and end.');
+  assertRequestPath(order.request.path);
   if (
     new Set(order.artifactDependencies.map((item) => item.fileId)).size !==
       order.artifactDependencies.length ||
@@ -166,11 +166,17 @@ export function parseLocodeApiWriterWorkOrder(input: unknown): LocodeApiWriterWo
   return order;
 }
 
+function assertRequestPath(path: string): void {
+  if (!path.startsWith('/') || path.includes('?'))
+    throw new Error('API request path must be an absolute route without query parameters.');
+}
+
 export function locodeApiWriterRelativePath(path: string): string {
   const normalized = path.replaceAll('\\', '/').replace(/^\/workspace\//, '/');
   if (
     normalized.includes('//') ||
     /^[A-Za-z]:/.test(normalized) ||
+    // eslint-disable-next-line no-control-regex -- Workspace paths cannot contain control characters.
     /[\u0000-\u001f]/.test(normalized)
   )
     throw new Error('API target must be a normalized path inside the current workspace.');

@@ -15,7 +15,7 @@ function binding(): BusinessProgressEvidenceBinding {
     applicationId: 'app-1',
     generation: '3',
     target: '/workspace/order.api.json',
-    identity: { fileId: 'api-1', fileType: 'api' },
+    identity: { fileId: 'api-1', docType: 'api' },
     fingerprint: 'api-v1',
     checks: [{ pointer: '/id', equals: 'api-1' }],
     dependencies: { 'db-target': 'db-v1' },
@@ -40,7 +40,7 @@ function fixture(expected = binding()) {
 function artifactReview(): BusinessProgressArtifactPublicationReview {
   return {
     fileId: 'api-1',
-    fileType: 'api',
+    docType: 'api',
     confirmPublish: true,
     expectedDraftDigest: 'native-draft-digest',
     expectedPublicationRevision: '10',
@@ -51,7 +51,7 @@ function publication(): BusinessProgressArtifactPublication {
   return {
     ok: true,
     fileId: 'api-1',
-    fileType: 'api',
+    docType: 'api',
     writeAttempted: true,
     requiresConfirmation: false,
     readback: 'observed',

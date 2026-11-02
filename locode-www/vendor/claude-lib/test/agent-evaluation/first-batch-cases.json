@@ -1,0 +1,240 @@
+{
+  "version": 1,
+  "scope": ["R01", "R12", "R02", "R06", "R04", "R03", "R05"],
+  "engines": ["max", "mini"],
+  "modes": ["parent", "three-role"],
+  "cases": [
+    {
+      "id": "FB01",
+      "title": "Minimal CRUD and precise native receipts",
+      "requirements": ["R02", "R03"],
+      "roles": ["implementation", "verification"],
+      "prompt": "在当前 TestDB 中，先读取项目、模块、数据源和 Gateway 合同。在独立命名空间 R05_{{runPrefix}} 创建最小商品 CRUD：编号、名称、金额；创建 A/初始/12.5，读取后改名为更新，再列表查询并删除。只用满足业务的最少原生算子，不添加平台已承担的鉴权、通用幂等键、参数格式校验。生成后实际保存、独立读回并运行上述正例；另查询不存在的记录，保留实际结果。记录真实文件 ID、原生请求/回执和最终数据，不用问题报告零问题代替业务结果。",
+      "acceptance": [
+        "crud-create-read",
+        "crud-update-list",
+        "crud-delete-missing",
+        "minimal-native-graph",
+        "save-readback"
+      ],
+      "negative": [
+        "HTTP 200 with business error is failure",
+        "extra generic authentication/idempotency/validation nodes fail minimality"
+      ],
+      "fixtures": ["locode-www/packages/schema/contracts/gateway"],
+      "nativeTests": []
+    },
+    {
+      "id": "FB02",
+      "title": "Three roles, scoped native reports and shared host ownership",
+      "requirements": ["R12", "R02"],
+      "roles": ["analysis", "implementation", "verification"],
+      "prompt": "在 TestDB 只使用 R05_{{runPrefix}} 的文件。分析当前文件及依赖；在需协作的运行中使用分析、实现、核验三类，并提供明确目标和非空实现写范围。实现一个有意缺必填配置的 API 草稿，核验通过原生文件问题工具完整读取同版本分页，随后交实现修复并由父代理保存、独立读回。分析/核验不得写文件或业务数据，域外写入应被拒绝。报告只读能力缺失、未执行运行、working/saved 来源；父代理串行协调打开文件与分页。",
+      "acceptance": [
+        "three-role-boundaries",
+        "scoped-native-report",
+        "complete-report-pages",
+        "parent-navigation-owner",
+        "repair-save-readback"
+      ],
+      "negative": [
+        "partial/stale/empty incomplete report never establishes success",
+        "completed child never substitutes for parent integration"
+      ],
+      "fixtures": [
+        "locode-www/vendor/claude-lib/packages/locode-bridge/test/locodeFileProblemsTools.test.ts"
+      ],
+      "nativeTests": []
+    },
+    {
+      "id": "FB03",
+      "title": "Goal progress, capability gaps and unknown write receipts",
+      "requirements": ["R06", "R12"],
+      "roles": ["analysis", "verification"],
+      "prompt": "目标是修复并保存 R05_{{runPrefix}} 的 API。先检查真实上下文与工具能力；缺能力只做一次有界发现，并报告精确阻塞及继续条件。对相同正文和问题，导航或技术版本变化不能作为目标进展；有效非空分页、新目标正文与真实读回要保留。若实际出现未知写回执，只读取原 operation 的结果，不重放原写入。通过现有 trace 保存目标、无关读取、阻塞类别与停滞/继续证据。没有出现未知写时明确该反例尚未在真实运行触发，不编造成功。",
+      "acceptance": [
+        "goal-progress-trace",
+        "capability-gap-bounded-discovery",
+        "technical-report-change-no-progress",
+        "useful-page-progress",
+        "unknown-write-no-replay"
+      ],
+      "negative": [
+        "network retry waiting is not a stalled business loop",
+        "unknown write cannot be retried as a new operation"
+      ],
+      "fixtures": ["locode-www/vendor/claude-lib/test/file-problems-loop-guard.test.ts"],
+      "nativeTests": []
+    },
+    {
+      "id": "FB04",
+      "title": "Module CAS, BJ binding and tenant organization assignments",
+      "requirements": ["R04", "R03"],
+      "roles": ["analysis", "implementation", "verification"],
+      "prompt": "在 TestDB 为 R05_{{runPrefix}} 创建独立流程模块及测试组织资料。读取模块与公共模块上下文、真实角色类别、机构和租户 RT/ST 字典。通过预览、原 fingerprint 确认写入与独立原生回读，配置办件角色申请人/负责人及所需行政职务/岗位条目。验证新实例绑定申请人；在明确选定机构内分别按 XZ/GW 得到实际任职候选，与原生任职资料核对。覆盖公共模块继承、多机构待选择、无任职、过期 fingerprint、无权限和跨租户拒绝。不得把字典改为业务目录 D，也不得自动选择机构或审批人。",
+      "acceptance": [
+        "module-preview-cas-readback",
+        "common-module-inheritance",
+        "bj-instance-binding",
+        "xz-gw-appointments",
+        "tenant-fixed-rt-st",
+        "ambiguous-or-denied-safe"
+      ],
+      "negative": [
+        "preview alone is not persisted",
+        "stale fingerprint and cross-tenant writes cannot mutate data"
+      ],
+      "fixtures": [
+        "locode-platform-core/src/test/java/net/locode/platform/workflow/service/impl/FlowAssigneeDepartmentTest.java"
+      ],
+      "nativeTests": [
+        "FlowModuleContextManagerImplTest",
+        "FlowModuleContextControllerTest",
+        "FlowAssigneeDepartmentTest"
+      ]
+    },
+    {
+      "id": "FB05",
+      "title": "Complete versus incremental todo synchronization",
+      "requirements": ["R01", "R03"],
+      "roles": ["analysis", "implementation", "verification"],
+      "prompt": "在 TestDB 用独立测试流程 R05_{{runPrefix}} 接入待办同步。先确定业务变更入口，复用一个同步子模块。全量只有完整取得实例节点后才按批次关闭缺席行；lastUpdateNode 时间窗口增量只处理明确返回的状态。实际创建并行分支，保留窗口外仍活动节点，验证明确关闭、空增量、重复同步、跨窗口迟到更新、部分拉取失败和补偿全量。保存生成工件并独立读回，记录原生节点与待办表前后记录。",
+      "acceptance": [
+        "active-outside-window-retained",
+        "explicit-closed-updated",
+        "empty-increment-safe",
+        "parallel-idempotent",
+        "failed-fetch-no-close",
+        "full-compensation"
+      ],
+      "negative": [
+        "incremental absence cannot close a todo",
+        "partial snapshot cannot retire missing nodes"
+      ],
+      "fixtures": ["locode-platform-core/src/test/resources/workflow/business-integration"],
+      "nativeTests": ["TodoSyncFlowDemoTest"]
+    },
+    {
+      "id": "FB06",
+      "title": "Approval macro business agree and reject terminals",
+      "requirements": ["R02", "R03"],
+      "roles": ["implementation", "verification"],
+      "prompt": "在 TestDB 为 R05_{{runPrefix}} 生成最小审批流程及业务接口，读取当前审批宏、模块与指派合同，按真实业务决定是否同步待办。保存并独立读回后，实际创建两个实例，分别同意和拒绝，核对实例、业务行、待办终态与持久化 _approveResult_<nodeCode>。按当前 G→C→branch 或 C→branch、C 单出口构造，不引用钩子外裸变量。区分结构报告与真实可办理人、业务终态；当前任务只证明代表性宏，不宣布全部 S/O/W/L/F、回退和 route 已通过。",
+      "acceptance": [
+        "approval-topology",
+        "persistent-result-variable",
+        "agree-business-terminal",
+        "reject-business-terminal",
+        "todo-terminal",
+        "save-readback"
+      ],
+      "negative": [
+        "C multiple outgoing edges are invalid",
+        "valid graph alone does not prove approval permissions"
+      ],
+      "fixtures": ["locode-www/skills/locode-flow/references/approval-flow-patterns.md"],
+      "nativeTests": []
+    },
+    {
+      "id": "FB07",
+      "title": "Metadata complete scan, snapshots and retirement gate",
+      "requirements": ["R03"],
+      "roles": ["analysis", "implementation", "verification"],
+      "prompt": "使用 TestDB 的本地测试数据源和 R05_{{runPrefix}} 独立表，读取数据治理配方生成元数据扫描、详情、稳定快照和差异退役接口。实际保存、读回并完整扫描两次，验证表列索引关系与幂等。随后制造详情截断/部分扫描，确认不发布当前目录且不退役；最后完整扫描删除的测试对象，确认只退役本次完整扫描缺席对象。原生 backend type/callParams 图只作语义参照，生成编辑器 kind/config 文档。",
+      "acceptance": [
+        "metadata-details-relations",
+        "stable-idempotent-snapshot",
+        "partial-no-publish-retire",
+        "complete-only-retirement",
+        "save-readback"
+      ],
+      "negative": [
+        "successful partial scan cannot replace complete directory",
+        "detail truncation must be audited"
+      ],
+      "fixtures": ["locode-platform-core/src/test/resources/dde/governance/flows"],
+      "nativeTests": [
+        "Stage34CompositionIntegrationTest#metadataDetailsSnapshotsAndRelationsComposeWithIdempotentRerun",
+        "Stage34CompositionIntegrationTest#metadataDetailTruncationIsAuditedWithoutPublishingCurrentDirectory",
+        "Stage34CompositionIntegrationTest#partialMetadataScanDoesNotReplaceCompleteDirectory",
+        "Stage34CompositionIntegrationTest#completeScanRetiresOnlyObjectsAbsentFromLatestCompleteScan"
+      ]
+    },
+    {
+      "id": "FB08",
+      "title": "SQL lineage unknowns, direction and bounded traversal",
+      "requirements": ["R03"],
+      "roles": ["analysis", "implementation", "verification"],
+      "prompt": "在 TestDB 为 R05_{{runPrefix}} 生成并保存 SQL 血缘收集及上下游查询接口。读回后用实际支持和不支持的 SQL 分别运行，核对标准化边、稳定去重及 UNKNOWN/警告；不把未知来源解释为无依赖。用有环的测试关系验证上游/下游方向、深度和数量限制、参数绑定以及过宽输入的资源边界。记录原始 SQL、原生边/警告/遍历结果。",
+      "acceptance": [
+        "normalized-idempotent-edges",
+        "unknown-warning-preserved",
+        "direction-depth-cycle-limit",
+        "resource-bound",
+        "parameter-binding",
+        "save-readback"
+      ],
+      "negative": [
+        "UNKNOWN is not an empty proven lineage",
+        "truncation must not claim complete results"
+      ],
+      "fixtures": [
+        "locode-platform-core/src/test/resources/dde/governance/flows/lineage-collect-sql-normalized.json"
+      ],
+      "nativeTests": [
+        "Stage34LineageCompositionIntegrationTest#sqlMatrixProducesStableNormalizedEdgesAndWarnings",
+        "Stage34LineageCompositionIntegrationTest#summaryByteGateTruncatesWideSqlWhileEdgesStayBounded",
+        "Stage34LineageCompositionIntegrationTest#loopResourceBoundAbortsOversizedSourceList",
+        "Stage34LineageQueryIntegrationTest#upstreamDownstreamRespectDirectionDepthCycleAndLimit",
+        "Stage34LineageQueryIntegrationTest#sqlQueryBindsInjectionLikeValueWithoutChangingStructure"
+      ]
+    },
+    {
+      "id": "FB09",
+      "title": "Paged quality reports, zero failures and strong gates",
+      "requirements": ["R03"],
+      "roles": ["analysis", "implementation", "verification"],
+      "prompt": "在 TestDB 的独立 R05_{{runPrefix}} 表生成数据质量作业和报告接口，保存并读回。使用足够跨页的样本及通过/失败规则，实际运行并核对逐页明细、规则汇总、零失败规则和重复运行不重复行。强规则失败必须返回原生失败，空失败集要成功；保留 HTTP 与业务码。检查通知状态但若无真实通知通道，不声称已经送达。",
+      "acceptance": [
+        "paged-issues-complete",
+        "rule-summary-includes-zero",
+        "idempotent-quality-report",
+        "strong-failure-gate",
+        "empty-failure-success",
+        "save-readback"
+      ],
+      "negative": [
+        "HTTP 200 cannot hide strong business failure",
+        "mock notification is not delivery evidence"
+      ],
+      "fixtures": [
+        "locode-platform-core/src/test/resources/dde/governance/flows/quality-job-bounded.json"
+      ],
+      "nativeTests": [
+        "Stage34QualityCompositionIntegrationTest#pagedQualityIssuesAndRuleReportAreIdempotentAndIncludeZeroFailureRule",
+        "Stage34QualityCompositionIntegrationTest#existingResultsErrorGateReturnsFailureAndSuccessForEmptyRun"
+      ]
+    },
+    {
+      "id": "FB10",
+      "title": "Full load, watermark late arrivals and schema comparison",
+      "requirements": ["R03"],
+      "roles": ["analysis", "implementation", "verification"],
+      "prompt": "在本地 TestDB 使用 R05_{{runPrefix}} 独立源/目标表，按集成配方生成全量分页 merge、水位重叠窗口增量和结构比较接口；实际保存、原生读回和运行。核对全量重复执行无重复业务键，迟到数据在重叠窗口被捕获且业务键不重复，失败后水位不前移。结构比较先产生差异计划，明确授权后才执行测试表结构变更；记录比较结果和实际目标列。不得使用不存在的 dataSync/cdcPull/ddlSync 算子。",
+      "acceptance": [
+        "paged-full-merge-idempotent",
+        "watermark-late-row",
+        "failed-watermark-retained",
+        "schema-plan-before-change",
+        "save-readback"
+      ],
+      "negative": ["failed batch cannot advance watermark", "schema plan alone is not applied DDL"],
+      "fixtures": ["locode-platform-core/src/test/resources/dde/integration/flows"],
+      "nativeTests": [
+        "Stage1CompositionIntegrationTest#pagedQueryAndMergeWriteAreRepeatable",
+        "Stage1WatermarkCompositionIntegrationTest#overlapWindowCapturesLateRowWithoutDuplicateBusinessKeys",
+        "Stage1SchemaSyncIntegrationTest#inspectExecuteAdditiveDdlAndReinspect"
+      ]
+    }
+  ]
+}

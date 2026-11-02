@@ -45,7 +45,7 @@ describe('workspace recovery enqueue races', () => {
                 remoteId: 'remote-api',
                 name: '接口',
                 type: 'file',
-                fileType: 'api',
+                docType: 'api',
                 parentId: null,
                 sortOrder: 1000,
                 createdAt: 1,
@@ -102,12 +102,14 @@ describe('workspace recovery enqueue races', () => {
       scopeKey: projectId,
     });
     await adapter.initialize(projectId);
+    await adapter.captureReadyProjectGeneration(projectId);
     await adapter.getSyncSummary(projectId);
     await baseVfs.writeRemoteFileAtomic(
       projectId,
       fileId,
       { marker: 'original' },
       (await baseVfs.getFileSyncState(projectId, fileId))!,
+      '0',
     );
     // Simulate a process stopping after durable content persistence but before enqueueing.
     await baseVfs.writeFileAtomic(projectId, fileId, { marker: 'interrupted older save' });

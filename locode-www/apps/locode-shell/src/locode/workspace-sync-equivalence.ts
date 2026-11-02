@@ -112,7 +112,7 @@ export function planEquivalentCopies(input: EquivalentCopyInput) {
       );
       continue;
     }
-    if (node.type !== target.type || node.fileType !== target.fileType) continue;
+    if (node.type !== target.type || node.docType !== target.docType) continue;
     // Content equality must not acknowledge an outstanding rename, reorder or role change.
     if (
       (node.sortOrder !== undefined && node.sortOrder !== target.sortOrder) ||

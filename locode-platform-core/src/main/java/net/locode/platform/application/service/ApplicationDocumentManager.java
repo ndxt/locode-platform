@@ -47,6 +47,8 @@ public interface ApplicationDocumentManager {
 
     /** 已证明模板导入在VERSION作用域保存原生文档；保留身份与回收保护，不调用编辑/评审入口。 */
     ApplicationDocument saveImportedDocument(ApplicationDocument document, String userCode);
+    /** CONTENT-stage table design import with real source guards and owned module projection. */
+    ApplicationDocument savePreparedDesignDocument(ApplicationDocument document, String userCode);
 
 
     void restoreDocument(String docId);

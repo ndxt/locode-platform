@@ -1,0 +1,202 @@
+导入模块
+核对服务器原操作
+重新加载工作区
+项目版本上下文
+打开工作区时自动读取当前项目版本上下文。遇到“尚未加载”提示时，请先保存未保存内容并处理同步问题，再使用“重新加载工作区”。此操作重新读取上下文，保留项目内容与版本历史；“刷新”仅更新版本列表。
+操作结果
+已完成
+n1qvzI22Re2WTpb8fZzmvg
+结束跟踪并重载干净工作区
+核对原操作
+完 成
+导入模块
+
+将所选内容导入本项目：页面、接口写草稿，流程写版本 0。表结构先生成设计，正常发布并核验后再完成依赖内容导入。
+
+PYXyhfZiRLCipdIZJCu6Lg · 元数据已核验
+读取会话状态
+开始新的模块导入
+元数据已核验
+部分核验，仍有未核实项
+来源应用关联 1 个数据库
+本次所选内容实际使用 1 个来源库
+每个来源数据库分别选择目标；ER文件及入口按正常文件身份同步。映射或设计需要调整时可重新预检；同名草稿按所选来源覆盖，先审阅设计和正常发布SQL。未知写入先核对原操作。放弃保留已完成事实。
+放弃此导入会话
+核对原阶段操作
+数据库映射 (1)
+
+逐一指定来源应用的每个数据库，包括本次未使用的库。多个来源库可选择同一目标库；同名表冲突由预检检查。
+
+来源数据库	目标应用数据库
+
+考勤管理系统【内置文件数据库】
+TestOnt02:H2
+$.dataOptDescJson.nodes[1].callParams.databaseId（必需）
+$.dataOptDescJson.nodes[5].callParams.databaseId（必需）
+$.dataOptDescJson.nodes[6].callParams.databaseId（必需）
+$.schemaProps.gatewayEditorDocument.nodes[1].config.databaseId（必需）
+$.schemaProps.gatewayEditorDocument.nodes[5].config.databaseId（必需）
+$.schemaProps.gatewayEditorDocument.nodes[6].config.databaseId（必需）
+$.dataOptDescJson.nodes[6].callParams.databaseId（必需）
+$.dataOptDescJson.nodes[7].callParams.databaseId（必需）
+$.schemaProps.gatewayEditorDocument.nodes[6].config.databaseId（必需）
+$.schemaProps.gatewayEditorDocument.nodes[7].config.databaseId（必需）
+$.dataOptDescJson.nodes[1].callParams.databaseId（必需）
+$.dataOptDescJson.nodes[4].callParams.databaseId（必需）
+$.dataOptDescJson.nodes[5].callParams.databaseId（必需）
+$.schemaProps.gatewayEditorDocument.nodes[1].config.databaseId（必需）
+$.schemaProps.gatewayEditorDocument.nodes[4].config.databaseId（必需）
+$.schemaProps.gatewayEditorDocument.nodes[5].config.databaseId（必需）
+$.resourceId（必需）
+$.serviceId（必需）
+$.serviceId（必需）
+$.serviceId（必需）
+
+测试导入项目【内置文件数据库】 (TestImport01:H2)
+明确跳过
+预检数据库与表设计
+表名称	目标数据库	处理	表草稿	已核验元数据	核验状态与未核实项	核对未完成的表发布
+LEAVE_APPROVAL_RECORD	TestImport01:H2	按来源覆盖已有草稿	jgi0wOiFQ42krpZ5oPkSlg	0vDHnxcslH4fWi4Zlz8rbg
+部分核验，仍有未核实项
+查看 1 项未核实证据
+
+核对未完成的表发布
+
+LEAVE_FLOW_OPERATION	TestImport01:H2	按来源覆盖已有草稿	3gBrpERnRya4xqxbpN_QeA	AA_2SJ89fmujVlR5yA32sA
+部分核验，仍有未核实项
+查看 1 项未核实证据
+
+核对未完成的表发布
+
+LEAVE_REQUEST	TestImport01:H2	按来源覆盖已有草稿	tp7WGuKkS-SrBU3tjTMLyw	8GQnc9ThJM1m7HnXhRLcjg
+部分核验，仍有未核实项
+查看 1 项未核实证据
+
+核对未完成的表发布
+ER文件预览
+
+ER文件按原文件身份保存，工作区入口随文档同步；一个文件可包含多张表，此处独立列出。
+
+设计文档	处理
+
+考勤管理系统【内置文件数据库】
+8u8bz7zST2aX9X4f8vnjxw
+	替换文件内容
+部分结构超出现有类型转换或核验能力，已保留未核验项并允许继续；未核验内容不代表已经验证通过。
+TestImport01:H2 · LEAVE_APPROVAL_RECORD
+核对下列尚不能验证的结构项
+继续导入
+重新核验物理表和元数据
+放弃会话并保留已完成内容
+check constraints, triggers and runtime behavior
+部分结构超出现有类型转换或核验能力，已保留未核验项并允许继续；未核验内容不代表已经验证通过。
+TestImport01:H2 · LEAVE_FLOW_OPERATION
+核对下列尚不能验证的结构项
+继续导入
+重新核验物理表和元数据
+放弃会话并保留已完成内容
+check constraints, triggers and runtime behavior
+部分结构超出现有类型转换或核验能力，已保留未核验项并允许继续；未核验内容不代表已经验证通过。
+TestImport01:H2 · LEAVE_REQUEST
+核对下列尚不能验证的结构项
+继续导入
+重新核验物理表和元数据
+放弃会话并保留已完成内容
+check constraints, triggers and runtime behavior
+刷新目标资源与绑定选项
+
+选择当前项目可访问的真实目标。数据库保持核验后的绑定；字典、规则和公式按源内容覆盖目标，运行引用缺失只报告，实际原生归属及授权仍需核验。
+
+来源与引用位置	目标绑定
+
+请假审批/api/leave-approve.api.json
+接口
+$.schemaProps.gatewayEditorDocument.id（必需）
+$.remoteId（必需）
+$.optApiId（必需）
+$.optApiId（必需）
+
+按默认规则预检
+高级：明确绑定原键
+
+
+请假审批/api/leave-my-todo-approvals.api.json
+接口
+$.schemaProps.gatewayEditorDocument.id（必需）
+$.remoteId（必需）
+$.optApiId（必需）
+$.optApiId（必需）
+
+按默认规则预检
+高级：明确绑定原键
+
+
+请假审批/api/leave-dept-statistics.api.json
+接口
+$.schemaProps.gatewayEditorDocument.id（必需）
+$.remoteId（必需）
+$.optApiId（必需）
+$.optApiId（必需）
+
+按默认规则预检
+高级：明确绑定原键
+
+
+请假审批/api/leave-my-requests.api.json
+接口
+$.schemaProps.gatewayEditorDocument.id（必需）
+$.remoteId（必需）
+$.optApiId（必需）
+$.optApiId（必需）
+
+按默认规则预检
+高级：明确绑定原键
+
+
+请假审批/api/leave-reject.api.json
+接口
+$.schemaProps.gatewayEditorDocument.id（必需）
+$.remoteId（必需）
+$.optApiId（必需）
+$.optApiId（必需）
+
+按默认规则预检
+高级：明确绑定原键
+
+
+请假视频演示/api/演示-请假提交.api.json
+接口
+$.schemaProps.gatewayEditorDocument.id（必需）
+$.remoteId（必需）
+
+按默认规则预检
+高级：明确绑定原键
+
+
+请假审批/api/leave-submit.api.json
+接口
+$.schemaProps.gatewayEditorDocument.id（必需）
+$.remoteId（必需）
+$.optApiId（必需）
+$.optApiId（必需）
+
+按默认规则预检
+高级：明确绑定原键
+
+
+请假视频演示/api/演示-我的请假查询.api.json
+接口
+$.schemaProps.gatewayEditorDocument.id（必需）
+$.remoteId（必需）
+
+按默认规则预检
+高级：明确绑定原键
+1
+2
+3
+4
+5
+•••
+8
+8 条/页
+预览导入草稿

@@ -69,7 +69,7 @@ function supportsUserAction(context: AdminHostAdapterContext): boolean {
   );
 }
 
-function buildListQuery(input: AdminListCommandParams): Record<string, unknown> {
+function buildListQuery(input: AdminListCommandParams, exact = false): Record<string, unknown> {
   const q: Record<string, unknown> = { topUnit: input.topUnit };
   const userName = firstQueryString(input.query, ['userName', 'keyword']);
   const loginName = firstQueryString(input.query, ['loginName']);
@@ -77,17 +77,13 @@ function buildListQuery(input: AdminListCommandParams): Record<string, unknown> 
   const emailId = firstQueryString(input.query, ['emailId']);
   const unitCode = firstQueryString(input.query, ['unitCode']);
   const unitPath = firstQueryString(input.query, ['unitPath']);
-  const userStation = firstQueryString(input.query, ['userStation']);
-  const userRank = firstQueryString(input.query, ['userRank']);
   const userTag = firstQueryString(input.query, ['userTag']);
-  if (userName) q.userName = userName;
-  if (loginName) q.loginName = loginName;
-  if (phoneNumber) q.phoneNumber = phoneNumber;
+  if (userName) q[exact ? 'userName' : '(like)userName_lk'] = userName;
+  if (loginName) q[exact ? 'loginName' : '(like)loginName_lk'] = loginName;
+  if (phoneNumber) q[exact ? 'phoneNumber' : '(like)phoneNumber_lk'] = phoneNumber;
   if (emailId) q.emailId = emailId;
   if (unitCode) q.unitCode = unitCode;
   if (unitPath) q.unitPath = unitPath;
-  if (userStation) q.userStation = userStation;
-  if (userRank) q.userRank = userRank;
   if (userTag) q.userTag = userTag;
   if (input.page?.pageNo) q.pageNo = input.page.pageNo;
   if (input.page?.pageSize) q.pageSize = input.page.pageSize;
@@ -247,7 +243,7 @@ export function createLocodeUserAdminHostAdapter({
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const payload = await executeCommand(
             LOCODE_ADMIN_USER_COMMAND_IDS.exactQueryUser,
-            buildListQuery(params),
+            buildListQuery(params, true),
           );
           const result = normalizeUserListResult(payload);
           result.rows = result.rows.map(normalizeUserRow).filter(Boolean) as Record<

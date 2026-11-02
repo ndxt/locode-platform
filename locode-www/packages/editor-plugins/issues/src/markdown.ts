@@ -59,7 +59,7 @@ export function resolveResourceReferences(
     const option = options.find(
       (item) =>
         item.rawValue === reference.fileId &&
-        (item.fileType === reference.type ||
+        (item.docType === reference.type ||
           (reference.type === 'api' && item.category === 'gateway')),
     );
     return {

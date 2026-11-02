@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { History } from '@shenbi/editor-core';
+import { History, sameFileContent } from '@shenbi/editor-core';
 import type { FlowDocumentSchema } from '../types';
 import type { FlowHistoryCacheEntry, FlowHistoryState } from '../types';
 
@@ -9,10 +9,20 @@ export function useFlowHistory(
   initialDocument: FlowDocumentSchema,
   options?: {
     cacheKey?: string | undefined;
+    isDirty?: boolean | undefined;
   },
 ): FlowHistoryState {
   const cacheKey = options?.cacheKey;
-  const cachedEntry = cacheKey ? flowHistoryCache.get(cacheKey) : undefined;
+  const storedEntry = cacheKey ? flowHistoryCache.get(cacheKey) : undefined;
+  // Saving may have completed while another tab owned the renderer.
+  const cachedEntry =
+    options?.isDirty === false &&
+    storedEntry &&
+    !sameFileContent(storedEntry.snapshot.current, initialDocument)
+      ? undefined
+      : storedEntry;
+  const initialSavedSnapshot =
+    options?.isDirty === false ? initialDocument : (cachedEntry?.savedSnapshot ?? initialDocument);
   const historyRef = useRef<History<FlowDocumentSchema> | null>(null);
   if (!historyRef.current) {
     historyRef.current = new History(initialDocument, { maxSize: 100 });
@@ -23,11 +33,11 @@ export function useFlowHistory(
 
   const [document, setDocument] = useState(historyRef.current.getCurrent());
   const [isDirty, setIsDirty] = useState(
-    cachedEntry ? cachedEntry.snapshot.current !== cachedEntry.savedSnapshot : false,
+    !sameFileContent(historyRef.current.getCurrent(), initialSavedSnapshot),
   );
   const [canUndo, setCanUndo] = useState(historyRef.current.canUndo());
   const [canRedo, setCanRedo] = useState(historyRef.current.canRedo());
-  const savedSnapshotRef = useRef(cachedEntry?.savedSnapshot ?? initialDocument);
+  const savedSnapshotRef = useRef(initialSavedSnapshot);
 
   const persistCache = useCallback(() => {
     if (!cacheKey || !historyRef.current) {
@@ -50,7 +60,7 @@ export function useFlowHistory(
       const history = historyRef.current!;
       history.push(nextDocument);
       setDocument(nextDocument);
-      setIsDirty(true);
+      setIsDirty(!sameFileContent(nextDocument, savedSnapshotRef.current));
       syncFlags();
       persistCache();
     },
@@ -77,7 +87,7 @@ export function useFlowHistory(
       return undefined;
     }
     setDocument(previousDocument);
-    setIsDirty(previousDocument !== savedSnapshotRef.current);
+    setIsDirty(!sameFileContent(previousDocument, savedSnapshotRef.current));
     syncFlags();
     persistCache();
     return previousDocument;
@@ -90,18 +100,21 @@ export function useFlowHistory(
       return undefined;
     }
     setDocument(nextDocument);
-    setIsDirty(nextDocument !== savedSnapshotRef.current);
+    setIsDirty(!sameFileContent(nextDocument, savedSnapshotRef.current));
     syncFlags();
     persistCache();
     return nextDocument;
   }, [persistCache, syncFlags]);
 
-  const markSaved = useCallback(() => {
-    const history = historyRef.current!;
-    savedSnapshotRef.current = history.getCurrent();
-    setIsDirty(false);
-    persistCache();
-  }, [persistCache]);
+  const markSaved = useCallback(
+    (savedDocument: FlowDocumentSchema) => {
+      const history = historyRef.current!;
+      savedSnapshotRef.current = savedDocument;
+      setIsDirty(!sameFileContent(history.getCurrent(), savedSnapshotRef.current));
+      persistCache();
+    },
+    [persistCache],
+  );
 
   const reset = useCallback(
     (nextDocument: FlowDocumentSchema) => {

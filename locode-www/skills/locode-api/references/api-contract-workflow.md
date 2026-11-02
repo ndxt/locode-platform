@@ -1,10 +1,10 @@
 # API contract and description enrichment
 
-Use for concrete API metadata enrichment, inference or review. First read the shared
-[canonical metadata](api-contract-metadata.md) for field locations and formal/draft boundaries.
+Use for concrete API metadata enrichment, inference or review. Use the shared
+[canonical metadata](api-contract-metadata.md) for missing field-location/formal-draft details.
 For a requested batch also read [batch-contract-audit.md](batch-contract-audit.md).
 
-1. Call `context_get` to confirm application identity; resolve the API's stable ID with file_search.
+1. Reuse known application/target identity; use `context_get` or file_search only for missing facts.
    The compact index is not permission evidence; target tools enforce actual access.
 2. Call `api_read_contract_context`. Compare current `canonicalMetadata` with `requestSchema`,
    `responseSchema`, `nodeSchemas`, `schemaSources`, `unresolvedNodes`, and `warnings`.
@@ -32,15 +32,15 @@ For a requested batch also read [batch-contract-audit.md](batch-contract-audit.m
      uses it. `API_EXAMPLE_SCHEMA` diagnoses a literal example mismatch; transformed examples or
      unresolved schemas require native observation, and local checks do not prove format/business rules.
    - Saving requires at least one reviewed field; it does not auto-adopt inferred schemas.
-   The tool merges into the current backend draft through the editor's versioned workspace commit,
-   preserving the existing node, graph, permissions and unrelated fields. It creates
-   no Swagger/OpenAPI snapshot. For graph changes use the normal artifact workflow with canonical
-   metadata included; do not replay both save paths for the same edit.
+     The tool merges into the current backend draft through the editor's versioned workspace commit,
+     preserving the existing node, graph, permissions and unrelated fields. It creates
+     no Swagger/OpenAPI snapshot. For graph changes use the normal artifact workflow with canonical
+     metadata included; do not replay both save paths for the same edit.
 6. Require the native workspace receipt and independent draft readback before recording a verified save.
    An explicit rejected 403 is a permission failure, not unknown persistence; do not guess extra fields
    such as `x-agent` into reviewedMetadata. If the operation remains unknown, read the target draft
    and use `artifact_commit` with the reported original stageId to read its native operation receipt;
    do not create another metadata save or re-create the API. Confirmed writes are never repeated.
-   Compare submitted canonical fields and unresolved items, then update the task plan.
+   Compare submitted canonical fields and unresolved items, then update progress if that was assigned.
 7. Follow the canonical metadata's formal/draft and authorization boundaries. Do not publish,
    change formal metadata or execute business writes just to infer documentation.

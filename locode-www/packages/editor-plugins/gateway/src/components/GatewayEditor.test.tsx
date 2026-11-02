@@ -47,8 +47,56 @@ describe('GatewayEditor', () => {
     edges: [],
   };
 
+  it('uses the host saved state when returning after a save completed in another tab', async () => {
+    const fileId = 'api-save-while-inactive';
+    const historyStore = new GatewayHistoryStore(() => new Set([fileId]));
+    const hostAdapter = createHostAdapter({ fileId });
+    const provider = new RendererDocumentProvider({ fileId, docType: 'api' });
+    const app = render(
+      <GatewayEditor
+        documentSchema={initialDocument}
+        historyStore={historyStore}
+        hostAdapter={hostAdapter}
+        documentContext={provider}
+        isDirty={false}
+      />,
+    );
+    await waitFor(() => expect(provider.getWorkingDocument()).toMatchObject({ nodes: [] }));
+    await act(async () =>
+      provider.replaceWorkingDocument({
+        ...(provider.getWorkingDocument() as object),
+        params: { savedWhileInactive: true },
+      }),
+    );
+    await act(async () => provider.save());
+    const saved = structuredClone(provider.getDocument()!);
+    expect(provider.getState().isDirty).toBe(true);
+    app.unmount();
+    const resumed = new RendererDocumentProvider({ fileId, docType: 'api', initialContent: saved });
+    const markDirty = vi.spyOn(resumed, 'markDirty');
+    render(
+      <GatewayEditor
+        documentSchema={saved as typeof initialDocument}
+        historyStore={historyStore}
+        hostAdapter={hostAdapter}
+        documentContext={resumed}
+        isDirty={false}
+      />,
+    );
+    await waitFor(() =>
+      expect(resumed.getWorkingDocument()).toMatchObject({ params: { savedWhileInactive: true } }),
+    );
+    expect(resumed.getState().isDirty).toBe(false);
+    expect(markDirty.mock.calls.some(([dirty]) => dirty)).toBe(false);
+    expect(resumed.getState().canUndo).toBe(true);
+    act(() => resumed.undo());
+    expect(resumed.getState().isDirty).toBe(true);
+    act(() => resumed.redo());
+    expect(resumed.getState().isDirty).toBe(false);
+  });
+
   it('replaces through the live document bridge as an unsaved undoable edit, then saves explicitly', async () => {
-    const provider = new RendererDocumentProvider({ fileId: 'api-version-host', fileType: 'api' });
+    const provider = new RendererDocumentProvider({ fileId: 'api-version-host', docType: 'api' });
     const onSave = vi.fn();
     const adapter = createHostAdapter({ fileId: 'api-version-host' });
     render(
@@ -108,7 +156,19 @@ describe('GatewayEditor', () => {
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ nodes: [expect.objectContaining({ id: 'history-node' })] }),
     );
+    expect(provider.getState().isDirty).toBe(true);
+    const savedDocument = structuredClone(provider.getDocument()!);
+    act(() => provider.notifySaved(savedDocument));
     await waitFor(() => expect(provider.getState().isDirty).toBe(false));
+    await act(async () =>
+      provider.replaceWorkingDocument({
+        ...(savedDocument as object),
+        params: { changedAfterSave: true },
+      }),
+    );
+    act(() => provider.notifySaved(savedDocument));
+    expect(provider.getState().isDirty).toBe(true);
+    expect(provider.getWorkingDocument()).toMatchObject({ params: { changedAfterSave: true } });
   });
 
   it('does not auto-save gateway documents after canvas edits', async () => {

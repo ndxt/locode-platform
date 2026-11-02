@@ -13,8 +13,8 @@ function service() {
   });
 }
 
-for (const fileType of ['md', 'ontology', 'document', 'db'] as const) {
-  test(`public ${fileType} read carries one complete body and retains backend metadata`, async () => {
+for (const docType of ['requirement', 'ontology', 'document', 'tableDesign'] as const) {
+  test(`public ${docType} read carries one complete body and retains backend metadata`, async () => {
     const api = service();
     const source = 'Full requirement with unicode: 完整验收条件\n'.repeat(400);
     const content = { id: 'ontology', constraints: [source], nullable: null };
@@ -22,14 +22,14 @@ for (const fileType of ['md', 'ontology', 'document', 'db'] as const) {
       docId: 'file',
       applicationId: 'app',
       moduleId: 'module',
-      docType: fileType,
+      docType: docType,
       lastUpdateTime: '2026-09-28 21:40:21',
       deleted: false,
-      docContent: fileType === 'md' ? source : JSON.stringify(content),
+      docContent: docType === 'requirement' ? source : JSON.stringify(content),
     };
     const read = {
-      ref: { fileId: 'file', fileType, name: 'Draft', moduleId: 'module', raw },
-      ...(fileType === 'md' ? { source } : { content }),
+      ref: { fileId: 'file', docType, name: 'Draft', moduleId: 'module', raw },
+      ...(docType === 'requirement' ? { source } : { content }),
     };
     const before = JSON.stringify(read);
     let calls = 0;
@@ -47,7 +47,7 @@ for (const fileType of ['md', 'ontology', 'document', 'db'] as const) {
       docId: 'file',
       applicationId: 'app',
       moduleId: 'module',
-      docType: fileType,
+      docType: docType,
       lastUpdateTime: '2026-09-28 21:40:21',
       deleted: false,
     });
@@ -60,12 +60,12 @@ for (const fileType of ['md', 'ontology', 'document', 'db'] as const) {
 }
 
 test('structured page, API and flow bodies, including explicit empty values, are unchanged', async () => {
-  for (const fileType of ['page', 'mobile', 'api', 'flow', 'react-page'] as const) {
+  for (const docType of ['page', 'mobile', 'api', 'flow', 'react-page'] as const) {
     const api = service();
     const read = {
-      ref: { fileId: 'file', fileType, name: 'Draft', raw: { version: 3, publishTime: null } },
+      ref: { fileId: 'file', docType, name: 'Draft', raw: { version: 3, publishTime: null } },
       content: { meta: { fakeData: null }, nodes: [], source: '' },
-      ...(fileType === 'react-page' ? { source: '', modules: { 'helper.ts': '' } } : {}),
+      ...(docType === 'react-page' ? { source: '', modules: { 'helper.ts': '' } } : {}),
     };
     api.readFile = async () => read;
     assert.deepEqual(await executeLocodeArtifactTool(api, LOCODE_FILE_READ_TOOL_NAME, {}), read);
@@ -81,7 +81,7 @@ test('public reads preserve backend errors and actually reread changed metadata 
     return {
       ref: {
         fileId: 'file',
-        fileType: 'md',
+        docType: 'requirement',
         name: 'Draft',
         raw: { docContent: `v${version}`, version },
       },

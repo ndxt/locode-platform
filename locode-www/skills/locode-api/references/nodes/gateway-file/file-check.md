@@ -10,11 +10,11 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `file`: object; required; default={"__type__":"fileId","value":""}; setter=file, valueKinds=filePath|fileId|variable - 文件数据源
+- `file`: object; required; default={"__type__":"filePath","value":""}; setter=file, valueKinds=filePath|fileId|variable - 文件数据源
 - `checkType`: enum; enum=fileSize | xmlSchema | imageSize | txtTemplate | readability; setter=enum - 检查类型：fileSize(文件大小) | xmlSchema(XML Schema) | imageSize(图片尺寸) |txtTemplate（Txt文件模版) | readability（文件可读性）
 - `ruleExpr`: string; dependsOn={"field":"checkType","op":"in","values":["fileSize","imageSize"]} - 规则表达式，用于 fileSize (变量fileSize) 和 imageSize （变量 width、height、dpi ）
-- `schemaFile`: object; default={"__type__":"fileId","value":""}; setter=file, valueKinds=filePath|fileId|variable; dependsOn={"field":"checkType","value":"xmlSchema"} - Schema 文件ID，用于 xmlSchema
-- `templateFile`: object; default={"__type__":"fileId","value":""}; setter=file, valueKinds=filePath|fileId|variable; dependsOn={"field":"checkType","value":"txtTemplate"} - Txt Template 文件，用于 txtTemplate
+- `schemaFile`: object; default={"__type__":"filePath","value":""}; setter=file, valueKinds=filePath|fileId|variable; dependsOn={"field":"checkType","value":"xmlSchema"} - Schema 文件ID，用于 xmlSchema
+- `templateFile`: object; default={"__type__":"filePath","value":""}; setter=file, valueKinds=filePath|fileId|variable; dependsOn={"field":"checkType","value":"txtTemplate"} - Txt Template 文件，用于 txtTemplate
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。

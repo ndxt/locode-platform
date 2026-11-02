@@ -17,7 +17,7 @@ export function createPageCanvasPlugin(): EditorPluginManifest {
       canvasRenderers: [
         {
           id: 'page-canvas',
-          fileTypes: ['page', 'mobile'],
+          docTypes: ['page', 'mobile'],
           order: 0, // Default renderer, lowest priority
           render: (context) => <PageCanvasRenderer {...context} />,
         },

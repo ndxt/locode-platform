@@ -42,13 +42,19 @@ Agent Bubble uses current-user/current-application business capabilities, not th
    slice can reveal missing contracts early; it never replaces the complete requirement denominator.
    Preserve actual module ownership through each domain's current schema and transport.
 
+For workflow business APIs or data integration/governance, use the matching scene in
+`skill://locode-api/references/api-authoring-workflow.md` rather than rediscovering an operator
+combination. Workflow projection is optional; if needed, distinguish complete reconciliation
+from windowed updates. Organization assignment still requires actual module roles, unit/post
+codes and appointments. Missing context remains an explicit dependent gap, not a reason to
+invent users, system roles or a substitute dictionary.
+
 ## Select page surfaces
 
 For each new page, reuse an explicit developer choice from the session, reviewed requirements or
 selected plan. Without an explicit surface requirement, default to PC using `.page.json`,
-`fileType:"page"` and `surface:"page"`, with `locode-page` and the applicable
-`locode-page-theme` rules. Do not ask merely to confirm the PC default. A request for only mobile
-pages uses `.mobile.json`, `fileType:"mobile"`, `surface:"mobile"` and `locode-mobile`.
+`docType:"page"` and `surface:"page"`, using `locode-page` and theme guidance when useful. Do not ask merely to confirm the PC default. A request for only mobile
+pages uses `.mobile.json`, `docType:"mobile"`, `surface:"mobile"` and `locode-mobile`.
 When PC and mobile are both explicitly requested, generate separate documents with independent
 document IDs, keep navigation and references bound to the intended surface's actual IDs, and
 validate and accept each surface separately. Reuse the agreed API/business contracts where
@@ -61,7 +67,7 @@ employee/approval use cases, an open mobile tab, sample files or project name.
 If explicit sources conflict, clarify the affected output before generation while continuing
 independent work. Record an explicit surface decision with its source; label an unrequested PC
 choice as the platform default, never as a developer-confirmed requirement. Retain these choices
-in the existing plan/handoff and verify the actual saved fileType and PageSchema surface on readback.
+in the existing plan/handoff and verify the actual saved docType and PageSchema surface on readback.
 This rule does not convert or regenerate existing pages merely because their surface differs
 from the default.
 

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useFileWorkspace, type FileCommandExecutor } from './use-file-workspace';
 import { i18n } from '@shenbi/i18n';
 import { createEditorCoreDisplayError } from '../../../editor-core/src/i18n';
+import { createFileSaveConflict } from '../../../editor-core/src/file-save';
 
 vi.unmock('@shenbi/i18n');
 
@@ -45,6 +46,148 @@ describe('useFileWorkspace', () => {
     await i18n.changeLanguage('zh-CN');
   });
 
+  it.each([false, true])(
+    'identifies a non-page file and displays save conflicts once (%s)',
+    async (conflict) => {
+      const commands = createCommands();
+      const failure = conflict
+        ? createFileSaveConflict('database', '商务厅行政审批库')
+        : new Error('存储空间不足');
+      const onError = vi.fn();
+      const { result } = renderHook(() =>
+        useFileWorkspace({
+          mode: 'shell',
+          snapshot: {
+            currentFileId: 'database',
+            fileName: '商务厅行政审批库',
+            activeDocType: 'database',
+            schemaName: 'page',
+            isDirty: true,
+            canUndo: true,
+            canRedo: false,
+          },
+          commands,
+          onError,
+          documentActions: {
+            save: async () => {
+              throw failure;
+            },
+            undo: vi.fn(),
+            redo: vi.fn(),
+          },
+        }),
+      );
+      await waitFor(() => expect(commands.execute).toHaveBeenCalledWith('file.listSchemas'));
+      await act(() => result.current.handleSave());
+      expect(result.current.activeFileName).toBe('商务厅行政审批库');
+      expect(result.current.fileStatus.match(/商务厅行政审批库/g)).toHaveLength(1);
+      expect(result.current.fileStatus).not.toContain('page');
+      expect(result.current.fileStatus).not.toContain('。。');
+      if (conflict) {
+        expect(result.current.fileStatus).toContain('保存冲突');
+        expect(result.current.fileStatus).not.toContain('请先核对该文件');
+      } else {
+        expect(result.current.fileStatus).toContain('存储空间不足');
+      }
+      expect(onError).toHaveBeenCalledExactlyOnceWith(result.current.fileStatus);
+    },
+  );
+
+  it('identifies the file whose save failed even when selection changes during the save', async () => {
+    const commands = createCommands({
+      listResult: [
+        { id: 'first', name: '原文件', updatedAt: 1 },
+        { id: 'second', name: '后来选择的文件', updatedAt: 1 },
+      ],
+    });
+    let rejectSave!: (error: Error) => void;
+    const saving = new Promise<void>((_resolve, reject) => {
+      rejectSave = reject;
+    });
+    const save = vi.fn(() => saving);
+    const onError = vi.fn();
+    const initial = {
+      currentFileId: 'first',
+      schemaName: '原文件',
+      isDirty: true,
+      canUndo: true,
+      canRedo: false,
+    };
+    const view = renderHook(
+      (snapshot) =>
+        useFileWorkspace({
+          mode: 'shell',
+          snapshot,
+          commands,
+          onError,
+          documentActions: { save, undo: vi.fn(), redo: vi.fn() },
+        }),
+      { initialProps: initial },
+    );
+    await waitFor(() => expect(view.result.current.activeFileName).toBe('原文件'));
+    let completion!: Promise<void>;
+    act(() => {
+      completion = view.result.current.handleSave();
+    });
+    view.rerender({ ...initial, currentFileId: 'second', schemaName: '后来选择的文件' });
+    await act(async () => {
+      rejectSave(new Error('存储空间不足'));
+      await completion;
+    });
+    expect(view.result.current.fileStatus).toContain('保存文件「原文件」未完成');
+    expect(view.result.current.fileStatus).toContain('存储空间不足');
+    expect(view.result.current.fileStatus).toContain('导出当前内容');
+    expect(view.result.current.fileStatus).not.toContain('后来选择的文件');
+    expect(onError).toHaveBeenCalledOnce();
+    expect(save).toHaveBeenCalledOnce();
+    expect(view.result.current.isDirty).toBe(true);
+  });
+
+  it.each([false, true])(
+    'keeps the original file identity for a deferred save result %s',
+    async (saved) => {
+      const commands = createCommands();
+      const execute = commands.execute.getMockImplementation()!;
+      let finish!: (result: { saved: boolean }) => void;
+      const pending = new Promise<{ saved: boolean }>((resolve) => {
+        finish = resolve;
+      });
+      commands.execute.mockImplementation((commandId, args) =>
+        commandId === 'tab.save' ? pending : execute(commandId, args),
+      );
+      const initial = {
+        currentFileId: 'first',
+        schemaName: '原文件',
+        isDirty: true,
+        canUndo: true,
+        canRedo: false,
+      };
+      const view = renderHook(
+        (snapshot) => useFileWorkspace({ mode: 'shell', snapshot, commands }),
+        { initialProps: initial },
+      );
+      await waitFor(() => expect(commands.execute).toHaveBeenCalledWith('file.listSchemas'));
+      let completion!: Promise<void>;
+      act(() => {
+        completion = view.result.current.handleSave();
+      });
+      view.rerender({ ...initial, currentFileId: 'second', schemaName: '后来选择的文件' });
+      await act(async () => {
+        finish({ saved });
+        await completion;
+      });
+      if (saved) {
+        expect(view.result.current.fileStatus).toBe('已保存: first');
+      } else {
+        expect(view.result.current.fileStatus).toContain('保存文件「原文件」未完成');
+        expect(view.result.current.fileStatus).toContain('未确认本次保存完成');
+        expect(view.result.current.fileStatus).not.toContain('已保存');
+      }
+      expect(view.result.current.fileStatus).not.toContain('second');
+      expect(view.result.current.fileStatus).not.toContain('后来选择的文件');
+    },
+  );
+
   it('updates a retained local save error and default labels without reloading or replaying save', async () => {
     const commands = createCommands();
     const failure = createEditorCoreDisplayError(
@@ -84,7 +227,9 @@ describe('useFileWorkspace', () => {
     await act(async () => {
       await i18n.changeLanguage('en-US');
     });
-    expect(result.current.fileStatus).toContain('Failed to save file: A directory cannot be moved');
+    expect(result.current.fileStatus).toContain('Failed to save file “用户内容”');
+    expect(result.current.fileStatus).toContain('A directory cannot be moved');
+    expect(result.current.fileStatus).toContain('export the current content');
     expect(sidebar?.label).toBe('Files');
     expect(primary?.label).toBe('Files');
     expect(result.current.refreshFiles).toBe(refresh);

@@ -10,7 +10,7 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `file`: object; required; default={"__type__":"fileId","value":""}; setter=file, valueKinds=fileId|filePath|variable - SQLite 数据库文件
+- `file`: object; required; default={"__type__":"filePath","value":""}; setter=file, valueKinds=filePath|fileId|variable - SQLite 数据库文件
 - `readType`: enum; default=allTables; enum=singleTable | sql | multiTables | allTables; setter=enum - 读取类型: singleTable(单表)、sql(SQL查询)、multiTables(多表)、allTables(所有表,默认)
 - `tableName`: string; setter=typedValue, valueKinds=constant|template; dependsOn={"field":"readType","value":"singleTable"} - 表名，readType=singleTable 时使用
 - `querySQL`: string; setter=code; dependsOn={"field":"readType","value":"sql"} - 查询SQL，readType=sql 时使用

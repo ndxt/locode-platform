@@ -53,42 +53,31 @@ class ArtifactModuleResolverTest {
     }
 
     @Test
-    void retiredAliasesResolveAfterTheirModuleRowsHaveAlreadyBeenRemoved() {
-        when(modules.getCommonModule("app")).thenReturn(module("app_common", "app"));
-        assertEquals("app_common", resolver.resolveApiModule("app", "app_files"));
-        assertEquals("app_common", resolver.requireFlowModule("app", "app_flow"));
-        assertEquals("app_common", resolver.resolveApiModule("app", null, "app_files"));
-        verify(modules, never()).getModuleById("app_files");
-        verify(modules, never()).saveModuleInfo(any());
-    }
-
-    @Test
-    void staleOfflineAliasNeverOverwritesCurrentBusinessOwnership() {
+    void existingBusinessOwnershipIsUsedWhenTheRequestOmitsAModule() {
         when(modules.getModuleById("orders")).thenReturn(module("orders", "app"));
-        assertEquals("orders", resolver.resolveApiModule("app", "app_files", "orders"));
-        assertEquals("orders", resolver.requireFlowModule("app", "app_flow", "orders"));
         assertEquals("orders", resolver.resolveApiModule("app", null, "orders"));
+        assertEquals("orders", resolver.requireFlowModule("app", null, "orders"));
         verify(modules, never()).getCommonModule(any());
     }
 
     @Test
-    void otherApplicationsAliasesAndInvalidExplicitModulesRemainRejected() {
-        when(modules.getModuleById("other_files")).thenReturn(module("other_files", "other"));
-        assertThrows(ObjectException.class, () -> resolver.resolveApiModule("app", "other_files", "orders"));
+    void otherApplicationAndUnknownExplicitModulesRemainRejected() {
+        when(modules.getModuleById("foreign-module")).thenReturn(module("foreign-module", "other"));
+        assertThrows(ObjectException.class, () -> resolver.resolveApiModule("app", "foreign-module", "orders"));
         assertThrows(ObjectException.class, () -> resolver.resolveApiModule("app", "missing", "orders"));
         verify(modules, never()).getCommonModule(any());
     }
 
     @Test
     void commonModuleMustExistWithTheCorrectIdentityApplicationAndType() {
-        ObjectException missing = assertThrows(ObjectException.class, () -> resolver.resolveApiModule("app", "app_files"));
+        ObjectException missing = assertThrows(ObjectException.class, () -> resolver.resolveApiModule("app", null));
         assertEquals("ARTIFACT_COMMON_MODULE_MISSING", ((com.alibaba.fastjson2.JSONObject) missing.getObjectData()).getString("code"));
         when(modules.getCommonModule("app")).thenReturn(module("app_common", "other"));
-        assertThrows(ObjectException.class, () -> resolver.resolveApiModule("app", "app_files"));
+        assertThrows(ObjectException.class, () -> resolver.resolveApiModule("app", null));
         ModuleInfo wrongType = module("app_common", "app");
         wrongType.setModuleType("O");
         when(modules.getCommonModule("app")).thenReturn(wrongType);
-        assertThrows(ObjectException.class, () -> resolver.resolveApiModule("app", "app_files"));
+        assertThrows(ObjectException.class, () -> resolver.resolveApiModule("app", null));
         verify(modules, never()).saveModuleInfo(any());
     }
 }

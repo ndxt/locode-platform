@@ -65,6 +65,62 @@ class FlowDefineImplTest {
     }
 
     @Test
+    void configurationDiagnosticsDoNotPreventPublication() {
+        FlowInfo draft = fullDraft("incomplete", "草稿", "", FlowInfo.FLOW_CLASS_REGULAR);
+        JSONObject node = draft.getFlowJsonDesc().getJSONArray("nodeList").getJSONObject(1);
+        node.remove("optCode");
+        node.remove("roleType");
+        node.remove("roleCode");
+        when(flowInfoDao.getFlowDefineWithReferencesById("incomplete", 0)).thenReturn(draft);
+        when(flowInfoDao.getLastVersion("incomplete")).thenReturn(0);
+
+        assertEquals(1, flowDefine.publishFlowDef("incomplete", null));
+        ArgumentCaptor<FlowInfo> saved = ArgumentCaptor.forClass(FlowInfo.class);
+        verify(flowInfoDao).saveNewObject(saved.capture());
+        assertEquals(3, saved.getValue().getNodeList().size());
+        verify(flowInfoDao).saveObjectReferences(saved.getValue());
+    }
+
+    @Test
+    void anEmptyDefinitionCanBePublishedAndReusedWithoutAnExecutableFirstNode() {
+        FlowInfo draft = fullDraft("empty", "空流程", "", FlowInfo.FLOW_CLASS_REGULAR);
+        draft.setFlowJsonDesc(JSONObject.of("nodeList", new JSONArray(), "transList", new JSONArray()));
+        String digest = net.locode.platform.workflow.service.FlowPublicationDigest.digest(draft);
+        when(flowInfoDao.getFlowDefineWithReferencesById("empty", 0)).thenReturn(draft);
+        when(flowInfoDao.getLastVersion("empty")).thenReturn(0);
+        assertEquals(1, flowDefine.publishFlowDef("empty", digest));
+        ArgumentCaptor<FlowInfo> saved = ArgumentCaptor.forClass(FlowInfo.class);
+        verify(flowInfoDao).saveNewObject(saved.capture());
+        FlowInfo published = saved.getValue();
+        assertNull(published.getFirstNodeId());
+        assertTrue(net.locode.platform.workflow.service.FlowPublicationDigest.hasPublishedDefinition(published));
+        assertEquals(digest, net.locode.platform.workflow.service.FlowPublicationDigest.digest(published));
+
+        when(flowInfoDao.getLastVersion("empty")).thenReturn(1);
+        when(flowInfoDao.getFlowDefineWithReferencesById("empty", 1)).thenReturn(published);
+        assertEquals(1, flowDefine.publishFlowDef("empty", digest));
+        verify(flowInfoDao, times(1)).saveNewObject(any());
+    }
+
+    @Test
+    void danglingTransitionDiagnosticsDoNotRejectReviewedPublication() {
+        FlowInfo draft = fullDraft("dangling", "未完成连线", "", FlowInfo.FLOW_CLASS_REGULAR);
+        draft.getFlowJsonDesc().getJSONArray("transList").getJSONObject(0)
+                .put("endNodeId", "unfinished-target");
+        String digest = net.locode.platform.workflow.service.FlowPublicationDigest.digest(draft);
+        when(flowInfoDao.getFlowDefineWithReferencesById("dangling", 0)).thenReturn(draft);
+        when(flowInfoDao.getLastVersion("dangling")).thenReturn(0);
+        assertEquals(1, flowDefine.publishFlowDef("dangling", digest));
+        ArgumentCaptor<FlowInfo> saved = ArgumentCaptor.forClass(FlowInfo.class);
+        verify(flowInfoDao).saveNewObject(saved.capture());
+        verify(flowInfoDao).saveObjectReferences(any());
+        assertEquals("unfinished-target", saved.getValue().getTransList().get(0).getEndNodeId());
+        assertEquals("unfinished-target", saved.getValue().getFlowJsonDesc().getJSONArray("transList")
+                .getJSONObject(0).getString("endNodeId"));
+        assertEquals(digest, net.locode.platform.workflow.service.FlowPublicationDigest.digest(saved.getValue()));
+    }
+
+    @Test
     void reviewedPublicationKeepsDigestAcrossGeneratedIdsButDetectsSemanticChanges() {
         FlowInfo draft = fullDraft("reviewed", "审批", "初稿", FlowInfo.FLOW_CLASS_REGULAR);
         String originalJson = draft.getFlowJsonDesc().toJSONString();
@@ -81,6 +137,7 @@ class FlowDefineImplTest {
         assertNotEquals(originalJson, published.getFlowJsonDesc().toJSONString());
         assertEquals(digest, net.locode.platform.workflow.service.FlowPublicationDigest.digest(published));
         assertEquals(digest, net.locode.platform.workflow.service.FlowPublicationDigest.digest(draft));
+        assertEquals(originalJson, draft.getFlowJsonDesc().toJSONString(), "Publication must retain the imported draft node/transition IDs");
         published.getFlowJsonDesc().getJSONArray("transList").getJSONObject(0).put("condition", "changed");
         assertNotEquals(digest, net.locode.platform.workflow.service.FlowPublicationDigest.digest(published));
     }
@@ -296,7 +353,7 @@ class FlowDefineImplTest {
 
     // -------------------- helpers --------------------
 
-    /** 构造一个字段填满的草稿（版本 0），携带一份可过 checkFlowDef 的最简流程 JSON。 */
+    /** 构造一个字段填满的草稿（版本 0），携带最简流程 JSON。 */
     private static FlowInfo fullDraft(String flowCode, String flowName, String flowDesc,
                                        String flowClass) {
         FlowInfo draft = new FlowInfo();
@@ -318,10 +375,10 @@ class FlowDefineImplTest {
     }
 
     /**
-     * 构造一个可以通过 {@code checkFlowDef} 校验的最简流程 JSON：
+     * 构造最简流程 JSON：
      * 开始节点(A) → 业务节点(C) → 结束节点(F)，两条流转。
      *
-     * <p>业务节点 optCode / roleType / roleCode 都非空，满足 checkFlowDef 的强制校验。
+     * <p>业务节点 optCode / roleType / roleCode 都非空，作为正常配置样本。
      * 每个节点的 nodeName 都非空，避免 createFlowDefByJSON 触发 i18n 默认值分支。
      */
     private static JSONObject buildValidFlowJson() {

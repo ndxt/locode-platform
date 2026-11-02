@@ -14,9 +14,9 @@ Before generating with this contract, read [Usage rules](skill://locode-api/refe
 
 - `cycleType`: enum; default=forEach; enum=forEach | range | traverseTree; setter=enum - 循环方式：forEach|range|traverseTree，默认forEach
 - `loopObject`: string; expression; default=; setter=expression; dependsOn={"field":"cycleType","op":"in","values":["forEach","traverseTree"]} - forEach/traverseTree 的遍历对象；每轮当前值写入本循环节点 ID 的数据集
-- `rangeBegin`: number; default=0; dependsOn={"field":"cycleType","value":"range"} - range 起始值，默认0
-- `rangeEnd`: number; default=0; dependsOn={"field":"cycleType","value":"range"} - range 结束值（不包含），默认0
-- `rangeStep`: number; default=1; dependsOn={"field":"cycleType","value":"range"} - range 步长，默认1
+- `rangeBegin`: number; default=0; setter=typedValue, valueKinds=constant|template|variable; dependsOn={"field":"cycleType","value":"range"} - range 起始整数；支持常量、模板或变量，默认0
+- `rangeEnd`: number; default=0; setter=typedValue, valueKinds=constant|template|variable; dependsOn={"field":"cycleType","value":"range"} - range 结束整数（不包含）；支持常量、模板或变量，默认0
+- `rangeStep`: number; default=1; setter=typedValue, valueKinds=constant|template|variable; dependsOn={"field":"cycleType","value":"range"} - range 整数步长；支持常量、模板或变量，默认1
 - `traverseType`: enum; default=depthFirst; enum=depthFirst | breadthFirst; setter=enum; dependsOn={"field":"cycleType","value":"traverseTree"} - traverseTree 遍历方式：depthFirst|breadthFirst，默认depthFirst
 - `childrenField`: string; default=children; dependsOn={"field":"cycleType","value":"traverseTree"} - traverseTree 子节点字段名，默认children
 - `maxLoopTimes`: number; default=10000 - 最大循环次数，默认10000
@@ -32,7 +32,7 @@ Before generating with this contract, read [Usage rules](skill://locode-api/refe
 
 ### Inputs
 
-- `items`: 数据集; array
+- `items`: 数据集; any
 
 ### Outputs
 

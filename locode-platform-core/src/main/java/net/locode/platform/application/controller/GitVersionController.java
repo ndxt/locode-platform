@@ -10,6 +10,7 @@ import net.locode.platform.application.dto.GitConfigView;
 import net.locode.platform.application.dto.GitConnectionTestResult;
 import net.locode.platform.application.service.GitConfigManager;
 import net.locode.platform.application.service.ProjectGitManager;
+import net.locode.platform.application.service.ProjectGitSyncManager;
 import net.locode.platform.application.utils.GitConfigValidator;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.framework.controller.BaseController;
@@ -30,6 +31,21 @@ public class GitVersionController extends BaseController {
     private GitConfigManager gitConfigManager;
     @Autowired
     private ProjectGitManager projectGitManager;
+    @Autowired private ProjectGitSyncManager syncManager;
+
+    @Operation(summary = "预览本项目Git手动同步", description = "固定本地和远端引用，只允许同分支快进和缺失tag补齐；冲突可逐项跳过，不写平台草稿")
+    @PostMapping("/{applicationId}/sync-plans")
+    @WrapUpResponseBody
+    public JSONObject syncPlan(@PathVariable String applicationId, @RequestBody JSONObject body, HttpServletRequest request) throws Exception {
+        return syncManager.plan(applicationId, body, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "执行原预检的Git手动同步", description = "逐引用核对并持久记录结果；不强推、不合并开发和发布分支、不覆盖平台草稿")
+    @PostMapping("/{applicationId}/syncs")
+    @WrapUpResponseBody
+    public JSONObject sync(@PathVariable String applicationId, @RequestBody JSONObject body, HttpServletRequest request) throws Exception {
+        return syncManager.execute(applicationId, body, SessionDataUtils.assertGetSessionUser(request));
+    }
 
     @Operation(summary = "读取当前项目Git状态")
     @GetMapping("/{applicationId}/status")
@@ -56,7 +72,7 @@ public class GitVersionController extends BaseController {
                 SessionDataUtils.assertGetSessionUser(request));
     }
 
-    @Operation(summary = "读取当前对象的原生正文", description = "kind为page/api/flow/document；只读当前草稿，草稿不存在时读取正式定义；文档按docId读取CURRENT正文，支持需求、计划、数据库模型、本体及普通文档；不创建草稿或读取Git")
+    @Operation(summary = "读取当前对象的原生正文", description = "kind为page/api/flow/document；只读当前页面及接口草稿、流程0，缺失时明确不可用；文档按docId读取CURRENT正文，支持需求、计划、数据库模型、本体及普通文档；不创建草稿或读取Git")
     @GetMapping("/{applicationId}/object-current")
     @WrapUpResponseBody
     public JSONObject getObjectCurrent(@PathVariable String applicationId, @RequestParam String kind,

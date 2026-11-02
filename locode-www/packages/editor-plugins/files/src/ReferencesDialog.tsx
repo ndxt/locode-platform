@@ -8,7 +8,7 @@ import './i18n';
 export interface FileReferenceRequestTarget {
   fileId: string;
   name: string;
-  fileType?: string | undefined;
+  docType?: string | undefined;
 }
 
 export interface ReferencesDialogState {
@@ -148,11 +148,11 @@ export function ReferencesDialog({
                   }}
                 >
                   {(() => {
-                    const Icon = getFileIcon(group.fileType);
+                    const Icon = getFileIcon(group.docType);
                     return (
                       <Icon
                         size={16}
-                        style={{ flex: '0 0 auto', color: getFileColor(group.fileType) }}
+                        style={{ flex: '0 0 auto', color: getFileColor(group.docType) }}
                       />
                     );
                   })()}

@@ -14,6 +14,7 @@ import { erBatchFixture, erMultiBatchFixture } from '../e2e/fixtures/er-batch-da
 const { document: initialDocument, bundle } = new URLSearchParams(location.search).has('multi')
   ? erMultiBatchFixture()
   : erBatchFixture();
+const echoWorkingContent = new URLSearchParams(location.search).has('echo');
 useDatabaseErStore.getState().setDocument('local-db-file', initialDocument);
 useDatabaseErStore.getState().setCompareResult(
   'local-db-file',
@@ -27,7 +28,9 @@ useDatabaseErStore.getState().setSelectedGroup('local-db-file', 'group-1');
 
 function Fixture() {
   const [notice, setNotice] = useState('');
-  const context = useMemo(
+  const [workingContent, setWorkingContent] =
+    useState<CanvasRendererRenderContext['content']>(initialDocument);
+  const baseContext = useMemo(
     () =>
       ({
         file: { id: 'local-db-file', name: initialDocument.name, type: 'db' },
@@ -45,7 +48,14 @@ function Fixture() {
                 });
                 const value = await response.json();
                 if (!response.ok)
-                  throw Object.assign(new Error(value.message), { status: response.status });
+                  throw Object.assign(new Error(value.message), {
+                    status: response.status,
+                    // Mirrors the production host's normalized error contract; never publishes
+                    // through a real API. Tests control every response at this fixture route.
+                    ...(value.publicationReceipt
+                      ? { publicationReceipt: value.publicationReceipt }
+                      : {}),
+                  });
                 return value;
               },
             },
@@ -60,7 +70,9 @@ function Fixture() {
         },
         document: {
           markDirty: () => {},
-          replaceDocument: () => {},
+          replaceDocument: (content: CanvasRendererRenderContext['content']) => {
+            if (echoWorkingContent) setWorkingContent(() => content);
+          },
           onSaveRequest: () => () => {},
           onUndoRequest: () => () => {},
           onRedoRequest: () => () => {},
@@ -68,6 +80,10 @@ function Fixture() {
         },
       }) as unknown as CanvasRendererRenderContext,
     [],
+  );
+  const context = useMemo(
+    () => ({ ...baseContext, content: workingContent }),
+    [baseContext, workingContent],
   );
   return (
     <ConfigProvider locale={zhCN}>

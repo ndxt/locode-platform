@@ -8,6 +8,8 @@ Source: `packages/schema/contracts/gateway`
 - category: `gateway-workflow`
 - description: 按当前租户查看流程实例的节点时序列表或流程状态图
 
+Before generating with this contract, read [Usage rules](skill://locode-api/references/usage/gateway-workflow/view-flow.md).
+
 ## Config Props
 
 - `flowInstId`: string; setter=typedValue, valueKinds=constant|template|variable - 流程实例 ID（必填，租户由运行上下文校验）
@@ -25,8 +27,8 @@ Source: `packages/schema/contracts/gateway`
 
 ### Inputs
 
-- `flowId`: 流程实例 ID; string
+- `input`: 执行输入; any - 确定执行先后；flowInstId 和 viewType 从 config 读取
 
 ### Outputs
 
-- `view`: 流程视图; object
+- `view`: 流程视图（数组或对象）; any - nodeList 和 lastUpdateNode 返回节点记录数组，flowGraph 返回流程图对象；数据集直接为该结果，端口不增加包装字段

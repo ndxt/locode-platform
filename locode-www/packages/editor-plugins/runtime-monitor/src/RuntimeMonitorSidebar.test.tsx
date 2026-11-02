@@ -19,9 +19,7 @@ describe('runtime monitoring navigation', () => {
     );
     const nav = screen.getByRole('navigation', { name: '运行与监控' });
     expect(
-      [...nav.querySelectorAll('.runtime-monitor-sidebar__nav-label')].map(
-        (node) => node.textContent,
-      ),
+      [...nav.querySelectorAll('.workbench-navigation__nav-label')].map((node) => node.textContent),
     ).toEqual(['项目统计', 'AI 使用统计', '接口日志', '系统日志']);
     expect(execute).toHaveBeenCalledWith('workbench.openView', {
       viewId: 'project-stats.overview',

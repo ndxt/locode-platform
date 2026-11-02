@@ -4,7 +4,10 @@ import { LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS } from '../../../preview/src/fea
 import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from '../../../preview/src/features/admin/application-admin-host';
 import { LOCODE_ADMIN_TENANT_COMMAND_IDS } from '../../../preview/src/features/admin/tenant-admin-host';
 import { MEMBER_COMMAND_IDS } from '@shenbi/editor-plugin-im';
-import { APP_SETTINGS_GIT_COMMAND_IDS } from '@shenbi/editor-plugin-app-settings';
+import {
+  APP_SETTINGS_GIT_COMMAND_IDS,
+  PROJECT_VERSION_COMMANDS,
+} from '@shenbi/editor-plugin-app-settings';
 import { LOCODE_PROJECT_FILE_COMMAND_IDS } from '../../../preview/src/features/project-files/project-files-host';
 import { createLocodeAdminCommandBindings } from './admin-command-bindings';
 import { clearLocodeAuthCache, setAccessToken } from './client';
@@ -12,6 +15,29 @@ import type { LocodeApiClient } from './client';
 import type { LocodeFlowModuleApi } from './flow-module-resources';
 
 describe('createLocodeAdminCommandBindings', () => {
+  it('refreshes workspace publication indicators after retrying imported publications', async () => {
+    const receipt = { sessionId: 'session-1', publication: { state: 'SUCCEEDED' } };
+    const request = vi.fn(async () => receipt);
+    const onPublicationChanged = vi.fn(async () => undefined);
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: { request } as unknown as LocodeApiClient,
+      locodeDatabaseHost: { applicationId: 'app-1', topUnit: 'tenant-a' },
+      onPublicationChanged,
+    });
+
+    const result = await bindings[PROJECT_VERSION_COMMANDS.retryImportPublication]!({
+      sessionId: 'session-1',
+      expectedSessionRevision: '7',
+    });
+
+    expect(result).toBe(receipt);
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      '/app/version/app-1/import-sessions/session-1/publication-retries',
+      { method: 'POST', body: { expectedSessionRevision: '7' } },
+    );
+    expect(onPublicationChanged).toHaveBeenCalledOnce();
+  });
+
   it('loads Gateway flow options for the API module passed by the inspector', async () => {
     const listModuleFlows = vi.fn(async () => [{ flowCode: 'flow-1', flowName: '审批流程' }]);
     const bindings = createLocodeAdminCommandBindings({
@@ -410,9 +436,6 @@ describe('createLocodeAdminCommandBindings', () => {
       expectedConfigRevision: '9007199254740993',
       enabled: true,
       repositoryUrl: 'https://git.example/group/repo.git',
-      developmentBranch: 'development',
-      releaseBranch: 'release',
-      tagPrefix: 'v',
       authorName: 'Locode',
       authorEmail: 'locode@example.com',
       credentialAction: 'REPLACE',
@@ -451,6 +474,15 @@ describe('createLocodeAdminCommandBindings', () => {
         credentialAction: 'KEEP',
       }),
     ).toThrow('不能同时提交');
+    for (const field of ['developmentBranch', 'releaseBranch', 'tagPrefix']) {
+      expect(() =>
+        bindings[APP_SETTINGS_GIT_COMMAND_IDS.saveConfig]!({
+          applicationId: 'app/1',
+          ...config,
+          [field]: 'custom',
+        }),
+      ).toThrow();
+    }
     expect(request).not.toHaveBeenCalled();
   });
 
@@ -1145,7 +1177,6 @@ describe('file server command bindings', () => {
         await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.upload]!({
           file,
           folderPath,
-          folderId: 'ignored-by-upload-api',
           fileId: 'previous-version',
         }),
       ).toEqual(uploaded);
@@ -1206,6 +1237,7 @@ describe('file server command bindings', () => {
     [LOCODE_PROJECT_FILE_COMMAND_IDS.updateFolder, { id: 'foreign-folder', name: '目录' }],
     [LOCODE_PROJECT_FILE_COMMAND_IDS.removeFolder, { id: 'foreign-folder' }],
     [LOCODE_PROJECT_FILE_COMMAND_IDS.downloadUrl, { id: 'foreign-folder', kind: 'folder' }],
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.uploadZip, { folderId: 'foreign-folder', file: new Blob() }],
   ])('rejects out-of-project folder requests through %s', async (commandId, payload) => {
     const request = vi.fn();
     const createObjectUrl = vi.fn();
@@ -1274,6 +1306,83 @@ describe('file server command bindings', () => {
     );
     expect(request).toHaveBeenCalledExactlyOnceWith('/file/info/file/file-1');
     expect(createObjectUrl).toHaveBeenCalledExactlyOnceWith('/file/download/file/file-1');
+  });
+
+  it.each([undefined, true, false])(
+    'directory ZIP forwards latestOnly=%s explicitly',
+    async (latestOnly) => {
+      const createObjectUrl = vi.fn(async () => 'blob:zip');
+      const bindings = createFileBindings(vi.fn(), createObjectUrl);
+      await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.downloadUrl]!({
+        id: 'app-1',
+        kind: 'folder',
+        latestOnly,
+      });
+      expect(createObjectUrl).toHaveBeenCalledExactlyOnceWith('/file/download/folder/app-1', {
+        query: { latestOnly: latestOnly !== false },
+        cache: 'no-cache',
+      });
+    },
+  );
+
+  it.each([
+    LOCODE_PROJECT_FILE_COMMAND_IDS.previewUrl,
+    LOCODE_PROJECT_FILE_COMMAND_IDS.downloadUrl,
+  ])('reads relative filePath through authorized browse in %s', async (command) => {
+    const createObjectUrl = vi.fn(async () => 'blob:static');
+    const request = vi.fn();
+    const bindings = createFileBindings(request, createObjectUrl);
+    await expect(bindings[command]!({ filePath: 'static/图 +#/模板.xlsx' })).resolves.toBe(
+      'blob:static',
+    );
+    expect(createObjectUrl).toHaveBeenCalledExactlyOnceWith(
+      '/file/browse/app-1/static/%E5%9B%BE%20%2B%23/%E6%A8%A1%E6%9D%BF.xlsx',
+      { cache: 'no-cache' },
+    );
+    expect(request).not.toHaveBeenCalled();
+    await expect(
+      bindings[command]!({ filePath: 'other-project:static/private.txt' }),
+    ).rejects.toThrow('只能操作当前项目文件库中的文件');
+    await expect(bindings[command]!({ filePath: 'static/../private.txt' })).rejects.toThrow();
+    expect(createObjectUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('uploads ZIP to the bound current folder with multipart transport', async () => {
+    const file = new File(['archive'], 'bundle.zip', { type: 'application/zip' });
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ code: 0, data: { importedFileCount: 1 } }), {
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const bindings = createFileBindings(vi.fn());
+    await expect(
+      bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.uploadZip]!({ file, folderId: 'app-1' }),
+    ).resolves.toEqual({ importedFileCount: 1 });
+    const [url, init] = fetchMock.mock.calls[0]! as unknown as [string, RequestInit];
+    expect(String(url)).toContain('/file/upload/zip?');
+    expect(new URL(String(url), 'http://localhost').searchParams.get('folderId')).toBe('app-1');
+    expect(init.body).toBeInstanceOf(FormData);
+    expect((init.body as FormData).get('file')).toBe(file);
+    expect(new Headers(init.headers).has('Content-Type')).toBe(false);
+  });
+
+  it('provides persistent browse URLs only for current-project static assets', async () => {
+    const request = vi.fn();
+    const bindings = createFileBindings(request);
+    const url = await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.browseUrl]!({
+      filePath: 'static/figma-import/图.png',
+    });
+    expect(String(url)).toContain('/file/browse/app-1/static/figma-import/%E5%9B%BE.png');
+    expect(String(url).startsWith('blob:')).toBe(false);
+    await expect(async () =>
+      bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.browseUrl]!({ filePath: 'attachments/private.txt' }),
+    ).rejects.toThrow();
+    await expect(async () =>
+      bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.browseUrl]!({ filePath: 'other:static/a.png' }),
+    ).rejects.toThrow();
+    expect(request).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -14,7 +14,7 @@ import java.util.Date;
 
 /**
  * 应用设计文档：需求描述、ER 设计、工作区状态等设计期大字段内容的独立存储。
- * 普通文档使用稳定 UUID；系统单例按应用和类型生成确定性主键。
+ * 普通文档使用独立 ID；系统单例按应用和类型生成确定性主键。
  */
 @Data
 @Entity
@@ -38,7 +38,7 @@ public class ApplicationDocument implements Serializable {
 
     @Id
     @Column(name = "DOC_ID")
-    @Schema(title = "文档ID", description = "普通文档 UUID32；系统单例由应用ID和类型确定")
+    @Schema(title = "文档ID", description = "文档 ID 最长32字符；系统单例由应用ID和类型确定")
     private String docId;
 
     @Column(name = "APPLICATION_ID")

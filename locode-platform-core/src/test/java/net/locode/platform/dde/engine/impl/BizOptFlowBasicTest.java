@@ -1,11 +1,14 @@
 package net.locode.platform.dde.engine.impl;
 
+import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.dde.utils.ConstantValue;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -53,6 +56,28 @@ public class BizOptFlowBasicTest extends BizOptFlowTestBase {
         // 验证数据内容
         java.util.List<?> resultList = (java.util.List<?>) result.getResultData();
         assertEquals(2, resultList.size(), "应该有 2 个元素");
+        assertEquals(List.of(Map.of("id", 1, "name", "Alice"), Map.of("id", 2, "name", "Bob")),
+                resultList, "显式 start → defineData → results 必须执行初始化并返回实际值");
+    }
+
+    @Test
+    public void testDefineDataNestedFormulaAndTypedValues() throws Exception {
+        OptApiInfo apiInfo = loadFlowFromJson("tc002_single_definedata.json");
+        JSONObject jsonValue = JSONObject.of(
+                "bareFormula", "=__request_params.value",
+                "typedFormula", JSONObject.of("__type__", "template", "value", "=__request_params.value"),
+                "typedVariable", JSONObject.of("__type__", "variable", "value", "__request_params.value"),
+                "literal", "__request_params.value");
+        apiInfo.getDataOptDescJson().getJSONArray("nodes").getJSONObject(1)
+                .getJSONObject("callParams").put("jsonValue", jsonValue);
+        DataOptContext context = createContext();
+        context.setStackData(ConstantValue.REQUEST_PARAMS_TAG, Map.of("value", 7));
+
+        DataOptResult result = bizOptFlow.run(apiInfo, context);
+
+        assertFalse(result.hasErrors());
+        assertEquals(Map.of("bareFormula", 7, "typedFormula", 7, "typedVariable", 7,
+                "literal", "__request_params.value"), result.getResultData());
     }
 
     /**

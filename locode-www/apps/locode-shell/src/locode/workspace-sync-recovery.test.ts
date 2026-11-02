@@ -83,7 +83,7 @@ async function fixture(react = false, api = false) {
   const remoteNode = () => ({
     id: 'page',
     type: 'file',
-    fileType: api ? 'api' : react ? 'react-page' : 'page',
+    docType: api ? 'api' : react ? 'react-page' : 'page',
     ...(api ? { apiTaskType: 'G' } : {}),
     name: '页面',
     parentId: null,
@@ -152,7 +152,7 @@ async function fixture(react = false, api = false) {
           items: [
             {
               remoteId: 'draft',
-              fileType: api ? 'api' : react ? 'react-page' : 'page',
+              docType: api ? 'api' : react ? 'react-page' : 'page',
               nodeId: 'page',
               nodeRevision: String(revision),
               contentRevision: String(revision),
@@ -779,7 +779,7 @@ describe('workspace recovery and causal acknowledgments', () => {
     });
     await f.adapter.resolveFileConflict(f.project, 'page', 'accept-remote');
     const modules = (await f.base.listTree(f.project)).filter(
-      (node) => node.fileType === 'react-page-module',
+      (node) => node.docType === 'react-page-module',
     );
     expect(modules.map((node) => node.name).sort()).toEqual(['A', 'New']);
     expect(
@@ -793,7 +793,7 @@ describe('workspace recovery and causal acknowledgments', () => {
     });
     await f.adapter.restoreSyncRecoveryBackup(f.project, backups[0]!.id, 'page', 'local');
     const copy = (await f.base.listTree(f.project)).find(
-      (node) => node.fileType === 'react-page' && node.id !== 'page',
+      (node) => node.docType === 'react-page' && node.id !== 'page',
     )!;
     expect(copy.name).toContain('恢复副本');
     expect(
@@ -807,7 +807,7 @@ describe('workspace recovery and causal acknowledgments', () => {
   it('keeps unsaved React module buffers in the same owner draft and atomic backup', async () => {
     const f = await fixture(true);
     const module = (await f.base.listTree(f.project)).find(
-      (node) => node.fileType === 'react-page-module' && node.name === 'A',
+      (node) => node.docType === 'react-page-module' && node.name === 'A',
     )!;
     const preview = await f.adapter.inspectSyncRecovery(f.project, module.id);
     expect(preview.affectedFileIds).toContain('page');
@@ -1035,7 +1035,7 @@ describe('workspace recovery and causal acknowledgments', () => {
     );
     await f.base.putFileSyncState(f.project, {
       fileId: 'wrong-type',
-      fileType: 'api',
+      docType: 'api',
       remoteId: 'draft',
       status: 'conflict',
       localRevision: 1,
@@ -1045,7 +1045,7 @@ describe('workspace recovery and causal acknowledgments', () => {
       {
         projectId: f.project,
         fileId: 'wrong-type',
-        fileType: 'api',
+        docType: 'api',
         remoteId: 'draft',
         syncStatus: 'pending',
       },
@@ -1063,7 +1063,7 @@ describe('workspace recovery and causal acknowledgments', () => {
     await expect(
       f.adapter.resolveFileConflict(f.project, 'wrong-type', 'keep-local'),
     ).rejects.toThrow('后台文件身份不唯一或已变化');
-    expect(await f.base.getNode(f.project, 'wrong-type')).toMatchObject({ fileType: 'api' });
+    expect(await f.base.getNode(f.project, 'wrong-type')).toMatchObject({ docType: 'api' });
     expect(await f.adapter.listSyncRecoveryBackups(f.project)).toEqual([]);
     expect(f.commits).toEqual([]);
   });
@@ -1080,7 +1080,7 @@ describe('workspace recovery and causal acknowledgments', () => {
     );
     await f.base.putFileSyncState(f.project, {
       fileId: 'alias',
-      fileType: 'page',
+      docType: 'page',
       remoteId: 'draft',
       status: 'conflict',
       localRevision: 1,
@@ -1090,7 +1090,7 @@ describe('workspace recovery and causal acknowledgments', () => {
       {
         projectId: f.project,
         fileId: 'alias',
-        fileType: 'page',
+        docType: 'page',
         remoteId: 'draft',
         syncStatus: 'pending',
       },

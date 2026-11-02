@@ -17,6 +17,7 @@ import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.ArtifactIdentity;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.page.po.PageDefine;
@@ -64,6 +65,7 @@ public class ModuleManagerImpl implements ModuleManager {
 
     @Override
     public MenuSnapshot getMenuSnapshot(String applicationId) {
+        applicationId = ArtifactIdentity.normalize(applicationId);
         List<ModuleInfo> modules = new ArrayList<>();
         for (ModuleInfo module : moduleInfoDao.listModulesByApp(applicationId, false)) {
             if (applicationId.equals(module.getApplicationId()) && "O".equals(module.getModuleType())) {
@@ -100,13 +102,15 @@ public class ModuleManagerImpl implements ModuleManager {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public MenuSnapshot mutateMenus(String applicationId, MenuMutationRequest request, UserInfo currentUser) {
+        applicationId = ArtifactIdentity.normalize(applicationId);
         projectWriteGateManager.requireScope(applicationId, ProjectWriteGateManager.WriteMode.CONTENT);
         if (request == null || StringUtils.isBlank(request.getExpectedFingerprint())) {
             throw menuError("error.menu.invalid_mutation");
         }
         List<JSONObject> creates = request.getCreates() == null ? List.of() : request.getCreates();
         List<JSONObject> updates = request.getUpdates() == null ? List.of() : request.getUpdates();
-        List<String> deletes = request.getDeleteModuleIds() == null ? List.of() : request.getDeleteModuleIds();
+        List<String> deletes = request.getDeleteModuleIds() == null ? List.of()
+                : request.getDeleteModuleIds().stream().map(ArtifactIdentity::normalize).toList();
         if (creates.size() + updates.size() + deletes.size() > MAX_MENU_MUTATIONS) {
             throw menuError("error.menu.invalid_mutation");
         }
@@ -154,7 +158,7 @@ public class ModuleManagerImpl implements ModuleManager {
             }
         }
         for (String id : deletes) {
-            if (!validMenuId(id) || !identities.add(id) || !original.containsKey(id)) {
+            if (StringUtils.isBlank(id) || !identities.add(id) || !original.containsKey(id)) {
                 throw menuError("error.menu.invalid_identity");
             }
             after.remove(id);
@@ -177,27 +181,26 @@ public class ModuleManagerImpl implements ModuleManager {
             throw menuError("error.menu.invalid_mutation");
         }
         Object id = patch.get("moduleId");
-        if (!(id instanceof String text) || !validMenuId(text) || applicationId.equals(text)
+        if (!(id instanceof String)) throw menuError("error.menu.invalid_identity");
+        String text = ArtifactIdentity.normalize((String) id);
+        if (StringUtils.isBlank(text) || applicationId.equals(text)
                 || !identities.add(text)
-                || (patch.containsKey("applicationId") && !applicationId.equals(patch.get("applicationId")))
+                || (patch.containsKey("applicationId") && (!(patch.get("applicationId") instanceof String)
+                    || !applicationId.equals(ArtifactIdentity.normalize(patch.getString("applicationId")))))
                 || (patch.containsKey("moduleType") && !"O".equals(patch.get("moduleType")))) {
             throw menuError("error.menu.invalid_identity");
         }
         return text;
     }
 
-    private static boolean validMenuId(String id) {
-        return StringUtils.isNotBlank(id) && id.equals(id.trim()) && id.length() <= 32;
-    }
-
     private void applyMenuPatch(ModuleInfo module, JSONObject patch) {
-        if (patch.containsKey("preModuleId")) module.setPreModuleId(menuString(patch, "preModuleId", true));
+        if (patch.containsKey("preModuleId")) module.setPreModuleId(menuIdentity(patch, "preModuleId"));
         if (patch.containsKey("moduleName")) {
             String name = menuString(patch, "moduleName", false);
             if (StringUtils.isBlank(name)) throw menuError("error.menu.invalid_mutation");
             module.setModuleName(name);
         }
-        if (patch.containsKey("pageCode")) module.setPageCode(menuString(patch, "pageCode", true));
+        if (patch.containsKey("pageCode")) module.setPageCode(menuIdentity(patch, "pageCode"));
         if (patch.containsKey("iconUri")) module.setIconUri(menuString(patch, "iconUri", true));
         if (patch.containsKey("isInToolbar")) {
             Object visible = patch.get("isInToolbar");
@@ -219,6 +222,12 @@ public class ModuleManagerImpl implements ModuleManager {
                 throw menuError("error.menu.invalid_mutation");
             }
         }
+    }
+
+    private String menuIdentity(JSONObject patch, String key) {
+        Object value = patch.get(key);
+        if (value != null && !(value instanceof String)) throw menuError("error.menu.invalid_mutation");
+        return StringUtils.trimToNull(ArtifactIdentity.normalize((String) value));
     }
 
     private String menuString(JSONObject patch, String key, boolean nullable) {
@@ -266,13 +275,13 @@ public class ModuleManagerImpl implements ModuleManager {
 
     @Override
     public ModuleInfo createModule(ModuleInfo moduleInfo, UserInfo currentUser) {
+        normalizeModuleIdentity(moduleInfo);
         if (StringUtils.isBlank(moduleInfo.getApplicationId())) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.611.application_id_blank"));
         }
-        if ("C".equals(moduleInfo.getModuleType()) || "A".equals(moduleInfo.getModuleType())
-                || StringUtils.equals(moduleInfo.getModuleId(), moduleInfo.getApplicationId() + "_files")
-                || StringUtils.equals(moduleInfo.getModuleId(), moduleInfo.getApplicationId() + "_flow")) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能创建内部模块；通用模块由应用初始化创建");
+        if ("C".equals(moduleInfo.getModuleType()) || "A".equals(moduleInfo.getModuleType())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.module_type_create_forbidden"));
         }
         moduleInfo.setPageCode(validatePageBinding(moduleInfo.getApplicationId(), moduleInfo.getPageCode()));
         ModuleInfo existing = StringUtils.isBlank(moduleInfo.getModuleId()) ? null
@@ -292,6 +301,7 @@ public class ModuleManagerImpl implements ModuleManager {
 
     @Override
     public void deleteModule(ModuleInfo moduleInfo) {
+        moduleInfo.setModuleId(ArtifactIdentity.normalize(moduleInfo.getModuleId()));
         if ("C".equals(moduleInfo.getModuleType())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "通用模块不能删除");
         }
@@ -309,11 +319,12 @@ public class ModuleManagerImpl implements ModuleManager {
 
     @Override
     public ModuleInfo getModuleById(String moduleId) {
-        return moduleInfoDao.getModuleById(moduleId);
+        return moduleInfoDao.getModuleById(ArtifactIdentity.normalize(moduleId));
     }
 
     @Override
     public void updateModuleInfo(ModuleInfo dbModuleInfo, ModuleInfo moduleInfo, UserInfo currentUser) {
+        normalizeModuleIdentity(moduleInfo);
         if (StringUtils.isNotBlank(moduleInfo.getApplicationId())
                 && !StringUtils.equals(dbModuleInfo.getApplicationId(), moduleInfo.getApplicationId())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "模块不能移动到其他应用");
@@ -343,9 +354,15 @@ public class ModuleManagerImpl implements ModuleManager {
     }
 
 
+    private static void normalizeModuleIdentity(ModuleInfo module) {
+        module.setModuleId(ArtifactIdentity.normalize(module.getModuleId()));
+        module.setApplicationId(ArtifactIdentity.normalize(module.getApplicationId()));
+        module.setPreModuleId(ArtifactIdentity.normalize(module.getPreModuleId()));
+    }
+
     /** Menu pageCode is an artifact ID, never a workspace node ID or a path. */
     private String validatePageBinding(String applicationId, String pageCode) {
-        String id = StringUtils.trimToNull(pageCode);
+        String id = StringUtils.trimToNull(ArtifactIdentity.normalize(pageCode));
         if (id == null) {
             return null;
         }

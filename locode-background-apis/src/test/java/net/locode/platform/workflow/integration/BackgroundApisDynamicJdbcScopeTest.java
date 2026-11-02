@@ -14,7 +14,7 @@ import net.locode.platform.resource.service.DataSchemaService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaObjectService;
 import net.locode.platform.resource.transaction.*;
-import net.locode.platform.resource.vo.ColumnSchema;
+import net.locode.platform.resource.dto.ColumnSchema;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.CachedDataSupplier;

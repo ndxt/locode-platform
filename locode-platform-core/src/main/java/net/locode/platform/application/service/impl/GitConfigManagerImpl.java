@@ -99,8 +99,7 @@ public class GitConfigManagerImpl implements GitConfigManager {
         result.setConfigVersion(GitConfigValidator.CONFIG_VERSION);
         result.setConfigRevision(String.valueOf(app.getGitConfigRevision()));
         result.setEnabled(config.getBooleanValue("enabled")); result.setRepositoryUrl(config.getString("repositoryUrl"));
-        result.setAuthType("TOKEN"); result.setDevelopmentBranch(config.getString("developmentBranch"));
-        result.setReleaseBranch(config.getString("releaseBranch")); result.setTagPrefix(config.getString("tagPrefix"));
+        result.setAuthType("TOKEN");
         result.setAuthorName(config.getString("authorName")); result.setAuthorEmail(config.getString("authorEmail"));
         result.setHasCredential(StringUtils.isNotBlank(config.getString("tokenCiphertext")));
         return result;

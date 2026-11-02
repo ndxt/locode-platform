@@ -1,266 +1,106 @@
-# Live MCP Progressive Workflow
+# Live artifact work
 
-Use this workflow for ordinary live MCP creation of a multi-file Locode business capability. Its
-goal is to expose useful progress after every committed folder or file while keeping static ids and
-cross-file references stable.
+Use the tools needed for the requested result. Reuse current context, source documents and user
+decisions; read another reference when a contract is missing or unclear, not to complete a reading
+checklist. A small edit does not require application discovery or a full delivery pipeline.
 
-For explicitly delegated long or multi-stage work, also follow `durable-task-workflow.md`: use
-the original session, read the next task's materials and preserve actual tool receipts. Update
-ordinary Markdown progress at agreed points when assigned; no plan binding or automatic progress
-projection is required. Embedded plans and notes use normal workspace Read/Edit/save and native
-readback: reuse the actual saved ID/type and compare complete remote source. The artifact commit
-sequence below does not require committing an already synchronized note again.
-Before `Edit`, use workspace `Read` for the complete file in the current run; remote `file_read`
-is backend evidence and does not satisfy the host's read guard.
+## Scope and dependencies
 
-For external MCP authentication, a PAT (`loc_pat_...`) remains valid until its own expiry or
-revocation, subject to the real user's status; browser logout does not revoke it. The backend
-stores PAT secret hashes and metadata alongside Session storage: Session Redis when
-`framework.session-redis.enabled=true`, or a separate table in the existing Session H2 file
-database when `false`. PATs are not browser Session records. A storage change does not transfer
-credentials between stores; diagnose authentication failures before resuming uncertain writes.
+- Resolve the actual application, module and existing target before changing it. Use `context_get`
+  for missing project context and `file_search` for unknown targets; a known ID can be read directly.
+  Complete discovery pagination only when the task needs the complete matching set.
+- Preserve native IDs and unrelated edits. Allocate a new ID when a new target needs one, and use
+  actual stable IDs in references. See `artifact-identity.md` for document-specific identity fields.
+- Reuse existing folders and naming conventions. Create a folder only when the requested output
+  needs it; a business capability does not require a new directory or a fixed artifact set.
+- Follow real dependencies, not a universal API → form → list → menu order. Independent targets may
+  be prepared, read, checked or saved together within the advertised tool limits. Dependent runtime
+  work waits for the required saved/published target. A failure blocks its consumers, not other work.
 
-Follow the developer's complete current assignment. Save actual progress and continue the next
-dependency-ready work in the same run; a successful file cycle, todo update or internal persistence
-does not pause execution. Do not add a fixed number of files or diagnostic attempts as a stopping
-boundary. Respect an explicitly requested pause, actual permission decision and runtime limit,
-retaining the remaining work and original uncertain receipts. Historical ledger entries do not
-expand or block an unrelated new assignment; consult them only for the affected targets.
+## Save through the active transport
 
-## 1. Freeze Scope And Stable Ids
+### Embedded workspace
 
-1. Call `context_get` for the module index and full artifact counts. A business folder is not a
-   business module. When the authorized scope needs a new module, allocate one stable 22-character
-   ID, preview `module_create`, then confirm creation with exactly that ID and independently read
-   the returned module. This creates an ordinary module only, not a menu or permission grant.
-   Resolve uncertain writes by the same ID; never allocate another ID to retry. Load application/module
-   requirements with includeDescriptions:true, optionally moduleId. For one selected module,
-   file_search accepts its exact native moduleId combined with query/fileType by AND. Enumerate
-   pages using nextOffset while hasMore with the same filters; read selected files with file_read.
-   A module-filtered total covers that module only. Neither a compact index nor
-   its first page is the complete task denominator. Record user-confirmed capability scope before writing.
-2. Follow `artifact-identity.md` to allocate the confirmed scope's new document targets and build
-   a key-to-id map before the first commit. Keep local graph nodes separate from backend identities;
-   preserve existing targets. Allocate added scope separately without changing the stored map.
-3. Reuse that map in every API, page, flow, and menu reference. Never regenerate an id merely
-   because its file is committed later.
-4. Treat an existing target id or path as an overwrite boundary. Read and diff it, then obtain
-   explicit confirmation before replacing it.
+Ordinary `Write`/`Edit` queues native draft synchronization. Use the save acknowledgement and
+available native receipt for that revision. Pending, failed or unknown synchronization is not saved;
+recover its original outbox operation rather than staging or writing the same content again.
 
-## 2. Commit One Capability Folder
+Read the current workspace file before `Edit` when its read/CAS guard requires it. A backend
+`file_read` does not populate that guard. Do not add a workspace reread after every successful save
+merely to run the same proof chain again.
 
-Process capabilities one at a time. For each capability, create only its business folder first:
+When independent native readback is requested, saving is uncertain, or content/ownership needs
+verification, use `file_read` on the saved ID and compare the relevant complete content. Reuse an
+already observed native readback for the same version; do not reread it for a task-list update.
+Use a tree read when location or membership is in question, not after every file by default.
 
-1. Use `file_tree_list` with a narrow `pathPrefix` to verify that the target folder does not already exist. Results contain one flat `nodes` page (default 50, max 100), preserving `parentId`, `path`, stable `id` and `remoteId`. Follow `nodePage.nextOffset` with the same filter and `expectedRevision` from `workspaceSync.revision`; restart at offset 0 if that revision changes. A missing match in one page does not establish absence. If it exists, reuse
-   it only when it is already inside the confirmed scope; do not issue a duplicate `mkdir`.
-2. Call `file_operation_validate` with one `mkdir` operation.
-3. Call `file_operation_stage` with that same single operation.
-4. Call `file_operation_commit` only when the current scope is authorized.
-5. Require the commit result to have `status: "completed"` and a non-empty `revision`. Call
-   `file_tree_list`, require its workspace revision to reflect that commit, and find the directory
-   node at the expected path. Only then start files in that directory.
+Artifact `stage`/`commit` is for a proposal that actually needs that transaction. It is not a flush
+or a second save for content already synchronized by the workspace. Embedded artifact tools use
+their advertised `paths` input; do not pass an external inline envelope to them.
 
-Do not combine ordinary capability folders into one operation batch. If folder creation fails,
-block every file owned by that capability. Continue with an unrelated capability only when it has
-no dependency on the failed folder.
+Ontology edits use the ordinary workspace route; artifact batches do not accept ontology. New
+typed plans use `mcp__locode_plan_host__create_plan`; ordinary Markdown Write defaults to a requirement
+document. Keep an existing document's stored type and identity.
 
-## 3. Commit APIs One File At A Time
+### External MCP or an artifact transaction
 
-Create the entity's query, detail, save, delete, and other required APIs before pages that reference
-them. For each API, pass exactly one file by one of these mutually exclusive transports:
+Use the advertised `artifacts`, or trusted-project `localFiles` when configured. Do not combine
+those transports or send virtual paths to local filesystem tools. File paths cannot escape the
+configured root. The tool schema owns the supported file types and batch size.
 
-- Embedded editor: write the file first, then use `paths: ["/workspace/module/file.api.json"]`.
-  Do not send inline JSON to embedded artifact tools.
-- External MCP: `artifacts: [artifact]`; or
-- `localFiles: [{ path }]` in an external stdio session only when
-  `LOCODE_MCP_LOCAL_ARTIFACT_ROOT` was explicitly configured to the trusted project root.
+Prepare the actual proposal with `artifact_stage`, then commit its returned stage within the
+authorized scope. `artifact_validate` and `artifact_diff` are useful diagnostics/review tools,
+not mandatory preliminary calls for every save. Stage snapshots the content and original project
+generation; changed intent needs a new reviewed stage rather than editing the frozen request.
 
-For embedded PageSchema pages, an intended module owner is authored as the complete workspace
-JSON's root `moduleId`. The existing `paths` hydration reads `content.moduleId` into the artifact's
-outer `moduleId`; do not pass `artifacts`, an inline body, or a new ownership argument to the
-embedded tool. Stage the saved file by its path, then commit that stage. The draft adapter also
-retains the root field in `pageDefinition`; it does not remove it from the body. Confirm the actual
-owner with fresh `file_read` raw outer `moduleId`, independently of the body or a commit echo.
-No synchronization of other embedded editor/media copies is required. External stdio callers
-instead use their advertised artifact envelope's outer `moduleId`; that input contract does not
-apply to the embedded editor. Workflow ownership remains in `attrs.moduleId`, not the page root.
+Check the actual commit status and per-target identity/result. An aggregate success message is
+not evidence for a failed member. Use an existing observed native receipt/readback instead of
+requiring another tree/read/validate/diff cycle. If the result does not establish the needed fact,
+read that fact once. A saved draft is not automatically published or business-tested.
 
-Embedded V2 database design updates use one explicit
-`paths: [{path:"/workspace/module/design.db.json",fileId:"<selected actual docId>",docType:"tableDesign"}]`.
-The path and native document identity must match; resourceId and graph.id cannot replace that
-choice. Preserve complete design content and let the canonical service retain and check the
-actual module owner. The normal selected-draft/parent/CAS gates still apply. This document
-operation does not save F_TABLE_STRUCT, publish tables or authorize DDL/DML.
+## Checks and runtime work
 
-In external stdio sessions, write large JSON artifacts below that trusted root and prefer `localFiles`. Use a
-root-relative path, never `..`, a symbolic link, a home-directory escape, or a system temporary
-directory. React Page paths also include `codePageUseCase`. Do not combine `artifacts` and
-`localFiles` in one call. Run the first three calls with the same single file and transport, then
-commit the returned stage:
+Choose checks for the changed behavior. Reuse a matching recipe, example or current canonical
+contract; do not read each one solely because it is linked. Structural diagnostics are advisory,
+and neither a warning nor a missing diagnostic call is a separate save/publication gate.
 
-1. `artifact_validate`
-2. `artifact_diff`
-3. `artifact_stage`
-4. `artifact_commit`
+Group independent ordinary `Read` calls and independent native `file_read` calls in one assistant
+turn. Each `file_read` is single-target; do not invent a `paths` argument. Related artifacts can use
+one `artifact_validate` call through its existing array input. Keep each target's identity and
+version distinct. Batch support does not imply cross-resource atomicity.
 
-`artifact_diff` returns complete change counts and a bounded page (default 25, maximum 100) of
-paths with typed value previews. It does not echo full nested documents or long source strings.
-Use `file_read` only for the source needed for review. To inspect another page, repeat the same
-file inputs with `offset:nextOffset` and `expectedSnapshots:[{baseDigest,proposedDigest}]` in the
-same artifact order. If either compared content changed, restart at offset 0. These comparison
-digests do not prove native publication or runtime acceptance. `baseReadback:"unavailable"` and
-`changed:null` mean the baseline is unknown, not that the artifact is new; resolve the read error
-and existing identity before deciding to create or replace it. No later stage is a substitute for
-that readback.
+Native file-problems tools may navigate the shared editor: serialize competing navigation. Consume
+all same-version pages when complete diagnostics are requested or claimed; partial/stale reports
+do not prove a complete or empty report. This does not serialize unrelated reads or generation.
 
-`artifact_stage` snapshots the resolved bytes and content hash. If the local source changes after
-staging, discard that assumption and run validate, diff, and stage again; the existing stage will
-not silently change.
-It also freezes the original project generation. Dispatch never fetches a newer generation to
-authorize an old stage; a missing prepared request requires reviewing and staging again.
+Run only the authorized business checks. Draft APIs can use `gateway_run mode:"draft"`; publication
+is needed for a published entry point, not for every draft test. Use the API's actual method and
+body/query contract. Report actual HTTP/business results and uncertain effects; static validity,
+publication and runtime acceptance are different facts.
 
-Advance only when the current call succeeds. After every `artifact_commit`, require all of these
-postconditions before advancing:
+For an authorized release, use the owning publication tool's preview/confirm contract. The preview
+and digest protect the reviewed version; an already authorized operation does not need another
+human permission question. Reuse unchanged matching publication evidence. DB DDL, menus, ontology
+and React pages retain their own actual tool contracts.
 
-1. The result has `status: "completed"` and a non-empty `revision`.
-2. `committed` contains exactly the current preallocated `fileId`, not merely a same-named file.
-3. Record the returned `published` flag. The workspace commit saves drafts and currently returns
-   `published: false`; this is a successful draft commit, not a release. Dependent drafts may use
-   the verified artifact identity. Before runtime acceptance, publish the reviewed dependencies
-   through `artifact_publish` below and verify permissions separately.
-4. A fresh `file_tree_list` reports the commit revision and contains the corresponding file node,
-   whose remote/file id and location match the frozen id map and intended business folder.
-5. `file_read(fileId)` returns the authoritative remote artifact, and its id/content matches the
-   artifact just committed. Compare semantic parsed content rather than formatting alone.
+## Authorization and recovery
 
-An API failure or failed postcondition blocks pages that reference that API, but it does not erase
-APIs already committed.
+The user's requested scope authorizes its normal creation, edits and tests. Reuse that authorization;
+do not ask again merely because a target already exists or a tool has a confirmation field. Ask
+when a material choice or destructive/scope-expanding action is not covered by the instruction.
 
-### Publish A Saved Dependency
+Preserve CAS, tenant/application/module ownership and project-generation checks. A conflict needs
+the current target and the retained intent reviewed; do not fetch a new token just to resend stale
+content. A missing common-module binding is not repaired by inventing an ID from applicationId.
 
-For saved API, PageSchema, mobile and workflow drafts, call `artifact_publish` with the exact native
-`fileId` and `fileType`. The default is read-only: it reads native publication status, validates
-the saved draft, rereads its version, and returns `status.draftDigest` and `contentRevision`.
-First settle local pending/conflict/recovery changes and independently confirm the saved content;
-this tool cannot publish an unsaved local proposal. Stage/commit never publish.
+For an unknown commit, retain its stage, operation/transaction IDs and original generation. Read
+the original operation receipt; unknown, denied or mismatched evidence does not authorize a
+replacement POST or new ID. Use `artifact_resolve_uncertain` only through its advertised recovery
+contract; it does not replay the write. Other writes follow their owning tool's recovery contract.
+Retry a read when the write succeeded but refresh failed. Do not blindly replay publication or
+other uncertain writes, clear recovery storage, or alter pending flags.
 
-Within the user's authorized release scope, confirm the reviewed preview with
-the returned `nextAction.input` when `nextAction.kind` is `confirm_publish`; it contains
-`confirmPublish:true` and the exact reviewed `expectedDraftDigest`. Do not repeat an unchanged
-preview or save an already saved draft to advance publication. `nextAction.kind: none` means the
-current validated draft is already published. A failure supplies no confirmation action.
-The backend checks that
-digest atomically; the tool makes one publish request and independently rereads the native status.
-Require `ok:true`, `readback:"observed"`, `status.status:"published"` and matching draft/published
-digests. A lost acknowledgment can be reconciled by that fresh state, but an unknown/mismatched
-readback remains unfinished: read before another write, never replay blindly. An already matching
-published version returns without a POST. Runtime acceptance and permission checks remain separate.
-Once this native publication readback matches, use its compact receipt; do not reread the complete
-draft solely to prove publication. `file_read.publishTime` is not digest-matching publication evidence.
-Read full content again for a new edit, observed version drift, or unresolved content/readback.
-Workflow publication checks a runnable native version and semantic content across generated runtime IDs.
-This tool does not publish ontology or React-source drafts; follow their own release contracts.
-
-## 4. Commit Form And Detail Pages
-
-After their required APIs succeed, create the form page and detail page independently. Run the same
-single-file `artifact_validate` -> `artifact_diff` -> `artifact_stage` -> `artifact_commit` cycle
-and all commit/tree/read-back postconditions for each page. A form or detail failure blocks a list
-page that embeds or navigates to it.
-
-## 5. Commit The List Page
-
-Create the list page only after its query and row-action dependencies, including referenced form
-and detail pages, have succeeded. Run the same single-file validation, diff, stage, and commit cycle.
-Verify that every referenced id still equals the frozen id map before committing, then require all
-commit/tree/read-back postconditions before creating the menu.
-
-## 6. Commit The Menu Entry
-
-Create the visible menu entry only after its target list, todo, or dashboard page succeeds. In live
-backend mode, a menu is a ModuleInfo record rather than an artifact file:
-
-1. Call `menu_list` as the current-state/diff baseline.
-2. Call `menu_validate` with only the current entry operation.
-3. Call `menu_stage` with that same operation.
-4. Call `menu_commit` when the current scope is authorized.
-
-Do not create a menu that points to a failed or uncommitted page. In offline mode, update the single
-root `菜单.menu.json` only after its target pages exist and use the offline file review/write flow.
-
-## Authorization Boundaries
-
-An explicit user instruction to create the currently described capabilities is standing
-authorization only for committing their enumerated new folders, files, supported artifact
-publication, and new menu entries. Do not interrupt the progressive sequence for a redundant
-confirmation before every new file.
-
-Pause and ask for explicit confirmation when an operation would:
-
-- delete a file, folder, menu, or other existing object;
-- overwrite or replace an existing target id/path;
-- move, rename, or otherwise mutate an existing object outside the agreed creation steps; or
-- expand to a capability, artifact, menu, or application outside the confirmed scope.
-
-Do not infer authorization for database publication, schema replacement, production data writes,
-or another high-risk operation that was not explicitly included in the confirmed scope. Route an
-explicitly requested database operation through `locode-db` and its own preview/confirmation rules.
-
-## Failure And Resume
-
-- Distinguish synchronization failures from content conflicts. A rejected module or malformed
-  draft is not resolved by choosing "keep local" or "accept remote" alone. Read the returned
-  file identity, error code and recovery guidance before retrying; retain both local and remote
-  content until the user has chosen how to resolve an actual content difference.
-- For `WORKSPACE_COMMIT_UNCERTAIN` / `recovery: "read-before-retry"`, the server may already
-  have committed. Keep the original `stageId`, operation/transaction IDs and frozen request.
-  Read its native operation receipt and original file identity first. Reinvoking this stage
-  reads the receipt without another POST; an unknown, denied or mismatched receipt does not
-  prove absence and remains unresolved. Its original generation must match alongside application,
-  operation and transaction identities, even after a newer session observes a project replacement.
-  Never replay a confirmed write or allocate replacement IDs.
-- For one new, unpublished API whose original stage remains uncertain, use
-  `artifact_resolve_uncertain` with that exact stageId. Its default only reads the original
-  operation outcome. If resolution is authorized, `confirmResolve:true` asks the native resolver
-  to prove absence under the original generation and permanently fence the old operation; it
-  never replays commit or writes the draft. Only exact durable `not-committed` proof and matching
-  independent readback close the stage as `closed-not-committed`. Missing objects or receipts
-  alone are not proof. Unknown, denied, unsupported or mismatched outcomes retain the freeze.
-  After an uncertain resolver response, later calls only read the original outcome, not another
-  POST. Never edit stage files, change their prepared request/generation, fabricate receipts or
-  create a replacement stage to bypass uncertainty. After proven closure, read current state,
-  diff and review the retained content before staging a new intent with the same resource ID.
-- For `PROJECT_GENERATION_CHANGED`, preserve the original request, content and identities. Review
-  in a new project session before preparing new writes; fetching a newer generation only to resend
-  older content bypasses the protection and is prohibited.
-- For `WORKSPACE_STAGE_STALE` / `recovery: "read-diff-restage"`, the rejection is confirmed.
-  Read the latest tree and remote draft, compare with the retained staged content, and resolve
-  the difference before validating, diffing and staging again with the original `fileId`.
-  Repeating the old stage cannot repair a confirmed version conflict.
-- Resolve permission-module errors from the current application's native module records and the
-  existing artifact's verified owner. Common/default API and ontology scopes use the single
-  moduleType `C` record's stored moduleId; missing or multiple records block the binding. Do not
-  synthesize aliases or derive an ID from applicationId, and do not reject or replace a stored C
-  identity because it differs from the new-application generation rule. applicationId and moduleId
-  are at most 32 characters. New flows still require an explicit business module. A business folder
-  path is not module ownership. Inspect the committed receipt and independently read back ownership.
-- Stop the failed dependency branch immediately; do not stage or commit artifacts that reference a
-  failed or missing dependency.
-- Treat a missing/mismatched revision, tree node, `published` flag, or `file_read` content as a
-  unresolved save even when the commit call itself returned without an error.
-- Preserve every successfully committed folder and file. Do not perform automatic rollback,
-  deletion, or compensating overwrite.
-- Report the confirmed saved results, the failed artifact, and the blocked dependents. Continue
-  independent authorized work; recover the affected artifact with its original frozen ids when resolved.
-- Independent branches may continue only when their ids, folders, and references do not depend on
-  the failed branch.
-
-## Explicit Batch Or Migration Compatibility
-
-The progressive workflow is the default for ordinary creation, including requests that happen to
-contain many files. It does not change the MCP protocol: batch arrays remain supported.
-
-When the user explicitly requests a batch, bulk migration, or atomic migration review, group
-multiple folders, artifacts, or menu operations as supported by the relevant tools. Keep stable ids,
-dependency validation, overwrite/delete confirmations, and staged review intact. Do not infer batch
-mode merely from the number of requested files.
+Keep confirmed results and continue independent authorized work. Respect cancellation and actual
+runtime limits. Progress documents are ordinary outputs when assigned; failure to save one does
+not undo saved business artifacts or require their regeneration. State the remaining work and the
+specific evidence still missing without forcing another per-file workflow or confirmation cycle.

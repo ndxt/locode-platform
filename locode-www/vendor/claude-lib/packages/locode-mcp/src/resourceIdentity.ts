@@ -1,8 +1,8 @@
 /** Resolve workspace aliases using metadata only. Names and paths are not identities. */
 export function resolveWorkspaceArtifactId(
-  nodes: readonly { id: string; type: string; remoteId?: string; fileType?: string }[],
+  nodes: readonly { id: string; type: string; remoteId?: string; docType?: string }[],
   reference: string,
-  fileType?: string,
+  docType?: string,
 ): string {
   const matches = nodes.filter((node) => node.id === reference || node.remoteId === reference);
   if (
@@ -10,10 +10,12 @@ export function resolveWorkspaceArtifactId(
       (node) =>
         node.type !== 'file' ||
         !node.remoteId ||
-        (fileType &&
-          node.fileType !== fileType &&
-          !(['page', 'mobile', 'react-page'].includes(fileType) &&
-            ['page', 'mobile', 'react-page'].includes(node.fileType ?? ''))),
+        (docType &&
+          node.docType !== docType &&
+          !(
+            ['page', 'mobile', 'react-page'].includes(docType) &&
+            ['page', 'mobile', 'react-page'].includes(node.docType ?? '')
+          )),
     )
   ) {
     throw new Error('Resource reference type does not match the workspace artifact.');

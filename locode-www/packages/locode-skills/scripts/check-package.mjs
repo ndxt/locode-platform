@@ -1,9 +1,11 @@
 import { existsSync } from 'node:fs';
 import { workflowLayoutContract } from './workflow-layout-contract.mjs';
 import { ontologyValidationContract } from './ontology-validation-contract.mjs';
+import { documentValidationContract } from './document-validation-contract.mjs';
 
 await workflowLayoutContract();
 await ontologyValidationContract();
+await documentValidationContract();
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {

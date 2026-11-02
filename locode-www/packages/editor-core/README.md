@@ -7,6 +7,20 @@ IndexedDB 实现在同一事务内核对代数、完整旧状态、目标队列�
 提交前可同步执行宿主编辑状态守卫；新 localRevision 使旧读者的 CAS 失效。
 调用方的独立关联数据库无法参加该事务时，可随基线记录修复标记，显式完成关联元数据后再清除。
 
+原子保存以 VFS 返回的实际正文确认 session 基线；存储层归一化的内容同步回编辑器。
+保存期间的同正文回显不产生新修改，真正的新输入仍保持 dirty。归一化回显不清除撤销历史，
+不同正文的外部变化仍走原冲突检查。
+
+`RendererDocumentProvider.save()` 仅等待渲染器的保存前准备；`notifySaved(content)`
+才确认实际持久化正文并通知 `onDidSave`。只有工作正文与保存正文相同时清除 dirty 镜像；
+保存失败和保存期间的新编辑保持未保存。页面和移动页面的保存回执同样先同步实际正文，
+再更新状态，避免旧 schema 回写 session。
+
+工作区提交回执可以携带后台实际保存的表设计正文。`acknowledgeWorkspaceCommit` 在同一
+IndexedDB 事务中记录真实基线和摘要，并且仅当原保存的本地修订仍为当前修订时更新正文、
+节点及检索索引；较新的本地正文不被替换。迟到的旧远端修订不能回退正文或基线，已打开的
+标签继续通过现有文件变更通知和未保存会话保护接纳内容，不强制覆盖编辑缓冲。
+
 ## 这个包负责什么
 
 - `EditorState` / `EditorStateSnapshot`
@@ -91,13 +105,17 @@ IndexedDB 实现在同一事务内核对代数、完整旧状态、目标队列�
 
 ## 同步状态元数据
 
+`isWorkspaceSyncedDocType` 统一同步正文、版本比较与可恢复新草稿的文件类型范围。`inspectSyncRecovery` / `inspectSyncRecoveries` 的 `localOnly` 只查看本地持久正文；检查返回的 `localContent`、`remoteContent`、`localContents` 是可复用的临时结果，不写入状态仓库。正文缺失与有效空字符串分开表示，执行恢复时仍需最终 CAS。
+
 `WorkspaceFileSyncState.pendingChange` 区分目录变更（`metadata`）与正文草稿变更（`content`）。旧版待同步记录缺少该字段时按正文处理；排序或移动不能降级已有正文修改。IndexedDB 在同一事务读取、修改目录并为真正变化的节点增加 revision，重排兄弟节点只记录排序值实际变化的节点；目录后代路径随父目录更新，不产生正文修改。文件重命名与正文保存标记为 `content`，并保留已有冲突／恢复保护；确认同步只清理与回执 revision 一致的标记，不清除并发的新修改。
 
 `putOutboxRecordIfCurrent` 将待发送任务与本地 revision 校验放入同一事务，拒绝过期或已被队列覆盖的版本，防止旧草稿晚于新草稿入队。未缓存正文可在纯目录变更期间按远端正文 revision 加载，加载只补齐正文缓存与基线，不清理待同步目录信息；正文编辑与冲突／恢复状态继续禁止远端覆盖。
 
 自动替换已拒绝的同步草稿复用 `applyWorkspaceRecovery`，使用 `expectedFileStates` 和 `expectedConflicts` 在事务内复核完整同步基线/状态及冲突。恢复备份的 `reason: rejected-replaced` 保留被拒绝及被新版本覆盖的完整 Outbox 请求，当前本地正文不重写；任一检查或备份失败都保留原队列。
 
-标签页保存会在支持版本读写的 VFS 上核对 `persistedContent` 与当前正文，再用同次读取的 `localRevision` 做原子 CAS。跨标签页更新不能仅凭最新远端版本覆盖陈旧会话；冲突保留未保存内容与历史，并发出 `file:externalConflict` 供宿主打开同步恢复。`tab.reloadFromVfs` 在异步读取前后复核会话与 dirty 状态；调用方可用 `expectedSessionRevision` 和 `expectedSessionDirty` 保护重载和关闭操作，强制重载也遵守显式守卫。dirty 守卫覆盖渲染器先报告编辑状态、尚未提交新正文而版本号未变的窗口。
+标签页保存会在支持版本读写的 VFS 上核对 `persistedContent` 与当前正文，再用同次读取的 `localRevision` 做原子 CAS。跨标签页更新不能仅凭最新远端版本覆盖陈旧会话；冲突保留未保存内容与历史，并发出 `file:externalConflict` 供宿主打开同步恢复。`tab.reloadFromVfs` 在异步读取前后复核会话身份与工作正文；调用方用 `expectedSessionContent` 保护重载和关闭操作，强制重载也不会覆盖等待期间新增的正文。修订计数变化、相同正文回显或 dirty 镜像变化不构成新编辑。渲染器在修改正文时须同步 `replaceDocument`，不能仅报告 dirty 而把新正文留在私有状态。
+
+`WORKSPACE_SESSION_STALE` 的显示信息包含文件路径、会话基线冲突原因及比较/导出下一步，不再将所有冲突都归因于其他标签页。错误码、事件与保存保护不变；语言切换仅重新投影提示，不重放保存或修改工作副本。
 
 IndexedDB v3 为 Outbox 和冲突提供不含正文的元数据镜像，以及按 ID 读取完整记录的可选能力。
 
@@ -111,6 +129,10 @@ IndexedDB v3 为 Outbox 和冲突提供不含正文的元数据镜像，以及�
 ## 局部 schema 修改与引用共享
 
 `patchSchemaNodeProps/Children/Events/EventMeta/Style/Logic/Columns` 沿 `treeId` 复制变化路径；未修改子树保持引用，内容相同返回原 schema。路径覆盖 body、dialogs、children、slots、props 内嵌节点及 columns 的 render/editRender。调用方应将 schema 视为不可变数据，撤销快照可共享未变化分支。节点添加、删除和移动继续使用原有算法。
+
+页面文件只要求正文可作为 JSON 对象承载；打开、替换、恢复和保存不再检查定义必填或节点结构，
+这些问题由 schema `validateDocument` 统一报告。为支持实际组件选择，加载时仍为缺少 `id` 属性的
+组件生成稳定 ID；已有的显式 ID 原样保留，包括重复值和空白值，不能自动修复或掩盖问题。
 
 ### 外部写入后的同步
 
@@ -136,11 +158,17 @@ VFS 可选提供 `inspectRemoteFileRecovery` / `recoverRemoteFiles`，由后端�
 保存已关闭或已切换的文件不会替换当前编辑器内容。批量领域操作可逐文件调用现有
 `tab.saveFile`，无需激活对应标签页。
 
+异步同步回执修正表设计来源快照时，同一确认事务在现有 metadata 中仅记录该文件当前一次
+submitted → canonical 正文凭据。`readFileVersioned` 同时核对本地、远端修订和当前基线；
+只有会话已保存基线与 submitted 正文完全匹配，才推进其持久化基线，保留 working、dirty 和历史。
+通知刷新与后续保存都采用此凭据，避免自身确认被当作外部修改；后续本地保存、远端版本变化或
+项目恢复使凭据失效，真正外部变化仍按原 CAS 冲突处理。
+
 ## 资源身份边界
 
 `FSNodeMetadata.id` / `FSTreeNode.id` 是节点 ID，供树、路径、标签、会话和文件操作使用。
 可选 `remoteId` 是后端工件 ID，供页面/API/流程读取、运行、发布使用；两者不要求相等。
-`resolveFileIdentity(vfs, projectId, { kind: 'node' | 'resource' | 'legacy', id, fileType?, requireRemote? })`
+`resolveFileIdentity(vfs, projectId, { kind: 'node' | 'resource' | 'legacy', id, docType?, requireRemote? })`
 统一正反向解析，只读取元数据。在线适配器在缺映射时刷新一次，仍缺失则报错；纯本地
 适配器通过 `capabilities.localRuntimeIdentity: true` 显式允许返回本地身份；未知适配器默认不允许。
 `requireRemote: true` 即使在本地适配器上也必须有工件映射。`requireRuntimeFileId(identity)` 只接受解析器确认的 `runtimeId`；
@@ -150,7 +178,7 @@ VFS 可选提供 `inspectRemoteFileRecovery` / `recoverRemoteFiles`，由后端�
 
 文件树的 `FSNodeMetadata.apiTaskType` / `FSTreeNode.apiTaskType` 保存接口触发类型（G/P/U/D/T/M/S）。IndexedDB 在写入、缓存和升级时从接口正文提取该字段；列表读取只取元数据，不扫描正文。远端工作区快照提供同名字段。
 
-`tab.open` 先创建带 `loadState: loading` 的标签，再读取和校验正文；成功后创建文档会话并切换为 `ready`，失败保留 `error` 标签，重新执行同一命令可重试。可选 `fileName`、`filePath`、`fileType` 使用现成目录元数据提前显示标签；`resolveFile` 可异步返回 `{ fileId, content? }`，用于资源绑定文件解析，不得自行激活标签。解析后的 `openedFromFileId` 仅记录来源树节点，保存仍使用实际文件 ID。关闭、替换和销毁会使旧请求失效，异步完成只更新仍存活的标签，不抢占当前选择。
+`tab.open` 先创建带 `loadState: loading` 的标签，再读取和校验正文；成功后创建文档会话并切换为 `ready`，失败保留 `error` 标签，重新执行同一命令可重试。可选 `fileName`、`filePath`、`docType` 使用现成目录元数据提前显示标签；`resolveFile` 可异步返回 `{ fileId, content? }`，用于资源绑定文件解析，不得自行激活标签。解析后的 `openedFromFileId` 仅记录来源树节点，保存仍使用实际文件 ID。关闭、替换和销毁会使旧请求失效，异步完成只更新仍存活的标签，不抢占当前选择。
 
 宿主可通过 `CreateEditorOptions.beforeFileLoad` 在初始化新文档前让加载状态完成绘制。加载/失败标签没有可保存文档；`tab.save`、`tab.saveFile` 和 `tab.syncState` 会跳过它们。非历史异步命令不占用历史命令嵌套层级，后台读取期间的用户编辑仍记录撤销步骤。
 
@@ -164,11 +192,21 @@ VFS 可选提供 `inspectRemoteFileRecovery` / `recoverRemoteFiles`，由后端�
 
 提交回执按文件版本清理同一节点、同一远端版本的 snapshot/changes 观察记录，不依赖冲突 ID 的编码或拉取时的工作区 revision。兼容旧的工作区版本 ID；路径冲突、真实写入冲突、携带正文的记录、其他版本和身份不在自动清理范围。迟到回执不得清理新基线上的观察证据；冲突记录与元数据索引在确认事务内一并处理。
 
-VFS 可选提供 `inspectSyncRecovery`、`resolveFileConflict`、`listSyncRecoveryBackups`、`restoreSyncRecoveryBackup`、`retryWorkspaceSync`。`WorkspaceSyncSummary.blocked` 描述初始化、权限、业务校验、冲突或未完成事务的具体阻塞，包含实际文件 ID；本地保存不等于后台确认。
+VFS 可选提供 `inspectSyncRecovery`、`recoverWorkspace`、`resolveFileConflict`、`listSyncRecoveryBackups`、`restoreSyncRecoveryBackup`、`retryWorkspaceSync`。`WorkspaceSyncSummary.blocked` 描述初始化、权限、业务校验、冲突或未完成事务的具体阻塞，包含实际文件 ID；本地保存不等于后台确认。
+
+`WorkspaceSyncRecoveryPreview.localVersion/remoteVersion` 分别给出正文可用性、可核实的更新时间、UTF-8 展示/下载序列化字节数和不可用原因；未知值不填，空字符串的大小为 0。React 版本以 owner 与全部模块组成的包为单位，本地更新时间取包中最新持久化时间；有未保存编辑时由宿主明确显示时间未知。`restore.allowed` 仅在全部关联远端节点和正文可读取时成立；`deletion.allowed` 单独核验完整目录中的节点及同资源别名均不存在。网络或单件正文不可用仍保留可读本地预览；底层存储错误保留原原因，不伪装为正文缺失。
+
+`recoverWorkspace` 接受 `WorkspaceRebuildOptions`，明确选择 `source: local | remote`。在原子备份全部旧目录、正文、基线、状态、原 Outbox/冲突及独立 working 版本后重建已核验远端目录；代数、原目录/状态/正文和队列 CAS、会话检查及备份失败均使事务回滚。`local` 仅复制所选可用正文，使用全新节点和无旧远端身份的独立草稿，React owner/sidecar 整包写入，派生目录和模块沿用无独立同步状态的缓存合同；冷启动后仅 owner 创建新代数的整包同步任务，原请求不重放。`remote` 直接采用当前远端元数据。旧编辑器继续冻结，两种选择成功后都冷重载。普通恢复按钮受门禁时仍可显式选择该兜底路径；无法核验远端目录时保留本地查看与下载，不自动补代数。
+
+整工作区恢复以完整 `expectedFileStates`（包括记录数量和 localRevision）核对同步状态，不再重复核对逐文件 revision。Outbox 和冲突各与对应 expected 集合核对一次，备份证据直接取同一事务读取的原始记录，不依赖调用方重复提供的备份副本；普通单文件恢复仍保留逐文件 revision 校验。
 
 `WorkspaceSyncDetails.fileIssues` 补充没有 outbox 或冲突记录的异常文件状态，提供文件 ID、原因、本地正文可用性和远端身份信息；`WorkspaceSyncSummary.recoveryRequired` 统计这些待恢复文件。统计以持久同步状态为准，不能只看任务数量，DraftLink 也不能覆盖已确认的 clean 状态。读取摘要不加载远端正文或自动恢复。显式重试和发布前 flush 会核对遗漏任务，只为身份及原基线明确的本地版本通过 CAS 补入队列；已有请求的 ID 和载荷保持不变。还有任务、冲突、待恢复文件或初始化阻塞时，flush 抛出带 `summary` 的 `WORKSPACE_SYNC_INCOMPLETE`，不得报告全部同步完成。
 
 `WorkspaceRecoveryTransaction` 将节点、正文、搜索缓存、同步状态、远端基线、被替代 outbox、已处理冲突及恢复副本纳入同一 IndexedDB 事务。事务检查本地 revision 和原任务集合，并在写入前调用宿主 `beforeApply` 复核未保存会话；任一检查或备份写入失败就回滚。备份按原 workspace 缓存作用域隔离，采用远端也不得跳过正常后台下载的 clean/metadata-only 写保护。独立 DraftLink 仅作可重建镜像。
+
+所有本地恢复备份每个 workspace 仅保留按 `createdAt` 倒序最近 3 份，同时间按 ID 升序稳定排序；写入新备份与淘汰旧备份同事务完成，`listSyncRecoveryBackups` 同样收敛已有超额记录。不增加网络读取或定时任务，不清理文件树中的独立恢复副本。整工作区重建同时清除旧代数的来源修正证明，原证明随备份归档。
+
+远端正文缓存和恢复事务同时核对持久化项目代数；旧编辑器或迟到网络回调不能向已重建缓存写入旧正文。React 的 owner/模块正文、基线和同步保护必须同事务应用，不能先确认 owner 后通过普通本地写入覆盖受保护模块。仅剩干净、无正文且无任务/冲突的元数据记录是可替换缓存，不应制造 `recoveryRequired`；真实本地工作继续保留。读取或恢复的局部失败分别报告，不将可读另一版本隐藏或把部分批次成功说成全部成功。
 
 结果未知的已发送请求不能换 ID 或丢弃载荷；先查询正向回执或重放完全相同的请求，`unknown` 不是“从未提交”。已拒绝的真实版本冲突由用户选择，并保留两版副本；恢复不会自动发布。`WORKSPACE_RECOVERY_PENDING` 带 `applied: true` 表示恢复事务已提交但新草稿尚未获后台确认，宿主须先刷新对应标签再显示阻塞原因，不能显示已同步。
 
@@ -212,3 +250,9 @@ VFS 可选提供 `inspectSyncRecovery`、`resolveFileConflict`、`listSyncRecove
 
 保存冲突和目录移动/复制的测试使用同一个错误对象与 VFS，验证切换语言更新显示，
 不会重放操作或改变会话、历史、目录树及序列化恢复内容。
+
+## 唯一文档类型
+
+VFS 节点、文档会话、同步状态和命令只使用 `docType`。`DocType`、`DOC_TYPE_DEFINITIONS` 与 `DOC_TYPE_EXTENSIONS` 来自 schema，并从 editor-core 重导出。`requirement` 和 `plan` 为 Markdown，`tableDesign` 等设计工件为 JSON，React 源码为 TSX。新建接口只传一次类型：`createFile(projectId, parentId, name, docType, content, { id?, expectedPathAbsent? })`。
+
+不提供旧类型字段的升级或兼容分支。本地类型元数据损坏时，使用现有远端目录同步或本地/远端恢复入口处理；保留本地正文与未同步队列，由开发人员决定采用哪份内容。

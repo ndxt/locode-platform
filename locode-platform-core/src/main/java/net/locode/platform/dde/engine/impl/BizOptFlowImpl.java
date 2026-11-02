@@ -95,6 +95,7 @@ public class BizOptFlowImpl implements BizOptFlowExecutor {
         BizModel bizModel = new BizModel();
         bizModel.setCallStackData(dataOptContext.getCallStackData());
         dataOptContext.resetExecutionStatistics();
+        dataOptContext.setDebugBreakpointReached(false);
         JSONObject extProps = optApiInfo.getExtProps();
         JSONObject executionLimits = extProps == null ? null : extProps.getJSONObject("executionLimits");
         if (executionLimits != null) {
@@ -195,7 +196,8 @@ public class BizOptFlowImpl implements BizOptFlowExecutor {
         }
 
         //断点调试，指定节点数据返回； 除了通过 断点判断 还可以通过 step 判断（计步骤）；
-        if (ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType())) {
+        if (ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType())
+                && !dataOptContext.isDebugBreakpointReached()) {
             boolean isBreak = dataOptContext.getBreakStepNo() != -1 ?
                     dataOptContext.getStepNo() >= dataOptContext.getBreakStepNo() :
                 Strings.CS.equals(dataOptContext.getDebugId(), stepNode.getId());
@@ -222,6 +224,7 @@ public class BizOptFlowImpl implements BizOptFlowExecutor {
                 bizData.put("dump", dump);
                 //添加断点调试的返回结果
                 bizModel.getOptResult().setResultObject(bizData);
+                dataOptContext.setDebugBreakpointReached(true);
                 dataOptStep.setEndStep();
                 return;
             }
@@ -264,10 +267,10 @@ public class BizOptFlowImpl implements BizOptFlowExecutor {
             if (returnData == null) {
                 bizModel.getOptResult().setStepResponse(stepNode.getId(),
                     ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                        messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale())));
+                        messageSource.getMessage("dde.604.return_data_not_found", null, dataOptContext.getLocale())));
                 //添加错误日志
                 CallApiLogDetail detailLog = BizOptUtil.createLogDetail(stepNode, dataOptContext);
-                detailLog.setLogInfo(messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
+                detailLog.setLogInfo(messageSource.getMessage("dde.604.return_data_not_found", null, dataOptContext.getLocale()));
                 return;
             }
             bizModel.getOptResult().setResultObject(returnData);
@@ -474,8 +477,9 @@ public class BizOptFlowImpl implements BizOptFlowExecutor {
                 runStep(bizModel, dataOptStep, dataOptContext);
             } // while (true) 内层循环
             // endCycle: 遇到 break 跳出循环
-            // debug模式下 runStep 可能调用 setEndStep() 清空栈，此时也需要退出外层循环
-            if (endCycle || (ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType()) && dataOptStep.isEndStep())) {
+            // A temporarily empty stack after popping finishCycle is not a debugger stop.
+            if (endCycle || (ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType())
+                    && dataOptContext.isDebugBreakpointReached())) {
                 break;
             }
             //获取下一个迭代数据，继续循环
@@ -483,6 +487,9 @@ public class BizOptFlowImpl implements BizOptFlowExecutor {
                 iter = (Integer) iter + rangeStep;
             }
         } // while (iter != null) 外层循环
+        if (dataOptContext.isDebugBreakpointReached()) {
+            return;
+        }
         if (cycleEndNode == null) {
             dataOptStep.seekToCycleEnd(cycleNode.getId());
             cycleEndNode = dataOptStep.popCurrentStep();

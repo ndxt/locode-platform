@@ -18,7 +18,7 @@ export function flattenModelFiles(tree: PluginFSTreeNode[]): PluginFSTreeNode[] 
 export function modelFileStamp(nodes: PluginFSTreeNode[], type?: string): string {
   return JSON.stringify(
     nodes
-      .filter((node) => node.type === 'file' && (!type || node.fileType === type))
+      .filter((node) => node.type === 'file' && (!type || node.docType === type))
       .map((node) => {
         const savedRemote = ['clean', 'metadata-only'].includes(node.syncStatus ?? '');
         return [
@@ -26,7 +26,7 @@ export function modelFileStamp(nodes: PluginFSTreeNode[], type?: string): string
           node.remoteId,
           node.remoteModuleId,
           node.path,
-          node.fileType,
+          node.docType,
           node.remoteContentRevision,
           savedRemote ? 'saved' : node.syncStatus,
           savedRemote ? undefined : (node.localRevision ?? node.updatedAt),
@@ -58,19 +58,6 @@ export async function loadModelSources(
   current: ModelEntry,
   onReadStamp?: (stamp: string, moduleId: string | undefined) => void,
 ): Promise<ModelSource[]> {
-  const scope = record(current.scope) ? current.scope : undefined;
-  const backend = context?.backend;
-  if (
-    backend &&
-    scope &&
-    ((backend.applicationId &&
-      typeof scope.applicationId === 'string' &&
-      scope.applicationId !== backend.applicationId) ||
-      (backend.topUnit && typeof scope.topUnit === 'string' && scope.topUnit !== backend.topUnit))
-  )
-    throw new OntologyUiError(
-      'modelsources.loadModelSources.theModelScopeDiffersFromTheBackendModule',
-    );
   const filesystem = context ? getPluginStorageAccess(context).filesystem : undefined;
   const local = {
     fileId,
@@ -81,65 +68,26 @@ export async function loadModelSources(
     definition: current,
   };
   if (!filesystem?.listTree) {
-    if (label(scope?.moduleId) || label(current['x-ontology-group']))
-      throw new OntologyUiError(
-        'modelsources.loadModelSources.theCompleteModuleFilesCannotBeReadRestore',
-      );
     return [local];
   }
   const indexed = flattenModelFiles(await filesystem.listTree());
   const native = indexed.find((node) => node.id === fileId)?.remoteModuleId;
-  if (
-    typeof native === 'string' &&
-    typeof scope?.moduleId === 'string' &&
-    native !== scope.moduleId
-  )
-    throw new OntologyUiError('modelsources.nativeScopeMismatch');
-  const moduleId =
-    typeof native === 'string'
-      ? native
-      : typeof scope?.moduleId === 'string'
-        ? scope.moduleId
-        : scope
-          ? ''
-          : undefined;
-  if (moduleId === undefined && label(current['x-ontology-group']))
-    throw new OntologyUiError('modelsources.nativeScopeUnavailable');
+  const moduleId = typeof native === 'string' ? native : undefined;
+  if (moduleId === undefined) return [local];
   const before = modelScopeFiles(indexed, moduleId).filter((node) => node.id !== fileId);
   const sources = await Promise.all(
     before
-      .filter((node) => node.type === 'file' && node.fileType === 'ontology')
+      .filter((node) => node.type === 'file' && node.docType === 'ontology')
       .map(async (node) => {
         const definition = parse(await filesystem.readFile(node.id));
-        const sourceScope = record(definition.scope) ? definition.scope : undefined;
-        if (typeof node.remoteModuleId !== 'string' && !sourceScope)
+        if (typeof node.remoteModuleId !== 'string')
           throw new OntologyUiError('modelsources.nativeScopeUnavailable');
-        if (
-          sourceScope &&
-          ((backend?.applicationId &&
-            typeof sourceScope.applicationId === 'string' &&
-            sourceScope.applicationId !== backend.applicationId) ||
-            (backend?.topUnit &&
-              typeof sourceScope.topUnit === 'string' &&
-              sourceScope.topUnit !== backend.topUnit))
-        )
-          throw new OntologyUiError('modelsources.nativeScopeMismatch');
-        if (
-          typeof node.remoteModuleId === 'string' &&
-          typeof sourceScope?.moduleId === 'string' &&
-          node.remoteModuleId !== sourceScope.moduleId
-        )
-          throw new OntologyUiError('modelsources.nativeScopeMismatch');
-        const sourceModuleId =
-          typeof node.remoteModuleId === 'string'
-            ? node.remoteModuleId
-            : label(sourceScope?.moduleId);
         return {
           fileId: node.id,
           name: node.name,
           group: label(definition['x-ontology-group']),
           definition,
-          moduleId: sourceModuleId,
+          moduleId: node.remoteModuleId,
         };
       }),
   );

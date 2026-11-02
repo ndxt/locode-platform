@@ -23,7 +23,7 @@
 | 范围 | 结果与边界 |
 | --- | --- |
 | 归档运行Schema先行迁移 | 原字节与classpath不变；Java归档63项通过；另一符号链接用例因Windows权限未完成验证 |
-| 版本/迁移工作台 | S01 JS89断言、DDL约束23断言、请假准备8项、迁移工作台5组检查通过；没有执行真实迁移/审批 |
+| 版本与准备检查 | S01 JS89断言、DDL约束23断言、请假准备8项通过；没有执行真实审批 |
 | 算子/前端Schema/PDF | 四源门禁通过；schema3,576项及实际构建PDF3项通过；共享PDF SHA保持 |
 | DDE/workflow/ontology资产 | 17项Java通过、2项专库分支按条件跳过；场景Node10项、SemanticDetails7项通过；bootstrap+seed在隔离H2内存库执行成功 |
 | Agent/Pilot夹具 | Java12项通过、2项现场观察按未设置属性跳过；16份冻结/Pilot JSON原字节保留、预期缺席文件保持 |

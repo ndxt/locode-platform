@@ -233,7 +233,7 @@ class Stage34LineageCompositionIntegrationTest extends DdeMysqlIntegrationTestBa
         MetaTable table = new MetaTable();
         table.setTableId(name); table.setTableName(name); table.setServiceId(PROJECT_ID);
         try (Connection connection = net.locode.platform.resource.transaction.AbstractDBConnectPools.getDbcpConnect(project)) {
-            try (ResultSet rs = connection.getMetaData().getColumns("test", null, name, "%")) {
+            try (ResultSet rs = connection.getMetaData().getColumns(connection.getCatalog(), null, name, "%")) {
                 while (rs.next()) {
                     String type = rs.getString("TYPE_NAME").toUpperCase();
                     String fieldType = type.contains("JSON") || type.contains("CHAR") || type.contains("TEXT")
@@ -241,7 +241,7 @@ class Stage34LineageCompositionIntegrationTest extends DdeMysqlIntegrationTestBa
                     table.addColumn(column(rs.getString("COLUMN_NAME"), fieldType, false, null));
                 }
             }
-            try (ResultSet rs = connection.getMetaData().getPrimaryKeys("test", null, name)) {
+            try (ResultSet rs = connection.getMetaData().getPrimaryKeys(connection.getCatalog(), null, name)) {
                 while (rs.next()) {
                     for (net.locode.platform.resource.po.MetaColumn column : table.getColumns()) {
                         if (column.getColumnName().equals(rs.getString("COLUMN_NAME"))) column.setPrimaryKey(true);

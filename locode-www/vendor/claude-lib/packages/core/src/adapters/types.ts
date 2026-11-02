@@ -163,6 +163,7 @@ export interface FileStat {
 }
 
 export interface WorkspaceTextRange {
+  persistence?: WorkspacePersistenceEvidence;
   /** Trusted adapter provenance, never inferred from file contents by the model. */
   contextSource?: 'skill_reference';
   content: string;
@@ -172,6 +173,9 @@ export interface WorkspaceTextRange {
   totalBytes: number;
   readBytes: number;
   mtimeMs?: number;
+  /** Hash of the complete normalized file, not just content's selected range. */
+  contentHash?: string;
+  /** Adapter identity of the complete file snapshot; must not be inferred from mtime alone. */
   version?: string;
   truncated?: boolean;
 }
@@ -179,6 +183,7 @@ export interface WorkspaceTextRange {
 export type WorkspaceTextEncoding = 'utf8' | 'utf16le';
 
 export interface WorkspaceTextFile {
+  persistence?: WorkspacePersistenceEvidence;
   contextSource?: 'skill_reference';
   exists: boolean;
   content: string;
@@ -188,6 +193,19 @@ export interface WorkspaceTextFile {
   mode?: number;
   contentHash?: string;
   version?: string;
+}
+
+/** One host snapshot of existing synchronization facts, not a second commit protocol. */
+export interface WorkspacePersistenceEvidence {
+  syncStatus: string;
+  fileId: string;
+  remoteId?: string;
+  remoteNodeRevision?: string;
+  remoteContentRevision?: string;
+  nativeSaved: boolean;
+  operations: Array<{ id: string; state: string; attempts: number }>;
+  errorCode?: string;
+  guidance: string;
 }
 
 export interface DirEntry {
@@ -204,6 +222,8 @@ export interface GrepMatch {
 }
 
 export interface WorkspaceAdapter {
+  /** Optional read-only host identity lookup, preserved by scoped workspace adapters. */
+  resolveFileIdentity?(path: string): Promise<{ id: string; path: string } | undefined>;
   readonly capabilities?: Readonly<{
     atomicWriteCas?: boolean;
     atomicCreateDirectoryCas?: boolean;
@@ -237,7 +257,12 @@ export interface WorkspaceAdapter {
       expectedExists?: boolean;
       createDirs?: boolean;
     },
-  ): Promise<{ mtimeMs?: number; contentHash?: string; version?: string }>;
+  ): Promise<{
+    mtimeMs?: number;
+    contentHash?: string;
+    version?: string;
+    persistence?: WorkspacePersistenceEvidence;
+  }>;
   listDir(path: string): Promise<DirEntry[]>;
   createDirectory?(path: string, options?: { recursive?: boolean }): Promise<void>;
   glob(

@@ -1,10 +1,5 @@
-import type { GatewayNodeContract } from '@shenbi/schema';
-import { isPortTypeCompatible } from '../validation';
-import type {
-  GatewayNode,
-  PortDataType,
-  GatewayNodeKind,
-} from '../types';
+import { areGatewayPortTypesCompatible, type GatewayNodeContract } from '@shenbi/schema';
+import type { GatewayNode, PortDataType, GatewayNodeKind } from '../types';
 import { getNodeContract, getNodeInputs, getNodeOutputs } from '../types';
 
 function findTargetInputType(
@@ -16,8 +11,11 @@ function findTargetInputType(
   }
 
   const contract = getNodeContract(targetNode.data.kind);
-  return getNodeInputs(targetNode.data.kind as GatewayNodeKind, targetNode.data.config, contract)
-    .find((port) => port.id === targetHandle)?.dataType;
+  return getNodeInputs(
+    targetNode.data.kind as GatewayNodeKind,
+    targetNode.data.config,
+    contract,
+  ).find((port) => port.id === targetHandle)?.dataType;
 }
 
 export function resolveBridgeOutputHandle(
@@ -41,8 +39,8 @@ export function resolveBridgeOutputHandle(
     return exactMatch.id;
   }
 
-  const compatibleMatch = outputs.find((port) => (
-    isPortTypeCompatible(port.dataType, targetInputType)
-  ));
+  const compatibleMatch = outputs.find((port) =>
+    areGatewayPortTypesCompatible(port.dataType, targetInputType),
+  );
   return compatibleMatch?.id ?? outputs[0]?.id;
 }

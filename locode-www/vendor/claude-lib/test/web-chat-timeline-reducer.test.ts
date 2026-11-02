@@ -21,7 +21,7 @@ describe('web chat timeline reducer', () => {
       {
         type: 'subagent_start',
         agentId: 'agent-curie',
-        agentType: 'explore',
+        agentType: 'analyze',
         description: 'Inspect the workspace',
         async: true,
         runId: 'run-curie',
@@ -129,7 +129,7 @@ describe('web chat timeline reducer', () => {
     const items = reduceTimelineEvent([], {
       type: 'subagent_start',
       agentId: 'agent-curie',
-      agentType: 'explore',
+      agentType: 'analyze',
       description: 'Inspect the workspace',
       async: false,
       runId: 'run-curie',
@@ -500,7 +500,7 @@ describe('web chat timeline reducer', () => {
       {
         type: 'subagent_start',
         agentId: 'agent_dir',
-        agentType: 'general-purpose',
+        agentType: 'analyze',
         description: 'Create directories',
         async: false,
         parentToolUseId: 'agent_parent',
@@ -580,8 +580,8 @@ describe('web chat timeline reducer', () => {
     expect(items[1]).toMatchObject({ type: 'assistant', text: 'hi there', streaming: false });
   });
 
-  it('hides internal recovery prompts from transcript history', () => {
-    const items = transcriptToTimelineItems([
+  it('hides internal recovery prompts without altering ordinary user text or raw history', () => {
+    const messages: RuntimeMessage[] = [
       {
         id: 'output-recovery',
         role: 'user',
@@ -589,15 +589,18 @@ describe('web chat timeline reducer', () => {
         metadata: { runtime: 'max_output_tokens_recovery' },
       },
       {
-        id: 'tool-recovery',
+        id: 'tool-rejected',
         role: 'user',
         content: 'retry with corrected tool input',
-        metadata: { runtime: 'tool_input_recovery' },
+        metadata: { runtime: 'tool_input_rejected' },
       },
-      { id: 'visible', role: 'user', content: 'visible prompt' },
+      { id: 'visible', role: 'user', content: 'tool_input_rejected is ordinary user text' },
+    ];
+    const before = structuredClone(messages);
+    expect(transcriptToTimelineItems(messages)).toEqual([
+      expect.objectContaining({ type: 'user', text: 'tool_input_rejected is ordinary user text' }),
     ]);
-
-    expect(items).toEqual([expect.objectContaining({ type: 'user', text: 'visible prompt' })]);
+    expect(messages).toEqual(before);
   });
 
   it('restores compact summaries and honors clear boundaries', () => {
@@ -799,7 +802,7 @@ function backgroundRun(overrides: Partial<SubagentRun>): SubagentRun {
     rootRunId: 'root-run',
     traceId: 'trace-1',
     agentId: 'agent-curie',
-    agentType: 'explore',
+    agentType: 'analyze',
     displayName: 'Curie',
     description: 'Inspect the workspace',
     access: 'read',

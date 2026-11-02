@@ -1,0 +1,17 @@
+数据库及表设计预检
+按来源文件身份保存ER文件和对应入口，按所选来源覆盖同名目标表草稿，不执行DDL。没有表时只确认数据库映射。
+表名称	目标数据库	表草稿	处理
+LEAVE_APPROVAL_RECORD	TestImport01:H2	jgi0wOiFQ42krpZ5oPkSlg	按来源覆盖已有草稿
+LEAVE_FLOW_OPERATION	TestImport01:H2	3gBrpERnRya4xqxbpN_QeA	按来源覆盖已有草稿
+LEAVE_REQUEST	TestImport01:H2	tp7WGuKkS-SrBU3tjTMLyw	按来源覆盖已有草稿
+ER文件预览
+
+ER文件按原文件身份保存，工作区入口随文档同步；一个文件可包含多张表，此处独立列出。
+
+设计文档	处理
+
+考勤管理系统【内置文件数据库】
+8u8bz7zST2aX9X4f8vnjxw
+	替换文件内容
+取 消
+确认生成表设计

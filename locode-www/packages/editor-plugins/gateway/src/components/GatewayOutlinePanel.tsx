@@ -3,7 +3,7 @@ import { gatewayText } from '../i18n';
 import React from 'react';
 import { Collapse, Popover, Tag, Tooltip } from 'antd';
 import { resolveContractPresentation } from '@shenbi/schema';
-import { getPresentedFileProjection, SidebarSearch, useDiagnosticStore } from '@shenbi/editor-ui';
+import { SidebarSearch, useDiagnosticStore } from '@shenbi/editor-ui';
 import * as LucideIcons from 'lucide-react';
 import { buildGatewayOutlineProjection, type GatewayOutlineItem } from '../gateway-outline';
 import { useGatewaySidebarState } from './gateway-sidebar-state';
@@ -194,18 +194,18 @@ function OutlineRow({
   item,
   depth,
   selectedNodeId,
-  nodeErrorCount,
+  nodeIssueCount,
   nodeFirstMessage,
   onSelectNode,
 }: {
   item: GatewayOutlineItem;
   depth: number;
   selectedNodeId?: string | undefined;
-  nodeErrorCount: Record<string, number>;
+  nodeIssueCount: Record<string, number>;
   nodeFirstMessage: Record<string, string>;
   onSelectNode?: ((nodeId: string) => void) | undefined;
 }) {
-  const errorCount = item.nodeId ? (nodeErrorCount[item.nodeId] ?? 0) : 0;
+  const issueCount = item.nodeId ? (nodeIssueCount[item.nodeId] ?? 0) : 0;
   const isSelected = Boolean(item.nodeId && selectedNodeId === item.nodeId);
   const isClickable = Boolean(item.nodeId && item.kind === 'node');
 
@@ -213,9 +213,9 @@ function OutlineRow({
     <div className="gateway-outline__branch">
       <button
         type="button"
-        className={`gateway-outline__row${isSelected ? ' gateway-outline__row--selected' : ''}${errorCount > 0 ? ' gateway-outline__row--error' : ''}`}
+        className={`gateway-outline__row${isSelected ? ' gateway-outline__row--selected' : ''}${issueCount > 0 ? ' gateway-outline__row--error' : ''}`}
         style={{ paddingLeft: 5 + depth * 16 }}
-        title={errorCount > 0 && item.nodeId ? nodeFirstMessage[item.nodeId] : item.hint}
+        title={issueCount > 0 && item.nodeId ? nodeFirstMessage[item.nodeId] : item.hint}
         disabled={!isClickable}
         onClick={() => {
           if (item.nodeId && onSelectNode) {
@@ -232,7 +232,7 @@ function OutlineRow({
           <span className="gateway-outline__label">{item.label}</span>
           {item.typeLabel ? <span className="gateway-outline__type">{item.typeLabel}</span> : null}
         </span>
-        {errorCount > 0 ? <span className="gateway-outline__badge">{errorCount}</span> : null}
+        {issueCount > 0 ? <span className="gateway-outline__badge">{issueCount}</span> : null}
       </button>
       {item.children.length > 0 ? (
         <div className="gateway-outline__children">
@@ -242,7 +242,7 @@ function OutlineRow({
               item={child}
               depth={depth + (shouldIndentChildren(item) ? 1 : 0)}
               selectedNodeId={selectedNodeId}
-              nodeErrorCount={nodeErrorCount}
+              nodeIssueCount={nodeIssueCount}
               nodeFirstMessage={nodeFirstMessage}
               onSelectNode={onSelectNode}
             />
@@ -274,7 +274,7 @@ export function GatewayOutlinePanel() {
     return <div className="gateway-sidebar__empty">{gatewayText('outline.empty')}</div>;
   }
 
-  const projection = getPresentedFileProjection(fileId, 'api');
+  const projection = useDiagnosticStore.getState().getFileProjection(fileId);
   const outline = buildGatewayOutlineProjection({
     nodes: nodes.map((node) => ({
       id: node.id,
@@ -321,7 +321,7 @@ export function GatewayOutlinePanel() {
               item={item}
               depth={0}
               selectedNodeId={sidebarState.selectedNodeId}
-              nodeErrorCount={projection.nodeErrorCount}
+              nodeIssueCount={projection.nodeIssueCount}
               nodeFirstMessage={projection.nodeFirstMessage}
               onSelectNode={sidebarState.onSelectNode}
             />

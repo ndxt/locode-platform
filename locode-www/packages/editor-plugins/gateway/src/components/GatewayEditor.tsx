@@ -76,6 +76,7 @@ export interface GatewayEditorProps {
   historyStore?: GatewayHistoryStore | undefined;
   /** Document schema from .api.json (if existing file) */
   documentSchema?: GatewayDocumentSchema;
+  isDirty?: boolean | undefined;
   pluginContext?: PluginContext | undefined;
   /** Called when the gateway changes (for dirty tracking) */
   onDirty?: () => void;
@@ -92,6 +93,7 @@ export interface GatewayEditorProps {
 export function GatewayEditor({
   historyStore,
   documentSchema,
+  isDirty,
   pluginContext,
   onDirty,
   onSave,
@@ -119,6 +121,7 @@ export function GatewayEditor({
     {
       cacheKey: hostAdapter?.fileId ?? documentSchema?.id,
       store: historyStore,
+      isDirty,
     },
   );
 
@@ -465,10 +468,19 @@ export function GatewayEditor({
       }
       const doc = getCurrentDocument();
       documentContext.replaceDocument?.(doc as unknown as Record<string, unknown>);
-      history.markSaved();
       onSave?.(doc);
     });
   }, [documentContext, getCurrentDocument, history, onSave]);
+
+  useEffect(
+    () =>
+      documentContext?.onDidSave?.((content) => {
+        if (isGatewayDocumentSchema(content)) {
+          history.markSaved(stripGatewayViewport(applyGatewayMetaToDocument(content)));
+        }
+      }),
+    [documentContext, history.markSaved],
+  );
 
   // Register undo callback
   useEffect(() => {
@@ -578,6 +590,7 @@ export function GatewayEditor({
   return (
     <ReactFlowProvider>
       <GatewayCanvas
+        documentSnapshot={history.document}
         {...(hostAdapter
           ? {
               documentId: hostAdapter.fileId,

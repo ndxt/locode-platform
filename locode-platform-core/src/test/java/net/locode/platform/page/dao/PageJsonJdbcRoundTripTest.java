@@ -3,6 +3,8 @@ package net.locode.platform.page.dao;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
+import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.page.po.PageDefine;
 import net.locode.platform.page.po.PageDraft;
@@ -76,6 +78,10 @@ class PageJsonJdbcRoundTripTest {
             ReflectionTestUtils.setField(manager, "pageDefineDao", database.definitions);
             ReflectionTestUtils.setField(manager, "applicationDocumentManager",
                     Mockito.mock(ApplicationDocumentManager.class));
+            ApplicationInfoDao applications = Mockito.mock(ApplicationInfoDao.class);
+            ApplicationInfo application = new ApplicationInfo(); application.setApplicationId("app"); application.setTopUnit("tenant");
+            Mockito.when(applications.getObjectExcludeLazyById("app")).thenReturn(application);
+            ReflectionTestUtils.setField(manager, "applicationInfoDao", applications);
             PageDraft updated = database.drafts.getObjectById(draft.getPageId());
             updated.setLastUpdator("editor");
             updated.getPageDefinition().getJSONObject("config").put("extra", null);

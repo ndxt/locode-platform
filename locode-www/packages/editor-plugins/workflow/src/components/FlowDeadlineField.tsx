@@ -111,10 +111,6 @@ export const FLOW_CAN_IGNORE_OPTIONS: FlowTimeConstraintOption[] = [
   },
 ];
 
-function isBlank(value: unknown): boolean {
-  return typeof value !== 'string' || value.trim().length === 0;
-}
-
 export function FlowDeadlineField({
   values,
   showLimitType = false,
@@ -134,26 +130,6 @@ export function FlowDeadlineField({
     !showLimitType || (values.limitType !== 'N' && values.limitType !== 'I');
   const shouldShowWarning =
     expireOpt !== 'O' && (warningVisibility === 'always' || Boolean(expireOpt));
-  const timeLimitError =
-    fieldError?.('timeLimit') ??
-    (required && shouldShowTimeLimit && isBlank(values.timeLimit)
-      ? workflowText('flowDeadlineField.timeLimitError.enterATimeLimit')
-      : undefined);
-  const warningError =
-    fieldError?.('warningParam') ??
-    (shouldShowWarning && isBlank(values.warningParam)
-      ? workflowText('flowDeadlineField.warningError.enterTheAdvanceWarningTime')
-      : undefined);
-  const expireCallApiError =
-    fieldError?.('expireCallApi') ??
-    (expireOpt === 'A' && isBlank(values.expireCallApi)
-      ? workflowText('flowDeadlineField.expireCallApiError.selectAnApi')
-      : undefined);
-  const inheritNodeCodeError =
-    fieldError?.('inheritNodeCode') ??
-    (required && inheritType === '2' && isBlank(values.inheritNodeCode)
-      ? workflowText('flowDeadlineField.inheritNodeCodeError.selectANodeToInheritFrom')
-      : undefined);
 
   return (
     <>
@@ -175,7 +151,7 @@ export function FlowDeadlineField({
           value={values.timeLimit}
           placeholder={workflowText('flowDeadlineField.FlowDeadlineField.placeholder.eG3d4h30m')}
           required={required}
-          error={timeLimitError}
+          error={fieldError?.('timeLimit')}
           onChange={(value) => onChange({ timeLimit: value })}
         />
       ) : null}
@@ -192,7 +168,7 @@ export function FlowDeadlineField({
               label={workflowText('flowDeadlineField.FlowDeadlineField.label.inheritedNode')}
               value={values.inheritNodeCode}
               required={required}
-              error={inheritNodeCodeError}
+              error={fieldError?.('inheritNodeCode')}
               onChange={(value) => onChange({ inheritNodeCode: value })}
             />
           ) : null}
@@ -214,7 +190,7 @@ export function FlowDeadlineField({
                 'flowDeadlineField.FlowDeadlineField.placeholder.eG3d4h30m',
               )}
               required
-              error={warningError}
+              error={fieldError?.('warningParam')}
               onChange={(value) => onChange({ warningParam: value })}
             />
           ) : null}
@@ -224,7 +200,7 @@ export function FlowDeadlineField({
               source="api"
               value={values.expireCallApi}
               required
-              error={expireCallApiError}
+              error={fieldError?.('expireCallApi')}
               onChange={(value) => onChange({ expireCallApi: value })}
             />
           ) : null}

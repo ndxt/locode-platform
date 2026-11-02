@@ -62,6 +62,23 @@ export function createRuntimeEventRecord(
   };
 }
 
+export function appendRuntimeEvents(
+  records: RuntimeEventRecord[],
+  events: AgentStreamEvent[],
+): RuntimeEventRecord[] {
+  // Keep assembled events: token deltas can otherwise evict earlier tool results.
+  const retained = events.filter((event) => {
+    while (event.type === 'subagent_event') event = event.event;
+    return (
+      event.type !== 'assistant_text_delta' &&
+      event.type !== 'thinking_delta' &&
+      (event.type !== 'file_write_stream' || event.complete)
+    );
+  });
+  if (!retained.length) return records;
+  return [...records, ...retained.map((event) => createRuntimeEventRecord(event))].slice(-300);
+}
+
 export function appendUserTimelineItem(
   items: TimelineItem[],
   text: string,

@@ -7,7 +7,7 @@ const page: FSNodeMetadata = {
   id: 'node-a',
   remoteId: 'page-a',
   type: 'file',
-  fileType: 'page',
+  docType: 'page',
   name: 'A',
   path: '/A.page.json',
   parentId: null,
@@ -16,7 +16,7 @@ const page: FSNodeMetadata = {
 };
 describe('resource identity boundary', () => {
   it('never constructs a runtime target from an unresolved online node', () => {
-    expect(() => requireRuntimeFileId({ nodeId: 'node-a', fileType: 'page' })).toThrow('尚未同步');
+    expect(() => requireRuntimeFileId({ nodeId: 'node-a', docType: 'page' })).toThrow('尚未同步');
   });
   it('keeps editor identity and runtime identity distinct through tree projection', () => {
     expect(buildFSTree([page])[0]).toMatchObject({ id: 'node-a', remoteId: 'page-a' });
@@ -32,7 +32,7 @@ describe('resource identity boundary', () => {
       }),
     ).toThrow('歧义');
     expect(() =>
-      matchFileReference([page], { kind: 'node', id: 'node-a', fileType: 'api' }),
+      matchFileReference([page], { kind: 'node', id: 'node-a', docType: 'api' }),
     ).toThrow('类型');
   });
   it('does not assume unknown adapters have local runtime identities', async () => {
@@ -57,7 +57,7 @@ describe('resource identity boundary', () => {
       nodeId: 'node-a',
       remoteId: undefined,
       runtimeId: 'node-a',
-      fileType: 'page',
+      docType: 'page',
     });
     await expect(
       resolveFileIdentity(vfs, 'app-a', { kind: 'node', id: 'node-a', requireRemote: true }),

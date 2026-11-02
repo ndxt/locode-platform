@@ -3,7 +3,6 @@ package net.locode.platform.file.utils;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.common.ObjectException;
-import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileMD5Maker;
 import com.centit.support.file.FileSystemOpt;
 import com.centit.support.file.FileType;
@@ -13,12 +12,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
-import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.commons.text.StringEscapeUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.multipart.MultipartFile;
@@ -30,8 +27,13 @@ import java.io.*;
 import java.net.SocketException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Created by codefan on 17-7-19.
@@ -56,6 +58,7 @@ public abstract class UploadDownloadUtils {
     private static final String POST_METHOD = "POST";
 
     public static final String MULTIPART = "multipart/";
+    private static final Pattern DOWNLOAD_BYTE_RANGE = Pattern.compile("bytes=(\\d*)-(\\d*)");
 
     private static final String[] SENSITIVE_EXTENSIONS = {
             ".js", ".mjs",
@@ -116,138 +119,130 @@ public abstract class UploadDownloadUtils {
         return new ImmutablePair<>(fileName, fis);
     }
 
-    public static String encodeDownloadFilename(String paramName) {
+    public static String entityTag(String value) {
         try {
-            String enCodeName= new String(
-                StringEscapeUtils.unescapeHtml4(paramName).getBytes("GBK"), "ISO8859-1");
-            if(!(java.nio.charset.Charset.forName("GBK").newEncoder().canEncode(enCodeName))) {
-                return paramName;
-            }
-            return enCodeName;
-        } catch (UnsupportedEncodingException e) {
-            logger.error("转换文件名 {} 报错：{}", paramName, e.getMessage(), e);
-            return paramName;
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8));
+            return "\"" + HexFormat.of().formatHex(digest) + "\"";
+        } catch (NoSuchAlgorithmException error) {
+            throw new IllegalStateException(error);
         }
     }
 
-    public static String encodeDownloadFilename(String paramName, String downloadType) {
-        try {
-            if ("inline".equals(downloadType)) {
-                return new String(
-                    StringEscapeUtils.unescapeHtml4(paramName).getBytes("utf-8"), "utf-8");
-            } else {
-                return encodeDownloadFilename(paramName);
-            }
-        } catch (UnsupportedEncodingException e) {
-            logger.error("转换文件名 {} 报错：{}", paramName, e.getMessage(), e);
-            return paramName;
-        }
+    public static void revalidate(HttpServletResponse response, String entityTag) {
+        response.setHeader("Cache-Control", "private, no-cache");
+        response.setHeader("ETag", entityTag);
     }
 
-    private static void innerDownFileRange(HttpServletResponse response,
-                                           InputStream inputStream, FileRangeInfo fr) throws IOException {
-        long pos = fr.getRangeStart();
-        try (BufferedInputStream bis = (inputStream instanceof BufferedInputStream)?
-            (BufferedInputStream) inputStream : new BufferedInputStream(inputStream, 64 * 1024);
-             ServletOutputStream out = response.getOutputStream();
-             BufferedOutputStream bufferOut = new BufferedOutputStream(out)) {
-            if (pos > 0) {
-                /*pos =*/ bis.skip(pos);
+    /** Call only after rechecking the current user's permissions. */
+    public static boolean notModified(HttpServletRequest request, HttpServletResponse response,
+                                      String entityTag) {
+        String condition = request.getHeader("If-None-Match");
+        if (condition != null) {
+            for (String candidate : condition.split(",")) {
+                String tag = candidate.trim();
+                if (tag.startsWith("W/")) tag = tag.substring(2);
+                if ("*".equals(tag) || entityTag.equals(tag)) {
+                    response.setStatus(HttpServletResponse.SC_NOT_MODIFIED);
+                    return true;
+                }
             }
-            byte[] buffer = new byte[64 * 1024];
-            long needSize = fr.getPartSize(); //需要传输的字节
-            int length;
-            while ((needSize > 0) && ((length = bis.read(buffer, 0, buffer.length)) != -1)) {
-                long writeLen = Math.min(needSize, length);
-                bufferOut.write(buffer, 0, (int) writeLen);
-                bufferOut.flush();
-                needSize -= writeLen;
-            }
-            //bufferOut.flush();
-            //bufferOut.close();
-            //out.close();
-        } catch (SocketException e) {
-            logger.error("客户端断开链接：{}", ObjectException.extortExceptionMessage(e));
         }
-    }
-
-    private static void innerDownFileAll(HttpServletResponse response, InputStream inputStream, long fileSize)
-        throws IOException {
-        if(fileSize > 0) {
-            response.setHeader("Content-Length", String.valueOf(fileSize));
-        }
-        try (BufferedInputStream bis = (inputStream instanceof BufferedInputStream)?
-            (BufferedInputStream) inputStream : new BufferedInputStream(inputStream, 64 * 1024);
-             ServletOutputStream out = response.getOutputStream();
-             BufferedOutputStream bufferOut = new BufferedOutputStream(out)) {
-            byte[] buffer = new byte[64 * 1024];
-            int length;
-            while ( (length = bis.read(buffer, 0, buffer.length)) != -1) {
-                bufferOut.write(buffer, 0, length);
-                bufferOut.flush();
-            }
-        } catch (SocketException e) {
-            logger.error("客户端断开链接：{}", ObjectException.extortExceptionMessage(e));
-        }
+        return false;
     }
 
     /**
-     * @param request     HttpServletRequest
-     * @param response    HttpServletResponse
-     * @param inputStream InputStream
-     * @param fSize       long
-     * @param fileName    fileName
-     * @param downloadType  下载方式
-     * @param charset    编码
-     * @throws IOException IOException
+     * Downloads a stream and closes it. A nonpositive size hint means unknown length: copy to EOF
+     * without consulting available(), declaring Content-Length, or honoring Range.
      */
     public static void downFileRange(HttpServletRequest request, HttpServletResponse response,
                                      InputStream inputStream, long fSize, String fileName,
-                                     String downloadType, String charset)
-        throws IOException {
-        // 下载
-        //String extName = FileType.getFileExtName(fileName);
-        if (StringUtils.isBlank(fileName)) {
-            fileName = "attachment.dat";
+                                     String downloadType, String charset) throws IOException {
+        try (InputStream input = inputStream) {
+            writeDownloadResponse(request, response, input, fSize > 0 ? fSize : -1,
+                    fileName, downloadType, charset, null);
+        } catch (SocketException error) {
+            logger.error("客户端断开链接：{}", ObjectException.extortExceptionMessage(error));
         }
-        //"application/octet-stream"); //application/x-download "multipart/form-data"
-        //String isoFileName = this.encodeFilename(proposeFile.getName(), request);
-        response.setHeader("Accept-Ranges", "bytes");
-        response.setContentType(FileType.getFileMimeType(fileName));
-        if (!StringUtils.isBlank(charset)) {
-            response.setCharacterEncoding(charset);
-        }
-        //这个需要设置成真正返回的长度
-        //response.setHeader("Content-Length", String.valueOf(fSize));
-        response.setHeader("Content-Disposition",
-            ("inline".equalsIgnoreCase(downloadType) ? "inline" : "attachment") + "; filename="
-                + URLEncoder.encode(fileName, StandardCharsets.UTF_8));
-        FileRangeInfo fr = FileRangeInfo.parseRange(request);
-        if (fr == null) {
-            innerDownFileAll(response, inputStream, fSize);
-            return;
-        }
-        int availableSize = inputStream.available();
-        if (fSize <= 0 && availableSize > 0) {
-            fSize = availableSize;
-        }
-        if(fSize<0){
-            innerDownFileAll(response, inputStream, fSize);
-            return;
-        }
+    }
 
-        if (fr.getRangeEnd() <= 0) {
-            fr.setRangeEnd(fSize - 1);
+    /** Downloads a stored representation with an exact nonnegative size; the caller owns its input. */
+    public static void downloadStoredFile(HttpServletRequest request, HttpServletResponse response,
+                                           InputStream input, long size, String fileName,
+                                           String downloadType, String charset) throws IOException {
+        if (size < 0) {
+            throw new ObjectException(ERROR_FILE_SIZE_ERROR,
+                    I18nSupport.getMessage("error.611.file_transfer_range_invalid"));
         }
-        fr.setFileSize(fSize);
-        if (fr.getPartSize() < fr.getFileSize()) {
+        writeDownloadResponse(request, response, input, size, fileName, downloadType, charset, null);
+    }
+
+    private static void writeDownloadResponse(HttpServletRequest request, HttpServletResponse response,
+                                              InputStream input, long size, String fileName,
+                                              String downloadType, String charset,
+                                              String contentType) throws IOException {
+        if (StringUtils.isBlank(fileName)) fileName = "attachment.dat";
+        response.setHeader("Accept-Ranges", size < 0 ? "none" : "bytes");
+        response.setContentType(contentType == null ? FileType.getFileMimeType(fileName) : contentType);
+        if (StringUtils.isNotBlank(charset)) response.setCharacterEncoding(charset);
+        String encoded = URLEncoder.encode(fileName, StandardCharsets.UTF_8).replace("+", "%20");
+        response.setHeader("Content-Disposition",
+                ("inline".equalsIgnoreCase(downloadType) ? "inline" : "attachment")
+                        + "; filename=" + encoded + "; filename*=UTF-8''" + encoded);
+
+        long start = 0;
+        long end = size - 1;
+        String range = request == null || size < 0 ? null : request.getHeader("Range");
+        String ifRange = request == null ? null : request.getHeader("If-Range");
+        // A changed representation must be sent in full rather than spliced into an older download.
+        if (ifRange != null && !ifRange.equals(response.getHeader("ETag"))) range = null;
+        if (range != null && range.startsWith("bytes=") && !range.contains(",")) {
+            Matcher matcher = DOWNLOAD_BYTE_RANGE.matcher(range);
+            try {
+                if (!matcher.matches() || size == 0
+                        || (matcher.group(1).isEmpty() && matcher.group(2).isEmpty())) {
+                    throw new IllegalArgumentException();
+                }
+                if (matcher.group(1).isEmpty()) {
+                    long suffix = Long.parseLong(matcher.group(2));
+                    if (suffix <= 0) throw new IllegalArgumentException();
+                    start = Math.max(0, size - suffix);
+                } else {
+                    start = Long.parseLong(matcher.group(1));
+                    if (!matcher.group(2).isEmpty()) {
+                        end = Math.min(Long.parseLong(matcher.group(2)), size - 1);
+                    }
+                }
+                if (start >= size || end < start) throw new IllegalArgumentException();
+            } catch (IllegalArgumentException error) {
+                response.setStatus(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
+                response.setHeader("Content-Range", "bytes */" + size);
+                response.setContentLengthLong(0);
+                return;
+            }
             response.setStatus(HttpServletResponse.SC_PARTIAL_CONTENT);
+            response.setHeader("Content-Range", "bytes " + start + "-" + end + "/" + size);
         }
-        response.setHeader("Content-Length", String.valueOf(fr.getPartSize()));
-        // Content-Range: bytes 500-999/1234
-        response.setHeader("Content-Range", fr.getResponseRange());
-        //logger.debug("Content-Range :" + contentRange);
-        innerDownFileRange(response, inputStream, fr);
+        long remaining = size < 0 ? -1 : size == 0 ? 0 : end - start + 1;
+        if (remaining >= 0) response.setContentLengthLong(remaining);
+        input.skipNBytes(start);
+        try (ServletOutputStream servletOutput = response.getOutputStream();
+             BufferedOutputStream output = new BufferedOutputStream(servletOutput)) {
+            byte[] buffer = new byte[64 * 1024];
+            while (remaining != 0) {
+                int count = input.read(buffer, 0,
+                        remaining < 0 ? buffer.length : (int) Math.min(buffer.length, remaining));
+                if (count < 0) {
+                    if (remaining > 0) throw new EOFException();
+                    break;
+                }
+                if (count == 0) continue;
+                output.write(buffer, 0, count);
+                if (remaining > 0) remaining -= count;
+            }
+        } catch (SocketException error) {
+            logger.error("客户端断开链接：{}", ObjectException.extortExceptionMessage(error));
+        }
     }
 
     /**
@@ -262,10 +257,16 @@ public abstract class UploadDownloadUtils {
      */
     public static long uploadRange(String tempFilePath,
                                    InputStream fileInputStream, String token,
-                                   long size, HttpServletRequest request)
+                                    long size, HttpServletRequest request)
         throws IOException, ObjectException {
         long tempFileSize = SystemTempFileUtils.checkTempFileSize(tempFilePath);
         FileRangeInfo range = FileRangeInfo.parseRange(request);
+        if (size < 0 || tempFileSize > size || range == null
+                || range.getRangeStart() < 0 || range.getRangeEnd() < range.getRangeStart()
+                || range.getRangeEnd() >= size || (range.getFileSize() >= 0 && range.getFileSize() != size)) {
+            throw new ObjectException(ERROR_FILE_RANGE_ERROR,
+                    I18nSupport.getMessage("error.611.file_transfer_range_invalid"));
+        }
         if (tempFileSize < size) {//文件还没有传输完成
             // 必须要抛出异常或者返回非200响应前台才能捕捉
             if (tempFileSize != range.getRangeStart()) {
@@ -279,8 +280,18 @@ public abstract class UploadDownloadUtils {
 
             // 必须要抛出异常或者返回非200响应前台才能捕捉
             try (FileOutputStream out = new FileOutputStream(tempFilePath, true)) {
-                long length = FileIOOpt.writeInputStreamToOutputStream(
-                    fileInputStream, out);
+                long length = 0;
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = fileInputStream.read(buffer)) != -1) {
+                    if (read == 0) continue;
+                    if (read > range.getPartSize() - length) {
+                        throw new ObjectException(ERROR_FILE_RANGE_ERROR,
+                                I18nSupport.getMessage("error.611.file_transfer_range_invalid"));
+                    }
+                    out.write(buffer, 0, read);
+                    length += read;
+                }
                 if (length != range.getPartSize()) {
                     throw new ObjectException(CollectionsOpt.createHashMap(
                         "start", tempFileSize, "fileSize", tempFileSize, "fileMd5", token),
@@ -289,6 +300,11 @@ public abstract class UploadDownloadUtils {
                             ERROR_FILE_RANGE_START, range.getRangeStart(), range.getPartSize(), length, size));
                     //return -1L;
                 }
+            } catch (IOException | RuntimeException e) {
+                try (RandomAccessFile partial = new RandomAccessFile(tempFilePath, "rw")) {
+                    partial.setLength(tempFileSize);
+                }
+                throw e;
             }
             tempFileSize = range.getRangeStart() + range.getPartSize();
         }
@@ -354,50 +370,18 @@ public abstract class UploadDownloadUtils {
         return json;
     }
 
-    public static JSONObject makeRangeUploadCompleteJson(String fileMd5, long fileSize, String fileName, String fileId, String message) {
-        return makeRangeUploadCompleteJson(fileSize,
-            CollectionsOpt.createHashMap("fileId", fileId,
-                "fileMd5", fileMd5, "fileSize", fileSize,
-                "fileName", fileName),
-            message);
-    }
-
-    public static String encodeFileName(String fileName, String characterEncoding){
-        try {
-            if (fileName.length() > 150) {
-                return new String(fileName.getBytes(characterEncoding), "ISO8859-1");
-            }
-            return URLEncoder.encode(fileName, StandardCharsets.UTF_8);
-        } catch (UnsupportedEncodingException e) {
-            logger.error(e.getMessage());
-            return fileName;
-        }
-    }
-
-    private static void innerDownloadFile(InputStream downloadFile, String fileName,
-                                    HttpServletResponse response, String characterEncoding)
-        throws IOException {
-        response.setContentType("application/octet-stream;");//application/x-msdownload;
-        response.setHeader("Content-disposition", "attachment; filename=" + encodeFileName(fileName, characterEncoding));
-        int availableSize = downloadFile.available();
-        if (availableSize > 0) {
-            response.setHeader("Content-Length", String.valueOf(availableSize));
-        }
-        try(ServletOutputStream out = response.getOutputStream()) {
-            IOUtils.copy(downloadFile, out);
-        }
-    }
-
     public static void downloadFile(InputStream downloadFile, String fileName,
                                     HttpServletResponse response)
         throws IOException {
-        innerDownloadFile(downloadFile, fileName, response, "GBK");
+        writeDownloadResponse(null, response, downloadFile, -1, fileName,
+                "attachment", null, "application/octet-stream");
     }
 
     public static void downloadFile(InputStream downloadFile, String fileName,
                                     HttpServletRequest request, HttpServletResponse response)
         throws IOException {
-        innerDownloadFile(downloadFile, fileName, response, request.getCharacterEncoding());
+        writeDownloadResponse(null, response, downloadFile, -1, fileName,
+                "attachment", null, "application/octet-stream");
     }
 
 }

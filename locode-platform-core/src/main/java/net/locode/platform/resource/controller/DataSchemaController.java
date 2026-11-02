@@ -16,7 +16,7 @@ import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.service.DataSchemaService;
 import net.locode.platform.resource.service.MetaDataCache;
-import net.locode.platform.resource.vo.ColumnSchema;
+import net.locode.platform.resource.dto.ColumnSchema;
 import net.locode.platform.system.po.UserInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;

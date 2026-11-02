@@ -25,13 +25,13 @@ function Harness({
   for (const fileId of open)
     manager.openTab(
       fileId,
-      { fileName: fileId, filePath: fileId, fileType: 'ontology', isDirty: false },
+      { fileName: fileId, filePath: fileId, docType: 'ontology', isDirty: false },
       { preview: false },
     );
   previous.current = open;
   const { context, dispatch } = useCanvasDocumentContext({
     fileId: id,
-    fileType: 'ontology',
+    docType: 'ontology',
     getHistorySnapshot: () => manager.getHistorySnapshot(id) as HistorySnapshot<string> | undefined,
     setHistorySnapshot: (snapshot) => manager.saveHistorySnapshot(id, snapshot),
     onDirtyChange: noop,

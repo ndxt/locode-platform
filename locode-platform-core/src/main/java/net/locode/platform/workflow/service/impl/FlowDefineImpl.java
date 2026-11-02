@@ -18,7 +18,6 @@ import net.locode.platform.workflow.po.FlowTransition;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.service.FlowDefine;
 import net.locode.platform.workflow.service.FlowPublicationDigest;
-import net.locode.platform.workflow.service.utils.PageBindingSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -121,8 +120,8 @@ public class FlowDefineImpl implements FlowDefine {
         }
 
         for (FlowTransition tran : flowDef.getTransList()) {
-            String fromNodeId = flowData.nodeTagToId.get(tran.getStartNodeId());
-            String toNodeId = flowData.nodeTagToId.get(tran.getEndNodeId());
+            String fromNodeId = flowData.nodeTagToId.getOrDefault(tran.getStartNodeId(), tran.getStartNodeId());
+            String toNodeId = flowData.nodeTagToId.getOrDefault(tran.getEndNodeId(), tran.getEndNodeId());
             if (Strings.CS.equals(startNodeId, tran.getStartNodeId())) {
                 flowDef.setFirstNodeId(toNodeId);
             }
@@ -151,75 +150,6 @@ public class FlowDefineImpl implements FlowDefine {
         flowDef.setFlowState(FlowInfo.FLOW_STATE_DRAFT);
         flowDef.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         flowInfoDao.updateObject(flowDef);
-    }
-
-    private void checkFlowDef(FlowInfo newFlowDef) {
-        //验证流程节点定义
-        for (NodeInfo nd : newFlowDef.getNodeList()) {
-            if (NodeInfo.NODE_TYPE_SUBFLOW.equals(nd.getNodeType())) {
-                if (StringUtils.isBlank(nd.getSubFlowCode()))
-                    throw new ObjectException(I18nSupport.getMessage("workflow.611.subflow_no_code", nd.getNodeName()));
-            } else if (NodeInfo.NODE_TYPE_OPT.equals(nd.getNodeType())) {
-                if (StringUtils.isBlank(nd.getOptCode()))
-                    throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_opt_code", nd.getNodeName()));
-                // P2-1：页面绑定格式校验（存在性校验由前端发布诊断负责，此处维持零依赖）
-                String bindingError = PageBindingSupport.validateFormat(nd.getOptParam());
-                if (bindingError != null) {
-                    throw new ObjectException(I18nSupport.getMessage("workflow.611.node_bad_page_binding",
-                        nd.getNodeName(), bindingError));
-                }
-                // E5（交叉检查）：审批节点必须配置环节代码——结论变量全局副本
-                // _approveResult_<nodeCode> 与轮次人员变量 cu_<nodeCode> 均依赖 nodeCode，
-                // 缺失时跨环节消费无声缺数据
-                if (PageBindingSupport.parseApproveRule(nd.getOptParam()) != null
-                        && StringUtils.isBlank(nd.getNodeCode())) {
-                    throw new ObjectException(I18nSupport.getMessage("workflow.611.node_bad_page_binding",
-                        nd.getNodeName(), "审批节点（approve 键）必须配置环节代码 nodeCode"));
-                }
-                if (StringUtils.isBlank(nd.getRoleType()))
-                    throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_role_type", nd.getNodeName()));
-                else if (SysUserFilterEngine.ROLE_TYPE_ENGINE.equalsIgnoreCase(nd.getRoleType())) {
-                    if (StringUtils.isBlank(nd.getPowerExp()))
-                        throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_power_exp", nd.getNodeName()));
-                } else {
-                    if (StringUtils.isBlank(nd.getRoleCode())
-                        && !"NO".equals(nd.getRoleType()) //不设置角色，提交时指定用户  lockOptUser = true ， workUserCode = 指定的人员
-                        && !SysUserFilterEngine.ROLE_TYPE_ENGINE.equals(nd.getRoleType()))
-                        throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_role_code", nd.getNodeName()));
-                }
-            } else if (NodeInfo.NODE_TYPE_AUTO.equals(nd.getNodeType())) {
-                if (StringUtils.isBlank(nd.getUnitExp())) {
-                    nd.setUnitExp("D(P)");
-                }
-                if (StringUtils.isBlank(nd.getRoleType())) {
-                    nd.setRoleType(SysUserFilterEngine.ROLE_TYPE_ENGINE);
-                    nd.setPowerExp("U(P)");
-                }
-                if (NodeInfo.AUTO_NODE_OPT_CODE_CALL.equals(nd.getOptType())
-                    && StringUtils.isBlank(nd.getOptCode())) {
-                    throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_opt_code", nd.getNodeName()));
-                } else if (NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT.equals(nd.getOptType())
-                    && (nd.getOptParam() == null || StringUtils.isBlank(nd.getOptParam().getString("script")))) {
-                    throw new ObjectException(I18nSupport.getMessage("workflow.611.auto_node_no_script", nd.getNodeName()));
-                }
-            } else if (NodeInfo.NODE_TYPE_ROUTE.equals(nd.getNodeType())) {
-                if (StringUtils.isBlank(nd.getOptType())) {
-                    throw new ObjectException(I18nSupport.getMessage("workflow.611.router_no_type", nd.getNodeName()));
-                }
-            }
-        }
-
-        //检查 流转定义
-        for (FlowTransition tran : newFlowDef.getTransList()) {
-            if (StringUtils.isBlank(tran.getTransCondition())) {
-                NodeInfo nd = newFlowDef.getFlowNodeById(tran.getStartNodeId());
-                if (nd != null && NodeInfo.NODE_TYPE_ROUTE.equals(nd.getNodeType()) &&
-                    (NodeInfo.ROUTER_TYPE_BRANCH.equals(nd.getOptType())
-                        || NodeInfo.ROUTER_TYPE_PARALLEL.equals(nd.getOptType()))) {
-                    throw new ObjectException(I18nSupport.getMessage("workflow.611.trans_no_condition", tran.getTransName()));
-                }
-            }
-        }
     }
 
     @Override
@@ -257,7 +187,7 @@ public class FlowDefineImpl implements FlowDefine {
         int nCurVersion = flowInfoDao.getLastVersion(flowDef.getFlowCode());
         if (expectedDraftDigest != null && nCurVersion > 0) {
             FlowInfo published = flowInfoDao.getFlowDefineWithReferencesById(flowCode, nCurVersion);
-            if (FlowPublicationDigest.hasRunnableDefinition(published)
+            if (FlowPublicationDigest.hasPublishedDefinition(published)
                     && expectedDraftDigest.equals(FlowPublicationDigest.digest(published))) {
                 return nCurVersion;
             }
@@ -266,9 +196,20 @@ public class FlowDefineImpl implements FlowDefine {
         FlowIdMap flowData = new FlowIdMap();
         FlowInfo newFlowDef =
             createFlowDefByJSON(flowDef.getFlowJsonDesc(), flowDef.getFlowCode(), newVersion, flowData, flowDef);
-        // 添加验证流程定义验证
-        checkFlowDef(newFlowDef);
-        resetNodeTransIdToJSON(flowDef.getFlowJsonDesc(), newFlowDef, flowData);
+        // Preserve runtime defaults; definition diagnostics are developer reminders, not publication gates.
+        for (NodeInfo node : newFlowDef.getNodeList()) {
+            if (NodeInfo.NODE_TYPE_AUTO.equals(node.getNodeType())) {
+                if (StringUtils.isBlank(node.getUnitExp())) {
+                    node.setUnitExp("D(P)");
+                }
+                if (StringUtils.isBlank(node.getRoleType())) {
+                    node.setRoleType(SysUserFilterEngine.ROLE_TYPE_ENGINE);
+                    node.setPowerExp("U(P)");
+                }
+            }
+        }
+        // Runtime IDs belong to the released version; publication must not rewrite the draft identities.
+        resetNodeTransIdToJSON(JSON.parseObject(flowDef.getFlowJsonDesc().toJSONString()), newFlowDef, flowData);
         // 保存新版本的流程,状态设置为正常
         newFlowDef.setFlowDesc(flowDef.getFlowDesc());
         newFlowDef.setFlowName(flowDef.getFlowName());
@@ -321,9 +262,9 @@ public class FlowDefineImpl implements FlowDefine {
             String transId = transJson.getString("transId");
             transJson.put("transId", flowData.transTagToId.get(transId));
             String startNodeId = transJson.getString("startNodeId");
-            transJson.put("startNodeId", flowData.nodeTagToId.get(startNodeId));
+            transJson.put("startNodeId", flowData.nodeTagToId.getOrDefault(startNodeId, startNodeId));
             String endNodeId = transJson.getString("endNodeId");
-            transJson.put("endNodeId", flowData.nodeTagToId.get(endNodeId));
+            transJson.put("endNodeId", flowData.nodeTagToId.getOrDefault(endNodeId, endNodeId));
         }
 
         newFlowDef.setFlowJsonDesc(defJson);

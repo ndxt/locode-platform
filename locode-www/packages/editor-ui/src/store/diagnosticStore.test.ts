@@ -1,154 +1,78 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { EditorDiagnostic } from '@shenbi/editor-plugin-api';
+import type { ValidationIssue } from '@shenbi/schema';
 import { useDiagnosticStore } from './diagnosticStore';
+import { validationIssueKey } from '../diagnostics/validation-message';
 
-function createDiagnostic(id: string, fileId = 'page-1', level: EditorDiagnostic['level'] = 'error'): EditorDiagnostic {
-  return {
-    id,
-    level,
-    code: 'TEST',
-    message: `diagnostic:${id}`,
-    file: {
-      id: fileId,
-      type: 'page',
-      name: fileId,
-    },
-    schemaPath: 'methods.query.body[0]',
-    chain: {
-      reference: 'state.loading',
-      scope: 'method:query',
-      page: 'Demo',
-    },
-  };
-}
-
-function createAnchoredDiagnostic(
-  id: string,
-  options: {
-    fileId?: string;
-    methodKey?: string;
-    actionPath?: string;
-    fieldKey?: string;
-    nodeId?: string;
-  },
-): EditorDiagnostic {
-  const fileId = options.fileId ?? 'page-1';
-  return {
-    ...createDiagnostic(id, fileId, 'error'),
-    anchors: {
-      fileId,
-      ...(options.methodKey ? { methodKey: options.methodKey } : {}),
-      ...(options.actionPath ? { actionPath: options.actionPath } : {}),
-      ...(options.fieldKey ? { fieldKey: options.fieldKey } : {}),
-      ...(options.nodeId ? { nodeId: options.nodeId } : {}),
-    },
-  };
-}
-
-describe('diagnosticStore', () => {
-  beforeEach(() => {
-    useDiagnosticStore.setState({ files: {} });
-  });
-
-  it('按 fileId + providerId 全量替换诊断结果', () => {
+const issue = (path: string, level: ValidationIssue['level'] = 'error'): ValidationIssue => ({
+  code: 'test.required',
+  level,
+  messageKey: 'validation.reportText',
+  params: { text: path },
+  target: { path, fieldKey: 'value' },
+});
+beforeEach(() => useDiagnosticStore.getState().clearAllDiagnostics());
+describe('validation report store', () => {
+  it('replaces the current report and isolates files without suppressing any level', () => {
     const store = useDiagnosticStore.getState();
-
-    store.replaceFileDiagnostics('page-1', {
-      'provider.a': [createDiagnostic('a-1')],
-      'provider.b': [createDiagnostic('b-1')],
-    });
-    expect(store.getFileDiagnostics('page-1').map((item) => item.id)).toEqual(['a-1', 'b-1']);
-
-    store.replaceFileDiagnostics('page-1', {
-      'provider.a': [createDiagnostic('a-2')],
-    });
-    expect(store.getFileDiagnostics('page-1').map((item) => item.id)).toEqual(['a-2']);
+    store.replaceFileDiagnostics(
+      'page',
+      { document: [issue('/a'), issue('/b', 'warning'), issue('/c', 'info')] },
+      '1',
+    );
+    store.replaceFileDiagnostics('other', { document: [issue('/d')] });
+    expect(store.getFileDiagnostics('page')).toHaveLength(3);
+    expect(store.getSummary()).toEqual({ errors: 2, warnings: 1, infos: 1, total: 4 });
+    store.replaceFileDiagnostics('page', { document: [] }, '2');
+    expect(store.getFileDiagnostics('page')).toEqual([]);
+    expect(store.getFileDiagnostics('other')).toHaveLength(1);
   });
-
-  it('支持多 provider 多文件聚合计数', () => {
+  it('counts every level for nested method, action and field badges', () => {
     const store = useDiagnosticStore.getState();
-
-    store.replaceFileDiagnostics('page-1', {
-      'provider.page': [
-        createDiagnostic('e-1', 'page-1', 'error'),
-        createDiagnostic('w-1', 'page-1', 'warning'),
+    store.replaceFileDiagnostics('page', {
+      document: [
+        issue('/methods/save/body/0/else/1/value', 'warning'),
+        issue('/methods/save/body/0/else/1/value', 'info'),
+        issue('/methods/save/body/0/else/1/value'),
       ],
     });
-    store.replaceFileDiagnostics('api-1', {
-      'provider.api': [createDiagnostic('i-1', 'api-1', 'info')],
-    });
-
-    expect(store.getFileDiagnostics('page-1')).toHaveLength(2);
-    expect(store.getFileDiagnostics('api-1')).toHaveLength(1);
-    expect(store.getSummary()).toMatchObject({
-      errors: 1,
-      warnings: 1,
-      infos: 1,
-      total: 3,
-    });
+    const projection = store.getFileProjection('page');
+    expect(projection.fileIssueCount).toBe(3);
+    expect(projection.methodIssueCount.save).toBe(3);
+    expect(projection.actionIssueCount.save?.['0.else.1']).toBe(3);
+    expect(projection.fieldIssueCount.save?.['0.else.1']?.value).toBe(3);
+    expect(projection.fieldFirstMessage.save?.['0.else.1']?.value).toContain('/methods/save');
   });
-
-  it('可投影为 method/action/field 三级错误映射', () => {
+  it('keeps file and node badge totals equal to the visible mixed-level report', () => {
     const store = useDiagnosticStore.getState();
-
-    store.replaceFileDiagnostics('page-1', {
-      'provider.page': [
-        createAnchoredDiagnostic('e-1', {
-          methodKey: 'query',
-          actionPath: '0',
-          fieldKey: 'key',
-        }),
-        createAnchoredDiagnostic('e-2', {
-          methodKey: 'query',
-          actionPath: '0',
-          fieldKey: 'key',
-        }),
-        createAnchoredDiagnostic('e-3', {
-          methodKey: 'query',
-          actionPath: '1.onSuccess.0',
-          fieldKey: 'value',
-        }),
-      ],
+    store.replaceFileDiagnostics('api', {
+      document: (['warning', 'error', 'info'] as const).map((level) => ({
+        ...issue('/nodes/0/config/sql', level),
+        params: { text: `${level} detail` },
+        target: { path: '/nodes/0/config/sql', nodeId: 'query' },
+      })),
     });
-
-    const projection = store.getFileProjection('page-1');
-    expect(projection.fileErrorCount).toBe(3);
-    expect(projection.methodErrorCount.query).toBe(3);
-    expect(projection.actionErrorCount.query?.['0']).toBe(2);
-    expect(projection.actionErrorCount.query?.['1.onSuccess.0']).toBe(1);
-    expect(projection.fieldErrorCount.query?.['0']?.key).toBe(2);
-    expect(projection.firstActionPathByMethod.query).toBe('0');
-    expect(projection.fieldFirstMessage.query?.['0']?.key).toContain('diagnostic:e-1');
+    const projection = store.getFileProjection('api');
+    expect(projection.fileIssueCount).toBe(store.getFileDiagnostics('api').length);
+    expect(projection.nodeIssueCount.query).toBe(3);
+    expect(projection.nodeFirstMessage.query).toBe('error detail');
+    expect(store.getFileIssueCountMap()).toEqual({ api: 3 });
+    expect(store.getSummary()).toEqual({ errors: 1, warnings: 1, infos: 1, total: 3 });
+    store.replaceFileDiagnostics('api', { document: [] });
+    expect(store.getFileIssueCountMap()).toEqual({});
   });
-
-  it('可同时投影组件节点错误与方法错误', () => {
+  it('keeps distinct edges even when code and message are the same', () => {
+    const left = issue('/edges/0/properties/value');
+    const right = issue('/edges/1/properties/value');
+    expect(validationIssueKey(left)).not.toBe(validationIssueKey(right));
+    useDiagnosticStore.getState().replaceFileDiagnostics('flow', { document: [left, right] });
+    expect(useDiagnosticStore.getState().getFileDiagnostics('flow')).toHaveLength(2);
+  });
+  it('preserves confirmed issues while checking or after a failure', () => {
     const store = useDiagnosticStore.getState();
-
-    store.replaceFileDiagnostics('page-1', {
-      'provider.page': [
-        createAnchoredDiagnostic('component-1', {
-          nodeId: 'body.0.children.3',
-          fieldKey: 'gatewayFileId',
-        }),
-        createAnchoredDiagnostic('method-1', {
-          methodKey: 'handleBatchApprove',
-          actionPath: '0.else.0.onOk.1',
-          fieldKey: 'gatewayFileId',
-        }),
-        createAnchoredDiagnostic('method-2', {
-          methodKey: 'handleBatchReject',
-          actionPath: '0.else.0.onOk.1',
-          fieldKey: 'gatewayFileId',
-        }),
-      ],
-    });
-
-    const projection = store.getFileProjection('page-1');
-    expect(projection.fileErrorCount).toBe(3);
-    expect(projection.nodeErrorCount['body.0.children.3']).toBe(1);
-    expect(projection.nodeFirstMessage['body.0.children.3']).toContain('diagnostic:component-1');
-    expect(projection.methodErrorCount.handleBatchApprove).toBe(1);
-    expect(projection.methodErrorCount.handleBatchReject).toBe(1);
-    expect(projection.hasComponentErrors).toBe(true);
+    store.replaceFileDiagnostics('page', { document: [issue('/body')] });
+    store.setFileStatus('page', 'checking');
+    store.setFileStatus('page', 'error');
+    expect(store.getFileDiagnostics('page')).toHaveLength(1);
+    expect(useDiagnosticStore.getState().files.page?.status).toBe('error');
   });
 });

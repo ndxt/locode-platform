@@ -6,7 +6,7 @@ import { dependencyFingerprints } from './batchDependencies.js';
 export interface BusinessProgressArtifactIdentity {
   applicationId?: string;
   fileId?: string;
-  fileType?: string;
+  docType?: string;
   docId?: string;
   moduleId?: string;
   resourceId?: string;
@@ -277,7 +277,7 @@ export function databasePublicationEvidence(
 
 export interface BusinessProgressArtifactPublicationReview {
   fileId: string;
-  fileType: 'api' | 'page' | 'mobile' | 'flow';
+  docType: 'api' | 'page' | 'mobile' | 'flow';
   confirmPublish: boolean;
   expectedDraftDigest: string;
   /** Opaque native publication status field: flow uses a digest, API/page use workspace versions. */
@@ -288,7 +288,7 @@ export interface BusinessProgressArtifactPublicationReview {
 export interface BusinessProgressArtifactPublication {
   ok: boolean;
   fileId: string;
-  fileType: 'api' | 'page' | 'mobile' | 'flow';
+  docType: 'api' | 'page' | 'mobile' | 'flow';
   writeAttempted: boolean;
   requiresConfirmation: boolean;
   readback: 'observed' | 'unknown';
@@ -308,14 +308,14 @@ export interface BusinessProgressArtifactPublication {
 /** Host observation identity with the native published version; this is not a platform operation receipt ID. */
 export function artifactPublicationEvidenceSourceId(
   fileId: string,
-  fileType: BusinessProgressArtifactPublicationReview['fileType'],
+  docType: BusinessProgressArtifactPublicationReview['docType'],
   publishedDigest: string,
 ): string {
   text(fileId);
   text(publishedDigest);
-  if (!['api', 'page', 'mobile', 'flow'].includes(fileType))
+  if (!['api', 'page', 'mobile', 'flow'].includes(docType))
     reject('unsupported native publication artifact type');
-  return `host-publication-observation://${fileType}/${encodeURIComponent(fileId)}?digest=${encodeURIComponent(publishedDigest)}`;
+  return `host-publication-observation://${docType}/${encodeURIComponent(fileId)}?digest=${encodeURIComponent(publishedDigest)}`;
 }
 
 /** Confirmation plus fresh matching native publication proves this layer, never runtime acceptance. */
@@ -344,9 +344,9 @@ export function artifactPublicationEvidence(
     reject('confirmed publication lacks fresh native validation/readback');
   if (
     reviewed.fileId !== expected.identity.fileId ||
-    reviewed.fileType !== expected.identity.fileType ||
+    reviewed.docType !== expected.identity.docType ||
     publication.fileId !== reviewed.fileId ||
-    publication.fileType !== reviewed.fileType
+    publication.docType !== reviewed.docType
   )
     reject('publication targets a different native artifact');
   const status = publication.status;
@@ -361,7 +361,7 @@ export function artifactPublicationEvidence(
     reject('native published version does not match the reviewed draft/publication version');
   if (
     receipt.sourceId !==
-    artifactPublicationEvidenceSourceId(reviewed.fileId, reviewed.fileType, status.publishedDigest)
+    artifactPublicationEvidenceSourceId(reviewed.fileId, reviewed.docType, status.publishedDigest)
   )
     reject('native published version observation does not match source ID');
   // A confirmed already-published observation or lost-POST acknowledgment may be reconciled
@@ -434,7 +434,7 @@ function assertBinding(value: BusinessProgressEvidenceBinding) {
         ![
           'applicationId',
           'fileId',
-          'fileType',
+          'docType',
           'docId',
           'moduleId',
           'resourceId',

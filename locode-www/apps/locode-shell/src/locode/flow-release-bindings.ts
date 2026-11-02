@@ -35,7 +35,7 @@ export function createFlowReleaseCommandBindings(
   let publishing = false;
   const active = (fileId: unknown) => {
     const file = host.getActiveFile();
-    if (!file || file.fileId !== fileId || file.fileType !== 'flow')
+    if (!file || file.fileId !== fileId || file.docType !== 'flow')
       throw shellError(() => shellText('messages.theCurrentFileChangedSelectTheVersionAgain'));
     return file;
   };
@@ -188,7 +188,7 @@ export function createFlowReleaseCommandBindings(
             fileId: initial.fileId,
             resourceId: initial.fileId,
             name: initial.fileName,
-            fileType: 'flow',
+            docType: 'flow',
             relatedFileIds: [initial.fileId],
           },
         );

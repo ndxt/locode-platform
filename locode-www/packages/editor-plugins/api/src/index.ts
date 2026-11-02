@@ -26,4 +26,5 @@ export {
   projectSharedWriteHeaders,
 } from './context';
 export * from './contributions';
+export * from './file-problems';
 export * from './plugin';

@@ -1,15 +1,8 @@
 import * as ts from 'typescript';
 import { firstString, isRecord, parseOptionalJsonObject } from './utils.js';
 
-export const REACT_PAGE_FILE_TYPE = 'react-page';
+export const REACT_PAGE_DOC_TYPE = 'react-page';
 export const REACT_PAGE_CONFIG_VERSION = 1;
-
-export type ReactPageCodeUseCase = 'explicit-user-confirmed' | 'json-impractical';
-
-export const REACT_PAGE_CODE_USE_CASES = new Set<ReactPageCodeUseCase>([
-  'explicit-user-confirmed',
-  'json-impractical',
-]);
 
 export function validateReactPageSource(source: string, requireDefault = true): string[] {
   const sourceFile = ts.createSourceFile(
@@ -63,7 +56,7 @@ export function buildReactPageDraftPageDefinition(
     },
     config: {
       ...(isRecord(previous.config) ? previous.config : {}),
-      type: REACT_PAGE_FILE_TYPE,
+      type: REACT_PAGE_DOC_TYPE,
       version: isRecord(previous.config)
         ? (previous.config.version ?? REACT_PAGE_CONFIG_VERSION)
         : REACT_PAGE_CONFIG_VERSION,
@@ -89,8 +82,8 @@ export function extractReactPageSourceFromPageDefinition(value: unknown): string
   const pageDefinition = isRecord(raw.page) ? raw.page : raw;
   const config = parseOptionalJsonObject(pageDefinition.config);
   if (!config) return undefined;
-  const type = firstString(config, ['type', 'fileType', 'pageType']);
-  if (type !== REACT_PAGE_FILE_TYPE) return undefined;
+  const type = firstString(config, ['type', 'docType', 'pageType']);
+  if (type !== REACT_PAGE_DOC_TYPE) return undefined;
   return typeof config.source === 'string' ? config.source : undefined;
 }
 
@@ -131,11 +124,16 @@ function hasDefaultModifier(node: ts.Node): boolean {
   );
 }
 
-export function extractReactPageModulesFromDraft(draft: Record<string, unknown>): Record<string, string> {
-  const raw = parseOptionalJsonObject(draft.pageDefinition) ?? parseOptionalJsonObject(draft.appPageDefinition) ?? parseOptionalJsonObject(draft.page);
+export function extractReactPageModulesFromDraft(
+  draft: Record<string, unknown>,
+): Record<string, string> {
+  const raw =
+    parseOptionalJsonObject(draft.pageDefinition) ??
+    parseOptionalJsonObject(draft.appPageDefinition) ??
+    parseOptionalJsonObject(draft.page);
   const page = isRecord(raw?.page) ? raw.page : raw;
   const config = parseOptionalJsonObject(page?.config);
-  return isRecord(config?.modules) ? config.modules as Record<string, string> : {};
+  return isRecord(config?.modules) ? (config.modules as Record<string, string>) : {};
 }
 
 // These are virtual POSIX paths; this validator also runs in the browser.
@@ -155,25 +153,49 @@ function resolveLocalModulePath(fileName: string, specifier: string): string {
   return specifier.endsWith('/') ? resolved + '/' : resolved;
 }
 
-export function validateReactPageProject(source: string, modules: Record<string, string> = {}): string[] {
+export function validateReactPageProject(
+  source: string,
+  modules: Record<string, string> = {},
+): string[] {
   const issues = validateReactPageSource(source);
   const files = new Map<string, string>([['react-page.page.tsx', source]]);
   for (const [path, code] of Object.entries(modules)) {
     const key = path.replace(/^\.\//, '');
-    if (!key || key.startsWith('/') || key.includes('\\') || key.split('/').some(p => p === '..' || p === '.') || !/\.(tsx?|jsx?)$/.test(key) || key === 'react-page.page.tsx' || files.has(key) || typeof code !== 'string') {
-      issues.push('Invalid or duplicate React Page module path: ' + path); continue;
+    if (
+      !key ||
+      key.startsWith('/') ||
+      key.includes('\\') ||
+      key.split('/').some((p) => p === '..' || p === '.') ||
+      !/\.(tsx?|jsx?)$/.test(key) ||
+      key === 'react-page.page.tsx' ||
+      files.has(key) ||
+      typeof code !== 'string'
+    ) {
+      issues.push('Invalid or duplicate React Page module path: ' + path);
+      continue;
     }
     files.set(key, code);
-    issues.push(...validateReactPageSource(code, false).map(message => path + ': ' + message));
+    issues.push(...validateReactPageSource(code, false).map((message) => path + ': ' + message));
   }
   for (const [path, code] of files) {
     const ast = ts.createSourceFile(path, code, ts.ScriptTarget.ES2020, true, ts.ScriptKind.TSX);
     for (const node of ast.statements) {
-      if ((!ts.isImportDeclaration(node) && !ts.isExportDeclaration(node)) || !node.moduleSpecifier || !ts.isStringLiteral(node.moduleSpecifier)) continue;
+      if (
+        (!ts.isImportDeclaration(node) && !ts.isExportDeclaration(node)) ||
+        !node.moduleSpecifier ||
+        !ts.isStringLiteral(node.moduleSpecifier)
+      )
+        continue;
       const specifier = node.moduleSpecifier.text;
       if (!specifier.startsWith('.')) continue;
       const resolved = resolveLocalModulePath(path, specifier);
-      if (![resolved, ...['.ts','.tsx','.js','.jsx','/index.ts','/index.tsx'].map(s => resolved+s)].some(p => files.has(p))) issues.push(path + ': Missing local React Page module ' + specifier);
+      if (
+        ![
+          resolved,
+          ...['.ts', '.tsx', '.js', '.jsx', '/index.ts', '/index.tsx'].map((s) => resolved + s),
+        ].some((p) => files.has(p))
+      )
+        issues.push(path + ': Missing local React Page module ' + specifier);
     }
   }
   return issues;

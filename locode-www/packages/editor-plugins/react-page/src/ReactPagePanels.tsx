@@ -306,7 +306,7 @@ export function createReactPageInspectorTabs(): InspectorTabContribution[] {
         return i18n.t('tabs.props', { ns: 'pluginReactPage' });
       },
       icon: SlidersHorizontal,
-      fileTypes: ['react-page'],
+      docTypes: ['react-page'],
       order: 10,
       subscribe: subscribeReactPageFiles,
       render: (context) => <ReactPagePropsInspector context={context} />,
@@ -317,7 +317,7 @@ export function createReactPageInspectorTabs(): InspectorTabContribution[] {
         return i18n.t('tabs.style', { ns: 'pluginReactPage' });
       },
       icon: Palette,
-      fileTypes: ['react-page'],
+      docTypes: ['react-page'],
       order: 20,
       subscribe: subscribeReactPageFiles,
       render: (context) => <ReactPageStyleInspector context={context} />,
@@ -328,7 +328,7 @@ export function createReactPageInspectorTabs(): InspectorTabContribution[] {
         return i18n.t('tabs.events', { ns: 'pluginReactPage' });
       },
       icon: MousePointer2,
-      fileTypes: ['react-page'],
+      docTypes: ['react-page'],
       order: 30,
       subscribe: subscribeReactPageFiles,
       render: (context) => <ReactPageEventsInspector context={context} />,
@@ -339,7 +339,7 @@ export function createReactPageInspectorTabs(): InspectorTabContribution[] {
         return i18n.t('tabs.source', { ns: 'pluginReactPage' });
       },
       icon: Code2,
-      fileTypes: ['react-page'],
+      docTypes: ['react-page'],
       order: 40,
       subscribe: subscribeReactPageFiles,
       render: (context) => <ReactPageSourceInspector context={context} />,

@@ -55,9 +55,9 @@ for (const [key, action] of [
     'artifacts',
     async () => {
       const context = await service.getContext();
-      return context.artifacts.map(({ fileId, fileType, name, moduleId }) => ({
+      return context.artifacts.map(({ fileId, docType, name, moduleId }) => ({
         fileId,
-        fileType,
+        docType,
         name,
         moduleId,
       }));

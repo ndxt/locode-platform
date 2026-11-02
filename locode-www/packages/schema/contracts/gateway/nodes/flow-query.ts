@@ -26,7 +26,7 @@ export const flowQueryProps: ContractProps = [
   propEntry(
     'queryParams',
     mapTableProp(
-      '查询条件；租户 topUnit 由运行上下文强制提供。支持时间、应用、业务、节点、状态、部门和用户等条件。definition 使用 flowCode、可选 flowVersion（0/省略为最新版本）、moduleId；应用和模块范围来自当前接口，默认返回 1 条可启动的正式版本摘要。includeDefinition=true 在记录的 definition 中附带同一版本的原生 firstNodeId、nodeList、transList 和归属字段；发起时传入读取的正版本，发布竞争使该版本过期时拒绝并重试，不能混用新版节点ID',
+      '查询条件；租户 topUnit 由运行上下文强制提供。支持时间、应用、业务、节点、状态、部门和用户等条件。definition 使用 flowCode、可选 flowVersion（0/省略为最新版本）、moduleId；应用和模块范围来自当前接口，默认返回 1 条可启动的正式版本摘要。includeDefinition=true 在记录的 definition 中附带同一版本的原生 firstNodeId、nodeList、transList 和归属字段；查询的 flowVersion 只选择读取的定义版本。create-flow 未指定 optParams.flowVersion 时启动最新正式版本，显式正数则启动指定版本；不自动固定查询版本或混用不同版本的节点ID',
       '条件名',
       '条件值',
       {
@@ -110,7 +110,14 @@ export const flowQueryContract: GatewayNodeContract = {
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: flowQueryProps,
   ports: {
-    inputs: [{ id: 'params', label: '查询条件', dataType: 'object' }],
+    inputs: [
+      {
+        id: 'input',
+        label: '执行输入',
+        dataType: 'any',
+        description: '确定执行先后；queryType 和 queryParams 从 config 读取',
+      },
+    ],
     outputs: [
       {
         id: 'records',

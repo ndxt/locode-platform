@@ -155,7 +155,7 @@ function fixture(
                   id: 'local-node-real',
                   remoteId: 'api1',
                   type: 'file',
-                  fileType: 'api',
+                  docType: 'api',
                   name: 'Existing named API.api.json',
                   parentId: 'directory-real',
                   createdAt: 1,

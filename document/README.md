@@ -11,7 +11,7 @@
 | 领域                                               | 功能与实现范围                                                         |
 | -------------------------------------------------- | ---------------------------------------------------------------------- |
 | [platform](platform/README.md)                     | 总体架构、跨工件模型/引用/权限/生命周期和工程规则                      |
-| [system](system/README.md)                         | 登录、租户/机构/角色、企业SSO、M2M/PAT、基础数据迁移                   |
+| [system](system/README.md)                         | 登录、租户/机构/角色、企业SSO、M2M/PAT                                 |
 | [application](application/README.md)               | 应用/业务模块、workspace、目录与身份、Git/版本/导入恢复/发布、问题日志 |
 | [resource](resource/README.md)                     | 数据服务、ER、共享表草稿、元数据、字典/规则、权限表达式和资源事务      |
 | [page](page/README.md)                             | PageSchema、上下文/动作、PC/移动/React、草稿发布和运行                 |
@@ -19,6 +19,7 @@
 | [workflow](workflow/README.md)                     | 定义/实例、审批、业务/页面绑定、待办/流水、可靠性                      |
 | [ontology](ontology/README.md)                     | 本体模型、对象/动作/来源、绑定/生成/诊断/漂移                          |
 | [frontend](frontend/README.md)                     | 编辑器宿主、插件协议、VFS客户端、预览、i18n/UI/性能                    |
+| [file](file/README.md)                             | 文件上传/读取、静态资源引用、文件库与目录管理、ZIP 往返重构方案        |
 | [shenbi](shenbi/README.md)                         | 开发Agent、上下文、Skills、任务/委派/恢复与分层评测                    |
 | [mcp](mcp/README.md)                               | 外部开发stdio连接、工具请求/暂存/提交/回执                             |
 | [business-assistant](business-assistant/README.md) | AgentBubble业务问答/导航/查询/待办/补参/办理/统计                      |
@@ -38,6 +39,5 @@
 
 - [统一目录与维护规则](platform/Description/documentation-structure.md)
 - [本轮整理结果与验证范围](platform/Description/testing.md)
-- [清理规则](clean-doc.md)
 
-各模块README链接唯一backlog。当前合同、候选设计、历史验收、真实部署分别表述；公司/本机/strict/必要范围不能混算。代码目录README、AGENTS/CLAUDE/MEMORY和Skills保留自身职责，不复制到文档中心。
+各模块 README 链接唯一 backlog；Description 只保存最终规范和说明，方案、评审、执行与验收记录写入同模块 process，并标明时间、范围及限制。当前合同、候选设计、历史验收、真实部署分别表述；公司/本机/strict/必要范围不能混算。代码目录README、AGENTS/CLAUDE/MEMORY和Skills保留自身职责，不复制到文档中心。

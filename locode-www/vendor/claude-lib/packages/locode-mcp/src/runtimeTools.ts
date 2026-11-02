@@ -1,3 +1,4 @@
+import { isMarkdownDocType, type DocType } from '@shenbi/schema';
 import { bindBusinessAcceptanceEvidence } from './businessAcceptanceLedger.js';
 import {
   assertWorkflowFlowSaveIntent,
@@ -10,11 +11,7 @@ import {
   type ToolExecutionContext,
 } from '@local/claude-code-agent-core/browser';
 import type { LocodeArtifactService } from './artifactService.js';
-import type {
-  LocodeReactPageCodeUseCase,
-  LocodeArtifactInput,
-  LocodeArtifactRef,
-} from './types.js';
+import type { LocodeArtifactInput, LocodeArtifactRef } from './types.js';
 import { isLocodeExecutionFailure } from './executionFeedback.js';
 import { locodeToolEffects, supportsWorkspaceArtifactPaths } from './locodeCapabilityMetadata.js';
 import {
@@ -26,12 +23,13 @@ import {
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
-  LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
   LOCODE_PERMISSION_COMMIT_TOOL_NAME,
   LOCODE_INTERNAL_TOOLS,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
+  LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME,
+  LOCODE_FLOW_UPDATE_ORGANIZATION_DICTIONARY_TOOL_NAME,
   LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
@@ -42,16 +40,13 @@ import {
   LOCODE_DICTIONARY_CREATE_TOOL_NAME,
   LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
 } from './toolDefinitions.js';
-import {
-  executeLocodeArtifactTool,
-  validateArtifactPublicationSkillReadiness,
-  type LocodeSkillToolProvider,
-} from './toolHandlers.js';
+import { executeLocodeArtifactTool, type LocodeSkillToolProvider } from './toolHandlers.js';
 export type { LocodeSkillToolProvider } from './toolHandlers.js';
 import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 import { LocodeWorkspaceCommitError } from './workspaceCommitFailure.js';
 import { LocodeToolInputValidationError } from './toolInputValidation.js';
 import { readLocodePartialWriteDetails } from './partialWrite.js';
+import { flowModuleContextFailure } from './flowModuleContextFailure.js';
 import { parseDatabaseVerificationTarget } from './databaseVerification.js';
 import { ontologyIntentNormalizer, ontologyWriteIntent } from './ontologyVerification.js';
 import { locodeToolSearchTerms } from './locodeToolSearchTerms.js';
@@ -67,7 +62,7 @@ function artifactReadIdentity(
     !ref ||
     typeof ref.fileId !== 'string' ||
     !ref.fileId.trim() ||
-    ref.fileType !== type ||
+    ref.docType !== type ||
     (expectedId && ref.fileId !== expectedId)
   )
     throw new Error('Backend artifact identity is missing or does not match the requested target.');
@@ -75,7 +70,7 @@ function artifactReadIdentity(
     applicationId,
     generation,
     fileId: ref.fileId,
-    fileType: ref.fileType,
+    docType: ref.docType,
     ...(ref.moduleId ? { moduleId: ref.moduleId } : {}),
   };
 }
@@ -114,6 +109,7 @@ export interface LocodeArtifactRuntimeToolOptions {
         requireSynced?: boolean,
       ) => Promise<{
         fileId: string;
+        docType: DocType;
         expectedNodeRevision?: string;
         expectedContentRevision?: string;
       }>)
@@ -121,13 +117,7 @@ export interface LocodeArtifactRuntimeToolOptions {
   onConfirmedWriteSuccess?:
     | ((event: { toolName: string; input: unknown; result: unknown }) => Promise<unknown> | unknown)
     | undefined;
-  /** Trusted host-side opt-in used when a .page.tsx path entry omits codePageUseCase. */
-  trustedReactPageCodeUseCase?: LocodeReactPageCodeUseCase | undefined;
-  /** Embedded hosts pass session-scoped Skill reads so confirmed DB metadata writes use the same gate as stdio. */
   skillProvider?: LocodeSkillToolProvider | undefined;
-  skillProviderForSession?:
-    | ((sessionId: string) => LocodeSkillToolProvider | undefined)
-    | undefined;
 }
 
 export function createLocodeArtifactRuntimeTools(
@@ -208,21 +198,6 @@ export function createLocodeArtifactRuntimeTools(
             } satisfies NonNullable<RuntimeTool['taskVerification']>,
           }
         : {}),
-      ...(definition.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME ||
-      definition.name === LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME
-        ? {
-            taskEffect: 'prepare' as const,
-            taskTargets: (_input: unknown, result: { data?: unknown }) =>
-              artifactVerificationPaths(result.data, 'artifacts'),
-          }
-        : {}),
-      ...(definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME
-        ? {
-            taskEffect: 'save' as const,
-            taskTargets: (_input: unknown, result: { data?: unknown }) =>
-              artifactVerificationPaths(result.data, 'committed'),
-          }
-        : {}),
       ...(definition.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME
         ? {
             taskVerification: {
@@ -252,7 +227,6 @@ export function createLocodeArtifactRuntimeTools(
                   { paths: [path] },
                   services.workspace,
                   services.currentDirectory,
-                  options.trustedReactPageCodeUseCase,
                   options.allowReactPageFiles === true,
                   options,
                 )) as { artifacts: LocodeArtifactInput[] };
@@ -289,14 +263,13 @@ export function createLocodeArtifactRuntimeTools(
                     }));
                   const saved = await executionService.readFile({
                     ...(resolved ? { fileId: resolved.fileId } : { path: expected.path }),
-                    fileType: 'md',
                   });
                   services.abortSignal.throwIfAborted();
-                  if (typeof saved.source !== 'string')
+                  if (!isMarkdownDocType(saved.ref.docType) || typeof saved.source !== 'string')
                     throw new Error('Saved Markdown source is unavailable.');
                   const identity = artifactReadIdentity(
                     saved.ref,
-                    'md',
+                    saved.ref.docType,
                     service.applicationId,
                     service.observedProjectGeneration(),
                     resolved?.fileId,
@@ -316,7 +289,6 @@ export function createLocodeArtifactRuntimeTools(
                   { paths: [path] },
                   services.workspace,
                   services.currentDirectory,
-                  options.trustedReactPageCodeUseCase,
                   options.allowReactPageFiles === true,
                   options,
                 )) as { artifacts: LocodeArtifactInput[] };
@@ -327,12 +299,12 @@ export function createLocodeArtifactRuntimeTools(
                     : expected.path !== undefined
                       ? { path: expected.path }
                       : {}),
-                  fileType: expected.fileType,
+                  docType: expected.docType,
                 });
                 services.abortSignal.throwIfAborted();
                 const identity = artifactReadIdentity(
                   saved.ref,
-                  expected.fileType,
+                  expected.docType,
                   service.applicationId,
                   service.observedProjectGeneration(),
                   expected.fileId,
@@ -371,26 +343,6 @@ export function createLocodeArtifactRuntimeTools(
               code: 'DESIGN_DOCUMENT_ROOT_REQUIRED',
             },
           );
-        if (definition.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME) {
-          try {
-            const missing = await validateArtifactPublicationSkillReadiness(
-              input,
-              options.skillProviderForSession?.(context.services.sessionId) ??
-                options.skillProvider,
-            );
-            if (missing) return toolError(JSON.stringify(missing, null, 2), missing);
-          } catch (error) {
-            if (error instanceof LocodeToolInputValidationError) {
-              return toolError(error.message, {
-                code: error.code,
-                issues: error.issues,
-                issueCount: error.issueCount,
-                issuesTruncated: error.issuesTruncated,
-              });
-            }
-            return toolError(`${definition.name} failed: ${errorToMessage(error)}`, input);
-          }
-        }
         let confirmedWrite = false;
         if (
           definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
@@ -411,7 +363,9 @@ export function createLocodeArtifactRuntimeTools(
           (definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME &&
             isRecord(input) &&
             input.confirmWrite === true) ||
-          (isDictionaryWriteTool(definition.name) && isRecord(input) && input.confirmWrite === true)
+          ((isDictionaryWriteTool(definition.name) || isFlowContextWriteTool(definition.name)) &&
+            isRecord(input) &&
+            input.confirmWrite === true)
         ) {
           const permission = yield* context.services.permissionChannel.request({
             requestId: `locode-${definition.name}-${Date.now()}`,
@@ -466,24 +420,20 @@ export function createLocodeArtifactRuntimeTools(
             await options.beforeConfirmedWrite?.(definition.name, input, context);
             context.services.abortSignal.throwIfAborted();
           }
-          const runtimeInput =
-            definition.name === LOCODE_API_SKELETON_TOOL_NAME
-              ? input
-              : await hydrateRuntimeArtifactsFromPaths(
-                  definition.name,
-                  input,
-                  context.services?.workspace,
-                  context.services?.currentDirectory ?? '',
-                  options.trustedReactPageCodeUseCase,
-                  options.allowReactPageFiles === true,
-                  options,
-                );
+          const runtimeInput = await hydrateRuntimeArtifactsFromPaths(
+            definition.name,
+            input,
+            context.services?.workspace,
+            context.services?.currentDirectory ?? '',
+            options.allowReactPageFiles === true,
+            options,
+          );
           const batchProgress = context.services.appState?.get().batchProgress;
           const result = await executeLocodeArtifactTool(
             service,
             definition.name,
             runtimeInput,
-            options.skillProviderForSession?.(context.services.sessionId) ?? options.skillProvider,
+            options.skillProvider,
             {
               sessionId: context.services.sessionId,
               signal: context.services.abortSignal,
@@ -498,7 +448,7 @@ export function createLocodeArtifactRuntimeTools(
           )
             recordBusinessAcceptanceEvidence(service, result, context.services.appState);
           const confirmedDictionaryWriteSucceeded =
-            isDictionaryWriteTool(definition.name) &&
+            (isDictionaryWriteTool(definition.name) || isFlowContextWriteTool(definition.name)) &&
             isRecord(input) &&
             input.confirmWrite === true &&
             isRecord(result) &&
@@ -590,6 +540,9 @@ export function createLocodeArtifactRuntimeTools(
             });
           }
           const partial = readLocodePartialWriteDetails(error);
+          const contextFailure = flowModuleContextFailure(definition.name, error);
+          if (contextFailure)
+            return toolError(JSON.stringify(contextFailure, null, 2), { error: contextFailure });
           if (definition.name === LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME && partial) {
             const saved = isRecord(partial.result) ? partial.result : {};
             const diagnostic = {
@@ -612,21 +565,6 @@ export function createLocodeArtifactRuntimeTools(
       },
     }),
   );
-}
-
-function artifactVerificationPaths(data: unknown, key: 'artifacts' | 'committed'): string[] {
-  if (!isRecord(data) || data.ok === false || typeof data.stageId !== 'string') return [];
-  const entries = data[key];
-  if (!Array.isArray(entries)) return [];
-  return [
-    ...new Set(
-      entries
-        .filter(isRecord)
-        .flatMap((entry) =>
-          typeof entry.path === 'string' && entry.path.length > 0 ? [entry.path] : [],
-        ),
-    ),
-  ];
 }
 
 function committedArtifactFileIds(result: unknown): string[] {
@@ -702,7 +640,7 @@ function runtimeToolDescription(
     'For a new development plan in the browser IDE, discover mcp__locode_plan_host__create_plan and pass an explicit project-relative path, complete source and expectedAbsent:true; this creates docType plan without retyping an existing file. ' +
     'Resolve the actual saved ID/type with file_search/file_read and compare the complete backend source before source verification. ' +
     'A matching synchronized Markdown checkpoint needs no additional stage/commit. Do not allocate a replacement ID or force docType plan after Write. ' +
-    'If a Markdown artifact operation is needed, use {paths:[{path:"/workspace/plan.md",fileId:"<actual saved remote id>"}]} and omit docType to preserve the stored type. ' +
+    'If a Markdown artifact operation is needed, use {paths:[{path:"/workspace/plan.md",fileId:"<actual saved remote id>"}]} and retain the observed docType; the host verifies it against the selected file. ' +
     'Uncertain synchronization requires readback of the same ID, not repeated unchanged writes or commits. ' +
     'For a selected tableDesign document use {paths:[{path:"/workspace/module/design.db.json",fileId:"<actual selected docId>",docType:"tableDesign"}]}. ' +
     'Database paths require the explicit selected native docId and a matching current workspace reference. Resource IDs and graph IDs never select a document. ' +
@@ -718,9 +656,7 @@ function runtimeToolDescription(
     `${description} Embedded runtime contract: first write each complete Locode JSON, Markdown or TSX file ` +
     'to the workspace, then pass only short workspace paths such as ' +
     '{"paths":["/workspace/module/file.page.json"]}. React pages must end exactly in ' +
-    '.page.tsx and use {"path":"/workspace/module/file.page.tsx",' +
-    '"codePageUseCase":"explicit-user-confirmed"} unless the trusted Runtime already ' +
-    'provides that opt-in. Do not send artifacts, content, localFiles, _raw, or a serialized file body.'
+    '.page.tsx. Do not send artifacts, content, localFiles, _raw, or a serialized file body.'
   );
 }
 
@@ -755,14 +691,13 @@ function runtimeInputSchema(
       paths: {
         type: 'array',
         minItems: 1,
-        maxItems: 20,
         items: {
           oneOf: [
-            { type: 'string', minLength: 1, maxLength: 1024 },
+            { type: 'string', minLength: 1 },
             {
               type: 'object',
               properties: {
-                path: { type: 'string', minLength: 1, maxLength: 1024 },
+                path: { type: 'string', minLength: 1 },
                 fileId: {
                   type: 'string',
                   minLength: 1,
@@ -775,16 +710,6 @@ function runtimeInputSchema(
                   description:
                     'Markdown uses plan/requirement; .db.json uses tableDesign. Omit only when the path fixes the database type or an existing Markdown document preserves its stored type.',
                 },
-                ...(allowReactPageFiles
-                  ? {
-                      codePageUseCase: {
-                        type: 'string',
-                        enum: ['explicit-user-confirmed', 'json-impractical'],
-                        description:
-                          'Required for .page.tsx unless the trusted embedded Runtime supplies the same opt-in.',
-                      },
-                    }
-                  : {}),
               },
               required: ['path'],
               additionalProperties: false,
@@ -792,7 +717,7 @@ function runtimeInputSchema(
           ],
         },
         description: allowReactPageFiles
-          ? 'Required embedded-runtime workspace paths. .db.json and Markdown use {path,fileId,docType?}; tableDesign needs an explicitly selected docId. React pages use an exact .page.tsx path and an explicit codePageUseCase unless the trusted Runtime supplies it.'
+          ? 'Required embedded-runtime workspace paths. .db.json and Markdown use {path,fileId,docType?}; tableDesign needs an explicitly selected docId. React pages use an exact .page.tsx path.'
           : 'Required embedded-runtime JSON or Markdown workspace paths. Markdown and .db.json tableDesign use {path,fileId,docType?}; database fileId is the explicitly selected docId. External stdio MCP keeps its own artifacts/localFiles contract.',
       },
     },
@@ -814,7 +739,6 @@ async function hydrateRuntimeArtifactsFromPaths(
       }
     | undefined,
   currentDirectory: string,
-  trustedReactPageCodeUseCase: LocodeReactPageCodeUseCase | undefined,
   allowReactPageFiles: boolean,
   host: Pick<LocodeArtifactRuntimeToolOptions, 'prepareArtifactStage' | 'resolveArtifactReference'>,
 ): Promise<unknown> {
@@ -848,9 +772,6 @@ async function hydrateRuntimeArtifactsFromPaths(
   }
   if (!workspace) throw new Error('Workspace service is required when artifact paths are used.');
   const entries = input.paths.map((candidate) => {
-    if (!allowReactPageFiles && isRecord(candidate) && candidate.codePageUseCase !== undefined) {
-      throw new Error('This workspace does not support React page files; use a .page.json page.');
-    }
     const entry = runtimeArtifactPathEntry(candidate);
     const path = entry.path;
     if (!allowReactPageFiles && path.toLowerCase().endsWith('.tsx')) {
@@ -867,7 +788,7 @@ async function hydrateRuntimeArtifactsFromPaths(
       const projectPath = workspaceRelativeArtifactPath(workspace.cwd(), resolved);
       const file = await workspace.readTextWithMetadata(resolved);
       if (!file.exists) throw new Error(`Workspace artifact does not exist: ${entry.path}`);
-      runtimeArtifactFromFile(projectPath, file.content, undefined, undefined);
+      runtimeArtifactFromFile(projectPath, file.content);
     }
     await host.prepareArtifactStage({ paths: entries.map((entry) => entry.path) });
   }
@@ -880,12 +801,10 @@ async function hydrateRuntimeArtifactsFromPaths(
     const artifact = runtimeArtifactFromFile(
       projectPath,
       file.content,
-      entry.codePageUseCase,
-      trustedReactPageCodeUseCase,
       entry.fileId,
       entry.docType,
     );
-    if (artifact.fileType === 'db' && !host.resolveArtifactReference)
+    if (artifact.docType === 'tableDesign' && !host.resolveArtifactReference)
       throw new Error('Database document paths require native workspace identity resolution.');
     if (host.resolveArtifactReference) {
       const reference = await host.resolveArtifactReference(
@@ -893,14 +812,16 @@ async function hydrateRuntimeArtifactsFromPaths(
         file,
         name === LOCODE_ARTIFACT_STAGE_TOOL_NAME,
       );
-      if (artifact.fileType === 'db' && reference.fileId !== artifact.fileId)
+      if (artifact.docType === 'tableDesign' && reference.fileId !== artifact.fileId)
         throw new Error('Selected database docId does not match the native workspace path.');
+      if (entry.docType && entry.docType !== reference.docType)
+        throw new Error('Selected document type does not match the native workspace path.');
       Object.assign(artifact, reference);
-      if (artifact.fileType === 'flow')
+      if (artifact.docType === 'flow')
         artifact.content = bindWorkflowFlowSaveIntent(artifact.content, {
           id: reference.fileId,
         });
-      else if (artifact.fileType !== 'db' && isRecord(artifact.content))
+      else if (artifact.docType !== 'tableDesign' && isRecord(artifact.content))
         artifact.content = { ...artifact.content, id: reference.fileId };
     }
     artifacts.push(artifact);
@@ -912,7 +833,6 @@ async function hydrateRuntimeArtifactsFromPaths(
 
 function runtimeArtifactPathEntry(candidate: unknown): {
   path: string;
-  codePageUseCase?: LocodeReactPageCodeUseCase;
   fileId?: string;
   docType?: 'plan' | 'requirement' | 'tableDesign';
 } {
@@ -921,10 +841,12 @@ function runtimeArtifactPathEntry(candidate: unknown): {
     return { path: candidate.trim() };
   }
   if (!isRecord(candidate)) {
-    throw new Error('Runtime artifact paths must be strings or { path, codePageUseCase } objects.');
+    throw new Error(
+      'Runtime artifact paths must be strings or { path, fileId?, docType? } objects.',
+    );
   }
   const unsupported = Object.keys(candidate).filter(
-    (field) => !['path', 'codePageUseCase', 'fileId', 'docType'].includes(field),
+    (field) => !['path', 'fileId', 'docType'].includes(field),
   );
   if (unsupported.length > 0) {
     throw new Error(
@@ -951,18 +873,10 @@ function runtimeArtifactPathEntry(candidate: unknown): {
   if (
     candidate.docType !== undefined &&
     candidate.docType !== 'plan' &&
-    candidate.docType !== 'requirement' &&
+    !isMarkdownDocType(candidate.docType) &&
     candidate.docType !== 'tableDesign'
   ) {
     throw new Error('Document docType must be plan, requirement or tableDesign.');
-  }
-  if (
-    candidate.codePageUseCase !== undefined &&
-    !isReactPageCodeUseCase(candidate.codePageUseCase)
-  ) {
-    throw new Error(
-      'Runtime React page codePageUseCase must be explicit-user-confirmed or json-impractical.',
-    );
   }
   return {
     path: candidate.path.trim(),
@@ -970,40 +884,30 @@ function runtimeArtifactPathEntry(candidate: unknown): {
     ...(candidate.docType
       ? { docType: candidate.docType as 'plan' | 'requirement' | 'tableDesign' }
       : {}),
-    ...(candidate.codePageUseCase
-      ? { codePageUseCase: candidate.codePageUseCase as LocodeReactPageCodeUseCase }
-      : {}),
   };
 }
 
 function runtimeArtifactFromFile(
   path: string,
   source: string,
-  entryCodePageUseCase: LocodeReactPageCodeUseCase | undefined,
-  trustedReactPageCodeUseCase: LocodeReactPageCodeUseCase | undefined,
   fileId?: string,
-  docType?: 'plan' | 'requirement' | 'tableDesign',
+  requestedDocType?: 'plan' | 'requirement' | 'tableDesign',
 ): Record<string, unknown> {
   const normalized = path.replace(/\\/g, '/').toLowerCase();
   if (normalized.endsWith('.md')) {
-    if (docType === 'tableDesign')
+    if (requestedDocType === 'tableDesign')
       throw new Error('Markdown document paths cannot use tableDesign.');
-    if (entryCodePageUseCase !== undefined) {
-      throw new Error('codePageUseCase is only valid for exact .page.tsx workspace paths.');
-    }
     if (!fileId) {
       throw new Error(
         'Markdown paths require an explicit stable fileId. Resolve the existing remote ID before updating; allocate an ID only for a new document.',
       );
     }
-    return { fileType: 'md', path, fileId, source, ...(docType ? { docType } : {}) };
+    return { docType: requestedDocType ?? 'requirement', path, fileId, source };
   }
   if (normalized.endsWith('.db.json')) {
-    if (entryCodePageUseCase !== undefined)
-      throw new Error('codePageUseCase is only valid for exact .page.tsx workspace paths.');
     if (!fileId || fileId !== fileId.trim())
       throw new Error('Database document paths require an explicit selected stable docId.');
-    if (docType !== undefined && docType !== 'tableDesign')
+    if (requestedDocType !== undefined && requestedDocType !== 'tableDesign')
       throw new Error('Database document paths require tableDesign.');
     let content: unknown;
     try {
@@ -1023,30 +927,21 @@ function runtimeArtifactFromFile(
       throw new Error(
         'Database document paths require the complete current V2 tableDesign envelope.',
       );
-    return { fileType: 'db', path, fileId, docType: 'tableDesign', content };
+    return { path, fileId, docType: 'tableDesign', content };
   }
-  if (fileId !== undefined || docType !== undefined) {
+  if (fileId !== undefined || requestedDocType !== undefined) {
     throw new Error(
-      'Path entry fileId and docType are only supported for Markdown or .db.json tableDesign; other JSON identity comes from its content.',
+      'Path entry fileId and requestedDocType are only supported for Markdown or .db.json tableDesign; other JSON identity comes from its content.',
     );
   }
   if (normalized.endsWith('.page.tsx')) {
-    const codePageUseCase = entryCodePageUseCase ?? trustedReactPageCodeUseCase;
-    if (!isReactPageCodeUseCase(codePageUseCase)) {
-      throw new Error(
-        'Embedded .page.tsx requires codePageUseCase: explicit-user-confirmed or json-impractical.',
-      );
-    }
     if (!source.trim()) throw new Error(`Workspace React page is empty: ${path}`);
-    return { fileType: 'react-page', path, source, codePageUseCase };
+    return { docType: 'react-page', path, source };
   }
   if (normalized.endsWith('.tsx')) {
     throw new Error(`Embedded React page paths must end exactly with .page.tsx: ${path}`);
   }
-  if (entryCodePageUseCase !== undefined) {
-    throw new Error('codePageUseCase is only valid for exact .page.tsx workspace paths.');
-  }
-  const fileType = normalized.endsWith('.mobile.json')
+  const docType = normalized.endsWith('.mobile.json')
     ? 'mobile'
     : normalized.endsWith('.api.json')
       ? 'api'
@@ -1055,7 +950,7 @@ function runtimeArtifactFromFile(
         : normalized.endsWith('.page.json')
           ? 'page'
           : undefined;
-  if (!fileType) throw new Error(`Cannot infer Locode artifact type from path: ${path}`);
+  if (!docType) throw new Error(`Cannot infer Locode artifact type from path: ${path}`);
   let content: unknown;
   try {
     content = JSON.parse(source);
@@ -1064,30 +959,26 @@ function runtimeArtifactFromFile(
   }
   if (!isRecord(content)) throw new Error(`Workspace artifact root must be an object: ${path}`);
   const moduleId =
-    fileType === 'flow'
+    docType === 'flow'
       ? isRecord(content.attrs)
         ? content.attrs.moduleId
         : undefined
       : content.moduleId;
-  if (fileType === 'flow' && (typeof moduleId !== 'string' || !moduleId.trim())) {
+  if (docType === 'flow' && (typeof moduleId !== 'string' || !moduleId.trim())) {
     throw new Error(
       `FLOW_MODULE_REQUIRED ${path}: Set attrs.moduleId to the actual workflow business module before saving.`,
     );
   }
-  const authored = fileType === 'flow' ? assertWorkflowFlowSaveIntent(content) : content;
+  const authored = docType === 'flow' ? assertWorkflowFlowSaveIntent(content) : content;
 
   return {
-    fileType,
+    docType,
     path,
     content: authored,
     ...(typeof authored.id === 'string' ? { fileId: authored.id } : {}),
     ...(typeof authored.name === 'string' ? { name: authored.name } : {}),
     ...(typeof moduleId === 'string' ? { moduleId } : {}),
   };
-}
-
-function isReactPageCodeUseCase(value: unknown): value is LocodeReactPageCodeUseCase {
-  return value === 'explicit-user-confirmed' || value === 'json-impractical';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -1133,4 +1024,11 @@ function workspaceRelativeArtifactPath(workspaceRoot: string, resolved: string):
     : normalizedPath.startsWith(prefix);
   if (!inWorkspace) throw new Error('Artifact path is outside the workspace root.');
   return normalizedPath.slice(prefix.length);
+}
+
+function isFlowContextWriteTool(name: string): boolean {
+  return (
+    name === LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME ||
+    name === LOCODE_FLOW_UPDATE_ORGANIZATION_DICTIONARY_TOOL_NAME
+  );
 }

@@ -14,6 +14,9 @@ import net.locode.platform.application.service.ProjectImportBindingVerifier;
 import net.locode.platform.application.service.ProjectImportBindingVerifier.BindingProof;
 import net.locode.platform.application.service.ProjectImportReferenceManager.Preflight;
 import net.locode.platform.ontology.utils.OntologyIdentity;
+import net.locode.platform.resource.dao.DataCatalogDao;
+import net.locode.platform.resource.dao.DataDictionaryDao;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -29,6 +32,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 class ProjectImportReferenceManagerTest {
     private static final String DIGEST = "a".repeat(64);
     private final ProjectImportReferenceManagerImpl manager = new ProjectImportReferenceManagerImpl();
+
+    @BeforeEach
+    void assignmentCatalogs() {
+        ReflectionTestUtils.setField(manager, "assignmentReferences", new ProjectImportAssignmentReferences(
+                Mockito.mock(DataCatalogDao.class), Mockito.mock(DataDictionaryDao.class)));
+    }
 
     @Test
     void pageObjectAndFrozenStringBodiesRemapDeclaredReferencesWithoutDroppingNullsOrSourceText() throws Exception {
@@ -108,6 +117,13 @@ class ProjectImportReferenceManagerTest {
         Assertions.assertEquals("scope-new-one,scope-new-two", result.definitions().get(0).body().getString("optScopeCodes"));
         Assertions.assertEquals("target-module", result.definitions().get(1).body().getString("optApiId"));
         Assertions.assertNull(result.definitions().get(1).body().get("optScopeCodes"));
+        for (String blank : List.of("", "  ", "\t")) {
+            m.put("optScopeCodes", blank);
+            Preflight emptyScope = convert(List.of(ProjectImportDefinition.of("role", mKey, "CURRENT", null, "PROJECT", null, m)), bindings);
+            Assertions.assertTrue(emptyScope.canExecute(), emptyScope.diagnostics().toString());
+            Assertions.assertNull(emptyScope.definitions().get(0).body().get("optScopeCodes"));
+            Assertions.assertEquals(blank, m.getString("optScopeCodes"), "Frozen source is unchanged");
+        }
         m.put("optScopeCodes", "all");
         Assertions.assertFalse(convert(List.of(ProjectImportDefinition.of("role", mKey, "CURRENT", null, "PROJECT", null, m)), bindings).canExecute());
     }
@@ -199,6 +215,90 @@ class ProjectImportReferenceManagerTest {
     }
 
     @Test
+    void flowGraphOwnerMirrorsFollowTheSameMappingForNewAndRepeatedImports() {
+        JSONObject graph = JSONObject.of("attrs", JSONObject.of("flowCode", "source-flow", "moduleId", "source-module",
+                        "flowDesc", "source-flow and source-module are literal documentation"),
+                "nodeList", JSONArray.of(JSONObject.of("nodeId", "local-node", "nodeCode", "local-code", "flowCode", "source-flow",
+                        "applicationId", "A", "subFlowCode", "source-child")),
+                "transList", JSONArray.of(JSONObject.of("transId", "local-edge", "flowCode", "source-flow")),
+                "roles", JSONArray.of(JSONObject.of("roleCode", "local-role", "moduleId", "source-module")),
+                "variables", JSONArray.of(JSONObject.of("varName", "flowCode", "defaultValue", "source-flow")));
+        for (boolean frozenString : List.of(false, true)) {
+            JSONObject source = JSONObject.of("flowCode", "source-flow", "flowVersion", 0, "applicationId", "A", "moduleId", "source-module",
+                    "flowJsonDesc", frozenString ? graph.toJSONString() : graph);
+            ProjectImportDefinition definition = def("flow", "flowCode", "source-flow", source);
+            String frozenSource = definition.bodyJson();
+            for (String targetFlow : List.of("source-flow", "allocated-target-flow")) {
+                JSONObject first = null;
+                for (boolean repeated : List.of(false, true)) {
+                    Binding owner = repeated ? existing("flow", "flowCode", "source-flow", targetFlow)
+                            : newBinding("flow", "flowCode", "source-flow", targetFlow);
+                    Preflight result = convert(List.of(definition), List.of(owner,
+                            existing("module", "moduleId", "source-module", "target-module"),
+                            existing("flow", "flowCode", "source-child", "target-child")));
+                    Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
+                    JSONObject converted = result.definitions().get(0).body();
+                    JSONObject document = converted.getJSONObject("flowJsonDesc");
+                    Assertions.assertEquals(targetFlow, converted.getString("flowCode"));
+                    Assertions.assertEquals(targetFlow, document.getJSONObject("attrs").getString("flowCode"));
+                    Assertions.assertEquals("target-module", document.getJSONObject("attrs").getString("moduleId"));
+                    Assertions.assertEquals("source-flow", converted.getString("sourceId"));
+                    Assertions.assertEquals(graph.getJSONObject("attrs").getString("flowDesc"), document.getJSONObject("attrs").getString("flowDesc"));
+                    JSONObject node = document.getJSONArray("nodeList").getJSONObject(0);
+                    Assertions.assertEquals(targetFlow, node.getString("flowCode"));
+                    Assertions.assertEquals("B", node.getString("applicationId"));
+                    Assertions.assertEquals("target-child", node.getString("subFlowCode"));
+                    Assertions.assertEquals("local-node", node.getString("nodeId"));
+                    Assertions.assertEquals("local-code", node.getString("nodeCode"));
+                    Assertions.assertEquals(targetFlow, document.getJSONArray("transList").getJSONObject(0).getString("flowCode"));
+                    Assertions.assertEquals("local-role", document.getJSONArray("roles").getJSONObject(0).getString("roleCode"));
+                    Assertions.assertEquals("target-module", document.getJSONArray("roles").getJSONObject(0).getString("moduleId"));
+                    Assertions.assertEquals(graph.getJSONArray("variables"), document.getJSONArray("variables"));
+                    if (first == null) first = converted;
+                    else Assertions.assertEquals(first, converted, "A proven repeated binding must retain the same native and graph identities");
+                    Assertions.assertEquals(frozenSource, definition.bodyJson(), "Conversion must not rewrite the frozen source");
+                    Assertions.assertEquals(graph, definition.body().getJSONObject("flowJsonDesc"));
+                }
+            }
+        }
+    }
+
+    @Test
+    void conflictingFlowGraphOwnerMirrorsCannotBeSilentlyReboundEvenToTheSelectedTarget() {
+        for (boolean frozenString : List.of(false, true)) {
+            for (String field : List.of("flowCode", "moduleId")) {
+                for (Object conflict : List.of("foreign-owner", "flowCode".equals(field) ? "target-flow" : "target-module", "", 123)) {
+                    JSONObject attrs = JSONObject.of("flowCode", "source-flow", "moduleId", "source-module");
+                    attrs.put(field, conflict);
+                    JSONObject graph = JSONObject.of("attrs", attrs, "nodeList", new JSONArray(), "transList", new JSONArray());
+                    JSONObject source = JSONObject.of("flowCode", "source-flow", "flowVersion", 0, "moduleId", "source-module",
+                            "flowJsonDesc", frozenString ? graph.toJSONString() : graph);
+                    Preflight result = convert(List.of(def("flow", "flowCode", "source-flow", source)), List.of(
+                            newBinding("flow", "flowCode", "source-flow", "target-flow"),
+                            existing("module", "moduleId", "source-module", "target-module")));
+                    Assertions.assertFalse(result.canExecute(), field + "=" + conflict);
+                    Assertions.assertTrue(result.definitions().isEmpty());
+                    Assertions.assertTrue(result.diagnostics().stream().anyMatch(value -> "ERROR".equals(value.severity())));
+                }
+            }
+        }
+    }
+
+    @Test
+    void absentFlowGraphOwnerMirrorsRemainAbsentAndCannotSubstituteForANativeModuleBinding() {
+        JSONObject graph = JSONObject.of("attrs", JSONObject.of("flowDesc", "No redundant owner fields"), "nodeList", new JSONArray());
+        JSONObject source = JSONObject.of("flowCode", "source-flow", "flowVersion", 0, "moduleId", "source-module", "flowJsonDesc", graph);
+        ProjectImportDefinition definition = def("flow", "flowCode", "source-flow", source);
+        Binding flow = newBinding("flow", "flowCode", "source-flow", "target-flow");
+        Preflight converted = convert(List.of(definition), List.of(flow, existing("module", "moduleId", "source-module", "target-module")));
+        Assertions.assertTrue(converted.canExecute(), converted.diagnostics().toString());
+        Assertions.assertEquals(graph.getJSONObject("attrs"), converted.definitions().get(0).body().getJSONObject("flowJsonDesc").getJSONObject("attrs"));
+        Preflight missingModule = convert(List.of(definition), List.of(flow));
+        Assertions.assertFalse(missingModule.canExecute());
+        Assertions.assertTrue(missingModule.diagnostics().stream().anyMatch(value -> "ERROR".equals(value.severity()) && "$.moduleId".equals(value.referencePath())));
+    }
+
+    @Test
     void compositeLocalKeysAndI18nTextArePreservedInsteadOfRenamingCodes() {
         JSONObject source = JSONObject.of("applicationId", "A", "msgKey", "local-message");
         JSONObject target = JSONObject.of("applicationId", "B", "msgKey", "local-message");
@@ -210,32 +310,37 @@ class ProjectImportReferenceManagerTest {
     }
 
     @Test
-    void ontologyScopeUsesActualTargetStorageIdentityAndSourceReviewReceiptsAreCleared() {
+    void ontologyNotesPreserveJsonWithoutRequiringItsBusinessReferences() {
         JSONObject ontology = JSONObject.of("ontologyId", "local-slug", "scope", JSONObject.of("applicationId", "A", "topUnit", "source-tenant", "moduleId", "old-module"),
                 "objects", new JSONArray(), "actions", JSONArray.of(JSONObject.of("implementation", JSONObject.of(
-                        "kind", "dde-api", "optApiId", "old-api", "nodeId", "record-node", "note", "Pending trace explanation"))),
+                        "kind", "dde-api", "optApiId", "missing-api", "nodeId", "record-node", "note", "Pending trace explanation"))),
+                "policies", JSONArray.of(JSONObject.of("roles", JSONArray.of("missing-role"))),
+                "attachment", JSONObject.of("__type__", "fileId", "value", "unverified-note-file"),
                 "x-design-review", JSONObject.of("approvedBy", "source-user"));
-        JSONObject body = JSONObject.of("ontologyId", "source-storage", "moduleId", "old-module", "applicationId", "A", "topUnit", "source-tenant", "definitionJson", ontology.toJSONString());
+        String original = "\n" + ontology.toJSONString() + "\n";
+        JSONObject body = JSONObject.of("ontologyId", "source-storage", "moduleId", "old-module", "applicationId", "A", "topUnit", "source-tenant", "definitionJson", original);
         String storage = OntologyIdentity.storageId("tenant", "B", "target-module", "local-slug");
         Preflight result = convert(List.of(def("ontology", "ontologyId", "source-storage", body)), List.of(newBinding("ontology", "ontologyId", "source-storage", storage),
-                newBinding("module", "moduleId", "old-module", "target-module"), newBinding("api", "optApiId", "old-api", "target-api")));
+                newBinding("module", "moduleId", "old-module", "target-module")));
         Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
-        JSONObject json = JSON.parseObject(result.definitions().get(0).body().getString("definitionJson"));
-        Assertions.assertEquals("local-slug", json.getString("ontologyId")); Assertions.assertEquals("B", json.getJSONObject("scope").getString("applicationId"));
-        Assertions.assertEquals("target-api", json.getJSONArray("actions").getJSONObject(0).getJSONObject("implementation").getString("optApiId"));
-        Assertions.assertEquals("record-node", json.getJSONArray("actions").getJSONObject(0).getJSONObject("implementation").getString("nodeId"));
-        Assertions.assertEquals("Pending trace explanation", json.getJSONArray("actions").getJSONObject(0).getJSONObject("implementation").getString("note"));
-        Assertions.assertFalse(json.containsKey("x-design-review"));
+        JSONObject output = result.definitions().get(0).body();
+        Assertions.assertEquals(original, output.getString("definitionJson"));
+        Assertions.assertEquals("target-module", output.getString("moduleId"));
+        Assertions.assertEquals("B", output.getString("applicationId"));
+        Assertions.assertEquals(original, body.getString("definitionJson"));
     }
 
     @Test
-    void actualBindingFactsFailClosedAndUnknownPathsNeverProduceSuccessfulConversion() {
+    void actualBindingFactsFailClosedWhileUnknownRuntimeConfigurationRemainsAnEditableDraft() {
         ProjectImportDefinition definition = def("module", "moduleId", "source", JSONObject.of("moduleId", "source", "moduleType", "O", "moduleConfig", JSONObject.of("unknown", "source")));
         List<Binding> bindings = List.of(newBinding("module", "moduleId", "source", "target"));
-        Assertions.assertFalse(convert(List.of(definition), bindings).canExecute());
+        Preflight editable = convert(List.of(definition), bindings);
+        Assertions.assertTrue(editable.canExecute());
+        Assertions.assertEquals(definition.body().get("moduleConfig"), editable.definitions().get(0).body().get("moduleConfig"));
+        Assertions.assertTrue(editable.diagnostics().stream().anyMatch(item -> "WARN".equals(item.severity()) && item.referencePath().equals("$.moduleConfig")));
         ProjectImportBindingVerifier foreign = (app, user, sourceDefinitions, values) -> {
             Map<TypedKey, BindingProof> proofs = proven(values);
-            Binding item = values.get(0); proofs.put(item.source(), new BindingProof(item.target(), "untrusted-tenant", "B", "B".repeat(22), true, true, true, false, false, null, "W", Map.of()));
+            Binding item = values.get(0); proofs.put(item.source(), new BindingProof(item.target(), "untrusted-tenant", "B", "B".repeat(22), true, true, true, false, false, null, "W"));
             return proofs;
         };
         Preflight result = manager.convert(targetApplication(), List.of(definition), new ProjectImportBindingIndex(bindings), foreign, null);
@@ -252,22 +357,31 @@ class ProjectImportReferenceManagerTest {
     }
 
     @Test
-    void createFlowUsesNativeOptionVersionAndModuleAndRejectsLiteralRuntimeIdentity() {
-        JSONObject options = JSONObject.of("flowVersion", 2, "moduleId", "old-module");
+    void createFlowKeepsRequestedVersionWithoutRequiringAPublishedVersion() {
+        JSONObject options = JSONObject.of("flowVersion", 1, "moduleId", "old-module");
         JSONObject api = JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("type", "api-gateway", "nodes", JSONArray.of(JSONObject.of("kind", "create-flow",
                 "config", JSONObject.of("flowCode", "old-flow", "optParams", options)))));
-        Binding flow = new Binding(key("flow", "flowCode", "old-flow"), key("flow", "flowCode", "target-flow"), "EXISTING", "R", DIGEST, Map.of("2", "2"));
+        api.put("schemaProps", JSONObject.of("gatewayEditorDocument", JSON.parseObject(api.getJSONObject("dataOptDescJson").toJSONString())));
+        Binding flow = existing("flow", "flowCode", "old-flow", "target-flow");
         List<Binding> bindings = List.of(newBinding("api", "optApiId", "api", "target-api"), flow, newBinding("module", "moduleId", "old-module", "target-module"));
         Preflight result = convert(List.of(def("api", "optApiId", "api", api)), bindings);
         Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
-        Assertions.assertEquals("target-module", result.definitions().get(0).body().getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(0).getJSONObject("config").getJSONObject("optParams").getString("moduleId"));
-        Binding remapped = new Binding(flow.source(), flow.target(), "EXISTING", "R", DIGEST, Map.of("2", "4"));
-        Preflight changedVersion = convert(List.of(def("api", "optApiId", "api", api)), List.of(bindings.get(0), remapped, bindings.get(2)));
-        Assertions.assertTrue(changedVersion.canExecute(), changedVersion.diagnostics().toString());
-        Assertions.assertEquals(4, changedVersion.definitions().get(0).body().getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(0).getJSONObject("config").getJSONObject("optParams").getIntValue("flowVersion"));
-        options.put("flowVersion", 0); Assertions.assertTrue(convert(List.of(def("api", "optApiId", "api", api)), bindings).canExecute());
-        options.put("flowVersion", -1); Assertions.assertTrue(convert(List.of(def("api", "optApiId", "api", api)), bindings).canExecute());
-        options.put("parentFlowInstId", "actual-old-instance"); Assertions.assertFalse(convert(List.of(def("api", "optApiId", "api", api)), bindings).canExecute());
+        JSONObject converted = result.definitions().get(0).body().getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(0).getJSONObject("config");
+        Assertions.assertEquals("target-flow", converted.getString("flowCode"));
+        Assertions.assertEquals("target-module", converted.getJSONObject("optParams").getString("moduleId"));
+        Assertions.assertEquals(1, converted.getJSONObject("optParams").getIntValue("flowVersion"));
+        Assertions.assertEquals(1, result.diagnostics().stream().filter(value -> value.code().equals("import.reference.flow_start_version_preserved") && value.severity().equals("WARN")).count(), "Native and editor mirrors share one non-blocking version notice");
+        options.put("flowVersion", "${obsoleteVersion}");
+        Assertions.assertTrue(convert(List.of(def("api", "optApiId", "api", api)), bindings).canExecute());
+        Preflight missing = convert(List.of(def("api", "optApiId", "api", api)), List.of(bindings.get(0), bindings.get(2)));
+        Assertions.assertTrue(missing.canExecute());
+        Assertions.assertEquals("old-flow", missing.definitions().get(0).body().getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(0).getJSONObject("config").getString("flowCode"));
+        Assertions.assertTrue(missing.diagnostics().stream().anyMatch(value -> "WARN".equals(value.severity()) && value.referencePath().endsWith(".flowCode")));
+        options.put("parentFlowInstId", "actual-old-instance");
+        Preflight runtimeParent = convert(List.of(def("api", "optApiId", "api", api)), bindings);
+        Assertions.assertTrue(runtimeParent.canExecute());
+        Assertions.assertTrue(runtimeParent.diagnostics().stream().anyMatch(value -> "WARN".equals(value.severity()) && value.referencePath().endsWith(".parentFlowInstId")));
+        Assertions.assertEquals("actual-old-instance", runtimeParent.definitions().get(0).body().getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(0).getJSONObject("config").getJSONObject("optParams").getString("parentFlowInstId"));
     }
 
     @Test
@@ -337,8 +451,9 @@ class ProjectImportReferenceManagerTest {
             Assertions.assertEquals("PROVENANCE_ONLY", result.definitions().stream().filter(value -> "FORMAL_BASELINE".equals(value.sourceState())).findFirst().orElseThrow().disposition());
         }
         Preflight unknown = convert(List.of(def("api", "optApiId", "api", api)), List.of(newBinding("api", "optApiId", "api", "target-api")));
-        Assertions.assertFalse(unknown.canExecute());
+        Assertions.assertTrue(unknown.canExecute());
         Assertions.assertTrue(unknown.diagnostics().stream().anyMatch(value -> value.code().endsWith("dependency_unbound") && value.referencePath().endsWith(".tableId")));
+        Assertions.assertEquals("source-table", unknown.definitions().get(0).body().getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(0).getJSONObject("callParams").getString("tableId"));
     }
 
     @Test
@@ -385,26 +500,29 @@ class ProjectImportReferenceManagerTest {
             Assertions.assertEquals("target-role", output.getJSONObject(0).getString("roleCode")); Assertions.assertEquals("target-formula", output.getJSONObject(1).getString("roleCode"));
             Assertions.assertEquals("same", output.getJSONObject(2).getString("roleCode"));
         }
-        nodes.getJSONObject(0).put("roleType", "GW"); Assertions.assertFalse(convert(List.of(def("flow", "flowCode", "flow", flow)), bindings).canExecute());
+        nodes.getJSONObject(0).put("roleType", "GW");
+        Preflight preserved = convert(List.of(def("flow", "flowCode", "flow", flow)), bindings);
+        Assertions.assertTrue(preserved.canExecute());
+        Assertions.assertEquals("same", preserved.definitions().get(0).body().getJSONArray("nodeList").getJSONObject(0).getString("roleCode"));
+        Assertions.assertTrue(preserved.diagnostics().stream().anyMatch(value -> "WARN".equals(value.severity()) && value.referencePath().endsWith(".roleCode")));
     }
 
     @Test
-    void ontologyLifecycleVersionsAndDottedRequirementKeysUseNativeExactLeaves() {
-        JSONObject definition = JSONObject.of("ontologyId", "slug", "scope", JSONObject.of("topUnit", "source", "applicationId", "A", "moduleId", "module"),
-                "objects", JSONArray.of(JSONObject.of("key", JSONObject.of("source", JSONObject.of("tableId", "table", "version", "a".repeat(32))))),
-                "lifecycles", JSONArray.of(JSONObject.of("source", JSONObject.of("kind", "workflow", "flowCode", "flow", "version", "2"))),
-                "provenance", JSONObject.of("properties", JSONObject.of("object.field[0]", JSONObject.of("requirementRef", JSONObject.of("docId", "doc")))));
-        String targetStorage = OntologyIdentity.storageId("tenant", "B", "target-module", "slug");
-        JSONObject body = JSONObject.of("ontologyId", "storage", "moduleId", "module", "definitionJson", definition.toJSONString());
-        Binding table = new Binding(key("table", "tableId", "table"), key("table", "tableId", "target-table"), "EXISTING", "R", DIGEST, Map.of("a".repeat(32), "b".repeat(32)));
-        Binding flow = new Binding(key("flow", "flowCode", "flow"), key("flow", "flowCode", "target-flow"), "EXISTING", "R", DIGEST, Map.of("2", "4"));
-        Preflight result = convert(List.of(def("ontology", "ontologyId", "storage", body)), List.of(newBinding("ontology", "ontologyId", "storage", targetStorage),
-                newBinding("module", "moduleId", "module", "target-module"), table, flow, newBinding("document", "docId", "doc", "target-doc")));
+    void incompleteOntologyDocumentKeepsVersionAndRequirementNotesWithoutBindings() {
+        JSONObject definition = JSONObject.of("ontologyId", "slug", "scope", false,
+                "objects", JSONArray.of(false, JSONObject.of("key", JSONObject.of("source", JSONObject.of("tableId", "missing-table", "version", "a".repeat(32))))),
+                "lifecycles", JSONArray.of(JSONObject.of("source", JSONObject.of("kind", "workflow", "flowCode", "missing-flow", "version", "2"))),
+                "provenance", JSONObject.of("properties", JSONObject.of("object.field[0]", JSONObject.of("requirementRef", JSONObject.of("docId", "missing-doc")))));
+        String original = "\n" + definition.toJSONString() + "\n";
+        JSONObject body = JSONObject.of("docId", "notes", "docType", "ontology", "moduleId", "module", "applicationId", "A", "docContent", original);
+        Preflight result = convert(List.of(def("document", "docId", "notes", body)), List.of(newBinding("document", "docId", "notes", "target-notes"),
+                newBinding("module", "moduleId", "module", "target-module")));
         Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
-        JSONObject output = JSON.parseObject(result.definitions().get(0).body().getString("definitionJson"));
-        Assertions.assertEquals("b".repeat(32), output.getJSONArray("objects").getJSONObject(0).getJSONObject("key").getJSONObject("source").getString("version"));
-        Assertions.assertEquals("4", output.getJSONArray("lifecycles").getJSONObject(0).getJSONObject("source").getString("version"));
-        Assertions.assertEquals("target-doc", output.getJSONObject("provenance").getJSONObject("properties").getJSONObject("object.field[0]").getJSONObject("requirementRef").getString("docId"));
+        JSONObject output = result.definitions().get(0).body();
+        Assertions.assertEquals(original, output.getString("docContent"));
+        Assertions.assertEquals("target-module", output.getString("moduleId"));
+        Assertions.assertEquals("B", output.getString("applicationId"));
+        Assertions.assertFalse(convert(List.of(def("document", "docId", "notes", body)), List.of(newBinding("document", "docId", "notes", "target-notes"))).canExecute(), "Native document ownership still requires a real module binding");
     }
 
     @Test
@@ -440,7 +558,7 @@ class ProjectImportReferenceManagerTest {
         List<Binding> bindings = List.of(newBinding("api", "optApiId", "api", "target-api"), resource("service", "serviceId", "db", "target-db"));
         ProjectImportBindingVerifier readOnly = (app, user, definitions, values) -> {
             Map<TypedKey, BindingProof> result = proven(values); Binding resource = values.stream().filter(value -> "service".equals(value.source().kind())).findFirst().orElseThrow();
-            result.put(resource.source(), new BindingProof(resource.target(), "tenant", "B", "B".repeat(22), true, true, true, true, false, DIGEST, "R", Map.of())); return result;
+            result.put(resource.source(), new BindingProof(resource.target(), "tenant", "B", "B".repeat(22), true, true, true, true, false, DIGEST, "R")); return result;
         };
         ProjectImportDefinition sourceAssociation = ProjectImportDefinition.of("resource-binding", JSONObject.of("applicationId", "A", "resourceId", "db"), "CURRENT", null, "PROJECT", null,
                 JSONObject.of("applicationId", "A", "resourceId", "db", "resourceType", "1", "associationType", "W"));
@@ -452,21 +570,22 @@ class ProjectImportReferenceManagerTest {
     }
 
     @Test
-    void wrappedListAsMapExactFlowVersionAndModuleChangeButRuntimeExpressionsStay() {
+    void wrappedCreateFlowPreservesRequestedVersionAndRemapsOnlyTheModule() {
         JSONArray entries = JSONArray.of(JSONObject.of("key", "flowVersion", "value", 2),
                 JSONObject.of("key", "moduleId", "value", "old-module"),
                 JSONObject.of("key", "parentFlowInstId", "template", "${parentFlowInstId}"));
         JSONObject api = JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("type", "api-gateway", "nodes", JSONArray.of(JSONObject.of("kind", "create-flow",
                 "config", JSONObject.of("flowCode", "old-flow", "optParams", JSONObject.of("__type__", "list-as-map", "value", entries))))));
-        Binding flow = new Binding(key("flow", "flowCode", "old-flow"), key("flow", "flowCode", "target-flow"), "EXISTING", "R", DIGEST, Map.of("2", "4"));
-        List<Binding> bindings = List.of(newBinding("api", "optApiId", "api", "target-api"), flow, newBinding("module", "moduleId", "old-module", "target-module"));
+        List<Binding> bindings = List.of(newBinding("api", "optApiId", "api", "target-api"), existing("flow", "flowCode", "old-flow", "target-flow"),
+                newBinding("module", "moduleId", "old-module", "target-module"));
         Preflight result = convert(List.of(def("api", "optApiId", "api", api)), bindings);
         Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
         JSONArray output = result.definitions().get(0).body().getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(0).getJSONObject("config").getJSONObject("optParams").getJSONArray("value");
-        Assertions.assertEquals(4, output.getJSONObject(0).getIntValue("value"));
+        Assertions.assertEquals(2, output.getJSONObject(0).getIntValue("value"));
         Assertions.assertEquals("target-module", output.getJSONObject(1).getString("value"));
         Assertions.assertEquals("${parentFlowInstId}", output.getJSONObject(2).getString("template"));
-        entries.add(JSONObject.of("key", "moduleId", "value", "old-module")); Assertions.assertTrue(convert(List.of(def("api", "optApiId", "api", api)), bindings).canExecute());
+        entries.add(JSONObject.of("key", "moduleId", "value", "old-module"));
+        Assertions.assertTrue(convert(List.of(def("api", "optApiId", "api", api)), bindings).canExecute());
     }
 
     @Test
@@ -486,12 +605,49 @@ class ProjectImportReferenceManagerTest {
     }
 
     @Test
-    void runtimeReferenceIsOnlyAManualRewriteFactForCrossProjectConversion() {
+    void unresolvedRuntimeTargetsRemainRawWarningsButMalformedGraphContainersStillBlock() {
+        JSONObject api = JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("nodes", JSONArray.of(
+                JSONObject.of("type", "createFlow", "callParams", JSONObject.of("flowCode", "missing-flow", "optParams", JSONObject.of("flowVersion", 7))))));
+        Preflight result = convert(List.of(def("api", "optApiId", "api", api)), List.of(newBinding("api", "optApiId", "api", "target-api")));
+        Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
+        Assertions.assertEquals(api.getJSONObject("dataOptDescJson"), result.definitions().get(0).body().getJSONObject("dataOptDescJson"));
+        Assertions.assertTrue(result.diagnostics().stream().anyMatch(value -> value.code().endsWith("dependency_unbound") && "WARN".equals(value.severity())));
+        api.getJSONObject("dataOptDescJson").put("nodes", "not-an-array");
+        Preflight malformed = convert(List.of(def("api", "optApiId", "api", api)), List.of(newBinding("api", "optApiId", "api", "target-api")));
+        Assertions.assertFalse(malformed.canExecute()); Assertions.assertTrue(malformed.diagnostics().stream().anyMatch(value -> "ERROR".equals(value.severity()) && value.referencePath().endsWith(".nodes")));
+    }
+
+    @Test
+    void declaredRuntimeReferenceIsPreservedWithoutPretendingItIsAMissingStaticBinding() {
         JSONObject api = JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("nodes", JSONArray.of(JSONObject.of("type", "sqlQuery", "callParams", JSONObject.of("databaseId", JSONObject.of("__type__", "variable", "value", "databaseId"), "querySql", "select 1")))));
         Preflight result = convert(List.of(def("api", "optApiId", "api", api)), List.of(newBinding("api", "optApiId", "api", "target-api")));
-        Assertions.assertFalse(result.canExecute()); Assertions.assertTrue(result.definitions().isEmpty());
-        Assertions.assertTrue(result.diagnostics().stream().anyMatch(value -> "import.reference.path_unresolved".equals(value.code()) && "ERROR".equals(value.severity())));
+        Assertions.assertTrue(result.canExecute()); Assertions.assertEquals(1, result.definitions().size());
+        Assertions.assertTrue(result.diagnostics().isEmpty(), result.diagnostics().toString());
+        Assertions.assertEquals(api.getJSONObject("dataOptDescJson"), result.definitions().get(0).body().getJSONObject("dataOptDescJson"));
         Assertions.assertEquals("variable", api.getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(0).getJSONObject("callParams").getJSONObject("databaseId").getString("__type__"));
+    }
+
+    @Test
+    void missingStaticTemplatesIdentifyBothNativeNodesWhileDynamicFileExpressionsStayExact() {
+        JSONObject staticFile = JSONObject.of("__type__", "fileId", "value", "static-template");
+        JSONObject dynamicFile = JSONObject.of("__type__", "fileId", "value", "${document.templateFileId}");
+        JSONObject body = JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("nodes", JSONArray.of(
+                JSONObject.of("id", "report", "type", "report", "callParams", JSONObject.of("templateFile", staticFile)),
+                JSONObject.of("id", "dynamic", "type", "report", "callParams", JSONObject.of("templateFile", dynamicFile)))),
+                "schemaProps", JSONObject.of("gatewayEditorDocument", JSONObject.of("type", "api-gateway", "nodes", JSONArray.of(
+                        JSONObject.of("id", "dynamic", "kind", "report", "config", JSONObject.of("templateFile", dynamicFile)),
+                        JSONObject.of("id", "report", "kind", "report", "config", JSONObject.of("templateFile", staticFile))))));
+        Preflight result = convert(List.of(def("api", "optApiId", "api", body)), List.of(newBinding("api", "optApiId", "api", "target-api")));
+        Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
+        Assertions.assertEquals(2, result.diagnostics().size(), "Only the two static-template mirrors need a warning");
+        for (var diagnostic : result.diagnostics()) {
+            Assertions.assertEquals("WARN", diagnostic.severity());
+            Assertions.assertEquals("report", diagnostic.referenceContext().getString("nodeId"));
+            Assertions.assertEquals("external-file", diagnostic.referenceContext().getString("referenceKind"));
+            Assertions.assertEquals("static-template", diagnostic.referenceContext().getString("referenceValue"));
+        }
+        Assertions.assertEquals(body.getJSONObject("dataOptDescJson"), result.definitions().get(0).body().getJSONObject("dataOptDescJson"));
+        Assertions.assertEquals(body.getJSONObject("schemaProps"), result.definitions().get(0).body().getJSONObject("schemaProps"));
     }
 
     @Test
@@ -528,7 +684,7 @@ class ProjectImportReferenceManagerTest {
     private static Map<TypedKey, BindingProof> proven(List<Binding> bindings) {
         Map<TypedKey, BindingProof> result = new HashMap<>();
         for (Binding item : bindings) result.put(item.source(), new BindingProof(item.target(), "tenant", "B", "B".repeat(22),
-                true, true, true, !"NEW".equals(item.mode()), false, item.expectedTargetDigest(), "W", item.exactVersions()));
+                true, true, true, !"NEW".equals(item.mode()), false, item.expectedTargetDigest(), "W"));
         return result;
     }
     private static ApplicationInfo targetApplication() {
@@ -539,18 +695,18 @@ class ProjectImportReferenceManagerTest {
     }
     private static TypedKey key(String kind, String field, String value) { return TypedKey.of(kind, JSONObject.of(field, value)); }
     private static Binding newBinding(String kind, String field, String source, String target) {
-        return new Binding(key(kind, field, source), key(kind, field, target), "NEW", "W", null, Map.of());
+        return new Binding(key(kind, field, source), key(kind, field, target), "NEW", "W", null);
     }
     private static Binding binding(String kind, JSONObject source, JSONObject target) {
-        return new Binding(TypedKey.of(kind, source), TypedKey.of(kind, target), "NEW", "W", null, Map.of());
+        return new Binding(TypedKey.of(kind, source), TypedKey.of(kind, target), "NEW", "W", null);
     }
     private static Binding external(String source, String target) {
-        return new Binding(key("external-file", "fileId", source), key("external-file", "fileId", target), "EXTERNAL_FILE", "R", DIGEST, Map.of());
+        return new Binding(key("external-file", "fileId", source), key("external-file", "fileId", target), "EXTERNAL_FILE", "R", DIGEST);
     }
     private static Binding existing(String kind, String field, String source, String target) {
-        return new Binding(key(kind, field, source), key(kind, field, target), "EXISTING", "R", DIGEST, Map.of());
+        return new Binding(key(kind, field, source), key(kind, field, target), "EXISTING", "R", DIGEST);
     }
     private static Binding resource(String kind, String field, String source, String target) {
-        return new Binding(key(kind, field, source), key(kind, field, target), "RESOURCE", "R", DIGEST, Map.of());
+        return new Binding(key(kind, field, source), key(kind, field, target), "RESOURCE", "R", DIGEST);
     }
 }

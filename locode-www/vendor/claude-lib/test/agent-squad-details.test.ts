@@ -29,6 +29,33 @@ afterEach(async () => {
 });
 
 describe('AgentSquadDetails', () => {
+  it('shows three responsibility choices and retained conflicting models as data', async () => {
+    await changeLanguage('en-US');
+    const container = await renderSquad({
+      enabled: true,
+      expanded: true,
+      snapshot: {
+        runs: [],
+        availableModels: ['main', 'old-review', 'old-test'],
+        primaryModel: 'main',
+        roleModels: {},
+        previousRoleModels: { review: 'old-review', test: 'old-test' },
+      },
+      onClose: vi.fn(),
+      onCancel: vi.fn(),
+      onCancelAll: vi.fn(),
+      onRoleModelChange: vi.fn(),
+      onOpen: vi.fn(),
+      onCloseThread: vi.fn(),
+    });
+    expect(container.querySelectorAll('.agent-role-models select')).toHaveLength(3);
+    expect(container.querySelector('.agent-role-model-grid')?.textContent).toContain('Analyze');
+    expect(container.querySelector('.agent-role-model-grid')?.textContent).toContain('Implement');
+    expect(container.querySelector('.agent-role-model-grid')?.textContent).toContain('Verify');
+    expect(container.textContent).toContain('review: old-review');
+    expect(container.textContent).toContain('test: old-test');
+  });
+
   it('shows child network retries while collapsed and cancels only that child once', async () => {
     vi.useFakeTimers();
     const start = Date.parse('2026-10-15T03:30:00Z');
@@ -329,14 +356,14 @@ describe('AgentSquadDetails', () => {
     const exploreModel = container.querySelector<HTMLSelectElement>('.agent-role-models select');
     expect(exploreModel).toBeTruthy();
     await change(exploreModel, 'small-model');
-    expect(onRoleModelChange).toHaveBeenCalledWith('explore', 'small-model');
+    expect(onRoleModelChange).toHaveBeenCalledWith('analyze', 'small-model');
 
     await click(rateLimitActions[0]);
     expect(onOpen).toHaveBeenCalledWith('run-rate');
     snapshot.thread = {
       runId: 'run-rate',
       displayName: 'Curie',
-      role: 'explore',
+      role: 'analyze',
       messages: [{ id: 'message-1', role: 'assistant', text: 'Found the relevant files.' }],
     };
     await act(() => mountedRoot?.render(createElement(AgentSquadDetails, props)));
@@ -551,7 +578,7 @@ function run(
     agentId: `agent-${runId}`,
     displayName,
     colorIndex: Math.abs(runId.length) % 10,
-    role: state === 'waiting_writer' ? 'writer' : 'explore',
+    role: state === 'waiting_writer' ? 'implement' : 'analyze',
     description: `Task for ${displayName}`,
     access: 'read',
     writeScopes: [],

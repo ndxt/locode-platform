@@ -1,4 +1,5 @@
 import { createReadStream } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat as fsStat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { sha256Text } from '../utils/hashing.js';
@@ -193,6 +194,7 @@ function readTextInMemory(
     totalBytes: Buffer.byteLength(text, 'utf8'),
     readBytes: Buffer.byteLength(content, 'utf8'),
     mtimeMs,
+    contentHash: sha256Text(raw.replace(/\r\n/g, '\n')),
   };
 }
 
@@ -211,6 +213,8 @@ async function readTextRangeStreaming(
   let totalBytes = 0;
   let readBytes = 0;
   let truncated = false;
+  const hash = createHash('sha256');
+  let trailingCR = '';
   const endLine = maxLines === undefined ? Infinity : offset + maxLines;
 
   return await new Promise((resolve, reject) => {
@@ -220,6 +224,9 @@ async function readTextRangeStreaming(
     });
     stream.on('data', (chunk) => {
       const text = String(chunk);
+      const hashText = trailingCR + text;
+      trailingCR = hashText.endsWith('\r') ? '\r' : '';
+      hash.update((trailingCR ? hashText.slice(0, -1) : hashText).replace(/\r\n/g, '\n'));
       totalBytes += Buffer.byteLength(text, 'utf8');
       buffer += text;
       let idx: number;
@@ -255,6 +262,7 @@ async function readTextRangeStreaming(
         readBytes,
         mtimeMs,
         truncated,
+        ...(!truncated ? { contentHash: hash.update(trailingCR).digest('hex') } : {}),
       });
     });
   });

@@ -134,7 +134,7 @@ public class OntologyDefineController extends BaseController {
         });
     }
 
-    @Operation(summary = "读取已评审设计生成上下文", description = "仅开发者读取完整设计定义；不是普通用户定义发现或业务执行授权")
+    @Operation(summary = "读取本体需求生成上下文", description = "开发者读取当前草稿及完整源正文；评审可选，不授予业务执行权限")
     @GetMapping("/draft/generation-context/{applicationId}/{moduleId}")
     @WrapUpResponseBody
     public JSONObject generationContext(@PathVariable String applicationId, @PathVariable String moduleId,
@@ -301,7 +301,7 @@ public class OntologyDefineController extends BaseController {
     }
 
     @Operation(summary = "发布本体", description = "合并草稿快照为新版本（不可变）并重建索引，同事务；"
-            + "核对权限、已评审内容和草稿修订一致性")
+            + "核对原生身份、开发权限和当前保存草稿；设计评审可选")
     @PostMapping("/publish/{applicationId}/{moduleId}")
     @WrapUpResponseBody
     @Transactional

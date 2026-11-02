@@ -2,13 +2,12 @@
 
 Use this reference when the user explicitly needs approval, workflow approval, pending approval, or approval handling.
 
-**Prefer the declarative `approve` rule** (see below) for every approval step. The legacy
-"simple one-hop `commonly` node" pattern at the end of this document remains only as a
-fallback for single-step approval without convergence semantics.
+Use the declarative `approve` rule below for approval steps. An ordinary interaction node
+without `approve` is for a non-approval workflow task, not a compatibility alternative for approval.
 
-## Required Business Files
+## Possible business artifacts
 
-An approval business output must include:
+Reuse existing dependencies and create only the requested missing artifacts:
 
 - A business list page for normal search and management.
 - A form page for creating or editing the business record.
@@ -17,19 +16,50 @@ An approval business output must include:
 - An approval handling page for approve/reject/submit handling.
 - A `<业务>流程.flow.json` workflow definition.
 
-Create DB metadata for custom business data by default unless the user rejects it. Menu entries belong to the root `菜单.menu.json` application menu; do not create a separate workflow menu file. Do not create built-in approval runtime metadata or built-in approval APIs.
+Create DB metadata when new storage is needed. Live menus use ModuleInfo; requested offline menu entries belong to the application menu document; do not create a separate workflow menu file. Do not create built-in approval runtime metadata or built-in approval APIs.
 
 ## File Relationships
 
 - Business list page opens form/detail pages through Modal/Drawer `Model`.
 - Todo list page opens the approval handling page through Modal/Drawer `Model`.
 - Form page saves the business record and may start or submit a workflow only when the requested business process requires it.
-- Approval handling page loads the business detail, presents approve/reject inputs, and uses integrated approval/workflow capability or custom Gateway workflow APIs only when the user requested custom workflow operations.
+- Approval handling page loads the business detail, presents approve/reject inputs, and uses integrated approval/workflow capability or a suitable custom Gateway workflow API when the business needs it.
 - `.flow` `commonly.properties.optCode` points to the approval handling page id or workspace file option value.
 - The root `菜单.menu.json` points to visible list and todo entry pages. Keep the approval handling page hidden or nested unless direct navigation is requested.
 - Do not point a menu entry to the `.flow.json` workflow definition. The flow definition is opened by the workflow editor panel/canvas.
 
+## Instance Participants and Organizational Approval
+
+Use native `BJ` work-item roles for participants whose identity belongs to the current instance:
+the applicant/initiator normally comes from the actual creator; owner/responsible participants
+come from confirmed creation inputs. Bind their real module role codes and user identities through
+`create-flow`/`submit-flow` workTeam. Saving a displayed roles array does not create native module
+roles. Read the actual module context; missing module/participant definitions are a capability or
+configuration gap, not permission to invent them.
+
+Use institution/department plus native `XZ`/`GW` for organizational approvers. A new dictionary
+entry is not a user's appointment; confirm the user–unit–post relation. Keep application menu/API
+authorization separate from who handles a workflow node.
+
 ## Resolve Approvers From Organization Data
+
+Read `mcp__locode_flow__read_module_context` for the actual module and inherited native
+variables/stages/participant roles/organizations. Use `mcp__locode_flow__read_assignment_context`
+to resolve intended units, XZ/GW categories/codes, actual appointments and candidate users.
+File display arrays are not proof that those module resources or appointments exist.
+
+When the current task includes configuration changes, use the preview and returned fingerprint
+of `mcp__locode_flow__update_module_context` for module resources. Native rank/station catalog
+entries use `mcp__locode_flow__update_organization_dictionary`; ordinary business dictionary
+updates do not write the tenant's fixed RT/ST catalogs. Reuse authorized scope, inspect the
+actual diff and independently reread. Adding a code does not assign a person to that post.
+
+The module update tool defines instance roles; it does not create personnel or physical units:
+
+| `kind`     | Writable definition fields                                                                                      | Instance binding                                                                                                            |
+| ---------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `role`     | `roleCode`, `roleName`, optional `formulaCode` / `roleOrder`; BJ is implicit, so omit `roleType`                | Bind actual users through the instance's `flowRoleUsers` or the selected Gateway node's `workTeam` contract.                |
+| `organize` | `roleCode`, `roleName`, optional `roleOrder`; this is a workflow organization role, not `unitCode` / `unitName` | Bind the role to an actual unit in the instance's `flowOrganizes`; a module definition does not create or select that unit. |
 
 For organizational approvals, first use the workflow engine's existing user–department
 associations, administrative posts and stations. Business participant names such as employee,
@@ -68,7 +98,7 @@ interaction node:
 }
 ```
 
-`approve` fields (all validated at publish time):
+`approve` fields for authoring and runtime behavior. Definition diagnostics are reminders and do not block saving or publication:
 
 | Field              | Values / type                                    | Meaning                                                                                                                                                                                                                                                                          |
 | ------------------ | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -98,6 +128,23 @@ actual result — including F countersigning someone who already approved (circu
 countersign guard).
 
 ## Approve Macro Expansion and Hand-Built Equivalents
+
+The Agent tool `mcp__locode_flow__build_approval_fragment` uses the same pure constructor as
+the editor macro. For example, `{"mode":"S","nodeCode":"REVIEW"}` returns ordinary canonical
+`nodes`/`edges`, `entryNodeId`, `approveNodeId`, `resultNodeId`, `resultVariable` and
+pass/reject conditions. Choose a nodeCode unique in the owning flow; host-generated graph IDs
+need no model-supplied ID factory. Optional `approveProperties` retain the actual page binding,
+participant/organization/stage fields and `optParam.approve` extensions. Optional
+`expansionProperties` configure the parallel expansion node; `position` sets the origin.
+Explicit `param`/`reject` override only their corresponding approval settings. W/L parameters
+come from the confirmed approval rule, with no invented vote count or approver list.
+
+The result is a fragment, not a saved or runnable flow. Connect its entry and result branch to
+the actual upstream/pass/reject destinations, preserving business assignment and ownership.
+Copy `passCondition` and `rejectCondition` into the corresponding outgoing edge's
+`properties.transCondition`; `properties.condition` is not a workflow field.
+It does not look up an application, choose approvers, save or publish. Hand-authoring an
+existing valid equivalent remains supported; calling the constructor is not a save prerequisite.
 
 The editor "审批环节(宏)" macro (in the palette's "其他" group, first entry) expands to real node combinations (three equivalent paths:
 drag the macro / hand-build C and configure `approve` / expand the macro then tweak):
@@ -175,11 +222,10 @@ exit-line condition on the approve node itself).
   warnings — over the limit the backend rejects with error 666). Dynamically assigned
   nodes with no concrete handler cannot be urged (rejected, error 654).
 
-## Minimal Approval Workflow (legacy hand-assembled form)
+## Single Approval Step
 
-Use this graph only for a simple one-step approval without convergence semantics — it is
-the pre-`approve`-rule style kept as a fallback; a modern single-step approval is a
-`commonly` node with `approve.mode: "O"` (or-sign, first agreement passes):
+Use a `commonly` node with the requested declarative rule; a single-person/or-sign approval
+can use `approve.mode: "O"`. Append a result branch only when the requested outcome needs routing:
 
 ```text
 node-start(start) -> node-approve(commonly) -> node-end(end)

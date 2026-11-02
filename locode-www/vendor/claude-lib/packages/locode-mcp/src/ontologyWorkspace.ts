@@ -52,7 +52,7 @@ export async function readOntologyWorkspaceReport(
   };
   const ontologyFiles = before.files.filter(
     (file) =>
-      file.fileType === 'ontology' && (!file.remoteModuleId || file.remoteModuleId === moduleId),
+      file.docType === 'ontology' && (!file.remoteModuleId || file.remoteModuleId === moduleId),
   );
   if (workspace.readFiles && ontologyFiles.length) {
     const batch = await workspace.readFiles(ontologyFiles.map((file) => file.fileId));
@@ -113,7 +113,7 @@ export async function readOntologyWorkspaceReport(
       files
         .map((file) => ({
           fileId: file.fileId,
-          fileType: file.fileType,
+          docType: file.docType,
           remoteId: file.remoteId,
           runtimeId: file.runtimeId,
           remoteModuleId: file.remoteModuleId,

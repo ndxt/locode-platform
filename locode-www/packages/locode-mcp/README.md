@@ -26,12 +26,17 @@ until the exact MCP/Skills pair has been verified in the registry. It does not f
 older MCP. The npm commands below apply only after that release verification. Local candidate
 tests run the packed CLI directly. The frontend release status is not part of the npm tarball.
 
-The 5.0.0 MCP package is paired with `@locode2/skills@5.0.0` and includes the `locode-requirements`
-Skill for traceable Locode requirement drafting. It fixes the artifact contract
-for existing database `tableDesign` documents: `artifact_diff`, `artifact_validate`,
-`artifact_stage` and `artifact_commit` accept only `fileType: db`, explicit `docType: tableDesign`,
-and a stable existing `fileId`. Validation and staging require the `locode` and `locode-db` Skills.
-Committing saves the design document as a draft and does not publish physical DDL.
+Current source contracts use one semantic `docType` for workspace files, artifact inputs,
+validation and returned identities. For example, table designs use `docType: tableDesign`,
+requirements use `requirement`, plans use `plan`, and APIs/pages/flows use `api`/`page`/`flow`.
+Formats and extensions are derived from this type; callers do not supply a separate `fileType`.
+Existing table designs still require a stable existing `fileId`; committing saves the design
+as a draft and does not publish physical DDL. The `locode` and `locode-db` Skills describe this workflow.
+
+The published 4.1.0 MCP/Skills pair introduced the requirements Skill and database draft-artifact
+contract. Its original inputs and validation evidence are preserved in
+[the dated 4.1.0 checklist](RELEASE_CHECKLIST-4.1.0.md); that historical contract does not describe
+the unpublished source changes above.
 
 The 4.0.0 pair adds bounded file-tree and diff results, guarded database draft saves, explicit
 saved-artifact publication and native resolution of uncertain creates. Workflow layout protection
@@ -185,7 +190,7 @@ directory before starting the server, then pass exactly one of `artifacts` or `l
 
 The server resolves every path below the configured root, rejects `..` and symbolic-link escapes,
 and accepts only `.page.json`, `.mobile.json`, `.api.json`, `.flow.json`, and `.page.tsx`. Each file
-is limited to 2 MiB. React Page files also require `codePageUseCase` in the `localFiles` entry.
+is limited to 2 MiB. React Page files carry their TSX source directly.
 `artifact_stage` stores an in-memory content snapshot, so later changes to the source file cannot
 alter the staged commit. The root is optional for legacy `artifacts` calls and is never inferred
 from the home directory or a system temporary directory.
@@ -207,15 +212,18 @@ the complete document, quality/version, candidate status, changed element IDs, p
 and before/after metrics. Fixed elements remain fixed; old elements without ownership metadata
 are treated as manual during optimization without a migration write.
 
-New graphs explicitly use full `rearrange` after topology generation, then validate/diff/stage/
-commit and independently read back. Existing drawings default to protected previews; a candidate
-does not authorize a save or batch rewrite. Root/per-transition `editorLayout` preserves ports
+Use layout when automatic placement or routing is needed; valid manual geometry can be saved
+directly. Validate and diff when useful for the task. External MCP saves use stage/commit; embedded
+workspace edits use the host save/synchronization path. Report the actual native save and readback
+evidence. Existing drawings default to protected previews; a candidate does not authorize a save
+or batch rewrite. Root/per-transition `editorLayout` preserves ports
 and routes, while per-node/group/stage `editorLayout` preserves ownership and fixed markers.
 New overlapping or unrouted graphs are rejected before writes; existing drafts receive geometry
 warnings without implicit relayout. Page ActionChains are unaffected. Reconnect local clients
 after upgrading. Verify MCP initialize version 5.0.0, skill_list bundleVersion 5.0.0, current
 Skill digests, tool options and result shape; a green connection indicator alone does not prove
-that the active process loaded the new package. Re-read locode and locode-flow in the new session.
+that the active process loaded the new package. Consult the current locode and locode-flow guidance
+when needed.
 
 Standalone workflows give start/business nodes at most one outgoing edge and end nodes none;
 multiple outlets belong to routing nodes. Branches allow zero or one ELSE, with a condition on
@@ -260,12 +268,10 @@ The metadata/dictionary tools intentionally retain their exact public names in `
 
 Dictionary create/update tools preview by default, derive the tenant from the selected application,
 and create associates the catalog to that application. Dictionary update incrementally upserts
-entries without deleting omitted values. Confirmed dictionary writes require the `locode` Skill.
-The metadata update tool requires both `locode` and `locode-db`, updates only allowlisted behavior
-fields, returns per-field diffs, and rereads columns after success or partial failure.
-The stdio server records `skill_read` calls in the current MCP session; the embedded bridge records
-successful loads from its real Skill provider in the current agent session. Installation or listing
-alone does not satisfy this gate, and hosts without observable session state fail closed.
+entries without deleting omitted values. The metadata update tool changes only supported behavior
+fields, returns per-field diffs, and rereads columns after success or partial failure. Confirmed
+writes retain native authorization, target identity and version checks. Skill documents are
+available as guidance; loading or listing them is not a write prerequisite.
 
 Artifact, menu, and file-operation stages are persisted outside the source
 tree in the current user's state directory. Commits are leased and
@@ -288,11 +294,11 @@ compare, then stage the chosen content with the original file ID. Module/validat
 identify the affected file and require repair before restaging. Backend payload bodies are not
 included in these diagnostics.
 
-When validating/staging, known historical same-application `_files` / `_flow` aliases are
-normalized to the current remote business module, otherwise a verified application `_common`
-module. The stage reports the repair; arbitrary or foreign ownership is never silently replaced.
-New flows still require a business module. Previously frozen atomic requests retain their original
-identity and generation; uncertain outcomes are resolved by receipt reads, never a replay POST.
+When validating or staging, artifact ownership must resolve to an existing module in the current
+application. Arbitrary, missing or foreign ownership is never silently replaced. New flows still
+require a business module. Previously frozen
+atomic requests retain their original identity and generation; uncertain outcomes are resolved by
+receipt reads, never a replay POST.
 Commit receipts report the resolved module when supplied by the backend. This does not publish a
 runtime version.
 

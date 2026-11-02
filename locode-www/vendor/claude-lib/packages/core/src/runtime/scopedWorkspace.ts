@@ -82,20 +82,18 @@ export async function createScopedWorkspaceAdapter(
       );
     }
     const resolved = normalize(await workspace.resolvePath(path, cwd));
-    if (!inside(root, resolved) || !resolvedScopes.some((scope) => inside(scope, resolved))) {
-      throw new SubagentWorkspaceError(
-        'AGENT_WRITE_SCOPE_VIOLATION',
-        `Sub-agent write is outside its delegated scope: ${resolved}`,
-      );
-    }
+    assertSubagentWritePath(root, resolvedScopes, resolved);
     return resolved;
   };
 
   return {
-    capabilities: workspace.capabilities,
+    ...(workspace.capabilities ? { capabilities: workspace.capabilities } : {}),
+    ...(workspace.resolveFileIdentity
+      ? { resolveFileIdentity: workspace.resolveFileIdentity.bind(workspace) }
+      : {}),
     cwd: () => workspace.cwd(),
     resolvePath: (path, base) => workspace.resolvePath(path, base),
-    isSamePath: workspace.isSamePath?.bind(workspace),
+    ...(workspace.isSamePath ? { isSamePath: workspace.isSamePath.bind(workspace) } : {}),
     stat: workspace.stat.bind(workspace),
     readTextRange: workspace.readTextRange.bind(workspace),
     readTextWithMetadata: workspace.readTextWithMetadata.bind(workspace),
@@ -133,6 +131,20 @@ export async function createScopedWorkspaceAdapter(
       return workspace.movePath(resolvedSource, resolvedDestination, options);
     },
   };
+}
+
+/** The same delegated path rule is used before permission and at the actual mutation. */
+export function assertSubagentWritePath(root: string, scopes: string[], path: string): void {
+  const resolved = normalize(path);
+  if (
+    !inside(normalize(root), resolved) ||
+    !scopes.some((scope) => inside(normalize(scope), resolved))
+  ) {
+    throw new SubagentWorkspaceError(
+      'AGENT_WRITE_SCOPE_VIOLATION',
+      `Sub-agent write is outside its delegated scope: ${resolved}`,
+    );
+  }
 }
 
 function casUnavailable(operation: string, path: string): SubagentWorkspaceError {

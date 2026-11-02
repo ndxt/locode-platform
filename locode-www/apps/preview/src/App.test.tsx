@@ -14,7 +14,7 @@ import userEvent from '@testing-library/user-event';
 import type { PageSchema } from '@shenbi/schema';
 import type {
   FileContent,
-  FileType,
+  DocType,
   FSNodeMetadata,
   VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
@@ -29,7 +29,6 @@ import {
   resolveLocodeMcpActiveTarget,
   resolveShellEntryWorkbenchMode,
   selectTitleBarTenantApplications,
-  shouldNotifyRendererSave,
   shouldRestoreProjectShellTab,
   useLocodeDatabaseWorkspaceContext,
   type PreviewShellAppProps,
@@ -39,6 +38,7 @@ import { cloneSchema, createInitialScenarioState } from './editor/previewSchemaU
 import type { RuntimeProjectListItem } from './project-catalog';
 import type { PluginFileSystemService } from '@shenbi/editor-plugin-api';
 import type { LocodeDatabaseResourceApi } from '../../locode-shell/src/locode/database-resources';
+import * as locodeAdminCommands from '../../locode-shell/src/locode/admin-command-bindings';
 import {
   openLocodeTableDesignDocumentDraft,
   type LocodeDatabaseCommandContext,
@@ -653,7 +653,7 @@ function cloneNode(node: FSNodeMetadata): FSNodeMetadata {
 function createTestFileNode(
   id: string,
   name: string,
-  fileType: FileType,
+  docType: DocType,
   content: FileContent,
 ): FSNodeMetadata {
   const now = Date.now();
@@ -661,7 +661,7 @@ function createTestFileNode(
     id,
     name,
     type: 'file',
-    fileType,
+    docType,
     parentId: null,
     path: `/${name}`,
     createdAt: now,
@@ -691,9 +691,9 @@ function createPreviewTestVfs(
     async listTree() {
       return [...nodes.values()].map(cloneNode);
     },
-    async createFile(_projectId, parentId, name, fileType, content) {
+    async createFile(_projectId, parentId, name, docType, content) {
       const node = {
-        ...createTestFileNode(`file-${name}-${Date.now()}`, name, fileType, content),
+        ...createTestFileNode(`file-${name}-${Date.now()}`, name, docType, content),
         parentId,
       };
       nodes.set(node.id, node);
@@ -1043,16 +1043,6 @@ describe('resolveForcedOpenDialogId', () => {
   });
 });
 
-describe('shouldNotifyRendererSave', () => {
-  it('treats agent and external saves as content refreshes', () => {
-    expect(shouldNotifyRendererSave('agent')).toBe(false);
-    expect(shouldNotifyRendererSave('external')).toBe(false);
-    expect(shouldNotifyRendererSave('manual')).toBe(true);
-    expect(shouldNotifyRendererSave('auto')).toBe(true);
-    expect(shouldNotifyRendererSave()).toBe(true);
-  });
-});
-
 describe('项目入口工作台恢复策略', () => {
   it('已由宿主确认的项目入口固定从 IDE 模式启动', () => {
     expect(
@@ -1103,7 +1093,7 @@ describe('项目入口工作台恢复策略', () => {
         fileId: 'page-1',
         fileName: '首页',
         filePath: '/pages/home.page.json',
-        fileType: 'page',
+        docType: 'page',
         kind: 'file',
         isDirty: false,
       }),
@@ -1479,6 +1469,47 @@ describe('preview/App integration', () => {
     const image = screen.getByAltText('Logo vector') as HTMLImageElement;
     expect(image.getAttribute('src')).toBe('blob:figma-asset');
     expect(messageMock.success).toHaveBeenCalledWith('已导入 Figma 页面');
+  });
+
+  it('Figma 现有资产上传使用 static 并保存返回 path 对应的持久 browse URL', async () => {
+    const filePath = 'static/figma-import/返回改名.svg';
+    const browseUrl =
+      '/apis/locode/file/browse/preview-test-project/static/figma-import/returned.svg';
+    const upload = vi.fn(async () => ({
+      fileId: 'file-1',
+      path: filePath,
+      previewUrl: 'blob:temporary-upload-result',
+    }));
+    const browse = vi.fn(async () => browseUrl);
+    const commandBindingsSpy = vi.spyOn(locodeAdminCommands, 'createLocodeAdminCommandBindings');
+    commandBindingsSpy.mockReturnValue({
+      'locode.projectFiles.upload': upload,
+      'locode.projectFiles.browseUrl': browse,
+    });
+    try {
+      await renderAppAndWaitFirstPage();
+      fireEvent.click(screen.getByRole('button', { name: /导入 Figma|Import Figma/i }));
+      fireEvent.click(screen.getByRole('button', { name: /从导出包导入|Import export package/i }));
+      const input = document.querySelector('input[accept=".figma-import.zip,.zip,.json"]');
+      const file = new File([decodeBase64Zip(FIGMA_IMPORT_ZIP_BASE64)], 'figma.figma-import.zip', {
+        type: 'application/zip',
+      });
+      fireEvent.change(input!, { target: { files: [file] } });
+      await waitFor(() => {
+        expect(screen.getByAltText('Logo vector')).toHaveAttribute('src', browseUrl);
+      });
+      expect(upload).toHaveBeenCalledWith(
+        expect.objectContaining({
+          folderPath: 'static/figma-import',
+          applicationId: TEST_PROJECT_ID,
+          libraryId: TEST_PROJECT_ID,
+        }),
+      );
+      expect(browse).toHaveBeenCalledExactlyOnceWith({ filePath });
+      expect(URL.createObjectURL).not.toHaveBeenCalled();
+    } finally {
+      commandBindingsSpy.mockRestore();
+    }
   });
 
   it('编辑器：Delete 会删除当前选中的节点', async () => {

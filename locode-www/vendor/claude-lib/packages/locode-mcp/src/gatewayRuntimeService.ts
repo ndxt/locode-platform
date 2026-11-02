@@ -1,8 +1,7 @@
 import { LocodeBackendError, type LocodeBackendClient } from './client.js';
 import type { LocodeGatewayRunInput, LocodeGatewayRunResult } from './types.js';
 import { isRecord, normalizeString } from './utils.js';
-import { readApiExtProps } from './apiDocumentation.js';
-import { validateGatewayRequestBody } from './gatewayRequestValidation.js';
+import { gatewayMethodFromTaskType, readNativeApiDefinition } from './apiDocumentation.js';
 
 export class LocodeGatewayRuntimeService {
   constructor(
@@ -13,16 +12,56 @@ export class LocodeGatewayRuntimeService {
   async run(input: LocodeGatewayRunInput): Promise<LocodeGatewayRunResult> {
     const fileId = normalizeString(input.fileId);
     if (!fileId) throw new Error('fileId is required.');
-    const mode = input.mode ?? 'published';
+    const mode = input.mode ?? 'draft';
     if (mode !== 'published' && mode !== 'draft')
       throw new Error('mode must be published or draft.');
-    const method = normalizeMethod(input.method);
-    if (mode === 'draft' && method === 'PATCH')
-      throw new Error('Draft execution does not support PATCH.');
-    const policy = input.requestValidation ?? 'contract';
-    if (policy !== 'contract' && policy !== 'negative-test')
-      throw new Error('requestValidation must be contract or negative-test.');
     const startedAt = Date.now();
+    let method = normalizeMethod(input.method);
+    if (method === null) {
+      try {
+        const definition = await readNativeApiDefinition(
+          this.client,
+          fileId,
+          mode,
+          this.applicationId,
+        );
+        method = gatewayMethodFromTaskType(definition.taskType);
+        if (method === null)
+          throw Object.assign(
+            new Error(
+              'The selected native taskType does not declare an HTTP method; no execution was attempted.',
+            ),
+            { failureKind: 'protocol' },
+          );
+      } catch (error) {
+        return {
+          fileId,
+          mode,
+          method: null,
+          status: null,
+          data: undefined,
+          duration: Date.now() - startedAt,
+          executionAttempted: false,
+          failurePhase: 'contract-read',
+          failureKind:
+            error instanceof LocodeBackendError
+              ? error.failureKind
+              : isRecord(error) && error.failureKind === 'protocol'
+                ? 'protocol'
+                : 'transport',
+          error:
+            error instanceof LocodeBackendError
+              ? {
+                  message: error.message,
+                  status: error.httpStatus,
+                  ...(error.businessCode !== undefined ? { businessCode: error.businessCode } : {}),
+                }
+              : error instanceof Error
+                ? error.message
+                : String(error),
+        };
+      }
+    }
     const base = { fileId, mode, method };
     if ((method === 'GET' || method === 'DELETE') && input.body !== undefined) {
       return {
@@ -46,43 +85,7 @@ export class LocodeGatewayRuntimeService {
         : {}),
     };
 
-    let requestValidation: LocodeGatewayRunResult['requestValidation'];
-    let phase: 'contract-read' | 'execution' = 'contract-read';
     try {
-      if (method !== 'GET' && method !== 'DELETE') {
-        const contract = await this.client.request<unknown>(
-          `/dde/info/${mode === 'draft' ? 'draft' : 'published'}/${encodeURIComponent(fileId)}`,
-          {
-            ...(requestOptions.resourceScope
-              ? { resourceScope: requestOptions.resourceScope }
-              : {}),
-          },
-        );
-        if (
-          !isRecord(contract) ||
-          contract.optApiId !== fileId ||
-          (this.applicationId && contract.applicationId !== this.applicationId)
-        ) {
-          throw new Error(
-            'API contract identity does not match the execution target. No execution was attempted.',
-          );
-        }
-        const requestBody = readApiExtProps(contract).requestBody;
-        requestValidation = validateGatewayRequestBody(input.body, requestBody, mode, policy);
-        if (requestValidation.outcome === 'failed' && policy === 'contract') {
-          return {
-            ...base,
-            status: null,
-            data: undefined,
-            duration: Date.now() - startedAt,
-            executionAttempted: false,
-            failurePhase: 'input-validation',
-            requestValidation,
-            error: requestValidation.issues.join(' '),
-          };
-        }
-      }
-      phase = 'execution';
       const response = await this.client.requestWithResponse<unknown>(
         `/dde/${mode === 'draft' ? 'runDraft' : 'run'}/${encodeURIComponent(fileId)}`,
         requestOptions,
@@ -96,41 +99,32 @@ export class LocodeGatewayRuntimeService {
         data: response.payload,
         duration: Date.now() - startedAt,
         executionAttempted: true,
-        ...(requestValidation ? { requestValidation } : {}),
       };
     } catch (error) {
       return {
         fileId,
         mode,
         method,
-        status:
-          phase === 'execution' && error instanceof LocodeBackendError ? error.httpStatus : null,
+        status: error instanceof LocodeBackendError ? error.httpStatus : null,
         ...(error instanceof LocodeBackendError
           ? {
-              ...(phase === 'contract-read' ? { contractReadStatus: error.httpStatus } : {}),
-              ...(phase === 'execution' && error.businessCode !== undefined
-                ? { businessCode: error.businessCode }
-                : {}),
+              ...(error.businessCode !== undefined ? { businessCode: error.businessCode } : {}),
               failureKind: error.failureKind,
             }
-          : phase === 'execution'
-            ? { failureKind: 'transport' as const }
-            : {}),
-        data:
-          phase === 'execution' && error instanceof LocodeBackendError ? error.payload : undefined,
+          : { failureKind: 'transport' as const }),
+        data: error instanceof LocodeBackendError ? error.payload : undefined,
         duration: Date.now() - startedAt,
-        executionAttempted: phase === 'execution',
-        failurePhase: phase,
-        ...(requestValidation ? { requestValidation } : {}),
+        executionAttempted: true,
+        failurePhase: 'execution',
         error: error instanceof Error ? error.message : String(error),
       };
     }
   }
 }
 
-function normalizeMethod(value: unknown): string {
+function normalizeMethod(value: unknown): string | null {
   const method = normalizeString(value)?.toUpperCase();
-  if (!method) return 'GET';
+  if (!method) return null;
   if (['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return method;
   throw new Error(`Unsupported Gateway run method: ${method}`);
 }

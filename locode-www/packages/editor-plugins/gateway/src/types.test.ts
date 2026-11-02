@@ -63,7 +63,7 @@ describe('NODE_CONTRACTS', () => {
     expect(inputs).toHaveLength(1);
     expect(inputs[0].dataType).toBe('object');
     expect(outputs).toHaveLength(1);
-    expect(outputs.map((o) => o.dataType)).toEqual(['array']);
+    expect(outputs.map((o) => o.dataType)).toEqual(['any']);
   });
 
   it('branch node has 2 outputs (true/false)', () => {
@@ -77,7 +77,7 @@ describe('NODE_CONTRACTS', () => {
     const loopStart = getNodeContract('loop-start');
     const inputs = getContractInputs(loopStart);
     const outputs = getContractOutputs(loopStart);
-    expect(inputs[0].dataType).toBe('array');
+    expect(inputs[0].dataType).toBe('any');
     expect(outputs).toHaveLength(1);
   });
 
@@ -87,7 +87,7 @@ describe('NODE_CONTRACTS', () => {
     const loopBreak = getNodeContract('loop-break');
     const loopContinue = getNodeContract('loop-continue');
 
-    expect(getContractInputs(loopStart)[0].dataType).toBe('array');
+    expect(getContractInputs(loopStart)[0].dataType).toBe('any');
     expect(getContractOutputs(loopStart)).toHaveLength(1);
     expect(getContractInputs(loopEnd)).toHaveLength(1);
     expect(getContractOutputs(loopEnd)).toHaveLength(1);

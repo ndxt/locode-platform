@@ -161,7 +161,7 @@ describe('usePreviewPlugins', () => {
     tabs.openTab('dirty-api', {
       fileName: '我的接口名称',
       filePath: '/mine.api.json',
-      fileType: 'api',
+      docType: 'api',
       isDirty: false,
     });
     tabs.openWorkbenchTab(
@@ -232,7 +232,7 @@ describe('usePreviewPlugins', () => {
         canvasRenderers: [
           {
             id: 'fixture.api',
-            fileTypes: ['api'],
+            docTypes: ['api'],
             render: (renderer) => <DirtyRenderer renderer={renderer} />,
           },
         ],
@@ -339,9 +339,12 @@ describe('usePreviewPlugins', () => {
     const first = stats();
     expect(first).toBeDefined();
     const version = result.current.find((plugin) => plugin.id === 'project-version');
-    expect(version?.contributes?.workbenchViews?.map((view) => view.id)).toContain(
-      'project-version',
-    );
+    expect(version?.contributes?.workbenchViews?.map((view) => view.id)).toEqual([
+      'project-version.git',
+      'project-version.releases',
+      'project-version.export',
+      'project-version.import',
+    ]);
     rerender({ applicationId: 'app-1', userCode: 'user-1', tenantRole: 'tenantOwner' });
     expect(stats()).toBe(first);
     rerender({ applicationId: 'app-2', userCode: 'user-1', tenantRole: 'tenantOwner' });

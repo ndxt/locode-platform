@@ -1,15 +1,6 @@
-export type LocodeArtifactType =
-  | 'page'
-  | 'mobile'
-  | 'api'
-  | 'flow'
-  | 'react-page'
-  | 'md'
-  | 'db'
-  | 'ontology'
-  | 'document';
+import type { DocType, ValidationIssue } from '@shenbi/schema';
 
-export type LocodeReactPageCodeUseCase = 'explicit-user-confirmed' | 'json-impractical';
+export type LocodeArtifactType = Exclude<DocType, 'dict' | 'menu' | 'react-page-module'>;
 
 export interface LocodeApplicationInfo {
   applicationId?: string;
@@ -32,7 +23,7 @@ export interface LocodeModuleInfo {
 
 export interface LocodeArtifactRef {
   fileId: string;
-  fileType: LocodeArtifactType;
+  docType: LocodeArtifactType;
   name: string;
   /** Fresh native reads may explicitly clear a previously observed module assignment. */
   moduleId?: string | undefined;
@@ -41,20 +32,16 @@ export interface LocodeArtifactRef {
   raw: Record<string, unknown>;
 }
 
-export interface LocodeArtifactSummary extends Omit<LocodeArtifactRef, 'raw'> {
-  docType?: string;
-}
+export type LocodeArtifactSummary = Omit<LocodeArtifactRef, 'raw'>;
 
 export interface LocodeArtifactInput {
   /** Embedded VFS read baseline, retained through staging and commit. */
   expectedNodeRevision?: string;
   expectedContentRevision?: string;
-  docType?: string;
-  fileType: LocodeArtifactType;
+  docType: LocodeArtifactType;
   content?: Record<string, unknown>;
   source?: string;
   modules?: Record<string, string>;
-  codePageUseCase?: LocodeReactPageCodeUseCase;
   fileId?: string;
   name?: string;
   moduleId?: string;
@@ -82,14 +69,16 @@ export interface LocodeArtifactValidationIssue {
   severity: 'error' | 'warning';
   code?: string;
   target?: string;
-  requiredSkills?: string[];
-  installCommand?: string;
   message: string;
 }
 
 export interface LocodeArtifactValidationResult {
   ok: boolean;
   issues: LocodeArtifactValidationIssue[];
+  /** Authoritative source snapshots returned by native preview; no shared table is written. */
+  normalizedContents?: Array<{ artifactIndex: number; content: Record<string, unknown> }>;
+  /** Shared definition checks are reminders and never determine whether the operation is allowed. */
+  diagnostics?: Array<{ artifactIndex: number; issues: ValidationIssue[] }>;
   /** Advisory business metadata audit, separate from structural validity or runtime proof. */
   contractAudit?: import('./businessContractAudit.js').BusinessContractAudit[];
 }
@@ -98,7 +87,7 @@ export interface LocodeStageResult extends LocodeArtifactValidationResult {
   stageId?: string;
   artifacts: Array<{
     artifactIndex: number;
-    fileType: LocodeArtifactType;
+    docType: LocodeArtifactType;
     fileId: string;
     name: string;
     moduleId?: string;
@@ -116,7 +105,7 @@ export interface LocodeCommitResult {
   committed: Array<{
     fileId: string;
     path?: string;
-    fileType: LocodeArtifactType;
+    docType: LocodeArtifactType;
     name: string;
     moduleId?: string;
     operation: 'create' | 'update';
@@ -147,9 +136,8 @@ interface LocodeWorkspaceNotCommittedProofBase {
 
 export type LocodeWorkspaceNotCommittedProof = LocodeWorkspaceNotCommittedProofBase &
   (
-    | { fileType: 'api' }
+    | { docType: 'api' }
     | {
-        fileType: 'md';
         docType: 'plan';
       }
   );
@@ -280,7 +268,7 @@ export interface LocodeFileTreeNode {
   name: string;
   parentId: string | null;
   path: string;
-  fileType?: LocodeArtifactType;
+  docType?: LocodeArtifactType;
   remoteId?: string;
   sortOrder?: number;
 }
@@ -349,7 +337,7 @@ export interface LocodeFileOperationCommitResult {
 
 export interface LocodeFileSearchInput {
   query?: string;
-  fileType?: LocodeArtifactType;
+  docType?: LocodeArtifactType;
   moduleId?: string;
   limit?: number;
   offset?: number;
@@ -357,7 +345,7 @@ export interface LocodeFileSearchInput {
 
 export interface LocodeFileSearchResult {
   query?: string;
-  fileType?: LocodeArtifactType;
+  docType?: LocodeArtifactType;
   moduleId?: string;
   total: number;
   offset: number;
@@ -392,7 +380,7 @@ export interface LocodeArtifactDiffChange {
 
 export interface LocodeArtifactDiffResult {
   artifactIndex: number;
-  fileType: LocodeArtifactType;
+  docType: LocodeArtifactType;
   fileId?: string;
   name?: string;
   path?: string;
@@ -868,34 +856,23 @@ export interface LocodeGatewayRunInput {
   method?: string;
   query?: Record<string, unknown>;
   body?: unknown;
-  requestValidation?: 'contract' | 'negative-test';
-}
-
-export interface LocodeGatewayRequestValidation {
-  policy: 'contract' | 'negative-test';
-  source: 'draft' | 'published';
-  bodyType: string;
-  expectedTypes: string[];
-  outcome: 'passed' | 'failed' | 'not-declared';
-  issues: string[];
 }
 
 export interface LocodeGatewayRunResult {
   fileId: string;
   mode?: 'published' | 'draft';
-  method: string;
+  /** Null when no method was supplied and the selected native definition could not resolve one. */
+  method: string | null;
   /** Actual execution HTTP status; null when no execution response was received. */
   status: number | null;
   businessCode?: number;
   failureKind?: 'http' | 'business' | 'protocol' | 'transport';
-  contractReadStatus?: number;
   data: unknown;
   duration: number;
   error?: unknown;
   /** True once execution was attempted; does not prove delivery or side effects. */
   executionAttempted: boolean;
-  failurePhase?: 'input-validation' | 'contract-read' | 'execution';
-  requestValidation?: LocodeGatewayRequestValidation;
+  failurePhase?: 'contract-read' | 'input-validation' | 'execution';
 }
 
 export interface LocodeApiContractContextInput {
@@ -908,12 +885,12 @@ export interface LocodeApiContractContextResult {
   api: {
     fileId: string;
     name: string;
-    method: string;
+    method: string | null;
     path: string;
     taskType?: string;
     requestBodyType?: string;
   };
-  requestRoot: 'query' | 'body';
+  requestRoot: 'query' | 'body' | null;
   requestParams: Record<string, unknown>;
   requestSchema: Record<string, unknown>;
   responseSchema: Record<string, unknown>;
@@ -953,7 +930,7 @@ export interface LocodeApiContractSaveResult {
   stageId: string;
   path?: string;
   revision?: string;
-  method: string;
+  method: string | null;
   routePath: string;
   canonicalMetadata: Record<string, unknown>;
   savedTo: 'draft';
@@ -1010,4 +987,82 @@ export interface LocodeFlowListLogsInput {
 export interface LocodeFlowListLogsResult {
   kind: 'logs' | 'warnings' | 'node' | 'user';
   logs: Record<string, unknown>[];
+}
+
+export interface LocodeFlowModuleContext {
+  applicationId: string;
+  moduleId: string;
+  moduleName: string;
+  commonModuleId?: string | null;
+  fingerprint: string;
+  variables: Record<string, unknown>[];
+  stages: Record<string, unknown>[];
+  roles: Record<string, unknown>[];
+  organizes: Record<string, unknown>[];
+}
+
+export interface LocodeFlowAssignmentContextInput {
+  moduleId: string;
+  unitCode?: string;
+  roleType?: 'XZ' | 'GW';
+  roleCode?: string;
+}
+
+export interface LocodeFlowModuleContextUpdateInput {
+  moduleId: string;
+  kind: 'variable' | 'stage' | 'role' | 'organize';
+  entries: Record<string, unknown>[];
+  expectedFingerprint: string;
+  confirmWrite?: boolean;
+}
+
+export interface LocodeFlowOrganizationDictionaryUpdateInput {
+  moduleId: string;
+  kind: 'rank' | 'station';
+  entries: LocodeFlowOrganizationDictionaryEntry[];
+  expectedFingerprint: string;
+  confirmWrite?: boolean;
+}
+
+export interface LocodeFlowOrganizationDictionaryEntry {
+  dataCode: string;
+  dataValue?: string;
+  parentCode?: string | null;
+  extraCode?: string | null;
+  dataStatus?: 'T' | 'F';
+  dataDesc?: string | null;
+  dataOrder?: number | null;
+}
+
+export interface LocodeFlowOrganizationDictionaryContext {
+  catalogCode: string;
+  topUnit: string;
+  catalogStyle: 'F';
+  catalogType: 'L' | 'T';
+  entries: Array<LocodeFlowOrganizationDictionaryEntry & { dataStyle?: string }>;
+  fingerprint: string;
+}
+
+export interface LocodeFlowAssignmentContext {
+  applicationId: string;
+  moduleId: string;
+  topUnit: string;
+  roleTypes: Record<string, string>;
+  insideUnitExpressions: Record<string, string>;
+  ranks: LocodeFlowOrganizationDictionaryContext;
+  stations: LocodeFlowOrganizationDictionaryContext;
+  units: Array<{ unitCode: string; unitName?: string; parentUnit?: string; unitStatus?: string }>;
+  unitCode?: string;
+  roleType?: 'XZ' | 'GW';
+  roleCode?: string;
+  candidates: Array<{
+    userUnitId: string;
+    userCode: string;
+    unitCode: string;
+    userRank?: string;
+    userStation?: string;
+    relType?: string;
+  }>;
+  requiresUnitSelection: boolean;
+  candidateEvidence: string;
 }

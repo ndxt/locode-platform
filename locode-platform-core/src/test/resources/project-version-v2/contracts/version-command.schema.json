@@ -2,16 +2,13 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "urn:locode:version-command:v2",
   "title": "Independent active endpoint request bodies (not a common execution envelope)",
-  "$comment": "The route selects its definition; neither commandType nor operationType is accepted in HTTP request bodies. FULL RESTORE is same-project original-key development replacement with a fixed source SHA and a server-frozen plan.",
+  "$comment": "The route selects its definition; commandType and operationType are not HTTP fields. RESTORE selects exactly one fixed development sourceCommitId or verified release versionId. Public IMPORT uses a persistent session: design, normal user publication/sync, verification, then dependent draft content.",
   "anyOf": [
     {
       "$ref": "#/definitions/snapshotPlan"
     },
     {
       "$ref": "#/definitions/exportPlan"
-    },
-    {
-      "$ref": "#/definitions/importPlan"
     },
     {
       "$ref": "#/definitions/snapshotExecute"
@@ -26,7 +23,22 @@
       "$ref": "#/definitions/releaseExecute"
     },
     {
-      "$ref": "#/definitions/importExecute"
+      "$ref": "#/definitions/importSessionCreate"
+    },
+    {
+      "$ref": "#/definitions/importDesignPlan"
+    },
+    {
+      "$ref": "#/definitions/importDesignExecute"
+    },
+    {
+      "$ref": "#/definitions/importVerification"
+    },
+    {
+      "$ref": "#/definitions/importContentPlan"
+    },
+    {
+      "$ref": "#/definitions/importContentExecute"
     },
     {
       "$ref": "#/definitions/retry"
@@ -36,6 +48,39 @@
     },
     {
       "$ref": "#/definitions/restoreExecute"
+    },
+    {
+      "$ref": "#/definitions/importSessionAbandon"
+    },
+    {
+      "$ref": "#/definitions/operationAbandon"
+    },
+    {
+      "$ref": "#/definitions/syncPlan"
+    },
+    {
+      "$ref": "#/definitions/syncExecute"
+    },
+    {
+      "$ref": "#/definitions/manualSyncAbandon"
+    },
+    {
+      "$ref": "#/definitions/operationResolution"
+    },
+    {
+      "$ref": "#/definitions/operationReconciliation"
+    },
+    {
+      "$ref": "#/definitions/trackingReset"
+    },
+    {
+      "$ref": "#/definitions/importSessionTakeover"
+    },
+    {
+      "$ref": "#/definitions/importSessionDecisions"
+    },
+    {
+      "$ref": "#/definitions/importPublicationRetry"
     }
   ],
   "definitions": {
@@ -94,12 +139,6 @@
           "type": "object",
           "minProperties": 1,
           "$comment": "Native target PK tuple; actual kind whitelist/capacity/authorization are proved by domain preflight."
-        },
-        "exactVersions": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
         }
       },
       "required": [
@@ -131,75 +170,7 @@
           "minLength": 1
         },
         "selection": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "mode",
-            "nodeIds",
-            "objectKeys"
-          ],
-          "properties": {
-            "mode": {
-              "enum": [
-                "ALL",
-                "SELECTED"
-              ]
-            },
-            "nodeIds": {
-              "type": "array",
-              "uniqueItems": true,
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "objectKeys": {
-              "type": "array",
-              "uniqueItems": true,
-              "items": {
-                "$ref": "#/definitions/objectKey"
-              }
-            }
-          },
-          "allOf": [
-            {
-              "if": {
-                "properties": {
-                  "mode": {
-                    "const": "ALL"
-                  }
-                }
-              },
-              "then": {
-                "properties": {
-                  "nodeIds": {
-                    "maxItems": 0
-                  },
-                  "objectKeys": {
-                    "maxItems": 0
-                  }
-                }
-              },
-              "else": {
-                "anyOf": [
-                  {
-                    "properties": {
-                      "nodeIds": {
-                        "minItems": 1
-                      }
-                    }
-                  },
-                  {
-                    "properties": {
-                      "objectKeys": {
-                        "minItems": 1
-                      }
-                    }
-                  }
-                ]
-              }
-            }
-          ]
+          "$ref": "#/definitions/selection"
         }
       },
       "required": [
@@ -238,142 +209,47 @@
         }
       ]
     },
-    "importPlan": {
+    "objectCommit": {
       "type": "object",
       "additionalProperties": false,
+      "required": [
+        "kind",
+        "sourceId",
+        "idempotencyKey"
+      ],
       "properties": {
-        "uploadId": {
-          "type": "string",
-          "minLength": 1
-        },
-        "selection": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "mode",
-            "nodeIds",
-            "objectKeys"
-          ],
-          "properties": {
-            "mode": {
-              "enum": [
-                "ALL",
-                "SELECTED"
-              ]
-            },
-            "nodeIds": {
-              "type": "array",
-              "uniqueItems": true,
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "objectKeys": {
-              "type": "array",
-              "uniqueItems": true,
-              "items": {
-                "$ref": "#/definitions/objectKey"
-              }
-            }
-          },
-          "allOf": [
-            {
-              "if": {
-                "properties": {
-                  "mode": {
-                    "const": "ALL"
-                  }
-                }
-              },
-              "then": {
-                "properties": {
-                  "nodeIds": {
-                    "maxItems": 0
-                  },
-                  "objectKeys": {
-                    "maxItems": 0
-                  }
-                }
-              },
-              "else": {
-                "anyOf": [
-                  {
-                    "properties": {
-                      "nodeIds": {
-                        "minItems": 1
-                      }
-                    }
-                  },
-                  {
-                    "properties": {
-                      "objectKeys": {
-                        "minItems": 1
-                      }
-                    }
-                  }
-                ]
-              }
-            }
+        "kind": {
+          "enum": [
+            "page",
+            "api",
+            "flow",
+            "document"
           ]
         },
-        "targetDirectoryId": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "moduleBindings": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/binding"
-          }
-        },
-        "resourceBindings": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/binding"
-          }
-        },
-        "confirmedUpdateKeys": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/definitions/objectKey"
-          }
-        },
-        "expectedRevision": {
+        "sourceId": {
           "type": "string",
-          "pattern": "^(0|[1-9][0-9]*)$",
-          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "pattern": "^[!-~]{1,64}$",
+          "maxLength": 64
         },
         "expectedGeneration": {
           "type": "string",
           "pattern": "^(0|[1-9][0-9]*)$",
-          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+          "$comment": "When supplied, must match the current project generation; also check signed BIGINT range."
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000,
+          "pattern": "^[^\\u0000]*$"
         }
-      },
-      "required": [
-        "uploadId",
-        "selection",
-        "targetDirectoryId",
-        "moduleBindings",
-        "resourceBindings",
-        "confirmedUpdateKeys",
-        "expectedRevision",
-        "expectedGeneration"
-      ]
-    },
-    "objectCommit": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["kind", "sourceId", "idempotencyKey"],
-      "properties": {
-        "kind": { "enum": ["page", "api", "flow", "document"] },
-        "sourceId": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[^\\u0000-\\u001f\\u007f]+$" },
-        "idempotencyKey": { "type": "string", "pattern": "^[!-~]{1,64}$", "maxLength": 64 },
-        "expectedGeneration": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$", "$comment": "When supplied, must match the current project generation; also check signed BIGINT range." },
-        "note": { "type": ["string", "null"], "maxLength": 2000, "pattern": "^[^\\u0000]*$" }
       }
     },
     "snapshotExecute": {
@@ -504,42 +380,6 @@
         "expectedGeneration"
       ]
     },
-    "importExecute": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "planId": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{22}$"
-        },
-        "fingerprint": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "idempotencyKey": {
-          "type": "string",
-          "pattern": "^[!-~]{1,64}$",
-          "maxLength": 64
-        },
-        "expectedRevision": {
-          "type": "string",
-          "pattern": "^(0|[1-9][0-9]*)$",
-          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
-        },
-        "expectedGeneration": {
-          "type": "string",
-          "pattern": "^(0|[1-9][0-9]*)$",
-          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
-        }
-      },
-      "required": [
-        "planId",
-        "fingerprint",
-        "idempotencyKey",
-        "expectedRevision",
-        "expectedGeneration"
-      ]
-    },
     "retry": {
       "type": "null",
       "$comment": "operationId belongs to the route; no request body or repeated idempotency key."
@@ -547,15 +387,39 @@
     "restorePlan": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "sourceCommitId"
-      ],
       "properties": {
         "sourceCommitId": {
           "type": "string",
           "pattern": "^[0-9a-f]{40}$"
+        },
+        "versionId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{22}$"
         }
-      }
+      },
+      "required": [],
+      "oneOf": [
+        {
+          "required": [
+            "sourceCommitId"
+          ],
+          "not": {
+            "required": [
+              "versionId"
+            ]
+          }
+        },
+        {
+          "required": [
+            "versionId"
+          ],
+          "not": {
+            "required": [
+              "sourceCommitId"
+            ]
+          }
+        }
+      ]
     },
     "restoreExecute": {
       "type": "object",
@@ -606,6 +470,657 @@
         "expectedHead",
         "configRevision"
       ]
+    },
+    "selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "nodeIds",
+        "objectKeys"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "ALL",
+            "SELECTED"
+          ]
+        },
+        "nodeIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "objectKeys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/objectKey"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "ALL"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "nodeIds": {
+                "maxItems": 0
+              },
+              "objectKeys": {
+                "maxItems": 0
+              }
+            }
+          },
+          "else": {
+            "anyOf": [
+              {
+                "properties": {
+                  "nodeIds": {
+                    "minItems": 1
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "objectKeys": {
+                    "minItems": 1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "importSessionCreate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "uploadId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "selection": {
+          "$ref": "#/definitions/selection"
+        },
+        "targetDirectoryId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "pattern": "^[!-~]{1,64}$",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "uploadId",
+        "selection",
+        "targetDirectoryId",
+        "idempotencyKey"
+      ]
+    },
+    "databaseMapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sourceServiceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "targetServiceId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "sourceServiceId",
+        "targetServiceId"
+      ],
+      "$comment": "Every frozen source database has exactly one explicit row; targetServiceId may repeat. Source inventory completeness and target collisions are checked by the session planner."
+    },
+    "importDesignPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "databaseMappings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/databaseMapping"
+          }
+        },
+        "expectedSessionRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        },
+        "expectedRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        },
+        "expectedGeneration": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        },
+        "tableChoices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "targetServiceId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "tableName": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sourceTableId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "targetServiceId",
+              "tableName",
+              "sourceTableId"
+            ]
+          }
+        },
+        "skippedObjectKeys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/objectKey"
+          }
+        }
+      },
+      "required": [
+        "databaseMappings",
+        "tableChoices",
+        "expectedSessionRevision",
+        "expectedRevision",
+        "expectedGeneration"
+      ]
+    },
+    "importStageExecute": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "planId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{22}$"
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "pattern": "^[!-~]{1,64}$",
+          "maxLength": 64
+        },
+        "expectedRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        },
+        "expectedGeneration": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        }
+      },
+      "required": [
+        "planId",
+        "fingerprint",
+        "idempotencyKey",
+        "expectedRevision",
+        "expectedGeneration"
+      ]
+    },
+    "importDesignExecute": {
+      "$ref": "#/definitions/importStageExecute"
+    },
+    "importContentExecute": {
+      "$ref": "#/definitions/importStageExecute"
+    },
+    "importVerification": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "idempotencyKey": {
+          "type": "string",
+          "pattern": "^[!-~]{1,64}$",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "idempotencyKey"
+      ]
+    },
+    "importContentPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "moduleBindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/binding"
+          }
+        },
+        "resourceBindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/binding"
+          }
+        },
+        "confirmedUpdateKeys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/objectKey"
+          }
+        },
+        "expectedRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        },
+        "expectedGeneration": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        },
+        "skippedObjectKeys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/objectKey"
+          }
+        }
+      },
+      "required": [
+        "moduleBindings",
+        "resourceBindings",
+        "confirmedUpdateKeys",
+        "expectedRevision",
+        "expectedGeneration"
+      ]
+    },
+    "importSessionAbandon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "expectedSessionRevision"
+      ],
+      "properties": {
+        "expectedSessionRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        }
+      },
+      "$comment": "Abandonment never undoes database content or DDL. An unresolved/RUNNING/NEEDS_REVIEW operation cannot be cleared. The response reports abandonedOperationId/abandonmentVerified only after proving a failed original operation has no commit."
+    },
+    "operationAbandon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "expectedState",
+        "expectedPhase",
+        "confirmStopGitSync"
+      ],
+      "properties": {
+        "expectedState": {
+          "enum": [
+            "FAILED",
+            "NEEDS_REVIEW"
+          ]
+        },
+        "expectedPhase": {
+          "enum": [
+            "ARTIFACT_READY",
+            "DB_APPLIED",
+            "LOCAL_COMMITTED",
+            "TAG_CREATED",
+            "BRANCH_PUSHED",
+            "TAG_PUSHED",
+            "REMOTE_VERIFIED"
+          ]
+        },
+        "confirmStopGitSync": {
+          "const": true
+        }
+      },
+      "$comment": "The locked original operation must be FAILED or NEEDS_REVIEW. RESTORE requires durable dbApplied=true after DB_APPLIED. SNAPSHOT/RELEASE require dbApplied=false with durable local Git facts; the server validates each operation type and its allowed phase. This records ABANDONED at the unchanged phase with gitSyncAbandoned=true without marking success, undoing facts or performing Git writes. An incomplete release remains unpublished."
+    },
+    "syncPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "skippedRefs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "syncExecute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "planId",
+        "fingerprint",
+        "expectedRevision",
+        "expectedGeneration",
+        "idempotencyKey",
+        "configRevision"
+      ],
+      "properties": {
+        "planId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{22}$"
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "expectedRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        },
+        "expectedGeneration": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "pattern": "^[!-~]{1,64}$",
+          "maxLength": 64
+        },
+        "configRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        }
+      }
+    },
+    "manualSyncAbandon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "expectedState",
+        "expectedPhase",
+        "confirmStopSync"
+      ],
+      "properties": {
+        "expectedState": {
+          "enum": [
+            "FAILED",
+            "NEEDS_REVIEW"
+          ]
+        },
+        "expectedPhase": {
+          "enum": [
+            "PREPARED",
+            "REMOTE_VERIFIED"
+          ]
+        },
+        "confirmStopSync": {
+          "const": true
+        }
+      },
+      "$comment": "Only the original GIT_SYNC may stop. Retain synchronized Git refs with checkpoint.manualSyncAbandoned=true and do not claim success or change platform drafts."
+    },
+    "operationResolution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "snapshot",
+            "release",
+            "restore",
+            "sync",
+            "import",
+            "import-design"
+          ]
+        },
+        "command": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "planId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{22}$"
+            },
+            "fingerprint": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,64}$",
+              "maxLength": 64
+            },
+            "expectedRevision": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)$",
+              "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+            },
+            "expectedGeneration": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)$",
+              "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+            },
+            "expectedHead": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "configRevision": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)$",
+              "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+            },
+            "note": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 2000,
+              "pattern": "^[^\\u0000]*$"
+            }
+          },
+          "required": [
+            "planId",
+            "fingerprint",
+            "idempotencyKey",
+            "expectedRevision",
+            "expectedGeneration"
+          ]
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "command"
+      ]
+    },
+    "operationReconciliation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expectedState": {
+          "enum": [
+            "PREPARED",
+            "RUNNING",
+            "FAILED",
+            "NEEDS_REVIEW",
+            "SUCCEEDED",
+            "ABANDONED"
+          ]
+        },
+        "expectedPhase": {
+          "enum": [
+            "PREPARED",
+            "ARTIFACT_READY",
+            "DB_APPLIED",
+            "LOCAL_COMMITTED",
+            "TAG_CREATED",
+            "BRANCH_PUSHED",
+            "TAG_PUSHED",
+            "REMOTE_VERIFIED",
+            "COMPLETED"
+          ]
+        }
+      },
+      "required": [
+        "expectedState",
+        "expectedPhase"
+      ]
+    },
+    "trackingReset": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expectedRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        },
+        "expectedGeneration": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "pattern": "^[!-~]{1,64}$",
+          "maxLength": 64
+        },
+        "evidenceDigest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "expectedGeneration",
+        "idempotencyKey",
+        "evidenceDigest",
+        "reason"
+      ]
+    },
+    "importSessionTakeover": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expectedSessionRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "expectedSessionRevision",
+        "reason"
+      ]
+    },
+    "importSessionDecisions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "moduleBindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/binding"
+          }
+        },
+        "resourceBindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/binding"
+          }
+        },
+        "confirmedUpdateKeys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/objectKey"
+          }
+        },
+        "skippedObjectKeys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/objectKey"
+          }
+        },
+        "expectedSessionRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        }
+      },
+      "required": [
+        "moduleBindings",
+        "resourceBindings",
+        "confirmedUpdateKeys",
+        "skippedObjectKeys",
+        "expectedSessionRevision"
+      ],
+      "$comment": "Persist user choices only; changing them invalidates the content preflight. Target proofs remain mandatory in preflight and execution."
+    },
+    "importPublicationRetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expectedSessionRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        }
+      },
+      "required": [
+        "expectedSessionRevision"
+      ],
+      "$comment": "Retry pending/failed publications using current repaired drafts; completed items are not repeated."
     }
   }
 }

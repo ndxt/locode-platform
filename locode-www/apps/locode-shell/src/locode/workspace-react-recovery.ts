@@ -1,5 +1,5 @@
 import { shellText, shellError } from './i18n';
-import type { FileContent, FSNodeMetadata } from '@shenbi/editor-core';
+import type { FileContent, FSNodeMetadata, WorkspaceSyncRecoveryBackup } from '@shenbi/editor-core';
 
 export interface ReactPageRecoveryProject {
   source: string;
@@ -51,7 +51,7 @@ function idModuleKey(owner: FSNodeMetadata, node: FSNodeMetadata): string | unde
 }
 
 function ownedModuleKey(owner: FSNodeMetadata, node: FSNodeMetadata): string | undefined {
-  if (node.type !== 'file' || node.fileType !== 'react-page-module') return undefined;
+  if (node.type !== 'file' || node.docType !== 'react-page-module') return undefined;
   // An explicit identity from another page always wins over a coincident path.
   if (node.id.startsWith(filePrefix)) return idModuleKey(owner, node);
   const root = rootPath(owner) + '/';
@@ -106,6 +106,103 @@ export function collectReactPageRecoveryProject(options: {
   return { source, entry: basename(options.owner.path), modules };
 }
 
+export type WorkspaceRecoveryBackupVersion = 'local' | 'working' | 'remote' | 'base';
+
+function recoveryProject(value: unknown): ReactPageRecoveryProject | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const project = value as Record<string, unknown>;
+  if (
+    typeof project.source !== 'string' ||
+    typeof project.entry !== 'string' ||
+    !project.modules ||
+    typeof project.modules !== 'object' ||
+    Array.isArray(project.modules)
+  )
+    return undefined;
+  const modules: Record<string, string> = {};
+  for (const [path, source] of Object.entries(project.modules)) {
+    if (typeof source !== 'string') return undefined;
+    const key = moduleKey(path);
+    if (Object.hasOwn(modules, key))
+      throw shellError(() => shellText('messages.reactModuleIdentityIsNotUnique') + key);
+    modules[key] = source;
+  }
+  return { source: project.source, entry: project.entry, modules };
+}
+
+/** Resolve a backup selection to one complete version; sidecars always restore with their owner. */
+export function readWorkspaceRecoveryBackupVersion(
+  backup: WorkspaceSyncRecoveryBackup,
+  fileId: string,
+  version: WorkspaceRecoveryBackupVersion,
+): { file: WorkspaceSyncRecoveryBackup['files'][number]; content: FileContent } | undefined {
+  const selected = backup.files.find((file) => file.fileId === fileId);
+  if (!selected) return undefined;
+  const nodes = backup.files.flatMap((file) => (file.node ? [file.node] : []));
+  const owners =
+    selected.node?.docType === 'react-page'
+      ? [selected]
+      : backup.files.filter(
+          (file) =>
+            file.node?.docType === 'react-page' &&
+            (selected.fileId.startsWith(`${filePrefix}${file.fileId}:`) ||
+              getReactPageRecoveryNodes(nodes, file.node).some(
+                (node) => node.id === selected.fileId,
+              )),
+        );
+  if (owners.length > 1)
+    throw shellError(() => shellText('messages.reactModuleIdentityIsNotUnique') + selected.fileId);
+  const ownerFile = owners[0];
+  if (!ownerFile?.node) {
+    if (selected.node?.docType === 'react-page-module' || selected.fileId.startsWith(filePrefix))
+      return undefined;
+    const content = selected[version];
+    return content === undefined ? undefined : { file: selected, content };
+  }
+  if (version === 'remote' || version === 'base') {
+    const project = recoveryProject(ownerFile[version]);
+    return project ? { file: ownerFile, content: project as unknown as FileContent } : undefined;
+  }
+  const incompleteModule = backup.files.find(
+    (file) =>
+      file.fileId.startsWith(`${filePrefix}${ownerFile.fileId}:`) &&
+      (file.node?.type !== 'file' || file.node.docType !== 'react-page-module'),
+  );
+  if (incompleteModule)
+    throw shellError(
+      () => shellText('messages.invalidReactModuleIdentity') + incompleteModule.fileId,
+    );
+  const bundle = getReactPageRecoveryNodes(nodes, ownerFile.node);
+  const byId = new Map(backup.files.map((file) => [file.fileId, file]));
+  if (!bundle.some((node) => byId.get(node.id)?.[version] !== undefined)) return undefined;
+  const ownerValue =
+    version === 'working' ? (ownerFile.working ?? ownerFile.local) : ownerFile.local;
+  const project =
+    recoveryProject(ownerValue) ??
+    (version === 'working' ? recoveryProject(ownerFile.local) : undefined);
+  const contents: Record<string, FileContent> = {};
+  const ownerSource = typeof ownerValue === 'string' ? ownerValue : project?.source;
+  if (ownerSource !== undefined) contents[ownerFile.fileId] = ownerSource;
+  for (const node of bundle) {
+    const key = ownedModuleKey(ownerFile.node, node);
+    if (!key) continue;
+    const file = byId.get(node.id);
+    const content = version === 'working' ? (file?.working ?? file?.local) : file?.local;
+    const source = content === undefined ? project?.modules[key] : content;
+    if (source !== undefined) contents[node.id] = source;
+  }
+  const collected = collectReactPageRecoveryProject({ nodes, owner: ownerFile.node, contents });
+  return {
+    file: ownerFile,
+    content: {
+      ...collected,
+      ...(project
+        ? { entry: project.entry, modules: { ...project.modules, ...collected.modules } }
+        : {}),
+    } as unknown as FileContent,
+  };
+}
+
 /** Produce a complete bundle mutation for the caller's single CAS/backup transaction. */
 export function buildReactPageRecoveryPlan(options: {
   nodes: FSNodeMetadata[];
@@ -118,7 +215,7 @@ export function buildReactPageRecoveryPlan(options: {
   const { nodes, owner, project } = options;
   if (
     owner.type !== 'file' ||
-    owner.fileType !== 'react-page' ||
+    owner.docType !== 'react-page' ||
     typeof project.source !== 'string'
   ) {
     throw shellError(() => shellText('messages.reactPageRecoveryRequiresAValidPageAndSource'));
@@ -246,7 +343,7 @@ export function buildReactPageRecoveryPlan(options: {
       id: existing?.id ?? newId('file', key, `${filePrefix}${owner.id}:${encodeURIComponent(key)}`),
       name,
       type: 'file',
-      fileType: 'react-page-module',
+      docType: 'react-page-module',
       parentId: parent.id,
       path: parent.path + '/' + name + '.tsx',
       createdAt: existing?.createdAt ?? now,

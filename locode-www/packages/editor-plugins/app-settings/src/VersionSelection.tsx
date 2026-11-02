@@ -14,9 +14,11 @@ export const ALL_VERSION_CONTENT: VersionSelection = { mode: 'ALL', nodeIds: [],
 export function selectedVersionObjectTokens(source: VersionRecord, selection: VersionSelection) {
   const token = (key: VersionRecord) => JSON.stringify([key.kind, key.portableKey]);
   const objects = versionRows(source.objects ?? []);
-  if (selection.mode === 'ALL')
-    return new Set(objects.map((object) => token(versionRecord(object.objectKey))));
-  const included = new Set(selection.objectKeys.map(token));
+  const included = new Set(
+    selection.mode === 'ALL'
+      ? objects.map((object) => token(versionRecord(object.objectKey)))
+      : selection.objectKeys.map(token),
+  );
   const nodes = versionRows(source.nodes ?? []);
   const selectedNodes = new Set(selection.nodeIds);
   for (let previous = -1; previous !== selectedNodes.size; ) {

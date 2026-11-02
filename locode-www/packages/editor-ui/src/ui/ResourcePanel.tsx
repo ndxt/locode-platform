@@ -205,15 +205,6 @@ export function ResourcePanel({
   const [libraryReady, setLibraryReady] = React.useState(!resourceCommandExecutor);
   const [loading, setLoading] = React.useState(Boolean(resourceCommandExecutor));
   const [openActionMenuId, setOpenActionMenuId] = React.useState<string | null>(null);
-  const [lastAction, setLastAction] = React.useState<{ value: string | (() => string) }>(() => ({
-    value: () => i18n.t('resourcePanel.ready', { ns: 'editorUi' }),
-  }));
-  const setLastActionText = React.useCallback(
-    (value: string | (() => string)) => setLastAction({ value }),
-    [],
-  );
-  const lastActionText =
-    typeof lastAction.value === 'function' ? lastAction.value() : lastAction.value;
   const [dialogState, setDialogState] = React.useState<ResourceDialogState>(null);
   const [fileGroupProperties, setFileGroupProperties] = React.useState<ResourceItem | null>(null);
   const [propertyInfo, setPropertyInfo] = React.useState<ResourceMetadata | null>(null);
@@ -234,6 +225,7 @@ export function ResourcePanel({
   const libraryLoadRequestSeqRef = React.useRef(0);
   const propertyRequestSeqRef = React.useRef(0);
   const uploadInputRef = React.useRef<HTMLInputElement>(null);
+  const zipUploadInputRef = React.useRef<HTMLInputElement>(null);
   const operationBusyRef = React.useRef(false);
   const moveLoadRequestSeqRef = React.useRef(0);
   const hostReloadRequestSeqRef = React.useRef(0);
@@ -307,13 +299,12 @@ export function ResourcePanel({
         }
         const rows = extractHostRows(result);
         setResourceItems(rows.map(normalizeHostResource));
-        setLastActionText(() => i18n.t('resourcePanel.refreshed', { ns: 'editorUi' }));
         return true;
       } catch (error) {
         if (hostReloadRequestSeqRef.current !== requestSeq) {
           return false;
         }
-        setLastActionText(() =>
+        void message.error(
           i18n.t('resourcePanel.loadFailed', {
             ns: 'editorUi',
             value: error instanceof Error ? error.message : '未知错误',
@@ -350,7 +341,7 @@ export function ResourcePanel({
       if (requestSeq === libraryLoadRequestSeqRef.current) setLibraryReady(loaded);
     } catch (error) {
       if (requestSeq !== libraryLoadRequestSeqRef.current) return;
-      setLastActionText(() =>
+      void message.error(
         i18n.t('resourcePanel.libraryFailed', {
           ns: 'editorUi',
           value: getErrorMessage(error, '未知错误'),
@@ -394,11 +385,6 @@ export function ResourcePanel({
   const handleViewModeChange = React.useCallback((nextViewMode: ResourceViewMode) => {
     setViewMode(nextViewMode);
     setOpenActionMenuId(null);
-    setLastActionText(() =>
-      nextViewMode === 'grid'
-        ? i18n.t('resourcePanel.gridSwitched', { ns: 'editorUi' })
-        : i18n.t('resourcePanel.listSwitched', { ns: 'editorUi' }),
-    );
   }, []);
 
   const handleBrowseFolder = React.useCallback(
@@ -409,14 +395,6 @@ export function ResourcePanel({
       if (!loaded) return;
       setCurrentFolderPath(trail.length > 0 ? folderId : null);
       setCurrentFolderTrail(trail);
-      setLastActionText(() =>
-        trail.length > 0
-          ? i18n.t('resourcePanel.enteredFolder', {
-              ns: 'editorUi',
-              value: trail.at(-1)?.name ?? '',
-            })
-          : i18n.t('resourcePanel.returnedRoot', { ns: 'editorUi' }),
-      );
     },
     [reloadFromHost],
   );
@@ -491,17 +469,16 @@ export function ResourcePanel({
                     (await resourceCommandExecutor('locode.projectFiles.downloadUrl', {
                       id: item.id,
                       kind: item.kind,
+                      ...(item.kind === 'folder' ? { latestOnly: true } : {}),
                     })) ?? '',
                   ).trim()
                 : '');
             if (downloadUrl) {
-              window.open(downloadUrl, '_blank', 'noopener,noreferrer');
-              setLastActionText(() =>
-                i18n.t('resourcePanel.downloadStarted', { ns: 'editorUi', value: item.name }),
-              );
+              if (item.kind === 'folder') saveResourceDownload(downloadUrl, `${item.name}.zip`);
+              else window.open(downloadUrl, '_blank', 'noopener,noreferrer');
               return;
             }
-            setLastActionText(() =>
+            void message.warning(
               i18n.t('resourcePanel.downloadUnsupported', { ns: 'editorUi', value: item.name }),
             );
           } catch (error) {
@@ -510,7 +487,6 @@ export function ResourcePanel({
               i18n.t('resourcePanel.downloadFailed', { ns: 'editorUi', value: item.name }),
             );
             void message.error(errorMessage);
-            setLastActionText(errorMessage);
           }
         })();
         return;
@@ -540,7 +516,6 @@ export function ResourcePanel({
                 i18n.t('resourcePanel.propertiesFailed', { ns: 'editorUi' }),
               );
               setOperationError(errorMessage);
-              setLastActionText(errorMessage);
             })
             .finally(() => {
               if (propertyRequestSeqRef.current === requestSeq) setPropertyLoading(false);
@@ -589,36 +564,24 @@ export function ResourcePanel({
       if (!navigator.clipboard)
         throw new Error(i18n.t('resourcePanel.copyUnsupported', { ns: 'editorUi' }));
       await navigator.clipboard.writeText(path);
-      setLastActionText(() => i18n.t('resourcePanel.pathCopied', { ns: 'editorUi', value: path }));
     } catch (error) {
       const errorMessage = getErrorMessage(
         error,
         i18n.t('resourcePanel.copyFailed', { ns: 'editorUi' }),
       );
-      setLastActionText(errorMessage);
       setOperationError(errorMessage);
     }
   }, []);
 
   const runMutation = React.useCallback(
-    async (action: () => Promise<unknown>, successText: string | (() => string)) => {
+    async (action: () => Promise<unknown>) => {
       if (!resourceCommandExecutor || operationBusyRef.current) return;
       operationBusyRef.current = true;
       setOperationBusy(true);
       setOperationError('');
       try {
         await action();
-        const refreshed = await reloadFromHost();
-        setLastActionText(() =>
-          refreshed
-            ? typeof successText === 'function'
-              ? successText()
-              : successText
-            : i18n.t('resourcePanel.refreshFailedAfterAction', {
-                ns: 'editorUi',
-                value: typeof successText === 'function' ? successText() : successText,
-              }),
-        );
+        await reloadFromHost();
         setDialogState(null);
       } catch (error) {
         const errorMessage = getErrorMessage(
@@ -626,7 +589,6 @@ export function ResourcePanel({
           i18n.t('resourcePanel.operationFailed', { ns: 'editorUi' }),
         );
         setOperationError(errorMessage);
-        setLastActionText(errorMessage);
       } finally {
         operationBusyRef.current = false;
         setOperationBusy(false);
@@ -639,15 +601,13 @@ export function ResourcePanel({
     if (dialogState?.type !== 'create-folder' || !resourceCommandExecutor) return;
     const nextName = folderNameDraft;
     if (!nextName.trim()) return;
-    await runMutation(
-      () =>
-        resourceCommandExecutor('locode.projectFiles.createFolder', {
-          name: nextName,
-          parentFolderId: currentFolderPath ?? libraryFolderId ?? undefined,
-          readPower: folderReadPowerDraft,
-          writePower: folderWritePowerDraft,
-        }),
-      () => i18n.t('resourcePanel.folderCreated', { ns: 'editorUi', value: nextName }),
+    await runMutation(() =>
+      resourceCommandExecutor('locode.projectFiles.createFolder', {
+        name: nextName,
+        parentFolderId: currentFolderPath ?? libraryFolderId ?? undefined,
+        readPower: folderReadPowerDraft,
+        writePower: folderWritePowerDraft,
+      }),
     );
   }, [
     currentFolderPath,
@@ -664,22 +624,20 @@ export function ResourcePanel({
     if (dialogState?.type !== 'properties' || !resourceCommandExecutor) return;
     const nextName = dialogState.item.kind === 'folder' ? folderNameDraft : fileNameDraft;
     if (!nextName.trim()) return;
-    await runMutation(
-      () =>
-        resourceCommandExecutor(
-          dialogState.item.kind === 'folder'
-            ? 'locode.projectFiles.updateFolder'
-            : 'locode.projectFiles.renameFile',
-          dialogState.item.kind === 'folder'
-            ? {
-                id: dialogState.item.id,
-                name: nextName,
-                readPower: folderReadPowerDraft,
-                writePower: folderWritePowerDraft,
-              }
-            : { id: dialogState.item.id, name: nextName },
-        ),
-      () => i18n.t('resourcePanel.modified', { ns: 'editorUi', value: nextName }),
+    await runMutation(() =>
+      resourceCommandExecutor(
+        dialogState.item.kind === 'folder'
+          ? 'locode.projectFiles.updateFolder'
+          : 'locode.projectFiles.renameFile',
+        dialogState.item.kind === 'folder'
+          ? {
+              id: dialogState.item.id,
+              name: nextName,
+              readPower: folderReadPowerDraft,
+              writePower: folderWritePowerDraft,
+            }
+          : { id: dialogState.item.id, name: nextName },
+      ),
     );
   }, [
     dialogState,
@@ -693,15 +651,13 @@ export function ResourcePanel({
 
   const handleConfirmDelete = React.useCallback(async () => {
     if (dialogState?.type !== 'delete' || !resourceCommandExecutor) return;
-    await runMutation(
-      () =>
-        resourceCommandExecutor(
-          dialogState.item.kind === 'folder'
-            ? 'locode.projectFiles.removeFolder'
-            : 'locode.projectFiles.removeFile',
-          { id: dialogState.item.id },
-        ),
-      () => i18n.t('resourcePanel.deleted', { ns: 'editorUi', value: dialogState.item.name }),
+    await runMutation(() =>
+      resourceCommandExecutor(
+        dialogState.item.kind === 'folder'
+          ? 'locode.projectFiles.removeFolder'
+          : 'locode.projectFiles.removeFile',
+        { id: dialogState.item.id },
+      ),
     );
   }, [dialogState, resourceCommandExecutor, runMutation]);
 
@@ -710,13 +666,11 @@ export function ResourcePanel({
       return;
     if (moveFolderId === (dialogState.item.parentFolderId ?? currentFolderPath ?? libraryFolderId))
       return;
-    await runMutation(
-      () =>
-        resourceCommandExecutor('locode.projectFiles.moveFile', {
-          id: dialogState.item.id,
-          folderId: moveFolderId,
-        }),
-      () => i18n.t('resourcePanel.moved', { ns: 'editorUi', value: dialogState.item.name }),
+    await runMutation(() =>
+      resourceCommandExecutor('locode.projectFiles.moveFile', {
+        id: dialogState.item.id,
+        folderId: moveFolderId,
+      }),
     );
   }, [
     currentFolderPath,
@@ -737,7 +691,7 @@ export function ResourcePanel({
       if (item.kind !== 'folder') {
         const previewWindow = window.open('about:blank', '_blank');
         if (!previewWindow) {
-          setLastActionText(() =>
+          void message.warning(
             i18n.t('resourcePanel.popupBlocked', { ns: 'editorUi', value: item.name }),
           );
           return;
@@ -761,15 +715,12 @@ export function ResourcePanel({
                   : '';
             if (!targetUrl) {
               previewWindow.close();
-              setLastActionText(() =>
+              void message.warning(
                 i18n.t('resourcePanel.openUnsupported', { ns: 'editorUi', value: item.name }),
               );
               return;
             }
             previewWindow.location.href = targetUrl;
-            setLastActionText(() =>
-              i18n.t('resourcePanel.opened', { ns: 'editorUi', value: item.name }),
-            );
           } catch (error) {
             previewWindow.close();
             const errorMessage = getErrorMessage(
@@ -777,7 +728,6 @@ export function ResourcePanel({
               i18n.t('resourcePanel.openFailed', { ns: 'editorUi', value: item.name }),
             );
             void message.error(errorMessage);
-            setLastActionText(errorMessage);
           }
         })();
         return;
@@ -810,9 +760,6 @@ export function ResourcePanel({
       operationBusyRef.current = true;
       setOperationBusy(true);
       setOperationError('');
-      setLastActionText(() =>
-        i18n.t('resourcePanel.uploading', { ns: 'editorUi', value: files[0]?.name ?? '文件' }),
-      );
       try {
         const results = await Promise.allSettled(
           files.map((file) =>
@@ -823,7 +770,7 @@ export function ResourcePanel({
             }),
           ),
         );
-        const refreshed = await reloadFromHost();
+        await reloadFromHost();
         const failures = results.filter((result) => result.status === 'rejected');
         if (failures.length > 0) {
           const firstFailure = failures[0];
@@ -834,30 +781,13 @@ export function ResourcePanel({
                   i18n.t('resourcePanel.uploadFailed', { ns: 'editorUi' }),
                 )
               : i18n.t('resourcePanel.uploadFailed', { ns: 'editorUi' });
-          setLastActionText(() =>
-            i18n.t('resourcePanel.uploadsFailed', {
-              ns: 'editorUi',
-              value: failures.length,
-              detail: errorMessage,
-            }),
-          );
           void message.error(errorMessage);
-        } else {
-          setLastActionText(() =>
-            refreshed
-              ? i18n.t('resourcePanel.uploaded', {
-                  ns: 'editorUi',
-                  value: files[0]?.name ?? '文件',
-                })
-              : i18n.t('resourcePanel.uploadRefreshFailed', { ns: 'editorUi' }),
-          );
         }
       } catch (error) {
         const errorMessage = getErrorMessage(
           error,
           i18n.t('resourcePanel.uploadFailed', { ns: 'editorUi' }),
         );
-        setLastActionText(errorMessage);
         void message.error(errorMessage);
       } finally {
         operationBusyRef.current = false;
@@ -871,6 +801,72 @@ export function ResourcePanel({
       reloadFromHost,
       resourceCommandExecutor,
     ],
+  );
+
+  const handleDownloadFolder = React.useCallback(async () => {
+    const folderId = currentFolderPath ?? libraryFolderId;
+    if (!resourceCommandExecutor || !folderId || operationBusyRef.current) return;
+    operationBusyRef.current = true;
+    setOperationBusy(true);
+    try {
+      const url = await resourceCommandExecutor('locode.projectFiles.downloadUrl', {
+        id: folderId,
+        kind: 'folder',
+        latestOnly: true,
+      });
+      if (typeof url !== 'string' || !url)
+        throw new Error(
+          i18n.t('resourcePanel.downloadUnsupported', { ns: 'editorUi', value: currentFolderName }),
+        );
+      saveResourceDownload(
+        url,
+        `${currentFolderTrail.at(-1)?.name || libraryAppName || currentFolderName}.zip`,
+      );
+    } catch (error) {
+      const detail = getErrorMessage(
+        error,
+        i18n.t('resourcePanel.downloadFailed', { ns: 'editorUi', value: currentFolderName }),
+      );
+      void message.error(detail);
+    } finally {
+      operationBusyRef.current = false;
+      setOperationBusy(false);
+    }
+  }, [
+    currentFolderPath,
+    libraryFolderId,
+    resourceCommandExecutor,
+    currentFolderName,
+    currentFolderTrail,
+    libraryAppName,
+  ]);
+
+  const handleUploadZip = React.useCallback(
+    async (event: React.ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      const folderId = currentFolderPath ?? libraryFolderId;
+      if (!file || !folderId || !resourceCommandExecutor || operationBusyRef.current) return;
+      operationBusyRef.current = true;
+      setOperationBusy(true);
+      try {
+        await resourceCommandExecutor('locode.projectFiles.uploadZip', {
+          file,
+          folderId,
+        });
+        await reloadFromHost();
+      } catch (error) {
+        const detail = getErrorMessage(
+          error,
+          i18n.t('resourcePanel.uploadFailed', { ns: 'editorUi' }),
+        );
+        void message.error(detail);
+      } finally {
+        operationBusyRef.current = false;
+        setOperationBusy(false);
+      }
+    },
+    [currentFolderPath, libraryFolderId, resourceCommandExecutor, reloadFromHost],
   );
 
   return (
@@ -892,15 +888,23 @@ export function ResourcePanel({
           }
         `}
       </style>
-      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border-ide px-3">
+      <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border-ide px-3">
+        <ResourceBreadcrumb
+          folderLabel={currentFolderName}
+          currentFolderTrail={currentFolderTrail}
+          itemCount={groupedItems.length}
+          onResetFolder={handleResetFolder}
+          onJumpToTrailIndex={handleJumpToTrailIndex}
+        />
         <div className="flex shrink-0 items-center gap-2">
           <button
-            className="inline-flex h-8 items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-3 text-[12px] text-text-primary hover:bg-text-primary/5 disabled:cursor-not-allowed disabled:text-text-secondary/45 disabled:hover:bg-bg-panel"
+            className="inline-flex h-8 w-8 items-center justify-center rounded border border-border-ide bg-bg-panel text-text-primary hover:bg-text-primary/5 disabled:cursor-not-allowed disabled:text-text-secondary/45 disabled:hover:bg-bg-panel"
+            aria-label={i18n.t('resourcePanel.newFolder', { ns: 'editorUi' })}
+            title={i18n.t('resourcePanel.newFolder', { ns: 'editorUi' })}
             disabled={!resourceCommandExecutor || !libraryReady || loading || operationBusy}
             onClick={handleOpenCreateFolderDialog}
           >
             <FolderPlus size={14} />
-            {i18n.t('resourcePanel.newFolder', { ns: 'editorUi' })}
           </button>
           <input
             ref={uploadInputRef}
@@ -911,36 +915,52 @@ export function ResourcePanel({
             onChange={handleUploadFiles}
           />
           <button
-            className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-[12px] font-medium text-white shadow-sm hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-primary/45"
+            className="inline-flex h-8 w-8 items-center justify-center rounded bg-primary text-white shadow-sm hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-primary/45"
+            aria-label={i18n.t('resourcePanel.upload', { ns: 'editorUi' })}
+            title={i18n.t('resourcePanel.upload', { ns: 'editorUi' })}
             disabled={!resourceCommandExecutor || !libraryReady || loading || operationBusy}
             onClick={handleUploadButtonClick}
           >
             <Upload size={14} />
-            {i18n.t('resourcePanel.upload', { ns: 'editorUi' })}
           </button>
-        </div>
-
-        <div className="flex min-w-0 shrink items-center justify-end gap-2">
-          <span
-            className="max-w-[240px] truncate text-text-secondary"
-            role="status"
-            title={lastActionText}
-          >
-            {lastActionText}
-          </span>
+          <input
+            ref={zipUploadInputRef}
+            type="file"
+            accept=".zip,application/zip"
+            className="hidden"
+            aria-label={i18n.t('resourcePanel.zipUploadInput', { ns: 'editorUi' })}
+            onChange={handleUploadZip}
+          />
           <button
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-2.5 text-[12px] text-text-primary hover:bg-text-primary/5"
+            className="inline-flex h-8 w-8 items-center justify-center rounded border border-border-ide hover:bg-text-primary/5 disabled:cursor-not-allowed disabled:text-text-secondary/45"
+            aria-label={i18n.t('resourcePanel.uploadZip', { ns: 'editorUi' })}
+            title={i18n.t('resourcePanel.uploadZip', { ns: 'editorUi' })}
+            disabled={!resourceCommandExecutor || !libraryReady || loading || operationBusy}
+            onClick={() => zipUploadInputRef.current?.click()}
+          >
+            <Archive size={14} />
+          </button>
+          <button
+            className="inline-flex h-8 w-8 items-center justify-center rounded border border-border-ide hover:bg-text-primary/5 disabled:cursor-not-allowed disabled:text-text-secondary/45"
+            aria-label={i18n.t('resourcePanel.downloadZip', { ns: 'editorUi' })}
+            title={i18n.t('resourcePanel.downloadZip', { ns: 'editorUi' })}
+            disabled={!resourceCommandExecutor || !libraryReady || loading || operationBusy}
+            onClick={() => void handleDownloadFolder()}
+          >
+            <Download size={14} />
+          </button>
+          <button
+            className="inline-flex h-8 w-8 items-center justify-center rounded border border-border-ide bg-bg-panel text-text-primary hover:bg-text-primary/5 disabled:cursor-not-allowed disabled:text-text-secondary/45"
+            aria-label={i18n.t('resourcePanel.refresh', { ns: 'editorUi' })}
+            title={i18n.t('resourcePanel.refresh', { ns: 'editorUi' })}
             disabled={!resourceCommandExecutor || loading || operationBusy}
             onClick={() => {
               void (libraryReady && libraryFolderId ? reloadFromHost() : loadLibraryFromHost());
             }}
           >
             <RefreshCw size={14} />
-            <span className="hidden sm:inline">
-              {i18n.t('resourcePanel.refresh', { ns: 'editorUi' })}
-            </span>
           </button>
-          <div className="h-8 overflow-hidden rounded border border-border-ide">
+          <div className="flex h-8 shrink-0 overflow-hidden rounded border border-border-ide">
             <ViewToggleButton
               active={viewMode === 'grid'}
               icon={Grid}
@@ -967,27 +987,21 @@ export function ResourcePanel({
               <ResourceGrid
                 items={groupedItems}
                 folderLabel={currentFolderName}
-                currentFolderTrail={currentFolderTrail}
                 loading={loading}
                 openActionMenuId={openActionMenuId}
                 onToggleActionMenu={setOpenActionMenuId}
                 onAction={handleAction}
                 onOpenFolder={handleOpenFolder}
-                onResetFolder={handleResetFolder}
-                onJumpToTrailIndex={handleJumpToTrailIndex}
               />
             ) : (
               <ResourceList
                 items={groupedItems}
                 folderLabel={currentFolderName}
-                currentFolderTrail={currentFolderTrail}
                 loading={loading}
                 openActionMenuId={openActionMenuId}
                 onToggleActionMenu={setOpenActionMenuId}
                 onAction={handleAction}
                 onOpenFolder={handleOpenFolder}
-                onResetFolder={handleResetFolder}
-                onJumpToTrailIndex={handleJumpToTrailIndex}
               />
             )}
           </div>
@@ -1063,35 +1077,22 @@ export function ResourcePanel({
 function ResourceGrid({
   items,
   folderLabel,
-  currentFolderTrail,
   loading,
   openActionMenuId,
   onToggleActionMenu,
   onAction,
   onOpenFolder,
-  onResetFolder,
-  onJumpToTrailIndex,
 }: {
   items: ResourceItem[];
   folderLabel: string;
-  currentFolderTrail: ResourceFolderTrailItem[];
   loading: boolean;
   openActionMenuId: string | null;
   onToggleActionMenu: (itemId: string | null) => void;
   onAction: (item: ResourceItem, action: ResourceAction) => void;
   onOpenFolder: (item: ResourceItem) => void;
-  onResetFolder: () => void;
-  onJumpToTrailIndex: (trailIndex: number) => void;
 }) {
   return (
     <div className="flex min-h-full flex-col gap-1">
-      <ResourceBreadcrumb
-        folderLabel={folderLabel}
-        currentFolderTrail={currentFolderTrail}
-        itemCount={items.length}
-        onResetFolder={onResetFolder}
-        onJumpToTrailIndex={onJumpToTrailIndex}
-      />
       <div className={`relative ${loading && items.length > 0 ? 'flex-1' : ''}`}>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2">
           {items.map((item) => (
@@ -1116,45 +1117,23 @@ function ResourceGrid({
 function ResourceList({
   items,
   folderLabel,
-  currentFolderTrail,
   loading,
   openActionMenuId,
   onToggleActionMenu,
   onAction,
   onOpenFolder,
-  onResetFolder,
-  onJumpToTrailIndex,
 }: {
   items: ResourceItem[];
   folderLabel: string;
-  currentFolderTrail: ResourceFolderTrailItem[];
   loading: boolean;
   openActionMenuId: string | null;
   onToggleActionMenu: (itemId: string | null) => void;
   onAction: (item: ResourceItem, action: ResourceAction) => void;
   onOpenFolder: (item: ResourceItem) => void;
-  onResetFolder: () => void;
-  onJumpToTrailIndex: (trailIndex: number) => void;
 }) {
   useCurrentLocale();
   return (
     <div className="flex min-h-full flex-col gap-1">
-      <ResourceBreadcrumb
-        folderLabel={folderLabel}
-        currentFolderTrail={currentFolderTrail}
-        itemCount={items.length}
-        onResetFolder={onResetFolder}
-        onJumpToTrailIndex={onJumpToTrailIndex}
-      />
-      <div className="text-[12px] text-text-secondary">
-        {loading
-          ? i18n.t('resourcePanel.folderLoading', { ns: 'editorUi', value: folderLabel })
-          : i18n.t('resourcePanel.folderCount', {
-              ns: 'editorUi',
-              value: folderLabel,
-              detail: items.length,
-            })}
-      </div>
       <div
         className={`relative min-w-[620px] rounded border border-border-ide bg-bg-panel ${loading && items.length > 0 ? 'flex-1' : ''}`}
       >
@@ -1254,7 +1233,7 @@ function ResourceBreadcrumb({
   return (
     <nav
       aria-label={i18n.t('resourcePanel.directoryPath', { ns: 'editorUi' })}
-      className="flex h-6 items-center gap-1.5 text-[12px] text-text-secondary"
+      className="flex h-8 min-w-0 flex-1 items-center gap-1.5 overflow-x-auto whitespace-nowrap text-[12px] text-text-secondary [&>*]:shrink-0"
     >
       <Home size={15} />
       <ChevronRight size={14} />
@@ -1792,6 +1771,12 @@ function ResourceOperationDialog({
           </label>
         ) : null}
 
+        {isProperties || isMove ? (
+          <p className="my-2 text-[11px] leading-5 text-amber-600">
+            {i18n.t('resourcePanel.pathReferenceWarning', { ns: 'editorUi' })}
+          </p>
+        ) : null}
+
         {isFolderForm ? (
           <div className="space-y-4">
             <div className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-x-2 gap-y-4">
@@ -2174,6 +2159,16 @@ function groupResourceItems(items: ResourceItem[]): ResourceItem[] {
     );
   }
   return grouped;
+}
+
+function saveResourceDownload(url: string, fileName: string) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  if (url.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL?.(url), 60_000);
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {

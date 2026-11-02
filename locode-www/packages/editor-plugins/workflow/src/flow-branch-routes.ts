@@ -1,13 +1,4 @@
-import { workflowText } from './i18n';
-import { getFlowNodePresentation } from './node-presentation';
-import type {
-  FlowCanvasEdge,
-  FlowDocumentEdge,
-  FlowDocumentNode,
-  FlowDocumentSchema,
-  FlowNodeType,
-} from './types';
-import { FLOW_NODE_DEFINITION_BY_TYPE } from './types';
+import type { FlowCanvasEdge, FlowDocumentEdge, FlowDocumentSchema, FlowNodeType } from './types';
 
 export const FLOW_BRANCH_ELSE_CONDITION = 'else';
 export const FLOW_BRANCH_ELSE_LABEL = 'ELSE';
@@ -16,13 +7,6 @@ export const FLOW_BRANCH_EMPTY_ROUTE_HANDLE_ID = 'branch-route-empty';
 type EdgeIdLike = {
   id: string;
 };
-
-export interface FlowBranchRouteIssue {
-  branchNodeId: string;
-  edgeId?: string | undefined;
-  field: 'transCondition';
-  message: string;
-}
 
 type EdgePropertiesLike =
   | FlowDocumentEdge
@@ -44,29 +28,6 @@ function readEdgeProperties(edge: EdgePropertiesLike): Record<string, unknown> {
     return edge.properties;
   }
   return {};
-}
-
-function getBranchNodeLabel(node: FlowDocumentNode): string {
-  const nodeName = normalizeText(node.properties.nodeName);
-  if (nodeName) {
-    return nodeName;
-  }
-  return getFlowNodePresentation(FLOW_NODE_DEFINITION_BY_TYPE[node.type]).label;
-}
-
-function getTargetNodeLabel(
-  edge: FlowDocumentEdge,
-  nodeById: Map<string, FlowDocumentNode>,
-): string {
-  const targetNode = nodeById.get(edge.endNodeId);
-  if (!targetNode) {
-    return edge.endNodeId;
-  }
-  const nodeName = normalizeText(targetNode.properties.nodeName);
-  if (nodeName) {
-    return nodeName;
-  }
-  return getFlowNodePresentation(FLOW_NODE_DEFINITION_BY_TYPE[targetNode.type]).label;
 }
 
 export function isFlowBranchElseCondition(value: unknown): boolean {
@@ -99,57 +60,6 @@ export function buildFlowBranchEdgeDefaults(
     transName: FLOW_BRANCH_ELSE_LABEL,
     transCondition: FLOW_BRANCH_ELSE_CONDITION,
   };
-}
-
-export function collectFlowBranchRouteIssues(
-  document: Pick<FlowDocumentSchema, 'nodes' | 'edges'>,
-): FlowBranchRouteIssue[] {
-  const nodeById = new Map(document.nodes.map((node) => [node.id, node]));
-  const issues: FlowBranchRouteIssue[] = [];
-
-  for (const node of document.nodes) {
-    if (node.type !== 'branch') {
-      continue;
-    }
-    const outgoingEdges = document.edges.filter((edge) => edge.startNodeId === node.id);
-    if (outgoingEdges.length === 0) {
-      continue;
-    }
-
-    const branchLabel = getBranchNodeLabel(node);
-    const elseEdges = outgoingEdges.filter((edge) =>
-      isFlowBranchElseCondition(edge.properties.transCondition),
-    );
-    if (elseEdges.length > 1) {
-      for (const edge of elseEdges) {
-        issues.push({
-          branchNodeId: node.id,
-          edgeId: edge.id,
-          field: 'transCondition',
-          message: workflowText('flow-branch-routes.branchSingleElse', { name: branchLabel }),
-        });
-      }
-    }
-
-    for (const edge of outgoingEdges) {
-      if (isFlowBranchElseCondition(edge.properties.transCondition)) {
-        continue;
-      }
-      if (!normalizeText(edge.properties.transCondition)) {
-        issues.push({
-          branchNodeId: node.id,
-          edgeId: edge.id,
-          field: 'transCondition',
-          message: workflowText('flow-branch-routes.branchConditionRequired', {
-            name: branchLabel,
-            target: getTargetNodeLabel(edge, nodeById),
-          }),
-        });
-      }
-    }
-  }
-
-  return issues;
 }
 
 export function normalizeFlowBranchRoutes<
@@ -188,15 +98,4 @@ export function normalizeFlowBranchRoutes<
   }
 
   return changed ? { ...document, edges: nextEdges } : document;
-}
-
-export function prepareFlowBranchRoutesForPersist(
-  document: FlowDocumentSchema,
-): FlowDocumentSchema {
-  const normalizedDocument = normalizeFlowBranchRoutes(document);
-  const issues = collectFlowBranchRouteIssues(normalizedDocument);
-  if (issues.length > 0) {
-    throw new Error(issues[0]!.message);
-  }
-  return normalizedDocument;
 }

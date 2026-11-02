@@ -8,6 +8,17 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 class ProjectSnapshotDynamicReferencesTest {
+    @Test void dynamicFlowCatalogVersionAndMapTemplatesKeepTheirExactNativeValuesWithoutStaticWarnings() {
+        JSONObject expression = JSONObject.of("__type__", "variable", "value", "selectedFlow");
+        JSONObject body = JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("nodes", JSONArray.of(
+                JSONObject.of("type", "createFlow", "callParams", JSONObject.of("flowCode", expression,
+                        "optParams", JSONObject.of("flowVersion", JSONObject.of("__type__", "variable", "value", "version")))),
+                JSONObject.of("type", "dictionary", "callParams", JSONObject.of("catalog", expression)))));
+        String original = body.toJSONString(); JSONArray diagnostics = new JSONArray();
+        Assertions.assertTrue(ProjectSnapshotReferences.extractForImport(definition(body), diagnostics).isEmpty());
+        Assertions.assertTrue(diagnostics.isEmpty(), diagnostics.toJSONString());
+        Assertions.assertEquals(original, body.toJSONString());
+    }
     @Test void runtimeIdentityParametersAreNotValidatedByArchiveCollectionAndBodiesStayExact() {
         for (Object value : List.of("=${request.databaseId}", "${request.databaseId}", JSONObject.of("__type__", "variable", "value", "databaseId"),
                 JSONObject.of("__type__", "template", "value", "${databaseId}"), JSONObject.of("__type__", "variable-template", "value", "databaseId"),
@@ -36,13 +47,15 @@ class ProjectSnapshotDynamicReferencesTest {
             Assertions.assertEquals(original, raw.toJSONString());
         }
     }
-    @Test void onlyImportReportsThatRuntimeIdentityCannotBeAutomaticallyRewritten() {
+    @Test void declaredRuntimeIdentityNeedsNoStaticBindingWhileUnknownWrappersStillReport() {
         JSONObject body = api(JSONObject.of("__type__", "variable-template", "value", "databaseId"));
         String original = body.toJSONString(); JSONArray diagnostics = new JSONArray();
         Assertions.assertTrue(ProjectSnapshotReferences.extractForImport(definition(body), diagnostics).isEmpty());
+        Assertions.assertTrue(diagnostics.isEmpty());
+        Assertions.assertEquals(original, body.toJSONString());
+        ProjectSnapshotReferences.extractForImport(definition(api(JSONObject.of("__type__", "unknown", "value", "databaseId"))), diagnostics);
         Assertions.assertEquals(1, diagnostics.size());
         Assertions.assertEquals("import.reference.path_unresolved", diagnostics.getJSONObject(0).getString("code"));
-        Assertions.assertEquals(original, body.toJSONString());
     }
     @Test void applicationRootReferencesAreLimitedToDeclaredNativeContextPaths() {
         JSONObject document = JSONObject.of("docId", "requirement", "applicationId", "A", "moduleId", "A", "docType", "requirement", "docContent", "A stays in prose");
@@ -80,21 +93,20 @@ class ProjectSnapshotDynamicReferencesTest {
         var pageReferences = ProjectSnapshotReferences.extract(new SnapshotDefinition("page", JSONObject.of("pageId", "page"), "DRAFT", "0", "page", "PROJECT", page));
         Assertions.assertEquals(List.of("$.pageDefinition.moduleId", "$.appPageDefinition.moduleId", "$.dataStructure.moduleId"), pageReferences.stream().map(SnapshotReference::path).toList());
     }
-    @Test void ontologyPoliciesDeclareExactRolePathsWithoutScanningProseOrChangingNativeBody() {
+    @Test void ontologyPoliciesRemainAuxiliaryJsonAndOnlyNativeModuleOwnershipIsReferenced() {
         JSONObject content = JSONObject.of("description", "prose-role", "policies", JSONArray.of(JSONObject.of(
                 "roles", JSONArray.of("policy-role"), "propertyRules", JSONArray.of(JSONObject.of("roles", JSONArray.of("property-role"))))));
         for (String kind : List.of("document", "ontology")) {
-            JSONObject body = "document".equals(kind) ? JSONObject.of("docId", "draft", "docType", "ontology", "docContent", content)
-                    : JSONObject.of("ontologyId", "published", "definitionJson", content.toJSONString());
+            JSONObject body = "document".equals(kind) ? JSONObject.of("docId", "draft", "moduleId", "module", "docType", "ontology", "docContent", content)
+                    : JSONObject.of("ontologyId", "published", "moduleId", "module", "definitionJson", content.toJSONString());
             String original = body.toJSONString();
             var references = ProjectSnapshotReferences.extract(new SnapshotDefinition(kind, JSONObject.of("id", kind), "CURRENT", null, null, "PROJECT", body));
-            Assertions.assertEquals(List.of("policy-role", "property-role"), references.stream().map(reference -> reference.sourceKey().getString("roleCode")).toList());
-            String prefix = "document".equals(kind) ? "$.docContent" : "$.definitionJson";
-            Assertions.assertEquals(List.of(prefix + ".policies[0].roles[0]", prefix + ".policies[0].propertyRules[0].roles[0]"), references.stream().map(SnapshotReference::path).toList());
+            Assertions.assertEquals(List.of("module"), references.stream().map(SnapshotReference::kind).toList());
+            Assertions.assertEquals(List.of("$.moduleId"), references.stream().map(SnapshotReference::path).toList());
             Assertions.assertEquals(original, body.toJSONString());
         }
     }
-    @Test void ontologyTrackingPreservesUnknownMetadataAndOnlyRemapsCanonicalApiIdentity() {
+    @Test void ontologyTrackingPreservesUnknownAndCanonicalMetadataWithoutApplicationDependencies() {
         JSONObject pending = JSONObject.of("kind", "gateway-node", "gatewayFileId", "gateway-file",
                 "nodeId", "record", "optApiId", "unverified-api", "note", "preserve this hint");
         JSONObject canonical = JSONObject.of("kind", "dde-api", "optApiId", "verified-api", "nodeId", "node-local");
@@ -106,10 +118,7 @@ class ProjectSnapshotDynamicReferencesTest {
                 "CURRENT", null, null, "PROJECT", body);
         String before = body.toJSONString();
         var references = ProjectSnapshotReferences.extract(definition);
-        Assertions.assertEquals(1, references.size());
-        Assertions.assertEquals("api", references.get(0).kind());
-        Assertions.assertEquals("verified-api", references.get(0).sourceKey().getString("optApiId"));
-        Assertions.assertEquals("$.docContent.actions[1].implementation.optApiId", references.get(0).path());
+        Assertions.assertTrue(references.isEmpty());
         Assertions.assertEquals(before, body.toJSONString());
         JSONArray diagnostics = new JSONArray();
         Assertions.assertEquals(references, ProjectSnapshotReferences.extractForImport(definition, diagnostics));

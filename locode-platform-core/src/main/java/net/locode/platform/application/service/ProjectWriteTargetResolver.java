@@ -6,6 +6,7 @@ import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.framework.common.ArtifactIdentity;
 import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -94,6 +95,7 @@ public class ProjectWriteTargetResolver {
     }
 
     private String owner(String kind, String id) {
+        if ("module".equals(kind)) id = ArtifactIdentity.normalize(id);
         String sql = OWNER_SQL.get(kind);
         if (sql == null || StringUtils.isBlank(id)) throw invalid();
         JSONArray rows = DatabaseOptUtils.listObjectsBySqlAsJson(applicationInfoDao, sql, new Object[]{id});

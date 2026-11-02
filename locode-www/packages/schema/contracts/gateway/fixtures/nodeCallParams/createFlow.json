@@ -1,7 +1,7 @@
 {
   "createFlow": "创建业务流程",
   "callParams": {
-    "flowCode": "要创建的流程代码，必填",
+    "flowCode": "要创建的流程代码，必填；未指定 optParams.flowVersion 时启动最新正式版本",
     "flowOptName": "业务名称，用于显示在待办列表中，非必填",
     "flowOptId": "业务主键，必填",
     "flowOptTag": "业务标签，用于查询，非必填",
@@ -48,6 +48,7 @@
       ]
     },
     "optParams": {
+      "__description": "flowVersion 可选，省略或 null 使用最新正式版本，正数指定正式版本；其他操作参数支持 moduleId、timeLimitStr、skipFirstNode 等。",
       "__type__": "list-as-map",
       "value": [
         {

@@ -66,11 +66,12 @@ export class LocodeMenuService {
   }
 
   async validateOperations(operations: LocodeMenuOperation[]): Promise<LocodeMenuValidationResult> {
-    const plan = await this.buildMenuPlan(operations);
+    const plan = await this.buildMenuPlan(normalizeMenuOperations(operations));
     return { ok: plan.ok, issues: plan.issues };
   }
 
   async stageOperations(operations: LocodeMenuOperation[]): Promise<LocodeMenuStageResult> {
+    operations = normalizeMenuOperations(operations);
     const plan = await this.buildMenuPlan(operations);
     if (!plan.ok) {
       return { ok: false, issues: plan.issues, preview: plan.preview };
@@ -90,7 +91,7 @@ export class LocodeMenuService {
           before: plan.before,
           after,
           request,
-          operations: cloneOperations(operations),
+          operations,
           preview: plan.preview,
         },
         stepIds: ['menu-plan'],
@@ -293,12 +294,6 @@ function validateMenuOperationShapes(
   operations: LocodeMenuOperation[],
 ): LocodeMenuOperationIssue[] {
   const issues: LocodeMenuOperationIssue[] = [];
-  if (operations.length > 100)
-    issues.push({
-      operationIndex: 0,
-      severity: 'error',
-      message: 'Supply at most 100 operations.',
-    });
   operations.forEach((operation, operationIndex) => {
     const identities = [
       operation.moduleId,
@@ -308,17 +303,13 @@ function validateMenuOperationShapes(
     if (
       identities.some(
         (value) =>
-          value != null &&
-          (typeof value !== 'string' ||
-            !value ||
-            value !== value.trim() ||
-            value.length > MAX_MODULE_ID_LENGTH),
+          value != null && (typeof value !== 'string' || value.length > MAX_MODULE_ID_LENGTH),
       )
     )
       issues.push({
         operationIndex,
         severity: 'error',
-        message: 'Menu identities must be exact nonempty strings of at most 32 characters.',
+        message: 'Menu identities must be strings of at most 32 characters after trimming.',
       });
     if (!['create', 'update', 'delete', 'move', 'sort'].includes(operation.action)) {
       issues.push({
@@ -367,17 +358,6 @@ function validateMenuOperationShapes(
         message: 'orderedModuleIds is required for sort.',
       });
     }
-    if (
-      (operation.action === 'create' || operation.action === 'update') &&
-      normalizeString(operation.moduleId) &&
-      (normalizeString(operation.moduleId) ?? '').length > MAX_MODULE_ID_LENGTH
-    ) {
-      issues.push({
-        operationIndex,
-        severity: 'error',
-        message: `moduleId must be ${MAX_MODULE_ID_LENGTH} characters or shorter.`,
-      });
-    }
   });
   if (operations.length === 0) {
     issues.push({
@@ -404,7 +384,7 @@ function applyMenuOperations(
     ) {
       return;
     }
-    const moduleId = normalizeString(operation.moduleId);
+    const moduleId = operation.moduleId;
     if (operation.action === 'create') {
       if (!moduleId) return;
       if (map.has(moduleId)) {
@@ -425,7 +405,7 @@ function applyMenuOperations(
         return;
       }
       const moduleName = normalizeString(operation.moduleName) ?? moduleId;
-      const pageCode = normalizeString(operation.pageCode);
+      const pageCode = operation.pageCode || undefined;
       const item: EditableMenuItem = {
         moduleId,
         applicationId,
@@ -539,7 +519,7 @@ function applyMenuOperations(
       const moduleName = normalizeString(operation.moduleName);
       if (moduleName) existing.moduleName = moduleName;
       if (Object.prototype.hasOwnProperty.call(operation, 'pageCode')) {
-        existing.pageCode = normalizeString(operation.pageCode) ?? null;
+        existing.pageCode = operation.pageCode || null;
       }
       if (Object.prototype.hasOwnProperty.call(operation, 'iconUri')) {
         existing.iconUri = normalizeString(operation.iconUri) ?? null;
@@ -776,7 +756,6 @@ function requireMenuSnapshot(value: unknown, applicationId: string): LocodeMenuS
       !isRecord(row) ||
       typeof row.moduleId !== 'string' ||
       !row.moduleId ||
-      row.moduleId !== row.moduleId.trim() ||
       row.moduleId.length > MAX_MODULE_ID_LENGTH ||
       ids.has(row.moduleId) ||
       row.applicationId !== applicationId ||
@@ -877,7 +856,7 @@ function stableValue(value: unknown): unknown {
 }
 
 function normalizeOperationParentId(value: unknown): string | null {
-  return normalizeString(value) ?? null;
+  return typeof value === 'string' && value ? value : null;
 }
 
 function orderIndToIndex(orderInd: number | undefined, siblingCount: number): number {
@@ -906,9 +885,20 @@ function diffSiblingOrder(currentIds: string[], orderedIds: string[]): string | 
   return undefined;
 }
 
-function cloneOperations(operations: LocodeMenuOperation[]): LocodeMenuOperation[] {
+function normalizeMenuOperations(operations: LocodeMenuOperation[]): LocodeMenuOperation[] {
   return operations.map((operation) => ({
     ...operation,
-    ...(operation.orderedModuleIds ? { orderedModuleIds: [...operation.orderedModuleIds] } : {}),
+    ...(typeof operation.moduleId === 'string' ? { moduleId: operation.moduleId.trim() } : {}),
+    ...(typeof operation.parentId === 'string'
+      ? { parentId: operation.parentId.trim() || null }
+      : {}),
+    ...(typeof operation.pageCode === 'string' ? { pageCode: operation.pageCode.trim() } : {}),
+    ...(Array.isArray(operation.orderedModuleIds)
+      ? {
+          orderedModuleIds: operation.orderedModuleIds.map((id) =>
+            typeof id === 'string' ? id.trim() : id,
+          ),
+        }
+      : {}),
   }));
 }

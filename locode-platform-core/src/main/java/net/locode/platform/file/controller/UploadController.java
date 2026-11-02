@@ -6,11 +6,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
-import com.centit.support.file.FileIOOpt;
-import com.centit.support.file.FileMD5Maker;
 import com.centit.support.file.FileSystemOpt;
-import com.centit.support.image.SvgUtils;
-import com.centit.support.office.PdfUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,6 +17,8 @@ import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileLibraryManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
+import net.locode.platform.file.service.FileUploadManager;
+import net.locode.platform.file.utils.FileLibraryPaths;
 import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.certification.CertificateFilter;
@@ -43,6 +41,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.multipart.MultipartResolver;
@@ -51,6 +50,9 @@ import org.springframework.web.multipart.support.StandardServletMultipartResolve
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 
 /**
@@ -74,6 +76,9 @@ public class UploadController extends BaseController {
 
     @Autowired
     private DevelopTaskManager developTaskManager;
+
+    @Autowired
+    private FileUploadManager fileUploadManager;
 
     /**
      * 判断文件是否存在，如果文件已经存在可以实现秒传
@@ -159,6 +164,10 @@ public class UploadController extends BaseController {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.tenant_file_space_not_enough", fileInfo.getTopUnit()));
         }
+        if (StringUtils.isBlank(fileInfo.getFolderId()) && fileInfo.getFolderPath() != null
+                && FileLibraryPaths.normalizeFolderPath(fileInfo.getFolderPath()).isEmpty()) {
+            fileInfo.setFolderId(libraryInfo.getLibraryId());
+        }
         // 保存文件信息，返回文件信息
         FileFolderInfo folderInfo = fileLibraryManager.getFileFolderInfoById(fileInfo.getFolderId());
         if(folderInfo == null){
@@ -194,28 +203,9 @@ public class UploadController extends BaseController {
         }
     }
 
-    private void saveUploadedFileInfo(FileLibraryInfo libraryInfo, FileInfo fileInfo) {
-        if (fileLibraryManager.isStandaloneFileLibrary(libraryInfo)) {
-            // A new upload must not silently rewrite metadata for a file already bound to a case.
-            fileManager.saveNewFileInfo(fileInfo);
-        } else {
-            fileManager.saveFileInfo(fileInfo);
-        }
-    }
-
-    private String checkSensitiveInfo(FileInfo fileInfo, String tempFilePath, String preMsg){
-        String retMsg = preMsg;
-        //pdf svg 去除脚本
-        if(Strings.CI.endsWith(fileInfo.getFileName(), ".svg") ) {
-            SvgUtils.removeSvgJSAction(tempFilePath, tempFilePath);
-            retMsg = I18nSupport.getMessage("info.200.file_upload_success_svg_script_removed");
-        } else if(Strings.CI.endsWith(fileInfo.getFileName(), ".pdf") ) {
-            if(PdfUtil.pdfContainsJSAction(tempFilePath)){
-                fileInfo.setFileName(fileInfo.getFileName()+".rn");
-                retMsg = I18nSupport.getMessage("info.200.file_upload_success_pdf_js_renamed", fileInfo.getFileName());
-            }
-        }
-        return retMsg;
+    private JSONObject completedResponse(FileInfo fileInfo, String message) {
+        return UploadDownloadUtils.makeRangeUploadCompleteJson(fileInfo.getFileSize(),
+                fileUploadManager.uploadedFileInfo(fileInfo), message);
     }
 
     /**
@@ -238,6 +228,7 @@ public class UploadController extends BaseController {
         if(storeInfo == null || !fileStore.checkFile(storeInfo)){
             throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.611.file_not_exist_cannot_instant"));
         }
+        FileLibraryPaths.validateSegment(fileInfo.getFileName());
         FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(fileInfo.getLibraryId());
         if(libraryInfo == null ){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_not_exist_cannot_upload"));
@@ -245,17 +236,8 @@ public class UploadController extends BaseController {
         fileInfo.setTopUnit(libraryInfo.getTopUnit());
         checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
 
-        String retMsg = I18nSupport.getMessage("info.200.file_instant_upload_success");
-        if(UploadDownloadUtils.hasSensitiveExtName(fileInfo.getFileName())){
-            fileInfo.setFileName(fileInfo.getFileName()+".rn");
-            retMsg = I18nSupport.getMessage("info.200.file_instant_upload_success_sensitive_name_renamed", fileInfo.getFileName());
-        }
-
-        saveUploadedFileInfo(libraryInfo, fileInfo);
-        fileManager.increaseFileStoreReference(storeInfo);
-        return UploadDownloadUtils.makeRangeUploadCompleteJson(
-                fileInfo.getFileMd5(), fileInfo.getFileSize(), fileInfo.getFileName(), fileInfo.getFileId(),
-                retMsg);
+        String retMsg = fileUploadManager.saveExistingFile(libraryInfo, fileInfo, storeInfo);
+        return completedResponse(fileInfo, retMsg);
     }
 
     /**
@@ -272,6 +254,11 @@ public class UploadController extends BaseController {
         LeftRightPair<FileInfo, InputStream> formData
             = fetchUploadFormFromRequest(request);
         FileInfo fileInfo = formData.getLeft();
+        try (InputStream inputStream = formData.getRight()) {
+        FileLibraryPaths.validateSegment(fileInfo.getFileName());
+        if (fileInfo.getFileMd5() == null || !fileInfo.getFileMd5().matches("[a-fA-F0-9]{32}")) {
+            throw FileLibraryPaths.invalidPath(fileInfo.getFileMd5());
+        }
         fileInfo.setFileOwner(userInfo.getUserCode());
         fileInfo.setCreator(userInfo.getUserCode());
         FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(fileInfo.getLibraryId());
@@ -282,22 +269,13 @@ public class UploadController extends BaseController {
         // 判断权限
         checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
         String retMsg = I18nSupport.getMessage("info.200.file_upload_success");
-        if(UploadDownloadUtils.hasSensitiveExtName(fileInfo.getFileName())){
-            fileInfo.setFileName(fileInfo.getFileName()+".rn");
-            retMsg = I18nSupport.getMessage("info.200.file_upload_success_sensitive_name_renamed", fileInfo.getFileName());
-        }
-
         FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
         if(storeInfo != null && fileStore.checkFile(storeInfo)) { // 文件已存在
-            saveUploadedFileInfo(libraryInfo, fileInfo);
-            fileManager.increaseFileStoreReference(storeInfo);
-            return UploadDownloadUtils.makeRangeUploadCompleteJson(
-                    fileInfo.getFileMd5(), fileInfo.getFileSize(), fileInfo.getFileName(), fileInfo.getFileId(),
-                    retMsg);
+            return completedResponse(fileInfo,
+                    fileUploadManager.saveExistingFile(libraryInfo, fileInfo, storeInfo));
         }
 
         String tempFilePath = SystemTempFileUtils.getTempFilePath(fileInfo.getFileMd5(), fileInfo.getFileSize());
-        try(InputStream inputStream = formData.getRight()) {
             long uploadSize = UploadDownloadUtils.uploadRange(tempFilePath, inputStream,
                     fileInfo.getFileMd5(), fileInfo.getFileSize(), request);
             OperationLogCenter.log(OperationLog.create().module("file")
@@ -310,14 +288,14 @@ public class UploadController extends BaseController {
                     .newObject(formData.getLeft()));
 
             if (uploadSize == fileInfo.getFileSize()) {
-                //svg 中js会被移除，可能导致fileMd5 和实际的文件的md5不一致，对文件存储应该没有影响
-                retMsg = checkSensitiveInfo(fileInfo, tempFilePath, retMsg);
-                saveUploadedFileInfo(libraryInfo, fileInfo);
-                storeInfo = fileStore.saveFile(fileInfo.getFileMd5(), tempFilePath, false);
-                fileManager.saveFileStoreInfo(storeInfo);
-                return UploadDownloadUtils.makeRangeUploadCompleteJson(
-                        fileInfo.getFileMd5(), fileInfo.getFileSize(), fileInfo.getFileName(), fileInfo.getFileId(),
-                        retMsg);
+                Path temporaryFile = Path.of(tempFilePath);
+                try {
+                    retMsg = fileUploadManager.prepareFile(fileInfo, temporaryFile, retMsg);
+                    fileUploadManager.savePreparedFile(libraryInfo, fileInfo, temporaryFile);
+                    return completedResponse(fileInfo, retMsg);
+                } finally {
+                    Files.deleteIfExists(temporaryFile);
+                }
             } else {
                 return UploadDownloadUtils.makeRangeUploadJson(uploadSize, fileInfo.getFileMd5(),
                         fileInfo.getFileMd5() + "_" + fileInfo.getFileSize());
@@ -339,58 +317,48 @@ public class UploadController extends BaseController {
         request.setCharacterEncoding("utf8");
         LeftRightPair<FileInfo, InputStream> formData = fetchUploadFormFromRequest(request);
         FileSystemOpt.createDirect(SystemTempFileUtils.getTempDirectory());
-
-        String tempFilePath = SystemTempFileUtils.getRandomTempFilePath();
-        if (FileSystemOpt.existFile(tempFilePath)) {
-            FileSystemOpt.deleteFile(tempFilePath);
-        }
+        Path temporaryFile = Files.createTempFile(Path.of(SystemTempFileUtils.getTempDirectory()), "upload-", ".tmp");
         FileInfo fileInfo = formData.getLeft();
-        String retMsg = I18nSupport.getMessage("info.200.file_upload_success");
-        if(UploadDownloadUtils.hasSensitiveExtName(fileInfo.getFileName())){
-            fileInfo.setFileName(fileInfo.getFileName()+".rn");
-            retMsg = I18nSupport.getMessage("info.200.file_upload_success_sensitive_name_renamed", fileInfo.getFileName());
-        }
         try (InputStream uploadStream = formData.getRight()) {
-            FileIOOpt.writeInputStreamToFile(uploadStream, tempFilePath);
+            FileLibraryPaths.validateSegment(fileInfo.getFileName());
+            try (OutputStream output = Files.newOutputStream(temporaryFile)) {
+                uploadStream.transferTo(output);
+            }
+            String message = fileUploadManager.prepareFile(fileInfo, temporaryFile,
+                    I18nSupport.getMessage("info.200.file_upload_success"));
+            fileInfo.setFileOwner(userInfo.getUserCode());
+            fileInfo.setCreator(userInfo.getUserCode());
+            FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(fileInfo.getLibraryId());
+            if (libraryInfo == null) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("error.611.file_library_not_exist_cannot_upload"));
+            }
+            fileInfo.setTopUnit(libraryInfo.getTopUnit());
+            checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
+            fileUploadManager.savePreparedFile(libraryInfo, fileInfo, temporaryFile);
+            OperationLogCenter.log(OperationLog.create().module("file").unit(fileInfo.getLibraryId())
+                    .topUnit(libraryInfo.getTopUnit()).loginIp(WebOptUtils.getRequestAddr(request))
+                    .user(userInfo.getUserCode()).method("upload").tag(fileInfo.getFileId())
+                    .content("上传文件：" + fileInfo.getFileName()).newObject(fileInfo));
+            return completedResponse(fileInfo, message);
+        } finally {
+            Files.deleteIfExists(temporaryFile);
         }
-        //验证文件中是否有js脚本
-        retMsg = checkSensitiveInfo(fileInfo, tempFilePath, retMsg);
-        long fileSize = FileSystemOpt.fetchFileSize(tempFilePath);
-        String fileMd5 = FileMD5Maker.makeFileMD5(new File(tempFilePath));
-        fileInfo.setFileMd5(fileMd5);
-        fileInfo.setFileSize(fileSize);
-        fileInfo.setFileOwner(userInfo.getUserCode());
-        fileInfo.setCreator(userInfo.getUserCode());
-        FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(fileInfo.getLibraryId());
-        if(libraryInfo == null ){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_not_exist_cannot_upload"));
-        }
-        fileInfo.setTopUnit(libraryInfo.getTopUnit());
-        // 判断权限
-        checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
-        saveUploadedFileInfo(libraryInfo, fileInfo);
-        FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
-        if(storeInfo != null && fileStore.checkFile(storeInfo)) { // 文件已存在
-            fileManager.increaseFileStoreReference(storeInfo);
-            return UploadDownloadUtils.makeRangeUploadCompleteJson(
-                    fileInfo.getFileMd5(), fileInfo.getFileSize(), fileInfo.getFileName(), fileInfo.getFileId(),
-                    retMsg);
-        }
+    }
 
-        OperationLogCenter.log(OperationLog.create().module("file")
-                .unit(formData.getLeft().getLibraryId())
-                .topUnit(libraryInfo.getTopUnit())
-                .loginIp(WebOptUtils.getRequestAddr(request))
-                .user(userInfo.getUserCode())
-                .method("upload").tag(formData.getLeft().getFileId())
-                .content("上传文件：" + formData.getLeft().getFileName())
-                .newObject(formData.getLeft()));
-
-        storeInfo = fileStore.saveFile(fileInfo.getFileMd5(), tempFilePath, false);
-        fileManager.saveFileStoreInfo(storeInfo);
-        return UploadDownloadUtils.makeRangeUploadCompleteJson(
-                fileInfo.getFileMd5(), fileInfo.getFileSize(), fileInfo.getFileName(), fileInfo.getFileId(),
-                retMsg);
+    @Operation(summary = "批量上传ZIP到指定目录")
+    @RequestMapping(value = "/zip", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @WrapUpResponseBody
+    public JSONObject uploadZip(@RequestParam("file") MultipartFile file,
+                                @RequestParam("folderId") String folderId,
+                                HttpServletRequest request) throws IOException {
+        JSONObject result = fileUploadManager.importZip(file, folderId,
+                SessionDataUtils.assertGetSessionUser(request), request.getParameter("libraryId"),
+                request.getParameter("applicationId"), request.getParameter("topUnit"));
+        OperationLogCenter.log(OperationLog.create().module("file").method("uploadZip")
+                .user(SessionDataUtils.assertGetSessionUserCode(request)).tag(folderId)
+                .loginIp(WebOptUtils.getRequestAddr(request)).newObject(result));
+        return result;
     }
 
     private FileInfo fetchFileInfoFromRequest(HttpServletRequest request) {
@@ -405,6 +373,7 @@ public class UploadController extends BaseController {
         fileInfo.setFileUnit(fileUnit);
         fileInfo.setFileDesc(request.getParameter("fileDesc"));
         fileInfo.setLibraryId(request.getParameter("libraryId"));
+        fileInfo.setFolderId(request.getParameter("folderId"));
         String fileState = request.getParameter("fileState");
         if (StringUtils.isNotBlank(fileState)) {
             fileInfo.setFileState(fileState);
@@ -415,7 +384,9 @@ public class UploadController extends BaseController {
         fileInfo.setApplicationId(request.getParameter("applicationId"));//*
         fileInfo.setModuleId(request.getParameter("moduleId"));
         fileInfo.setOptTag(request.getParameter("optTag"));
-        fileInfo.setFolderPath(request.getParameter("folderPath"));
+        if (request.getParameter("folderPath") != null) {
+            fileInfo.setFolderPath(FileLibraryPaths.normalizeFolderPath(request.getParameter("folderPath")));
+        }
         fileInfo.setCreateTime(DatetimeOpt.currentUtilDate());
         return fileInfo;
     }
@@ -441,6 +412,10 @@ public class UploadController extends BaseController {
                 }
                 fis = cMultipartFile.getInputStream();
             }
+        }
+        if (fis == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.file_upload_content_required"));
         }
         return fis;
     }

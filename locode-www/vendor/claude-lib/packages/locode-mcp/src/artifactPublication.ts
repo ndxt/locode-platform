@@ -6,7 +6,7 @@ import { validateProjectGeneration } from './projectGeneration.js';
 export interface LocodeArtifactPublicationInput {
   /** Native saved resource ID, not a workspace alias or path. */
   fileId: string;
-  fileType: 'api' | 'page' | 'mobile' | 'flow';
+  docType: 'api' | 'page' | 'mobile' | 'flow';
   confirmPublish?: boolean;
   expectedDraftDigest?: string;
 }
@@ -24,7 +24,7 @@ export interface LocodeArtifactPublicationStatus {
 export interface LocodeArtifactPublicationResult {
   ok: boolean;
   fileId: string;
-  fileType: LocodeArtifactPublicationInput['fileType'];
+  docType: LocodeArtifactPublicationInput['docType'];
   writeAttempted: boolean;
   requiresConfirmation: boolean;
   readback: 'observed' | 'unknown';
@@ -52,37 +52,37 @@ export async function publishSavedArtifact(
   if (
     typeof input.fileId !== 'string' ||
     !input.fileId.trim() ||
-    !['api', 'page', 'mobile', 'flow'].includes(input.fileType)
+    !['api', 'page', 'mobile', 'flow'].includes(input.docType)
   )
-    throw new Error('A native saved fileId and supported publication fileType are required.');
+    throw new Error('A native saved fileId and supported publication docType are required.');
   if (input.confirmPublish !== undefined && typeof input.confirmPublish !== 'boolean')
     throw new Error('confirmPublish must be a boolean.');
   if (input.expectedDraftDigest !== undefined && typeof input.expectedDraftDigest !== 'string')
     throw new Error('expectedDraftDigest must be a string.');
   if (input.confirmPublish === true && !input.expectedDraftDigest?.trim())
     throw new Error('Review the preview and provide its expectedDraftDigest before publishing.');
-  const kind = input.fileType === 'api' ? 'dde' : 'page';
+  const kind = input.docType === 'api' ? 'dde' : 'page';
   const idKey =
-    input.fileType === 'api' ? 'optApiId' : input.fileType === 'flow' ? 'flowCode' : 'pageId';
+    input.docType === 'api' ? 'optApiId' : input.docType === 'flow' ? 'flowCode' : 'pageId';
   const readStatus = async (): Promise<LocodeArtifactPublicationStatus> => {
     const observed = await client.request<unknown>(
-      input.fileType === 'flow'
+      input.docType === 'flow'
         ? `/flow/define/publication-status/${encodeURIComponent(input.fileId)}`
         : `/${kind}/info/publication-status`,
       {
         query: { applicationId },
       },
     );
-    const rows = input.fileType === 'flow' ? [observed] : observed;
+    const rows = input.docType === 'flow' ? [observed] : observed;
     if (!Array.isArray(rows)) throw new Error('Publication status is not a complete array.');
     const matches = rows.filter(isRecord).filter((row) => row[idKey] === input.fileId);
     if (matches.length !== 1)
       throw new Error('Native publication identity is missing or ambiguous.');
     const row = matches[0]!;
     if (
-      (input.fileType === 'flow' &&
-        (row.applicationId !== applicationId || row.fileType !== 'flow')) ||
-      (kind === 'page' && row.fileType !== input.fileType) ||
+      (input.docType === 'flow' &&
+        (row.applicationId !== applicationId || row.docType !== 'flow')) ||
+      (kind === 'page' && row.docType !== input.docType) ||
       !['unpublished', 'published', 'modified'].includes(String(row.status)) ||
       typeof row.hasPublishedVersion !== 'boolean' ||
       typeof row.draftDigest !== 'string' ||
@@ -92,7 +92,7 @@ export async function publishSavedArtifact(
         : row.publishedDigest != null) ||
       (row.status === 'unpublished') !== !row.hasPublishedVersion ||
       (row.contentRevision != null && typeof row.contentRevision !== 'string') ||
-      (input.fileType === 'flow' &&
+      (input.docType === 'flow' &&
         (row.hasPublishedVersion
           ? !Number.isSafeInteger(row.flowVersion) || (row.flowVersion as number) < 1
           : row.flowVersion != null))
@@ -105,7 +105,7 @@ export async function publishSavedArtifact(
       // Fastjson omits null DTO fields on the current native wire contract.
       publishedDigest: typeof row.publishedDigest === 'string' ? row.publishedDigest : null,
       contentRevision: row.contentRevision ?? null,
-      ...(input.fileType === 'flow'
+      ...(input.docType === 'flow'
         ? { flowVersion: (row.flowVersion as number | null) ?? null }
         : {}),
     };
@@ -114,7 +114,7 @@ export async function publishSavedArtifact(
   const base: LocodeArtifactPublicationResult = {
     ok: false,
     fileId: input.fileId,
-    fileType: input.fileType,
+    docType: input.docType,
     writeAttempted: false,
     requiresConfirmation: false,
     readback: 'observed',
@@ -155,7 +155,7 @@ export async function publishSavedArtifact(
             kind: 'confirm_publish',
             input: {
               fileId: input.fileId,
-              fileType: input.fileType,
+              docType: input.docType,
               confirmPublish: true,
               expectedDraftDigest: current.draftDigest,
             },
@@ -175,7 +175,7 @@ export async function publishSavedArtifact(
   let failure: string | undefined;
   try {
     const receipt = await client.request<unknown>(
-      input.fileType === 'flow'
+      input.docType === 'flow'
         ? `/flow/define/publish/${encodeURIComponent(input.fileId)}`
         : `/${kind}/info/publish/${encodeURIComponent(input.fileId)}`,
       {
@@ -188,7 +188,7 @@ export async function publishSavedArtifact(
     acknowledgment = isRecord(receipt) && receipt[idKey] === input.fileId ? 'observed' : 'invalid';
     if (acknowledgment === 'invalid')
       failure = 'Publish acknowledgment has a different or missing native identity.';
-    else if (input.fileType === 'flow' && isRecord(receipt)) {
+    else if (input.docType === 'flow' && isRecord(receipt)) {
       if (!Number.isSafeInteger(receipt.flowVersion) || (receipt.flowVersion as number) < 1) {
         acknowledgment = 'invalid';
         failure = 'Publish acknowledgment has a missing or invalid native workflow version.';

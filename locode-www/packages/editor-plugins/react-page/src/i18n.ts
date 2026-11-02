@@ -27,6 +27,8 @@ export const reactPageLocaleResources = {
     module: {
       type: 'TSX 模块',
       name: 'React 模块',
+      readFailed: '部分模块读取失败，其余模块和本地编辑已保留。',
+      retryRead: '重试读取模块',
     },
     sourcePosition: '{{tag}} 位于 {{line}}:{{column}}',
     compiling: '正在编译 React Page...',
@@ -58,6 +60,8 @@ export const reactPageLocaleResources = {
     module: {
       type: 'TSX module',
       name: 'React module',
+      readFailed: 'Some modules could not be read. Other modules and local edits were retained.',
+      retryRead: 'Retry module loading',
     },
     sourcePosition: '{{tag}} at {{line}}:{{column}}',
     compiling: 'Compiling React Page…',

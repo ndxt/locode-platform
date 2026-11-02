@@ -2,12 +2,14 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
+  CanvasRendererHostRuntime,
   CanvasRendererRenderContext,
   PluginFileSystemService,
   PluginPersistenceService,
   SidebarTabRenderContext,
 } from '@shenbi/editor-plugin-api';
 import { ERCanvasRenderer } from '../test/ErCanvasWithDesignPanel';
+import { findVisibleButton, getVisibleButton } from '../test/queries';
 import { waitForErCanvasPaint } from './er-canvas-startup';
 import { DatabaseGroupPanel } from '../panels/DatabaseGroupPanel';
 import { useDatabaseErStore } from '../store';
@@ -17,6 +19,7 @@ import { compareDatabaseSchemas, computePhysicalDrift } from '../compare';
 import { serializeDesignDocument } from '../design-document-save';
 import { normalizeDatabaseDocument } from '../document';
 import { aggregateResourceBundles } from '../resource-partitions';
+import { buildTableOperationRows } from '../table-operations';
 import type {
   DatabaseDraftTableCreateInput,
   DatabaseDraftTableColumnsSaveInput,
@@ -41,17 +44,31 @@ if (!globalThis.IntersectionObserver) {
   };
 }
 
+const flowEvents = vi.hoisted(() => ({
+  moveEnd: undefined as
+    | ((event: unknown, viewport: { x: number; y: number; zoom: number }) => void)
+    | undefined,
+}));
 vi.mock('@xyflow/react', async () => ({
   ...(await vi.importActual<typeof import('@xyflow/react')>('@xyflow/react')),
-  ReactFlow: ({ nodes }: { nodes: Array<{ id: string; data: { onEditTable?: () => void } }> }) => (
-    <div data-testid="canvas-nodes">
-      {nodes.map((node) => (
-        <button key={node.id} aria-label={`编辑 ${node.id}`} onClick={node.data.onEditTable}>
-          {node.id}
-        </button>
-      ))}
-    </div>
-  ),
+  ReactFlow: ({
+    nodes,
+    onMoveEnd,
+  }: {
+    nodes: Array<{ id: string; data: { onEditTable?: () => void } }>;
+    onMoveEnd?: typeof flowEvents.moveEnd;
+  }) => {
+    flowEvents.moveEnd = onMoveEnd;
+    return (
+      <div data-testid="canvas-nodes">
+        {nodes.map((node) => (
+          <button key={node.id} aria-label={`编辑 ${node.id}`} onClick={node.data.onEditTable}>
+            {node.id}
+          </button>
+        ))}
+      </div>
+    );
+  },
 }));
 vi.mock('@shenbi/editor-ui', () => ({
   TooltipButton: ({
@@ -114,20 +131,26 @@ function loaded(doc: DatabaseERDocument, fileId = 'file'): DatabaseResourceDraft
       draft: snapshot,
       metadata: snapshot,
       physical: snapshot,
+      physicalDrift: computePhysicalDrift(snapshot, snapshot),
     }),
   };
 }
 function context(
   doc: DatabaseERDocument,
-  execute: ReturnType<typeof vi.fn>,
+  execute: ReturnType<typeof vi.fn> | undefined,
   fileId = 'file',
 ): CanvasRendererRenderContext {
   return {
     file: { id: fileId, name: doc.name, type: 'db' },
     content: doc,
-    environment: {
-      pluginContext: { commands: { execute }, notifications: { warning: vi.fn(), error: vi.fn() } },
-    },
+    environment: execute
+      ? {
+          pluginContext: {
+            commands: { execute },
+            notifications: { warning: vi.fn(), error: vi.fn() },
+          },
+        }
+      : {},
     surface: {},
     canvasHost: { selection: {}, editing: {}, overlay: {}, interaction: {} },
     document: { markDirty: vi.fn(), replaceDocument: vi.fn(), reportUndoRedoState: vi.fn() },
@@ -142,6 +165,19 @@ function deferred<T>() {
   });
   return { promise, resolve, reject };
 }
+
+async function waitForUsersTable() {
+  // Resource hydration deliberately yields to paint before and after its read.
+  // Wait for its result before querying controls in the full canvas.
+  await act(waitForErCanvasPaint);
+  await waitFor(() => {
+    expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined();
+    expect(screen.queryByText('正在加载数据库结构')).not.toBeInTheDocument();
+  });
+  return findVisibleButton('编辑 users');
+}
+
+const designPanel = () => within(screen.getByTestId('host-bottom-panel'));
 
 function seedNewTableDesign() {
   const source: DatabaseERDocument = {
@@ -182,6 +218,10 @@ function seedNewTableDesign() {
     },
     metadata: { id: 'resource', name: initial.name, tables: [] },
     physical: { id: 'resource', name: initial.name, tables: [] },
+    physicalDrift: computePhysicalDrift(
+      { id: 'resource', name: initial.name, tables: [] },
+      { tables: [] },
+    ),
   });
   useDatabaseErStore.getState().setDocument('file', initial);
   useDatabaseErStore.getState().setSelectedGroup('file', 'business');
@@ -212,6 +252,10 @@ function seedMissingSharedDraft() {
     draft: { id: 'resource', name: initial.name, tables: [] },
     metadata: { id: 'resource', name: initial.name, tables: [] },
     physical: { id: 'resource', name: initial.name, tables: [] },
+    physicalDrift: computePhysicalDrift(
+      { id: 'resource', name: initial.name, tables: [] },
+      { tables: [] },
+    ),
   });
   useDatabaseErStore.getState().setDocument('file', initial);
   useDatabaseErStore.getState().setCompareResult(
@@ -225,6 +269,7 @@ function seedMissingSharedDraft() {
   return { initial, bundle, opened };
 }
 beforeEach(() => {
+  flowEvents.moveEnd = undefined;
   useDatabaseErStore.setState({
     activeDatabaseId: undefined,
     documentsByFileId: {},
@@ -238,6 +283,586 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ER canvas startup feedback', () => {
+  it('retains a recovered design pan when hydrated source values do not round-trip through normalization', async () => {
+    const { initial: base } = seedNewTableDesign();
+    const initial: DatabaseERDocument = {
+      ...base,
+      docId: 'recovered-design-file',
+      name: '表结构设计（恢复副本）',
+      localRevision: 17,
+    };
+    // Shared-schema reads preserve source field order, explicit false values and extensions.
+    const columns = [
+      { name: 'ID', type: 'identity', isPrimaryKey: true, notNull: true },
+      {
+        name: 'TITLE',
+        type: 'string',
+        comment: '字段注释',
+        label: '中文标题',
+        fieldType: 'string',
+        isPrimaryKey: false,
+        isForeignKey: false,
+        autoIncrement: false,
+        propertyName: 'title',
+        defaultValue: '',
+        dictCode: 'TITLE_KIND',
+        raw: { columnName: 'TITLE', fieldLabelName: '中文标题' },
+      },
+      { name: 'EMPTY_LABEL', type: 'string', label: '', comment: '', notNull: false },
+    ];
+    const hydrated: DatabaseERDocument = {
+      ...initial,
+      nodes: initial.nodes.map((node) => ({ ...node, data: { ...node.data, columns } })),
+    };
+    const opened = loaded(hydrated);
+    useDatabaseErStore.getState().setDocument('file', initial);
+    const execute = vi.fn((command: string) =>
+      command === 'locode.database.openResourceDraft' ? opened : undefined,
+    );
+    const renderContext = {
+      ...context(initial, execute),
+      content: serializeDesignDocument(initial),
+    };
+    const view = render(<ERCanvasRenderer context={renderContext} />);
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().documentsByFileId.file?.nodes[0]?.data.columns).toEqual(
+        columns,
+      ),
+    );
+    const viewport = { x: 245.794, y: 190.336, zoom: 0.83 };
+    act(() => flowEvents.moveEnd!(new MouseEvent('mouseup'), viewport));
+    const echo = vi.mocked(renderContext.document!.replaceDocument!).mock.calls.at(-1)![0];
+    const persisted = echo as ReturnType<typeof serializeDesignDocument>;
+    expect(persisted.graph.viewport).toEqual(viewport);
+    expect((persisted.tables[0]!.sources.draft as { columns: unknown[] }).columns).toEqual(columns);
+    expect(JSON.stringify(serializeDesignDocument(normalizeDatabaseDocument(echo)))).not.toBe(
+      JSON.stringify(echo),
+    );
+    view.rerender(
+      <ERCanvasRenderer
+        context={{ ...renderContext, content: JSON.parse(JSON.stringify(echo)) }}
+      />,
+    );
+    await act(waitForErCanvasPaint);
+    expect(
+      execute.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft'),
+    ).toHaveLength(1);
+    expect(useDatabaseErStore.getState().documentsByFileId.file).toMatchObject({
+      docId: 'recovered-design-file',
+      localRevision: 17,
+      viewport,
+    });
+    expect(useDatabaseErStore.getState().documentsByFileId.file?.nodes[0]?.data.columns).toEqual(
+      columns,
+    );
+    expect(renderContext.document!.markDirty).not.toHaveBeenCalled();
+
+    const external = {
+      ...persisted,
+      graph: { ...persisted.graph, viewport: { x: 90, y: 130, zoom: 0.75 } },
+    };
+    view.rerender(<ERCanvasRenderer context={{ ...renderContext, content: external }} />);
+    await waitFor(() =>
+      expect(
+        execute.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft'),
+      ).toHaveLength(2),
+    );
+    expect(
+      execute.mock.calls.some(([command]) => command === 'locode.database.enqueueDiffScan'),
+    ).toBe(false);
+  });
+
+  it('ignores its viewport echo while still refreshing different external design content', async () => {
+    const { initial, bundle } = seedNewTableDesign();
+    const cachedComparison = useDatabaseErStore.getState().compareResultsByFileId.file;
+    const opened = { ...loaded(initial), schemaBundle: bundle };
+    const execute = vi.fn((command: string) =>
+      command === 'locode.database.openResourceDraft' ? opened : undefined,
+    );
+    const renderContext = context(initial, execute);
+    const view = render(<ERCanvasRenderer context={renderContext} />);
+    await waitForUsersTable();
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().compareResultsByFileId.file).not.toBe(cachedComparison),
+    );
+    const viewport = { x: 90, y: 239.64577039274926, zoom: 0.68202416918429 };
+    act(() => flowEvents.moveEnd!(new MouseEvent('mouseup'), viewport));
+    const echo = vi.mocked(renderContext.document!.replaceDocument!).mock.calls.at(-1)![0];
+    expect(echo).toMatchObject({ graph: { viewport } });
+    view.rerender(<ERCanvasRenderer context={{ ...renderContext, content: echo }} />);
+    await act(waitForErCanvasPaint);
+    expect(
+      execute.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft'),
+    ).toHaveLength(1);
+    expect(useDatabaseErStore.getState().documentsByFileId.file!.viewport).toEqual(viewport);
+    const external = {
+      ...(echo as Record<string, unknown>),
+      graph: {
+        ...(echo as { graph: Record<string, unknown> }).graph,
+        viewport: { x: 120, y: 300, zoom: 0.75 },
+      },
+    };
+    view.rerender(<ERCanvasRenderer context={{ ...renderContext, content: external }} />);
+    await waitFor(() =>
+      expect(
+        execute.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft'),
+      ).toHaveLength(2),
+    );
+    expect(
+      execute.mock.calls.some(([command]) => command === 'locode.database.enqueueDiffScan'),
+    ).toBe(false);
+  });
+
+  it.each(['scan', 'cache'] as const)(
+    'preserves the comparison after a failed Diff %s and retries only the original scan',
+    async (failure) => {
+      const doc = {
+        ...document(),
+        resources: [{ resourceId: 'resource', resourceName: '数据库' }],
+      };
+      const opened = loaded(doc);
+      let scanCount = 0;
+      let cacheCount = 0;
+      const execute = vi.fn((command: string) => {
+        if (command === 'locode.database.openResourceDraft') return opened;
+        if (command === 'locode.database.enqueueDiffScan') {
+          if (++scanCount === 1 && failure === 'scan') throw new Error('扫描连接超时');
+          return { status: 'success', message: 'ok' };
+        }
+        if (command === 'locode.database.readCachedSchemaBundle') {
+          if (++cacheCount === 1 && failure === 'cache') throw new Error('比较结果读取失败');
+          return opened.schemaBundle;
+        }
+        return undefined;
+      });
+      render(<ERCanvasRenderer context={context(doc, execute)} />);
+      await waitForUsersTable();
+      await waitFor(() =>
+        expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined(),
+      );
+      const before = useDatabaseErStore.getState().compareResultsByFileId.file;
+      fireEvent.click(getVisibleButton('Diff'));
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        failure === 'scan' ? '扫描连接超时' : '比较结果读取失败',
+      );
+      expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBe(before);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(scanCount).toBe(1);
+      fireEvent.click(screen.getByRole('button', { name: '重试' }));
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      expect(scanCount).toBe(2);
+      expect(
+        execute.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft'),
+      ).toHaveLength(1);
+      const scans = execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.enqueueDiffScan',
+      );
+      expect(scans[1]).toEqual(scans[0]);
+      expect(screen.getByTestId('canvas-nodes')).toHaveTextContent('users');
+    },
+  );
+
+  it.each(['before', 'after'] as const)(
+    'keeps an in-flight Diff authoritative when its member refresh finishes %s the scan',
+    async (memberFinishes) => {
+      const doc = {
+        ...document(),
+        resources: [{ resourceId: 'resource', resourceName: '数据库' }],
+      };
+      const opened = loaded(doc);
+      const scan = deferred<{ status: string; message: string }>();
+      const member = deferred<DatabaseResourceDraftOpenResult>();
+      const incomplete = createDatabaseSchemaBundle({
+        ...opened.schemaBundle!,
+        physical: {
+          ...opened.schemaBundle!.physical,
+          tables: [
+            ...opened.schemaBundle!.physical.tables,
+            { id: 'outside', tableName: 'OUTSIDE', columns: [], readStatus: 'incomplete' },
+          ],
+        },
+      });
+      let reads = 0;
+      const execute = vi.fn((command: string) => {
+        if (command === 'locode.database.openResourceDraft')
+          return ++reads === 1 ? opened : member.promise;
+        if (command === 'locode.database.enqueueDiffScan') return scan.promise;
+        if (command === 'locode.database.readCachedSchemaBundle') return incomplete;
+        return undefined;
+      });
+      render(<ERCanvasRenderer context={context(doc, execute)} />);
+      await waitForUsersTable();
+      const before = useDatabaseErStore.getState().compareResultsByFileId.file;
+      fireEvent.click(getVisibleButton('Diff'));
+      await waitFor(() =>
+        expect(execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', expect.anything()),
+      );
+      fireEvent(window, new Event('focus'));
+      await waitFor(() => expect(reads).toBe(2));
+      if (memberFinishes === 'before') {
+        await act(async () => member.resolve({ ...opened, scanError: '成员读取失败' }));
+        expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBe(before);
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      }
+      await act(async () => scan.resolve({ status: 'success', message: 'ok' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('OUTSIDE');
+      const comparison = useDatabaseErStore.getState().compareResultsByFileId.file;
+      expect(comparison).not.toBe(before);
+      if (memberFinishes === 'after')
+        await act(async () => member.resolve({ ...opened, scanError: '过期成员读取失败' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('OUTSIDE');
+      expect(screen.getByRole('alert')).not.toHaveTextContent('成员读取失败');
+      expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBe(comparison);
+      expect(reads).toBe(2);
+      expect(
+        execute.mock.calls.filter(([command]) => command === 'locode.database.enqueueDiffScan'),
+      ).toHaveLength(1);
+      expect(screen.getByTestId('canvas-nodes')).toHaveTextContent('users');
+    },
+  );
+
+  it.each(['scan error', 'incomplete result'] as const)(
+    'retains the original Diff retry scope after a passive member refresh: %s',
+    async (failure) => {
+      const doc = {
+        ...document(),
+        resources: [{ resourceId: 'resource', resourceName: '数据库' }],
+      };
+      const opened = loaded(doc);
+      const incomplete = createDatabaseSchemaBundle({
+        ...opened.schemaBundle!,
+        physical: { ...opened.schemaBundle!.physical, readStatus: 'incomplete' },
+      });
+      let scans = 0;
+      let reads = 0;
+      const execute = vi.fn((command: string) => {
+        if (command === 'locode.database.openResourceDraft') {
+          ++reads;
+          return opened;
+        }
+        if (command === 'locode.database.enqueueDiffScan') {
+          if (++scans === 1 && failure === 'scan error') throw new Error('全库扫描失败');
+          return { status: 'success', message: 'ok' };
+        }
+        if (command === 'locode.database.readCachedSchemaBundle')
+          return scans === 1 ? incomplete : opened.schemaBundle;
+        return undefined;
+      });
+      render(<ERCanvasRenderer context={context(doc, execute)} />);
+      await waitForUsersTable();
+      fireEvent.click(getVisibleButton('Diff'));
+      const warning = (await screen.findByRole('alert')).textContent;
+      const comparison = useDatabaseErStore.getState().compareResultsByFileId.file;
+      fireEvent(window, new Event('focus'));
+      await waitFor(() => expect(reads).toBe(2));
+      await act(waitForErCanvasPaint);
+      expect(screen.getByRole('alert').textContent).toBe(warning);
+      await waitFor(() =>
+        expect(useDatabaseErStore.getState().compareResultsByFileId.file).not.toBe(comparison),
+      );
+      expect(scans).toBe(1);
+      fireEvent.click(screen.getByRole('button', { name: '重试' }));
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      expect(scans).toBe(2);
+      expect(reads).toBe(2);
+      const requests = execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.enqueueDiffScan',
+      );
+      expect(requests).toEqual([
+        [
+          'locode.database.enqueueDiffScan',
+          { fileId: 'file', resourceIds: ['resource'], force: true },
+        ],
+        [
+          'locode.database.enqueueDiffScan',
+          { fileId: 'file', resourceIds: ['resource'], force: true },
+        ],
+      ]);
+      // A new member read after successful verification belongs to members again.
+      const recovered = useDatabaseErStore.getState().compareResultsByFileId.file;
+      fireEvent(window, new Event('focus'));
+      await waitFor(() => expect(reads).toBe(3));
+      await act(waitForErCanvasPaint);
+      await waitFor(() =>
+        expect(useDatabaseErStore.getState().compareResultsByFileId.file).not.toBe(recovered),
+      );
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(scans).toBe(2);
+    },
+  );
+
+  it('refreshes a revealed draft after a failed Diff without losing its retry scope or dirty layout', async () => {
+    const doc = {
+      ...document(),
+      resources: [{ resourceId: 'resource', resourceName: '数据库' }],
+    };
+    doc.nodes[0]!.position = { x: 555, y: 666 };
+    const opened = loaded(doc);
+    const updated = loaded(doc);
+    updated.schemaBundle!.draft.tables[0]!.draftFingerprint = 'external-save-fingerprint';
+    let reads = 0;
+    let scans = 0;
+    const execute = vi.fn((command: string) => {
+      if (command === 'locode.database.openResourceDraft') return ++reads === 1 ? opened : updated;
+      if (command === 'locode.database.enqueueDiffScan') {
+        if (++scans === 1) throw new Error('原范围扫描失败');
+        return { status: 'success', message: 'ok' };
+      }
+      if (command === 'locode.database.readCachedSchemaBundle') return updated.schemaBundle;
+      return undefined;
+    });
+    const renderContext = context(doc, execute);
+    renderContext.file.isDirty = true;
+    const runtimeReady = vi.fn<(runtime: CanvasRendererHostRuntime | null) => void>();
+    renderContext.canvasHost.interaction.onRuntimeReady = runtimeReady;
+    render(<ERCanvasRenderer context={renderContext} />);
+    await waitForUsersTable();
+    fireEvent.click(getVisibleButton('Diff'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('原范围扫描失败');
+    const runtime = runtimeReady.mock.calls
+      .map(([value]) => value)
+      .filter((value): value is CanvasRendererHostRuntime => value !== null)
+      .at(-1)!;
+    await act(async () => {
+      await runtime.revealTarget!({ kind: 'database-table', tableName: 'users' });
+    });
+    expect(reads).toBe(2);
+    expect(scans).toBe(1);
+    expect(
+      useDatabaseErStore.getState().compareResultsByFileId.file!.draftSnapshot.tables[0]
+        ?.draftFingerprint,
+    ).toBe('external-save-fingerprint');
+    expect(screen.getByRole('alert')).toHaveTextContent('原范围扫描失败');
+    expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes[0]!.position).toEqual({
+      x: 555,
+      y: 666,
+    });
+    expect(renderContext.document!.markDirty).not.toHaveBeenCalledWith(false);
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(reads).toBe(2);
+    expect(scans).toBe(2);
+    const requests = execute.mock.calls.filter(
+      ([command]) => command === 'locode.database.enqueueDiffScan',
+    );
+    expect(requests[1]).toEqual(requests[0]);
+  });
+
+  it('discards an old Diff after switching away and reopening the same file', async () => {
+    const first = document();
+    const second = { ...document('第二个库'), id: 'second' };
+    const pending = deferred<{ status: string; message: string }>();
+    const execute = vi.fn((command: string, args?: { fileId: string }) => {
+      if (command === 'locode.database.openResourceDraft')
+        return loaded(args?.fileId === 'second' ? second : first, args?.fileId);
+      if (command === 'locode.database.enqueueDiffScan') return pending.promise;
+      return undefined;
+    });
+    const view = render(<ERCanvasRenderer context={context(first, execute)} />);
+    await waitForUsersTable();
+    fireEvent.click(getVisibleButton('Diff'));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', expect.anything()),
+    );
+    view.rerender(<ERCanvasRenderer context={context(second, execute, 'second')} />);
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().compareResultsByFileId.second).toBeDefined(),
+    );
+    view.rerender(<ERCanvasRenderer context={context(first, execute)} />);
+    await waitFor(() =>
+      expect(
+        execute.mock.calls.filter(
+          ([command, args]) =>
+            command === 'locode.database.openResourceDraft' && args?.fileId === 'file',
+        ),
+      ).toHaveLength(2),
+    );
+    await act(waitForErCanvasPaint);
+    const comparison = useDatabaseErStore.getState().compareResultsByFileId.file;
+    await act(async () => pending.resolve({ status: 'success', message: 'old result' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBe(comparison);
+    expect(
+      execute.mock.calls.some(([command]) => command === 'locode.database.readCachedSchemaBundle'),
+    ).toBe(false);
+  });
+
+  it('ignores a late Diff failure after another design has loaded', async () => {
+    const first = document();
+    const second = { ...document('第二个库'), id: 'second' };
+    const pending = deferred<{ status: string; message: string }>();
+    const execute = vi.fn((command: string, args?: { fileId: string }) => {
+      if (command === 'locode.database.openResourceDraft')
+        return loaded(args?.fileId === 'second' ? second : first, args?.fileId);
+      if (command === 'locode.database.enqueueDiffScan') return pending.promise;
+      return undefined;
+    });
+    const view = render(<ERCanvasRenderer context={context(first, execute)} />);
+    await waitForUsersTable();
+    fireEvent.click(getVisibleButton('Diff'));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', expect.anything()),
+    );
+    view.rerender(<ERCanvasRenderer context={context(second, execute, 'second')} />);
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().compareResultsByFileId.second).toBeDefined(),
+    );
+    const comparison = useDatabaseErStore.getState().compareResultsByFileId.second;
+    await act(async () => pending.reject(new Error('旧设计扫描超时')));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(useDatabaseErStore.getState().compareResultsByFileId.second).toBe(comparison);
+  });
+
+  it('does not start a stale scan when switching designs during the Diff member read', async () => {
+    const first = {
+      ...document(),
+      docId: 'first-design',
+      resources: [{ resourceId: 'resource', resourceName: '数据库' }],
+    };
+    delete first.locodeResource;
+    const pending = deferred<DatabaseResourceDraftOpenResult>();
+    let reads = 0;
+    const second = { ...document('第二个库'), id: 'second' };
+    const execute = vi.fn((command: string, args?: { fileId: string }) => {
+      if (command !== 'locode.database.openResourceDraft') return undefined;
+      if (args?.fileId === 'second') return loaded(second, 'second');
+      return ++reads === 1 ? loaded(first) : pending.promise;
+    });
+    const view = render(<ERCanvasRenderer context={context(first, execute)} />);
+    await act(waitForErCanvasPaint);
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined(),
+    );
+    fireEvent.click(getVisibleButton('Diff'));
+    await waitFor(() => expect(reads).toBe(2));
+    view.rerender(<ERCanvasRenderer context={context(second, execute, 'second')} />);
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().compareResultsByFileId.second).toBeDefined(),
+    );
+    const comparison = useDatabaseErStore.getState().compareResultsByFileId.second;
+    await act(async () => pending.resolve(loaded(first)));
+    expect(
+      execute.mock.calls.some(([command]) => command === 'locode.database.enqueueDiffScan'),
+    ).toBe(false);
+    expect(useDatabaseErStore.getState().compareResultsByFileId.second).toBe(comparison);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps the original single-resource retry scope after the current design adds a resource', async () => {
+    const doc = document();
+    const opened = loaded(doc);
+    let scans = 0;
+    const execute = vi.fn((command: string) => {
+      if (command === 'locode.database.openResourceDraft') return opened;
+      if (command === 'locode.database.enqueueDiffScan') {
+        if (++scans === 1) throw new Error('扫描超时');
+        return { status: 'success', message: 'ok' };
+      }
+      if (command === 'locode.database.readCachedSchemaBundle') return opened.schemaBundle;
+      return undefined;
+    });
+    render(<ERCanvasRenderer context={context(doc, execute)} />);
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined(),
+    );
+    fireEvent.click(getVisibleButton('Diff'));
+    await screen.findByRole('alert');
+    act(() => {
+      const current = useDatabaseErStore.getState().documentsByFileId.file!;
+      useDatabaseErStore.getState().setDocument('file', {
+        ...current,
+        resources: [
+          { resourceId: 'resource', resourceName: '原数据库' },
+          { resourceId: 'added', resourceName: '新增数据库' },
+        ],
+      });
+    });
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith('locode.database.readCachedSchemaBundle', {
+        fileId: 'file',
+        resourceIds: ['resource'],
+      }),
+    );
+    expect(scans).toBe(2);
+    expect(
+      execute.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft'),
+    ).toHaveLength(1);
+  });
+
+  it.each(['absent', 'command-not-found'] as const)(
+    'keeps bound documents unverified on startup and Diff when the resource bridge is %s',
+    async (bridge) => {
+      const initial = { ...document('本地 PostgreSQL'), mockResourceKey: 'local-postgresql' };
+      const execute = vi.fn((_command: string) => {
+        throw new Error('Command not found: locode.database.openResourceDraft');
+      });
+      useDatabaseErStore.getState().setDocument('file', initial);
+      render(
+        <ERCanvasRenderer context={context(initial, bridge === 'absent' ? undefined : execute)} />,
+      );
+      const assertUnverified = () => {
+        const comparison = useDatabaseErStore.getState().compareResultsByFileId.file!;
+        expect(comparison.tables[0]?.structureStatus).toBe('unverified');
+        expect(comparison.physicalDrift.source).toBe('unverified');
+        expect(comparison.metadataSnapshot.tables).toEqual([]);
+        expect(buildTableOperationRows(comparison, 'publish').some((row) => row.eligible)).toBe(
+          false,
+        );
+        expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes).toEqual(
+          normalizeDatabaseDocument(initial).nodes,
+        );
+        return comparison;
+      };
+      await waitFor(assertUnverified);
+      expect(await waitForUsersTable()).toBeInTheDocument();
+      const beforeDiff = assertUnverified();
+      await act(async () => fireEvent.click(getVisibleButton('Diff')));
+      assertUnverified();
+      expect(beforeDiff.tables[0]?.structureStatus).toBe('unverified');
+      expect(screen.getByRole('button', { name: '发布', exact: true })).toBeDisabled();
+      expect(screen.getByRole('button', { name: '反向工程', exact: true })).toBeDisabled();
+      expect(
+        execute.mock.calls.some(([command]) => command === 'locode.database.publishTable'),
+      ).toBe(false);
+    },
+  );
+
+  it.each([undefined, 'local-postgresql'])(
+    'hydrates a real resource with a preset name without resetting its graph (marker: %s)',
+    async (mockResourceKey) => {
+      const initial: DatabaseERDocument = {
+        ...document('本地 PostgreSQL'),
+        databaseType: 'postgresql',
+        ...(mockResourceKey ? { mockResourceKey } : {}),
+      };
+      const pending = deferred<DatabaseResourceDraftOpenResult>();
+      const execute = vi.fn((command: string) =>
+        command === 'locode.database.openResourceDraft' ? pending.promise : undefined,
+      );
+      useDatabaseErStore.getState().setDocument('file', initial);
+      render(<ERCanvasRenderer context={context(initial, execute)} />);
+
+      await waitFor(() =>
+        expect(execute).toHaveBeenCalledWith(
+          'locode.database.openResourceDraft',
+          expect.objectContaining({ fileId: 'file' }),
+        ),
+      );
+      expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes).toEqual(
+        normalizeDatabaseDocument(initial).nodes,
+      );
+      await act(async () => pending.resolve(loaded(initial)));
+      expect(await waitForUsersTable()).toBeInTheDocument();
+      expect(useDatabaseErStore.getState().documentsByFileId.file!.locodeResource).toEqual(
+        initial.locodeResource,
+      );
+      expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes).toHaveLength(1);
+    },
+  );
+
   it('uses fresh resource dialects for forced Diff without replacing dirty fields or layout', async () => {
     const savedComment = 'string字段类型验收；外部改类型后保存草稿';
     const columns = [
@@ -330,7 +955,7 @@ describe('ER canvas startup feedback', () => {
       expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined(),
     );
     const beforeDiff = useDatabaseErStore.getState().documentsByFileId.file!;
-    fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+    fireEvent.click(getVisibleButton('Diff'));
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', {
         fileId: 'file',
@@ -362,6 +987,10 @@ describe('ER canvas startup feedback', () => {
 
   it('missing shared draft removes only the current file reference and incident edges', async () => {
     const { initial, opened } = seedMissingSharedDraft();
+    expect(useDatabaseErStore.getState().compareResultsByFileId.file!.tables[0]).toMatchObject({
+      structureStatus: 'reference_missing',
+      hasDraftTable: false,
+    });
     initial.edges = [{ id: 'orphan-edge', source: 'users', target: 'other' }];
     useDatabaseErStore.getState().setDocument('other-file', initial);
     const execute = vi.fn((command: string) =>
@@ -369,12 +998,12 @@ describe('ER canvas startup feedback', () => {
     );
     const renderContext = context(initial, execute);
     render(<ERCanvasRenderer context={renderContext} />);
-    fireEvent.click(await screen.findByRole('button', { name: '编辑 users' }));
+    fireEvent.click(await waitForUsersTable());
     await screen.findByText('共享草稿不存在，当前表仅可查看。创建草稿后才能修改。');
     fireEvent.click(screen.getByRole('tab', { name: '属性' }));
     expect(screen.getByLabelText('中文名')).toBeDisabled();
-    expect(screen.getByRole('button', { name: '保存属性' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: '移除当前文件引用' }));
+    expect(designPanel().getByRole('button', { name: '保存属性' })).toBeDisabled();
+    fireEvent.click(designPanel().getByRole('button', { name: '移除当前文件引用' }));
     await waitFor(() =>
       expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes).toEqual([]),
     );
@@ -395,11 +1024,11 @@ describe('ER canvas startup feedback', () => {
       return undefined;
     });
     render(<ERCanvasRenderer context={context(initial, execute)} />);
-    fireEvent.click(await screen.findByRole('button', { name: '编辑 users' }));
-    fireEvent.click(await screen.findByRole('button', { name: '创建共享草稿' }));
-    expect(screen.getByRole('button', { name: '移除当前文件引用' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /创建共享草稿/ })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: /创建共享草稿/ }));
+    fireEvent.click(await waitForUsersTable());
+    fireEvent.click(await designPanel().findByRole('button', { name: '创建共享草稿' }));
+    expect(designPanel().getByRole('button', { name: '移除当前文件引用' })).toBeDisabled();
+    expect(designPanel().getByRole('button', { name: /创建共享草稿/ })).toBeDisabled();
+    fireEvent.click(designPanel().getByRole('button', { name: /创建共享草稿/ }));
     await act(async () => pending.reject(new Error('实时读取失败，没有创建')));
     await screen.findByText('实时读取失败，没有创建');
     const retained = useDatabaseErStore.getState().documentsByFileId.file!.nodes[0]!;
@@ -428,22 +1057,24 @@ describe('ER canvas startup feedback', () => {
       return undefined;
     });
     render(<ERCanvasRenderer context={context(initial, execute)} />);
-    fireEvent.click(await screen.findByRole('button', { name: '编辑 users' }));
-    fireEvent.click(await screen.findByRole('button', { name: '创建共享草稿' }));
-    fireEvent.click(screen.getByRole('button', { name: '编辑 orders' }));
-    const secondCreate = await screen.findByRole('button', { name: /创建共享草稿/ });
+    fireEvent.click(await waitForUsersTable());
+    fireEvent.click(await designPanel().findByRole('button', { name: '创建共享草稿' }));
+    fireEvent.click(getVisibleButton('编辑 orders'));
+    const secondCreate = await designPanel().findByRole('button', { name: /创建共享草稿/ });
     expect(secondCreate).toBeDisabled();
-    expect(screen.getByRole('button', { name: '移除当前文件引用' })).toBeDisabled();
+    expect(designPanel().getByRole('button', { name: '移除当前文件引用' })).toBeDisabled();
     fireEvent.click(secondCreate);
     expect(
       execute.mock.calls.filter(([command]) => command === 'locode.database.createDraftTable'),
     ).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: '编辑 users' }));
-    expect(screen.getByRole('button', { name: /创建共享草稿/ })).toBeDisabled();
+    fireEvent.click(getVisibleButton('编辑 users'));
+    expect(designPanel().getByRole('button', { name: /创建共享草稿/ })).toBeDisabled();
     await act(async () => pending.reject(new Error('创建读取未确认')));
     await screen.findByText('创建读取未确认');
-    fireEvent.click(screen.getByRole('button', { name: '编辑 orders' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: '创建共享草稿' })).toBeEnabled());
+    fireEvent.click(getVisibleButton('编辑 orders'));
+    await waitFor(() =>
+      expect(designPanel().getByRole('button', { name: '创建共享草稿' })).toBeEnabled(),
+    );
     expect(
       execute.mock.calls.filter(([command]) => command === 'locode.database.createDraftTable'),
     ).toHaveLength(1);
@@ -482,6 +1113,10 @@ describe('ER canvas startup feedback', () => {
       draft: { id: 'other-resource', name: '数据库二', tables: [] },
       metadata: { id: 'other-resource', name: '数据库二', tables: [] },
       physical: { id: 'other-resource', name: '数据库二', tables: [] },
+      physicalDrift: computePhysicalDrift(
+        { id: 'other-resource', name: '数据库二', tables: [] },
+        { tables: [] },
+      ),
     });
     const complete = aggregateResourceBundles(initial.id, initial.name, {
       resource: ownerBundle,
@@ -501,16 +1136,18 @@ describe('ER canvas startup feedback', () => {
       return undefined;
     });
     render(<ERCanvasRenderer context={context(initial, execute)} />);
-    fireEvent.click(await screen.findByRole('button', { name: '编辑 users' }));
-    const create = await screen.findByRole('button', { name: '创建共享草稿' });
+    fireEvent.click(await waitForUsersTable());
+    const create = await designPanel().findByRole('button', { name: '创建共享草稿' });
     expect(create).toBeDisabled();
-    expect(screen.getByRole('button', { name: '移除当前文件引用' })).toBeEnabled();
+    expect(designPanel().getByRole('button', { name: '移除当前文件引用' })).toBeEnabled();
     fireEvent.click(create);
     expect(
       execute.mock.calls.some(([command]) => command === 'locode.database.createDraftTable'),
     ).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: '编辑 other-users' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: '创建共享草稿' })).toBeEnabled());
+    fireEvent.click(getVisibleButton('编辑 other-users'));
+    await waitFor(() =>
+      expect(designPanel().getByRole('button', { name: '创建共享草稿' })).toBeEnabled(),
+    );
     expect(
       useDatabaseErStore.getState().documentsByFileId.file!.nodes.map((item) => item.id),
     ).toEqual(['users', 'other-users']);
@@ -548,8 +1185,8 @@ describe('ER canvas startup feedback', () => {
       return undefined;
     });
     render(<ERCanvasRenderer context={context(initial, execute)} />);
-    fireEvent.click(await screen.findByRole('button', { name: '编辑 users' }));
-    fireEvent.click(await screen.findByRole('button', { name: '创建共享草稿' }));
+    fireEvent.click(await waitForUsersTable());
+    fireEvent.click(await designPanel().findByRole('button', { name: '创建共享草稿' }));
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: '创建共享草稿' })).not.toBeInTheDocument(),
     );
@@ -583,7 +1220,7 @@ describe('ER canvas startup feedback', () => {
     fireEvent.click(screen.getByRole('tab', { name: '属性' }));
     expect(screen.getByLabelText('中文名')).toBeEnabled();
     fireEvent.change(screen.getByLabelText('中文名'), { target: { value: '创建后修改' } });
-    fireEvent.click(screen.getByRole('button', { name: '保存属性' }));
+    fireEvent.click(designPanel().getByRole('button', { name: '保存属性' }));
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(
         'locode.database.saveTableProperties',
@@ -889,18 +1526,23 @@ describe('ER canvas startup feedback', () => {
         ),
       );
       await waitFor(() => expect(renderContext.document!.replaceDocument).toHaveBeenCalled());
-      await waitFor(() =>
-        expect(
-          execute.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft')
-            .length,
-        ).toBeGreaterThan(1),
-      );
+      await act(waitForErCanvasPaint);
+      expect(
+        execute.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft'),
+      ).toHaveLength(1);
       await waitFor(() => expect(screen.queryByText('正在加载数据库结构')).not.toBeInTheDocument());
       await act(waitForErCanvasPaint);
       expect(
         parseLocodeDatabaseModuleTableDesignContent(files.get('file')!.content)!.resources,
       ).toHaveLength(predeclared ? 2 : 1);
       const beforeFocus = useDatabaseErStore.getState().documentsByFileId.file!;
+      const comparedBeforeFocus = useDatabaseErStore.getState().compareResultsByFileId.file!;
+      expect(
+        comparedBeforeFocus.tables.find((table) => table.resourceId === 'resource-2'),
+      ).toMatchObject({ draftTableId: 'shared-second-users', structureStatus: 'draft_new' });
+      expect(
+        comparedBeforeFocus.draftSnapshot.tables.find((table) => table.resourceId === 'resource-2'),
+      ).toMatchObject({ id: 'shared-second-users', draftFingerprint: 'second-start' });
       expect(
         beforeFocus.nodes.map((node) => ({
           id: node.id,
@@ -952,7 +1594,7 @@ describe('ER canvas startup feedback', () => {
       const secondNode = beforeFocus.nodes.find((node) => node.data.resourceId === 'resource-2')!;
       fireEvent.click(screen.getByRole('button', { name: `编辑 ${secondNode.id}`, exact: true }));
       expect(await screen.findByRole('button', { name: '发布', exact: true })).not.toBeDisabled();
-      fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+      fireEvent.click(getVisibleButton('新增字段'));
       expect(await screen.findByDisplayValue('NEW_COLUMN')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: '保存', exact: true })).not.toBeDisabled();
       fireEvent.click(screen.getByRole('button', { name: '保存', exact: true }));

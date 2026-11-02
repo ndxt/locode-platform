@@ -9,7 +9,7 @@ async function stageFixture(uncertain = false) {
   const payload = [
     {
       input: {
-        fileType: 'page' as const,
+        docType: 'page' as const,
         fileId: 'page1',
         content: {
           id: 'page1',

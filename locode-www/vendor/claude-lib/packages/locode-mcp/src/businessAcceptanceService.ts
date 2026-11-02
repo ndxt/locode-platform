@@ -68,7 +68,7 @@ export class LocodeBusinessAcceptanceService {
       (result) =>
         artifactPublicationEvidenceSourceId(
           result.fileId,
-          result.fileType,
+          result.docType,
           result.status?.publishedDigest ?? '',
         ),
       (binding, receipt, result) => artifactPublicationEvidence(binding, receipt, reviewed, result),
@@ -103,7 +103,7 @@ export class LocodeBusinessAcceptanceService {
       (result) =>
         artifactPublicationEvidenceSourceId(
           result.fileId,
-          result.fileType,
+          result.docType,
           result.status?.publishedDigest ?? '',
         ),
       (binding, receipt, result) => artifactPublicationEvidence(binding, receipt, reviewed, result),

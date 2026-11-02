@@ -17,7 +17,9 @@ public final class TableBaselineReader {
         JSONObject result = new JSONObject();
         result.put("version", 1); result.put("catalog", catalog); result.put("schema", schema);
         result.put("tableType", tableType);
-        result.put("indexes", "V".equals(tableType) ? new JSONArray() : indexes(connection, catalog, schema, table, product));
+        JSONArray primaryKeys = "V".equals(tableType) ? new JSONArray() : primaryKeys(connection, catalog, schema, table);
+        result.put("primaryKeys", primaryKeys);
+        result.put("indexes", "V".equals(tableType) ? new JSONArray() : indexes(connection, catalog, schema, table, product, primaryKeys));
         result.put("viewSql", "V".equals(tableType) ? viewSql(connection, catalog, schema, table, product) : null);
         return result;
     }
@@ -25,10 +27,18 @@ public final class TableBaselineReader {
     /** Table presence and kind for a single table: "T", "V", or null when absent. */
     public static String tableType(Connection connection, String schema, String table) throws SQLException {
         try (ResultSet rs = connection.getMetaData().getTables(connection.getCatalog(), schema, table, new String[]{"TABLE", "VIEW"})) {
-            // H2 2.3.x reports plain tables as BASE TABLE; anything that is not a view is a table.
-            if (rs.next()) return "VIEW".equalsIgnoreCase(rs.getString("TABLE_TYPE")) ? "V" : "T";
+            if (rs.next()) return tableType(rs.getString("TABLE_TYPE"));
         }
         return null;
+    }
+
+    /** JDBC table kinds and the canonical domain kinds; unknown kinds are not ordinary tables. */
+    public static String tableType(String nativeType) {
+        return switch (TableStructureState.key(nativeType)) {
+            case "T", "TABLE", "BASE TABLE" -> "T";
+            case "V", "VIEW" -> "V";
+            default -> throw new IllegalArgumentException("Unsupported native table type");
+        };
     }
 
     /** JDBC visibility alone is not proof of absence; permission errors preserve metadata. */
@@ -49,13 +59,29 @@ public final class TableBaselineReader {
         throw new SQLException("Table exists but JDBC metadata is incomplete: " + table);
     }
 
-    private static JSONArray indexes(Connection c, String catalog, String schema, String table, String product) throws SQLException {
+    private static JSONArray primaryKeys(Connection c, String catalog, String schema, String table) throws SQLException {
+        TreeMap<Integer, JSONObject> keys = new TreeMap<>();
+        Set<String> columns = new HashSet<>();
+        try (ResultSet rows = c.getMetaData().getPrimaryKeys(catalog, schema, table)) {
+            while (rows.next()) {
+                String name = rows.getString("COLUMN_NAME");
+                int sequence = rows.getInt("KEY_SEQ");
+                if (rows.wasNull() || sequence <= 0 || name == null || name.isBlank()
+                        || !columns.add(TableStructureState.key(name)) || keys.containsKey(sequence))
+                    throw new SQLException("Primary-key sequence is incomplete: " + table);
+                keys.put(sequence, JSONObject.of("columnName", name, "sequence", sequence, "name", rows.getString("PK_NAME")));
+            }
+        }
+        for (int sequence = 1; sequence <= keys.size(); sequence++)
+            if (!keys.containsKey(sequence)) throw new SQLException("Primary-key sequence is incomplete: " + table);
+        return new JSONArray(keys.values());
+    }
+
+    private static JSONArray indexes(Connection c, String catalog, String schema, String table, String product, JSONArray primaryKeys) throws SQLException {
         Map<String, JSONObject> indexes = new TreeMap<>();
         Map<String, TreeMap<Integer,String>> fields = new HashMap<>();
         Set<String> primaryNames = new HashSet<>();
-        try (ResultSet r = c.getMetaData().getPrimaryKeys(catalog, schema, table)) {
-            while (r.next()) primaryNames.add(TableStructureState.key(r.getString("PK_NAME")));
-        }
+        for (Object value : primaryKeys) primaryNames.add(TableStructureState.key(((JSONObject) value).getString("name")));
         try (ResultSet r = c.getMetaData().getIndexInfo(catalog, schema, table, false, false)) {
             while (r.next()) {
                 if (r.getShort("TYPE") == DatabaseMetaData.tableIndexStatistic) continue;

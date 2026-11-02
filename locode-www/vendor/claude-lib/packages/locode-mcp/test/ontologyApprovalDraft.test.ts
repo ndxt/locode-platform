@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateGatewayApiStaticDocument } from '@shenbi/schema';
+import { createRequire } from 'node:module';
 import { generateOntologyApprovalDraft } from '../src/ontologyApprovalDraft.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
@@ -8,6 +8,11 @@ import {
   LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME as APPROVAL,
   resolveLocodeToolWireName,
 } from '../src/toolDefinitions.js';
+
+// Contract regressions must inspect the current source rather than an earlier package build.
+const { validateGateway } = createRequire(import.meta.url)(
+  '../../../../../packages/schema/validation/index.ts',
+) as typeof import('../../../../../packages/schema/validation/index.js');
 
 const source = { kind: 'table', serviceId: 'db', tableId: 'table' };
 function model() {
@@ -67,8 +72,12 @@ const options = {
 
 test('approval graph is model-driven and validates against existing gateway contracts', () => {
   const result = generateOntologyApprovalDraft(model(), options);
-  const validation = validateGatewayApiStaticDocument(result.document);
-  assert.equal(validation.ok, true, JSON.stringify(validation));
+  const validation = validateGateway(result.document);
+  assert.equal(
+    validation.some((issue) => issue.level === 'error'),
+    false,
+    JSON.stringify(validation),
+  );
   const write = result.document.nodes.find((node) => node.id === 'writeState')!;
   assert.equal(write.config.runParams.targetState, 'accepted');
   assert.ok(write.config.runSql.includes('expense_record'));
@@ -76,6 +85,20 @@ test('approval graph is model-driven and validates against existing gateway cont
   assert.equal(result.runnable, false);
   assert.ok(!JSON.stringify(result).includes('oil'));
   const submit = result.document.nodes.find((node) => node.id === 'submitReview')!;
+  assert.equal(
+    result.document.edges.find((edge) => edge.target === submit.id)?.targetHandle,
+    'input',
+  );
+  assert.equal(
+    result.document.edges.find((edge) => edge.source === submit.id)?.sourceHandle,
+    'nextNodeInstIds',
+  );
+  for (const query of result.document.nodes.filter((node) => node.kind === 'flow-query')) {
+    assert.equal(
+      result.document.edges.find((edge) => edge.target === query.id)?.targetHandle,
+      'input',
+    );
+  }
   assert.deepEqual(submit.config.userCode, {
     __type__: 'variable',
     value: '__session_user.userCode',
@@ -92,7 +115,7 @@ test('approval graph is model-driven and validates against existing gateway cont
 test('fresh approval and recovery preserve guarded routes without resubmitting completed decisions', () => {
   for (const approvalResult of ['agree', 'reject'] as const) {
     const { document } = generateOntologyApprovalDraft(model(), { ...options, approvalResult });
-    assert.equal(validateGatewayApiStaticDocument(document).ok, true);
+    assert.equal(!validateGateway(document).some((issue) => issue.level === 'error'), true);
     const walk = (choices: Record<string, string>) => {
       const visited: string[] = [];
       let id = 'completedGate';
@@ -170,7 +193,7 @@ test('rejection requires stopped flow plus matching completed rejection node, no
     assert.ok(expression.includes(required));
 });
 
-test('approval tool uses reviewed server model and preserves generation evidence for both names', async () => {
+test('approval tool uses auxiliary server model and preserves generation evidence for both names', async () => {
   let reads = 0;
   const service = new LocodeArtifactService({
     applicationId: 'app',
@@ -182,13 +205,14 @@ test('approval tool uses reviewed server model and preserves generation evidence
         JSON.stringify({
           code: 0,
           data: {
-            kind: 'reviewed-design-generation-context',
+            kind: 'ontology-design-generation-context',
+            scope: { topUnit: 'tenant', applicationId: 'app', moduleId: 'm' },
+            sourceDocuments: { '': model() },
             runnable: false,
             contentHash: 'h',
             draftRevisions: { '': 1 },
             definition: {
               ...model(),
-              'x-design-review': { status: 'approved', reviewId: 'r', contentHash: 'h' },
             },
           },
         }),
@@ -200,8 +224,8 @@ test('approval tool uses reviewed server model and preserves generation evidence
     const generated = (await executeLocodeArtifactTool(service, name, {
       moduleId: 'm',
       options,
-    })) as any;
-    assert.equal(generated.designReviewId, 'r');
+    })) as Awaited<ReturnType<LocodeArtifactService['generateOntologyApproval']>>;
+    assert.equal('designReviewId' in generated, false);
     assert.equal(generated.runnable, false);
     assert.equal(generated.document.id, options.apiId);
     assert.deepEqual(generated.draftRevisions, { '': 1 });

@@ -23,11 +23,22 @@ import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.dde.utils.ApiDescription;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.page.service.PageDefineManager;
 import net.locode.platform.resource.dao.I18nMessageDao;
 import net.locode.platform.resource.dao.MetaTableDao;
 import net.locode.platform.resource.dao.TableStructDao;
+import net.locode.platform.resource.dao.DataCatalogDao;
+import net.locode.platform.resource.dao.DataDictionaryDao;
+import net.locode.platform.resource.dao.DataCheckRuleDao;
+import net.locode.platform.resource.dao.RoleFormulaDao;
+import net.locode.platform.resource.po.DataCatalog;
+import net.locode.platform.resource.po.DataDictionary;
+import net.locode.platform.system.utils.TenantBuiltinCatalogs;
+import net.locode.platform.resource.po.DataCheckRule;
+import net.locode.platform.resource.po.RoleFormula;
+import net.locode.platform.resource.service.DictionaryManager;
 import net.locode.platform.resource.po.I18nMessage;
 import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.system.dao.RoleInfoDao;
@@ -40,8 +51,10 @@ import org.springframework.stereotype.Component;
 
 import java.util.Date;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
-/** 已证明typed定义的研发态写入器；不写正式索引、业务数据库、运行对象或共享资源。 */
+/** 已证明typed定义的导入写入器；仅写草稿和明确授权覆盖的字典/规则/公式，不访问业务库或发布。 */
 @Component
 public class ProjectImportDraftWriter {
     @Autowired private ModuleInfoDao modules;
@@ -63,6 +76,46 @@ public class ProjectImportDraftWriter {
     @Autowired private ApplicationResourcesManager resourcePermissions;
     @Autowired private ProjectImportNativeTargetLoader targets;
     @Autowired private ProjectWriteGateManager gate;
+    @Autowired private DataCatalogDao catalogs;
+    @Autowired private DataDictionaryDao dictionaries;
+    @Autowired private DataCheckRuleDao rules;
+    @Autowired private RoleFormulaDao formulas;
+    @Autowired private DictionaryManager dictionaryManager;
+
+    /** A design stage may create only its owned module skeleton; runtime references are finalized by content import. */
+    public void prepareModule(ApplicationInfo application, JSONObject sourceBody, net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey target,
+                              String targetParentId, UserInfo user) {
+        if (application == null || sourceBody == null || target == null || !"module".equals(target.kind()) || user == null) throw invalid();
+        gate.requireScope(application.getApplicationId(), ProjectWriteGateManager.WriteMode.CONTENT);
+        String id = target.key().getString("moduleId"), type = sourceBody.getString("moduleType");
+        if (type == null) throw invalid();
+        ModuleInfo actual = modules.getObjectById(id);
+        if (actual != null) {
+            if (!application.getApplicationId().equals(actual.getApplicationId()) || !type.equals(actual.getModuleType())) throw invalid();
+            return;
+        }
+        if (!List.of("O", "A").contains(type)) throw invalid();
+        if (targetParentId != null && !targetParentId.equals(application.getApplicationId())) {
+            ModuleInfo parent = modules.getObjectById(targetParentId);
+            if (parent == null || !application.getApplicationId().equals(parent.getApplicationId())) throw invalid();
+        }
+        JSONObject body = JSON.parseObject(sourceBody.toJSONString()); body.put("moduleId", id);
+        body.put("applicationId", application.getApplicationId()); body.put("preModuleId", targetParentId);
+        body.put("sourceId", sourceBody.getString("sourceId") == null ? sourceBody.getString("moduleId") : sourceBody.getString("sourceId"));
+        body.put("pageCode", null); body.put("moduleConfig", null);
+        save(modules, ModuleInfo.class, body, id, Decision.CREATE, user, new Date());
+    }
+
+    public void prepareDocument(ApplicationInfo application, JSONObject newBody, UserInfo user) {
+        if (application == null || newBody == null || user == null || !ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(newBody.getString("docType"))) throw invalid();
+        gate.requireScope(application.getApplicationId(), ProjectWriteGateManager.WriteMode.CONTENT);
+        ApplicationDocument document = newBody.toJavaObject(ApplicationDocument.class);
+        if (!application.getApplicationId().equals(document.getApplicationId())) throw invalid();
+        ApplicationDocument actual = documents.getDocumentById(document.getDocId());
+        if (actual != null && (!application.getApplicationId().equals(actual.getApplicationId()) || !document.getDocType().equals(actual.getDocType()))) throw invalid();
+        if (actual != null && Boolean.TRUE.equals(actual.isDeleted())) documents.restoreDocument(document.getDocId());
+        documents.savePreparedDesignDocument(document, user.getUserCode());
+    }
 
     /** 在首个普通读取之前锁住本次实际写入的全局表草稿，随后proof与写入读取同一稳定目标。 */
     public void lockTableTargets(String applicationId, List<String> tableIds) {
@@ -115,7 +168,8 @@ public class ProjectImportDraftWriter {
                 ApplicationDocument document = body.toJavaObject(ApplicationDocument.class);
                 if (ApplicationDocument.isSingletonDocType(document.getDocType())) throw invalid();
                 document.setApplicationId(application.getApplicationId()); document.setDeleted(false);
-                if ("ontology".equals(document.getDocType())) document.setDocContent(cleanOntologyDraft(document.getDocContent()));
+                ApplicationDocument existing = documents.getDocumentById(document.getDocId());
+                if (existing != null && Boolean.TRUE.equals(existing.isDeleted())) documents.restoreDocument(document.getDocId());
                 documents.saveImportedDocument(document, user.getUserCode());
             }
             case "table" -> {
@@ -154,8 +208,83 @@ public class ProjectImportDraftWriter {
             case "flow-stage" -> save(flowStages, FlowStageDefine.class, body, definition.targetKey().key(), decision, user, now);
             case "flow-variable" -> save(flowVariables, FlowVariableDefine.class, body, definition.targetKey().key(), decision, user, now);
             case "i18n" -> { body.put("applicationId", application.getApplicationId()); save(messages, I18nMessage.class, body, definition.targetKey().key(), decision, user, now); }
+            case "catalog" -> {
+                DataCatalog actual = catalogs.lockCatalog(definition.targetKey().key().getString("catalogCode"));
+                JSONObject sourceCatalog = JSON.parseObject(body.toJSONString());
+                sourceCatalog.put("catalogCode", definition.sourceKey().key().getString("catalogCode"));
+                String contextTarget = ProjectImportCatalogs.tenantContextTarget(sourceCatalog, application.getTopUnit());
+                String targetCode = definition.targetKey().key().getString("catalogCode");
+                var builtin = TenantBuiltinCatalogs.find(application.getTopUnit(), targetCode);
+                if (!targetCode.equals(body.getString("catalogCode")) || contextTarget != null && !contextTarget.equals(targetCode)
+                        || builtin != null && contextTarget == null) throw invalid();
+                if (decision == Decision.CREATE) {
+                    if (actual != null || expectedTargetDigest != null || !ProjectImportCatalogs.canCreate(sourceCatalog)) throw invalid();
+                    SecurityMetadata.assertResourceAdmin(application.getTopUnit(), user.getUserCode());
+                    DataCatalog created = builtin == null ? body.toJavaObject(DataCatalog.class) : builtin.create(application.getTopUnit(), user.getUserCode());
+                    created.setTopUnit(application.getTopUnit());
+                    created.setSourceId(sourceCatalog.getString("sourceId") == null ? definition.sourceKey().key().getString("catalogCode") : sourceCatalog.getString("sourceId"));
+                    created.setCreator(user.getUserCode()); created.setCreateTime(now);
+                    created.setLastUpdator(user.getUserCode()); created.setLastUpdateTime(now);
+                    dictionaryManager.saveNewDataCatalog(created);
+                    if (builtin != null) {
+                        created.setDataDictionaries(mergeCatalogEntries(targetCode, dictionaries.listDataDictionaryForUpdate(targetCode),
+                                body.toJavaObject(DataCatalog.class).getDataDictionaries()));
+                        dictionaryManager.updateDataCatalog(created);
+                    }
+                    break;
+                }
+                if (actual == null || !actual.getCatalogCode().equals(body.getString("catalogCode")) || expectedTargetDigest == null) throw invalid();
+                if (!application.getTopUnit().equals(actual.getTopUnit())) throw invalid();
+                SecurityMetadata.assertResourceAdmin(actual.getTopUnit(), user.getUserCode());
+                if (builtin != null && (!"F".equals(actual.getCatalogStyle()) || !"L".equals(actual.getCatalogType()))) throw invalid();
+                DataCatalog replacement = builtin == null ? body.toJavaObject(DataCatalog.class) : actual;
+                if (builtin != null) replacement.setDataDictionaries(mergeCatalogEntries(targetCode, dictionaries.listDataDictionaryForUpdate(targetCode),
+                        body.toJavaObject(DataCatalog.class).getDataDictionaries()));
+                replacement.setSourceId(builtin == null ? sourceCatalog.getString("sourceId") == null ? definition.sourceKey().key().getString("catalogCode") : sourceCatalog.getString("sourceId") : actual.getSourceId());
+                replacement.setTopUnit(actual.getTopUnit());
+                replacement.setCatalogStyle(actual.getCatalogStyle());
+                replacement.setCreator(actual.getCreator()); replacement.setCreateTime(actual.getCreateTime());
+                replacement.setLastUpdator(user.getUserCode()); replacement.setLastUpdateTime(now);
+                if (replacement.getDataDictionaries() == null) replacement.setDataDictionaries(List.of());
+                dictionaryManager.updateDataCatalog(replacement);
+            }
+            case "rule" -> {
+                DataCheckRule actual = rules.getObjectById(definition.targetKey().key().getString("ruleId"));
+                if (actual == null || !actual.getRuleId().equals(body.getString("ruleId")) || expectedTargetDigest == null) throw invalid();
+                SecurityMetadata.assertResourceAdmin(actual.getTopUnit(), user.getUserCode());
+                DataCheckRule replacement = body.toJavaObject(DataCheckRule.class); replacement.setTopUnit(actual.getTopUnit());
+                replacement.setLastUpdator(user.getUserCode()); replacement.setLastUpdateTime(now); rules.updateObject(replacement);
+            }
+            case "formula" -> {
+                RoleFormula actual = formulas.getObjectById(definition.targetKey().key().getString("formulaCode"));
+                if (actual == null || !actual.getFormulaCode().equals(body.getString("formulaCode")) || expectedTargetDigest == null) throw invalid();
+                SecurityMetadata.assertResourceAdmin(actual.getTopUnit(), user.getUserCode());
+                RoleFormula replacement = body.toJavaObject(RoleFormula.class); replacement.setTopUnit(actual.getTopUnit());
+                replacement.setLastUpdator(user.getUserCode()); replacement.setLastUpdateTime(now); formulas.updateObject(replacement);
+            }
             default -> throw invalid();
         }
+    }
+
+    /** Source wins only for equal local entry codes; target-only entries and their parent links remain intact. */
+    private List<DataDictionary> mergeCatalogEntries(String catalogCode, List<DataDictionary> target, List<DataDictionary> source) {
+        Map<String, DataDictionary> merged = new LinkedHashMap<>();
+        if (target != null) for (DataDictionary entry : target) merged.put(entry.getDataCode(), entry);
+        if (source == null) throw invalid();
+        Map<String, String> renamed = new LinkedHashMap<>();
+        java.util.Set<String> incoming = new java.util.HashSet<>();
+        for (DataDictionary entry : source) {
+            if (entry == null || entry.getDataCode() == null || entry.getDataCode().isBlank() || !incoming.add(entry.getDataCode())) throw invalid();
+            // Resolve equality using the target DATA_CODE column's collation, including case-sensitive databases.
+            DataDictionary existing = dictionaries.getDataDictionaryForUpdate(catalogCode, entry.getDataCode());
+            if (existing != null && !existing.getDataCode().equals(entry.getDataCode())) {
+                merged.remove(existing.getDataCode());
+                renamed.put(existing.getDataCode(), entry.getDataCode());
+            }
+            merged.put(entry.getDataCode(), entry);
+        }
+        for (DataDictionary entry : merged.values()) if (renamed.containsKey(entry.getParentCode())) entry.setParentCode(renamed.get(entry.getParentCode()));
+        return List.copyOf(merged.values());
     }
 
     /** 缺少草稿的正式目标可首次生成草稿；现有草稿只能由明确UPDATE覆盖。 */
@@ -188,15 +317,6 @@ public class ProjectImportDraftWriter {
             if (old.containsKey("createTime")) body.put("createTime", old.get("createTime"));
         }
         T value = body.toJavaObject(type); if (existing == null) dao.saveNewObject(value); else dao.updateObject(value);
-    }
-
-    static String cleanOntologyDraft(String content) {
-        JSONObject definition = JSON.parseObject(content);
-        if (definition == null) throw invalid();
-        definition.remove("x-draft-revisions"); definition.remove("x-design-review");
-        JSONObject version = definition.getJSONObject("version");
-        if (version != null) { version.remove("number"); version.remove("baseVersion"); version.remove("baseNumber"); version.remove("baseRevision"); version.remove("publishedAt"); version.remove("publishedBy"); version.put("state", "draft"); }
-        return definition.toJSONString();
     }
 
     private static ObjectException invalid() { return new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_import_apply.domain_invalid")); }

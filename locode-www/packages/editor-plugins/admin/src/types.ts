@@ -1388,8 +1388,6 @@ export interface AdminSystemUserFilters {
   loginName: string;
   phoneNumber: string;
   unitCode: string;
-  userStation: string;
-  userRank: string;
   userTag: string;
   subUnit: boolean;
 }

@@ -18,7 +18,7 @@ function read(skill, path) {
 test('entry routing and portable guidance default unspecified new pages to PC and preserve mobile opt-in', () => {
   const instructions = readFileSync(join(skillsRoot, 'AGENTS.md'), 'utf8');
   assert.match(instructions, /未指定终端时默认生成 PC/);
-  assert.match(instructions, /fileType:"page".*surface:"page"/);
+  assert.match(instructions, /docType:"page".*surface:"page"/);
   assert.match(instructions, /不必为默认选择另行询问/);
   assert.match(instructions, /明确要求仅移动端.*locode-mobile/);
   assert.match(instructions, /明确要求双端.*独立文档 ID.*分别验收/);
@@ -85,5 +85,5 @@ test('requirements distinguish explicit source, platform default and conflicting
   assert.match(requirements, /Explicit conflicting surface choices[\s\n]+need clarification/);
   assert.match(workflow, /Do not infer mobile scope from[\s\n]+employee\/approval use cases/);
   assert.match(workflow, /If explicit sources conflict, clarify the affected output/);
-  assert.match(workflow, /verify the actual saved fileType and PageSchema surface on readback/);
+  assert.match(workflow, /verify the actual saved docType and PageSchema surface on readback/);
 });

@@ -3,6 +3,7 @@ import type { DatabaseDraftIndex } from '@shenbi/schema';
 import {
   normalizeDatabaseDraftIndexes,
   assertDatabaseDraftReadback,
+  collectDraftTableDefinitionIssues,
   DATABASE_FIELD_TYPES,
 } from '@shenbi/schema';
 import {
@@ -15,6 +16,9 @@ import {
   normalizeDatabaseIdentifier,
   aggregateResourceBundles,
   type DatabaseTablePublishPreview,
+  type DatabaseTablePublishReceipt,
+  type DatabaseTableRemovalInput,
+  type DatabaseTableRemovalPreview,
   type DatabaseTableRevertInput,
   type DatabaseTableBatchInput,
   readTableBusinessProperties,
@@ -64,7 +68,11 @@ import {
   type MetadataColumnReferenceBehavior,
   type MetadataColumnReferenceType,
 } from '@shenbi/schema';
-import { resolveLocodeRequestTimeoutMs, type LocodeApiClient } from './client';
+import {
+  getLocodeErrorDetails,
+  resolveLocodeRequestTimeoutMs,
+  type LocodeApiClient,
+} from './client';
 import { encodeLocodeSecret } from './security';
 
 const clientIdentities = new WeakMap<LocodeApiClient, number>();
@@ -82,8 +90,12 @@ function clientCacheKey(client: LocodeApiClient, identity: string): string {
 let boundResourceCacheEpoch = 0;
 const boundResourceListInflight = new Map<string, Promise<DatabaseResourceSummary[]>>();
 const boundResourceListSuccess = new Map<string, DatabaseResourceSummary[]>();
-const metadataTableListInflight = new Map<string, Promise<LocodeDatabaseMetadataTableOption[]>>();
-const metadataTableListSuccess = new Map<string, LocodeDatabaseMetadataTableOption[]>();
+interface MetadataTableListRead {
+  tables: LocodeDatabaseMetadataTableOption[];
+  incomplete: boolean;
+}
+const metadataTableListInflight = new Map<string, Promise<MetadataTableListRead>>();
+const metadataTableListSuccess = new Map<string, MetadataTableListRead>();
 const metadataTableSchemaInflight = new Map<string, Promise<ContextValueSchema>>();
 const metadataTableSchemaSuccess = new Map<string, ContextValueSchema>();
 let metadataTableCacheEpoch = 0;
@@ -420,6 +432,30 @@ function extractList<T>(value: unknown): T[] {
   return [];
 }
 
+/** Carry the quality of the existing response; never fetch another page to complete a scan. */
+function isSchemaListIncomplete(
+  payload: unknown,
+  normalizedCount: number,
+  requestedPageSize?: number,
+): boolean {
+  const hasList =
+    Array.isArray(payload) ||
+    (isRecord(payload) &&
+      ['list', 'objList', 'records'].some((key) => Array.isArray(payload[key])));
+  if (!hasList) return true;
+  const rows = extractList<unknown>(payload);
+  if (normalizedCount !== rows.length) return true;
+  const page = isRecord(payload) ? pickRecord(payload, ['pageDesc']) : undefined;
+  const total =
+    (page && pickNumber(page, ['totalRows', 'totalCount', 'total', 'recordCount', 'rowsCount'])) ??
+    (isRecord(payload) ? pickNumber(payload, ['totalRows', 'totalCount', 'total']) : undefined);
+  if (page && (pickNumber(page, ['pageNo', 'currentPage', 'pageIndex']) ?? 1) !== 1) return true;
+  if (total !== undefined) return total !== rows.length;
+  return (
+    requestedPageSize !== undefined && requestedPageSize > 0 && rows.length >= requestedPageSize
+  );
+}
+
 function pickString(record: Record<string, unknown>, keys: string[]): string | undefined {
   for (const key of keys) {
     const value = record[key];
@@ -628,12 +664,11 @@ function normalizeColumnLength(
   return parseColumnTypeArgs(pickString(value, ['columnType', 'type', 'fieldType']))[0];
 }
 
-function normalizeSourceColumnBase(
+function readSourceColumnDefinition(
   value: Record<string, unknown>,
   source: 'physical' | 'metadata' | 'draft',
-  options: { includeBackendAliases?: boolean } = {},
+  includeBackendAliases = true,
 ) {
-  const includeBackendAliases = options.includeBackendAliases !== false;
   const name = pickString(
     value,
     includeBackendAliases ? ['columnName', 'name', 'propertyName', 'fieldName'] : ['name'],
@@ -645,6 +680,16 @@ function normalizeSourceColumnBase(
       : includeBackendAliases
         ? formatLogicalColumnType(value)
         : pickString(value, ['type']);
+  return { name, type };
+}
+
+function normalizeSourceColumnBase(
+  value: Record<string, unknown>,
+  source: 'physical' | 'metadata' | 'draft',
+  options: { includeBackendAliases?: boolean } = {},
+) {
+  const includeBackendAliases = options.includeBackendAliases !== false;
+  const { name, type } = readSourceColumnDefinition(value, source, includeBackendAliases);
   if (!name || !type) {
     return undefined;
   }
@@ -802,6 +847,9 @@ function normalizeDetailedPhysicalTable(
     id: fallback.id,
     ...readTableSupplement(value),
     tableName,
+    ...(isSchemaListIncomplete(value.columns, columns.length)
+      ? { readStatus: 'incomplete' as const }
+      : {}),
     ...(pickString(value, ['tableLabelName']) || fallback.tableLabelName
       ? { tableLabelName: pickString(value, ['tableLabelName']) ?? fallback.tableLabelName }
       : {}),
@@ -824,24 +872,24 @@ function cloneShallowPhysicalTable(table: PhysicalTableSnapshot): PhysicalTableS
   };
 }
 
-function extractTableStructColumns(value: Record<string, unknown>): unknown[] {
+function extractTableStructColumns(
+  value: Record<string, unknown>,
+): { columns: unknown[]; complete: boolean } | undefined {
   const metadataJson = pickRecord(value, ['metadataJson', 'metadata', 'tableJson']);
-  if (metadataJson) {
-    const metadataColumns = extractList<unknown>(metadataJson.columns);
-    if (metadataColumns.length > 0) {
-      return metadataColumns;
-    }
-  }
-
   const tableInfo = pickRecord(value, ['tableInfo']);
-  if (tableInfo) {
-    const tableInfoColumns = extractList<unknown>(tableInfo.columns);
-    if (tableInfoColumns.length > 0) {
-      return tableInfoColumns;
-    }
+  let emptyColumns: { columns: unknown[]; complete: boolean } | undefined;
+  for (const payload of [metadataJson?.columns, tableInfo?.columns, value.columns]) {
+    const hasList =
+      Array.isArray(payload) ||
+      (isRecord(payload) &&
+        ['list', 'objList', 'records'].some((key) => Array.isArray(payload[key])));
+    if (!hasList) continue;
+    const columns = extractList<unknown>(payload);
+    const result = { columns, complete: !isSchemaListIncomplete(payload, columns.length) };
+    if (columns.length > 0) return result;
+    emptyColumns = result;
   }
-
-  return extractList<unknown>(value.columns);
+  return emptyColumns;
 }
 
 interface TableStructListItem {
@@ -849,6 +897,7 @@ interface TableStructListItem {
   tableName: string;
   tableLabelName?: string;
   publishStatus?: DraftPublishStatus;
+  publishStatusCheckError?: string;
 }
 
 function normalizeTableStructListItem(value: unknown): TableStructListItem | null {
@@ -863,12 +912,14 @@ function normalizeTableStructListItem(value: unknown): TableStructListItem | nul
   }
   const tableLabelName = pickString(value, ['tableLabelName']);
   const publishStatus = pickString(value, ['publishStatus']);
+  const publishStatusCheckError = pickString(value, ['publishStatusCheckError']);
 
   return {
     tableId,
     tableName,
     ...(tableLabelName ? { tableLabelName } : {}),
     ...(publishStatus ? { publishStatus: publishStatus as DraftPublishStatus } : {}),
+    ...(publishStatusCheckError ? { publishStatusCheckError } : {}),
   };
 }
 
@@ -896,7 +947,24 @@ function normalizeTableStructDetail(
   }
 
   const tableId = pickString(value, ['tableId', 'id']) ?? fallback.tableId;
-  const columns = extractTableStructColumns(value)
+  const rawColumnRead = extractTableStructColumns(value);
+  const rawColumns = rawColumnRead?.columns;
+  const tableType = pickString(value, ['tableType']);
+  const definitionIssues = collectDraftTableDefinitionIssues({
+    columns: rawColumns?.map((column) =>
+      isRecord(column)
+        ? {
+            ...readSourceColumnDefinition(column, 'draft'),
+            // A property name is not evidence that the draft supplied a column code.
+            name: pickString(column, ['columnName', 'name']),
+            isPrimaryKey: pickBoolean(column, ['primaryKey', 'isPrimaryKey']),
+          }
+        : column,
+    ),
+    ...(tableType ? { tableType } : {}),
+    complete: rawColumnRead?.complete ?? false,
+  });
+  const columns = (rawColumns ?? [])
     .map((column) => normalizeDraftColumn(column))
     .filter((column): column is DraftColumnSnapshot => Boolean(column));
   const position = (() => {
@@ -912,12 +980,16 @@ function normalizeTableStructDetail(
   const publishStatus = (pickString(value, ['publishStatus']) ?? fallback.publishStatus) as
     | DraftPublishStatus
     | undefined;
+  const publishStatusCheckError = pickString(value, ['publishStatusCheckError']);
   const definition = pickRecord(value, ['metadataJson']) ?? {};
   const orm = isRecord(definition.orm) ? definition.orm : {};
 
   return {
     id: tableId,
     tableName,
+    ...(!rawColumns || columns.length !== rawColumns.length
+      ? { readStatus: 'incomplete' as const }
+      : {}),
     ...readTableBusinessProperties(orm),
     ...readTableSupplement({
       ...definition,
@@ -933,7 +1005,9 @@ function normalizeTableStructDetail(
     ...(tableComment ? { tableComment } : {}),
     position,
     columns,
+    definitionIssues,
     ...(publishStatus ? { publishStatus } : {}),
+    ...(publishStatusCheckError ? { publishStatusCheckError } : {}),
   };
 }
 
@@ -998,19 +1072,29 @@ function normalizeMetadataTableDetail(
   const tableComment = pickString(detail, ['tableComment', 'comment']);
   const accessType = pickString(detail, ['accessType']);
   const tableType = pickString(detail, ['tableType']);
+  const tableState = pickString(detail, ['tableState']);
+  const columns = extractList<unknown>(columnsPayload)
+    .map((column) => normalizeMetadataColumn(column))
+    .filter((column): column is MetadataColumnSnapshot => Boolean(column));
 
   return {
     id: tableId,
     tableName,
     ...readTableBusinessProperties(detail),
+    ...(tableState ? { tableState } : {}),
+    ...(isSchemaListIncomplete(
+      columnsPayload,
+      columns.length,
+      Array.isArray(columnsPayload) ? undefined : 500,
+    )
+      ? { readStatus: 'incomplete' as const }
+      : {}),
     ...(accessType ? { accessType } : {}),
     ...(tableType ? { tableType } : {}),
     ...(tableLabelName ? { tableLabelName } : {}),
     tableComment: tableComment ?? '',
     position: x !== undefined && y !== undefined ? { x, y } : buildPhysicalTablePosition(index),
-    columns: extractList<unknown>(columnsPayload)
-      .map((column) => normalizeMetadataColumn(column))
-      .filter((column): column is MetadataColumnSnapshot => Boolean(column)),
+    columns,
   };
 }
 
@@ -1309,6 +1393,12 @@ export interface LocodeExpressionCalculateInput {
 }
 
 export interface LocodeDatabaseResourceApi {
+  previewTableDeletion?: (
+    input: DatabaseTableRemovalInput & { applicationId: string },
+  ) => Promise<DatabaseTableRemovalPreview>;
+  deleteTableDefinition?: (
+    input: DatabaseTableRemovalInput & { applicationId: string },
+  ) => Promise<{ deleted: boolean }>;
   readDraftTableById?: (input: { tableId: string }) => Promise<
     | {
         resourceId: string;
@@ -2335,6 +2425,7 @@ function parseDraftTableDesignContent(
   const tableLabelName = pickString(value, ['tableLabelName']);
   const tableComment = pickString(value, ['tableComment']);
   const publishStatus = pickString(value, ['publishStatus']);
+  const publishStatusCheckError = pickString(value, ['publishStatusCheckError']);
   return {
     id,
     tableName,
@@ -2344,6 +2435,7 @@ function parseDraftTableDesignContent(
     ...(publishStatus === 'N' || publishStatus === 'W' || publishStatus === 'S'
       ? { publishStatus }
       : {}),
+    ...(publishStatusCheckError ? { publishStatusCheckError } : {}),
     columns: parseTableDesignColumns<DraftColumnSnapshot>(value.columns, 'draft'),
   };
 }
@@ -2771,9 +2863,17 @@ export async function listLocodeDatabaseMetadataTableOptions(
   resource: DatabaseResourceSummary,
   options?: { forceRefresh?: boolean },
 ): Promise<LocodeDatabaseMetadataTableOption[]> {
+  return (await readMetadataTableList(client, resource, options)).tables;
+}
+
+async function readMetadataTableList(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  options?: { forceRefresh?: boolean },
+): Promise<MetadataTableListRead> {
   const resourceId = resource.serviceId?.trim();
   if (!resourceId) {
-    return [];
+    return { tables: [], incomplete: true };
   }
 
   if (options?.forceRefresh) {
@@ -2783,12 +2883,13 @@ export async function listLocodeDatabaseMetadataTableOptions(
   const cacheKey = clientCacheKey(client, resourceId);
   const cached = metadataTableListSuccess.get(cacheKey);
   if (cached) {
-    return cloneMetadataTableOptionList(cached);
+    return { ...cached, tables: cloneMetadataTableOptionList(cached.tables) };
   }
 
   const inflight = metadataTableListInflight.get(cacheKey);
   if (inflight) {
-    return cloneMetadataTableOptionList(await inflight);
+    const read = await inflight;
+    return { ...read, tables: cloneMetadataTableOptionList(read.tables) };
   }
 
   const cacheVersion = getMetadataTableCacheVersion(resourceId);
@@ -2803,15 +2904,17 @@ export async function listLocodeDatabaseMetadataTableOptions(
     const tables = extractList<unknown>(payload)
       .map((table) => normalizeMetadataTableListItem(table))
       .filter((table): table is LocodeDatabaseMetadataTableOption => Boolean(table));
+    const read = { tables, incomplete: isSchemaListIncomplete(payload, tables.length) };
     if (getMetadataTableCacheVersion(resourceId) === cacheVersion) {
-      metadataTableListSuccess.set(cacheKey, tables);
+      metadataTableListSuccess.set(cacheKey, read);
     }
-    return tables;
+    return read;
   })();
 
   metadataTableListInflight.set(cacheKey, request);
   try {
-    return cloneMetadataTableOptionList(await request);
+    const read = await request;
+    return { ...read, tables: cloneMetadataTableOptionList(read.tables) };
   } finally {
     if (metadataTableListInflight.get(cacheKey) === request) {
       metadataTableListInflight.delete(cacheKey);
@@ -3260,6 +3363,48 @@ export async function syncLocodeDatabaseMetadataTables(
   return normalizeSyncTablesResult(payload, databaseId, tableNames);
 }
 
+function publicationReceipt(
+  value: unknown,
+  input: PublishLocodeDatabaseTableInput,
+): DatabaseTablePublishReceipt | undefined {
+  if (
+    !isRecord(value) ||
+    !input.databaseId ||
+    value.resourceId !== input.databaseId ||
+    value.draftTableId !== input.tableId.trim() ||
+    !['published', 'failed', 'unknown', 'unverified'].includes(String(value.status))
+  )
+    return undefined;
+  const strings = (items: unknown): items is string[] =>
+    Array.isArray(items) && items.every((item) => typeof item === 'string');
+  if (
+    (value.errors !== undefined && !strings(value.errors)) ||
+    !strings(value.executed) ||
+    !strings(value.remaining)
+  )
+    return undefined;
+  // An exception before runDdlSql returns has only `error`; the arrays still record the
+  // attempt's execution boundary. Later readback failures may contain both error fields.
+  const errors = strings(value.errors) ? [...value.errors] : [];
+  if (typeof value.error === 'string' && value.error && !errors.includes(value.error))
+    errors.push(value.error);
+  if (
+    typeof value.publishStatusCheckError === 'string' &&
+    value.publishStatusCheckError &&
+    !errors.includes(value.publishStatusCheckError)
+  )
+    errors.push(value.publishStatusCheckError);
+  return {
+    status: value.status as DatabaseTablePublishReceipt['status'],
+    resourceId: input.databaseId,
+    draftTableId: input.tableId.trim(),
+    ...(typeof value.attemptId === 'string' ? { attemptId: value.attemptId } : {}),
+    errors,
+    executed: [...value.executed],
+    remaining: [...value.remaining],
+  };
+}
+
 export async function publishLocodeDatabaseTable(
   client: LocodeApiClient,
   input: PublishLocodeDatabaseTableInput,
@@ -3280,8 +3425,8 @@ export async function publishLocodeDatabaseTable(
         timeoutMs: Math.max(180_000, resolveLocodeRequestTimeoutMs()),
       },
     );
-    if (result?.status !== 'published')
-      throw shellError(() =>
+    if (result?.status !== 'published') {
+      const error = shellError(() =>
         shellText(
           'messages.publicationResultParameterParameterCheckTheStatusBeforeRunningItAgain',
           {
@@ -3290,6 +3435,27 @@ export async function publishLocodeDatabaseTable(
           },
         ),
       );
+      const receipt = publicationReceipt(result, input);
+      if (receipt) Object.assign(error, { publicationReceipt: receipt });
+      if (result?.status === 'unknown' || result?.status === 'unverified')
+        Object.assign(error, { publicationOutcomeUnknown: true });
+      throw error;
+    }
+  } catch (error) {
+    // Business errors are thrown before request() returns; their execution receipt remains
+    // inside LocodeApiError.payload.data. Keep the original error and recovery codes intact.
+    const data = getLocodeErrorDetails(error);
+    const receipt = publicationReceipt(data, input);
+    // A platform transaction rollback can return only status + attemptId. It is not a
+    // complete execution receipt, but its unknown outcome must never authorize a retry.
+    if (error instanceof Error && (data?.status === 'unknown' || data?.status === 'unverified'))
+      Object.assign(error, { publicationOutcomeUnknown: true });
+    if (error instanceof Error && receipt) {
+      Object.assign(error, { publicationReceipt: receipt });
+      const details = receipt.errors.filter((detail) => detail && !error.message.includes(detail));
+      if (details.length > 0) error.message = [error.message, ...details].join('\n');
+    }
+    throw error;
   } finally {
     clearMetadataTableListCache(input.databaseId);
   }
@@ -3762,13 +3928,15 @@ export async function readLocodeDatabaseMetadataTableSnapshot(
       pageSize: 10,
     },
   });
-  const table = findTableOptionByName(
-    extractList<unknown>(listPayload)
-      .map((item) => normalizeMetadataTableListItem(item))
-      .filter((item): item is LocodeDatabaseMetadataTableOption => Boolean(item)),
-    tableName,
-  );
+  const tables = extractList<unknown>(listPayload)
+    .map((item) => normalizeMetadataTableListItem(item))
+    .filter((item): item is LocodeDatabaseMetadataTableOption => Boolean(item));
+  const table = findTableOptionByName(tables, tableName);
   if (!table) {
+    if (isSchemaListIncomplete(listPayload, tables.length, 10))
+      throw shellError(() =>
+        shellText('messages.parameterFailedToLoadMetadata', { value1: tableName }),
+      );
     return undefined;
   }
 
@@ -3782,7 +3950,12 @@ export async function readLocodeDatabaseMetadataTableSnapshot(
       },
     }),
   ]);
-  return normalizeMetadataTableDetail(detailPayload, columnsPayload, 0, table) ?? undefined;
+  const result = normalizeMetadataTableDetail(detailPayload, columnsPayload, 0, table);
+  if (!result)
+    throw shellError(() =>
+      shellText('messages.parameterFailedToLoadMetadata', { value1: tableName }),
+    );
+  return result;
 }
 
 export async function readLocodeDatabaseDraftTableSchema(
@@ -3803,18 +3976,25 @@ export async function readLocodeDatabaseDraftTableSchema(
       pageSize: 10,
     },
   });
-  const table = findTableOptionByName(
-    extractList<unknown>(listPayload)
-      .map((item) => normalizeTableStructListItem(item))
-      .filter((item): item is TableStructListItem => Boolean(item)),
-    tableName,
-  );
+  const tables = extractList<unknown>(listPayload)
+    .map((item) => normalizeTableStructListItem(item))
+    .filter((item): item is TableStructListItem => Boolean(item));
+  const table = findTableOptionByName(tables, tableName);
   if (!table) {
+    if (isSchemaListIncomplete(listPayload, tables.length, 10))
+      throw shellError(() =>
+        shellText('messages.parameterFailedToLoadTheTableStructure', { value1: tableName }),
+      );
     return undefined;
   }
 
   const detailPayload = await client.request<unknown>(`/res/table/${table.tableId}`);
-  return normalizeTableStructDetail(detailPayload, 0, table) ?? undefined;
+  const result = normalizeTableStructDetail(detailPayload, 0, table);
+  if (!result)
+    throw shellError(() =>
+      shellText('messages.parameterFailedToLoadTheTableStructure', { value1: tableName }),
+    );
+  return result;
 }
 
 export async function readLocodeDatabaseDraftTableById(
@@ -3864,15 +4044,22 @@ export async function readLocodeDatabasePhysicalSchema(
   const shallowTables = extractList<unknown>(payload)
     .map((table, index) => normalizeShallowPhysicalTable(table, index, resource.serviceId))
     .filter((table): table is PhysicalTableSnapshot => Boolean(table));
+  const listIncomplete = isSchemaListIncomplete(payload, shallowTables.length);
 
   if (options?.includeColumns === false || shallowTables.length === 0) {
     return {
       id: resource.serviceId,
       name: resource.serviceName,
+      ...(listIncomplete ? { readStatus: 'incomplete' as const } : {}),
       databaseType: mapBackendDatabaseTypeToDatabaseType(
         resolveDatabaseResourceBackendType(resource),
       ),
-      tables: shallowTables,
+      tables:
+        options?.includeColumns === false
+          ? shallowTables.map((table) =>
+              table.tableType === 'Z' ? table : { ...table, readStatus: 'incomplete' as const },
+            )
+          : shallowTables,
     };
   }
 
@@ -3908,13 +4095,28 @@ export async function readLocodeDatabasePhysicalSchema(
         const normalizedTable = normalizeDetailedPhysicalTable(detailPayload, index, table);
         if (!normalizedTable) {
           reportTableRead(table.tableName);
-          return cloneShallowPhysicalTable(table);
+          return {
+            ...cloneShallowPhysicalTable(table),
+            ...(table.tableType === 'Z' && detailPayload == null
+              ? {}
+              : { readStatus: 'incomplete' as const }),
+          };
         }
         reportTableRead(normalizedTable.tableName);
         return normalizedTable;
-      } catch {
+      } catch (error) {
         reportTableRead(table.tableName);
-        return cloneShallowPhysicalTable(table);
+        const readError =
+          error instanceof Error && error.message.trim()
+            ? error.message.trim()
+            : shellText('messages.parameterFailedToLoadTheTableStructure', {
+                value1: table.tableName,
+              });
+        return {
+          ...cloneShallowPhysicalTable(table),
+          readStatus: 'incomplete' as const,
+          readError,
+        };
       }
     },
   );
@@ -3922,6 +4124,7 @@ export async function readLocodeDatabasePhysicalSchema(
   return {
     id: resource.serviceId,
     name: resource.serviceName,
+    ...(listIncomplete ? { readStatus: 'incomplete' as const } : {}),
     databaseType: mapBackendDatabaseTypeToDatabaseType(
       resolveDatabaseResourceBackendType(resource, physicalDatabaseType),
     ),
@@ -3946,6 +4149,7 @@ export async function readLocodeDatabaseDraftSchema(
   const tables = extractList<unknown>(listPayload)
     .map((table) => normalizeTableStructListItem(table))
     .filter((table): table is TableStructListItem => Boolean(table));
+  const listIncomplete = isSchemaListIncomplete(listPayload, tables.length, 500);
   const total = tables.length;
   options?.onProgress?.({
     current: 0,
@@ -4005,6 +4209,7 @@ export async function readLocodeDatabaseDraftSchema(
   return {
     id: resource.serviceId,
     name: resource.serviceName,
+    ...(listIncomplete ? { readStatus: 'incomplete' as const } : {}),
     databaseType: mapBackendDatabaseTypeToDatabaseType(
       resolveDatabaseResourceBackendType(resource),
     ),
@@ -4021,9 +4226,10 @@ export async function readLocodeDatabaseMetadataSchema(
     onProgress?: (progress: { current: number; total: number; tableName?: string }) => void;
   },
 ): Promise<MetadataDatabaseSnapshot> {
-  const tables = await listLocodeDatabaseMetadataTableOptions(client, resource, {
+  const list = await readMetadataTableList(client, resource, {
     ...(options?.forceRefresh ? { forceRefresh: true } : {}),
   });
+  const tables = list.tables;
   const total = tables.length;
   options?.onProgress?.({
     current: 0,
@@ -4095,6 +4301,7 @@ export async function readLocodeDatabaseMetadataSchema(
   return {
     id: resource.serviceId,
     name: resource.serviceName,
+    ...(list.incomplete ? { readStatus: 'incomplete' as const } : {}),
     databaseType: mapBackendDatabaseTypeToDatabaseType(
       resolveDatabaseResourceBackendType(resource),
     ),
@@ -4336,6 +4543,18 @@ export function createLocodeDatabaseResourceApi(
     deleteTableData: (input) => deleteLocodeDatabaseTableData(client, input),
     calculateExpression: (input) => calculateLocodeExpression(client, input),
     syncTables: (input) => syncLocodeDatabaseMetadataTables(client, input),
+    previewTableDeletion: (input) =>
+      client.request('/res/table/removal/preview', { method: 'POST', body: input }),
+    deleteTableDefinition: async (input) => {
+      try {
+        return await client.request<{ deleted: boolean }>('/res/table/removal', {
+          method: 'POST',
+          body: input,
+        });
+      } finally {
+        clearMetadataTableListCache(input.resourceId);
+      }
+    },
     createDraftTable: (input) => createLocodeDatabaseDraftTable(client, input),
     saveDraftTableColumns: (input) => saveLocodeDatabaseDraftTableColumns(client, input),
     saveDraftTableProperties: (input) => saveLocodeDatabaseDraftTableProperties(client, input),
@@ -4412,7 +4631,7 @@ export function createLocodeDatabaseResourceApi(
         throw shellError(
           () =>
             result?.message ??
-            shellText('messages.aCompleteMetadataBaselineIsMissingReverseEngineerTheTableFirst'),
+            shellText('messages.tableCannotBeRevertedCheckMetadataAndPhysicalRead'),
         );
       return {
         fingerprint: result.fingerprint,

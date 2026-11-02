@@ -15,15 +15,21 @@ const nativeId = 'native-api';
 
 function fixture(
   options: {
-    nativeApplicationId?: string | null;
-    nativeFileId?: string;
-    contractDenied?: boolean;
     lostExecutionResponse?: boolean;
+    lostDefinitionResponse?: boolean;
+    draftTaskType?: string;
+    publishedTaskType?: string;
+    definitionStatus?: number;
+    definitionId?: string;
+    definitionPayload?: unknown;
+    executionCode?: number;
+    executionStatus?: number;
   } = {},
 ) {
   const requests: Array<{
     path: string;
     method: string;
+    query: string;
     body: unknown;
     authorization: string | null;
     applicationScope: string | null;
@@ -34,11 +40,28 @@ function fixture(
     requests.push({
       path,
       method: init?.method ?? 'GET',
+      query: new URL(String(url)).searchParams.toString(),
       body: init?.body ? JSON.parse(String(init.body)) : undefined,
       authorization: headers.get('Authorization'),
       applicationScope: headers.get('X-Locode-Application-Id'),
     });
     const json = (data: unknown) => Response.json({ code: 0, data });
+    if (/\/dde\/info\/(?:draft|published)\/native-api$/.test(path)) {
+      if (options.lostDefinitionResponse) throw new Error('Definition connection lost');
+      if (Object.hasOwn(options, 'definitionPayload')) return json(options.definitionPayload);
+      if (options.definitionStatus)
+        return Response.json(
+          { code: options.definitionStatus, message: 'Selected definition unavailable' },
+          { status: options.definitionStatus },
+        );
+      return json({
+        optApiId: options.definitionId ?? nativeId,
+        applicationId,
+        taskType: path.includes('/draft/')
+          ? (options.draftTaskType ?? 'P')
+          : (options.publishedTaskType ?? 'G'),
+      });
+    }
     if (path.endsWith(`/app/workspace/${applicationId}/snapshot`))
       return json({
         mode: 'v2',
@@ -52,7 +75,7 @@ function fixture(
               id: 'workspace-node',
               remoteId: nativeId,
               type: 'file',
-              fileType: 'api',
+              docType: 'api',
               name: 'Reviewed API.api.json',
               parentId: null,
             },
@@ -60,33 +83,13 @@ function fixture(
           tombstones: [],
         },
       });
-    if (/\/dde\/info\/(?:published|draft)\/native-api$/.test(path)) {
-      if (options.contractDenied)
-        return Response.json(
-          { code: 403, message: 'Native development access denied' },
-          { status: 403 },
-        );
-      const source = path.includes('/published/') ? 'published' : 'draft';
-      return json({
-        optApiId: options.nativeFileId ?? nativeId,
-        ...(options.nativeApplicationId === null
-          ? {}
-          : { applicationId: options.nativeApplicationId ?? applicationId }),
-        optName: `Actual ${source} API`,
-        moduleId: 'native-owner',
-        taskType: 'P',
-        // The response is the native published/draft PO, not ApiDocView or a business tool.
-        // Different version contracts make a silent draft substitution observable.
-        extProps: JSON.stringify({
-          requestBody: {
-            required: true,
-            schema: { type: source === 'published' ? 'object' : 'array' },
-          },
-        }),
-      });
-    }
     if (/\/dde\/(?:run|runDraft)\/native-api$/.test(path)) {
       if (options.lostExecutionResponse) throw new Error('Native write response lost');
+      if (options.executionCode)
+        return Response.json(
+          { code: options.executionCode, message: 'Native execution rejected', data: null },
+          { status: options.executionStatus ?? 200 },
+        );
       return json({ source: path.includes('/runDraft/') ? 'draft' : 'published', accepted: true });
     }
     // No tenant business catalog, public API doc, or fallback endpoint is enabled in this fixture.
@@ -109,6 +112,162 @@ function fixture(
   };
 }
 
+for (const transport of ['embedded', 'stdio'] as const) {
+  test(`${transport} defaults to draft and derives POST from the selected native definition`, async () => {
+    const f = fixture();
+    const body = { rows: [{ quantity: 1 }] };
+    const result = await execute(transport, f.service, { fileId: 'workspace-node', body });
+    assert.equal(result.mode, 'draft');
+    assert.equal(result.method, 'POST');
+    assert.equal(result.executionAttempted, true);
+    assert.deepEqual(result.data, { code: 0, data: { source: 'draft', accepted: true } });
+    assert.deepEqual(
+      f.requests
+        .filter((r) => r.path.includes('/dde/'))
+        .map(({ path, method, body }) => ({ path, method, body })),
+      [
+        { path: `/apis/dde/info/draft/${nativeId}`, method: 'GET', body: undefined },
+        { path: `/apis/dde/runDraft/${nativeId}`, method: 'POST', body },
+      ],
+    );
+  });
+}
+
+test('published inference reads only the published definition and preserves query', async () => {
+  const f = fixture({ draftTaskType: 'P', publishedTaskType: 'G' });
+  const result = await f.gateway.run({ fileId: nativeId, mode: 'published', query: { id: 'one' } });
+  assert.equal(result.method, 'GET');
+  assert.equal(result.mode, 'published');
+  assert.equal(f.requests[1]?.query, 'id=one');
+  assert.deepEqual(
+    f.requests.map(({ path }) => path),
+    [`/apis/dde/info/published/${nativeId}`, `/apis/dde/run/${nativeId}`],
+  );
+});
+
+for (const [taskType, method] of [
+  ['G', 'GET'],
+  ['D', 'DELETE'],
+] as const) {
+  test(`inferred ${method} uses query and does not silently send or discard body`, async () => {
+    const f = fixture({ draftTaskType: taskType });
+    const success = await f.gateway.run({ fileId: nativeId, query: { id: 'one' } });
+    assert.equal(success.method, method);
+    assert.equal(f.requests[1]?.method, method);
+    assert.equal(f.requests[1]?.query, 'id=one');
+    assert.equal(f.requests[1]?.body, undefined);
+    const wrongLocation = await f.gateway.run({ fileId: nativeId, body: { id: 'one' } });
+    assert.equal(wrongLocation.executionAttempted, false);
+    assert.equal(wrongLocation.failurePhase, 'input-validation');
+    assert.equal(wrongLocation.method, method);
+    assert.equal(f.requests.length, 3); // The second call reads its target but never executes it.
+  });
+}
+
+for (const status of [403, 404]) {
+  test(`definition ${status} leaves execution unattempted and never switches versions`, async () => {
+    const f = fixture({ definitionStatus: status });
+    const result = await f.gateway.run({ fileId: nativeId, mode: 'published' });
+    assert.equal(result.executionAttempted, false);
+    assert.equal(result.failurePhase, 'contract-read');
+    assert.equal(result.status, null);
+    assert.equal(result.method, null);
+    assert.equal(f.requests.length, 1);
+    assert.equal(f.requests[0]?.path, `/apis/dde/info/published/${nativeId}`);
+  });
+}
+
+test('a mismatched native definition cannot select a method or execute', async () => {
+  const f = fixture({ definitionId: 'another-api' });
+  const result = await f.gateway.run({ fileId: nativeId });
+  assert.equal(result.executionAttempted, false);
+  assert.equal(result.method, null);
+  assert.equal(result.failureKind, 'protocol');
+  assert.match(String(result.error), /identity or application differs/);
+  assert.equal(f.requests.length, 1);
+});
+
+for (const definitionPayload of [null, {}, []]) {
+  test(`missing native definition ${JSON.stringify(definitionPayload)} is unavailable, not a mismatched identity`, async () => {
+    const f = fixture({ definitionPayload });
+    const result = await f.gateway.run({ fileId: nativeId });
+    assert.equal(result.executionAttempted, false);
+    assert.equal(result.method, null);
+    assert.equal(result.status, null);
+    assert.equal(result.failurePhase, 'contract-read');
+    assert.equal(result.failureKind, 'protocol');
+    assert.match(String(result.error), /definition is unavailable/);
+    assert.equal(f.requests.length, 1);
+  });
+}
+
+test('a lost definition read is a transport failure without attempted execution', async () => {
+  const f = fixture({ lostDefinitionResponse: true });
+  const result = await f.gateway.run({ fileId: nativeId });
+  assert.equal(result.executionAttempted, false);
+  assert.equal(result.failurePhase, 'contract-read');
+  assert.equal(result.failureKind, 'transport');
+  assert.equal(result.status, null);
+  assert.equal(f.requests.length, 1);
+});
+
+test('native PUT inference preserves the object body and query', async () => {
+  const f = fixture({ draftTaskType: 'U' });
+  const body = { rows: [{ quantity: 2 }] };
+  const result = await f.gateway.run({ fileId: nativeId, query: { id: 'one' }, body });
+  assert.equal(result.method, 'PUT');
+  assert.equal(f.requests[1]?.method, 'PUT');
+  assert.equal(f.requests[1]?.query, 'id=one');
+  assert.deepEqual(f.requests[1]?.body, body);
+});
+
+for (const taskType of ['S', 'T', 'M', 'unknown']) {
+  test(`${taskType} has no inferred GET but retains explicit native execution intent`, async () => {
+    const f = fixture({ draftTaskType: taskType });
+    const unresolved = await f.gateway.run({ fileId: nativeId });
+    assert.equal(unresolved.executionAttempted, false);
+    assert.equal(unresolved.method, null);
+    assert.equal(f.requests.length, 1);
+    const explicit = await f.gateway.run({ fileId: nativeId, method: 'POST', body: {} });
+    assert.equal(explicit.executionAttempted, true);
+    assert.equal(explicit.mode, 'draft');
+    assert.equal(f.requests.length, 2);
+    assert.equal(f.requests[1]?.path, `/apis/dde/runDraft/${nativeId}`);
+  });
+}
+
+test('explicit method conflict remains a native 405 without a new definition permission', async () => {
+  const f = fixture({ definitionStatus: 403, executionCode: 405, executionStatus: 405 });
+  const result = await f.gateway.run({ fileId: nativeId, method: 'GET' });
+  assert.equal(result.executionAttempted, true);
+  assert.equal(result.status, 405);
+  assert.equal(result.businessCode, 405);
+  assert.equal(result.failurePhase, 'execution');
+  assert.deepEqual(result.data, { code: 405, message: 'Native execution rejected', data: null });
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.requests[0]?.path, `/apis/dde/runDraft/${nativeId}`);
+});
+
+test('explicit draft PATCH is left to the native route instead of a local special case', async () => {
+  const f = fixture({ executionCode: 405, executionStatus: 405 });
+  const result = await f.gateway.run({ fileId: nativeId, method: 'PATCH', body: {} });
+  assert.equal(result.executionAttempted, true);
+  assert.equal(result.status, 405);
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.requests[0]?.method, 'PATCH');
+});
+
+test('inferred execution preserves a native HTTP 200 business 614 response body', async () => {
+  const f = fixture({ executionCode: 614 });
+  const result = await f.gateway.run({ fileId: nativeId, body: {} });
+  assert.equal(result.executionAttempted, true);
+  assert.equal(result.status, 200);
+  assert.equal(result.businessCode, 614);
+  assert.equal(result.failurePhase, 'execution');
+  assert.deepEqual(result.data, { code: 614, message: 'Native execution rejected', data: null });
+  assert.equal(f.requests.length, 2);
+});
+
 async function execute(
   transport: 'embedded' | 'stdio',
   service: LocodeArtifactService,
@@ -127,6 +286,7 @@ async function execute(
         currentDirectory: '',
         permissionChannel: {
           async *request() {
+            yield* [];
             return { behavior: 'allow' };
           },
         },
@@ -160,32 +320,26 @@ async function execute(
 for (const transport of ['embedded', 'stdio'] as const) {
   for (const mode of ['published', 'draft'] as const) {
     for (const method of ['POST', 'PUT'] as const) {
-      test(`${transport} ${method} ${mode} reads the exact native development contract before one execution`, async () => {
+      test(`${transport} ${method} ${mode} resolves the scoped target and executes once without metadata reads`, async () => {
         const f = fixture();
-        const body = mode === 'published' ? { quantity: 1 } : [{ quantity: 1 }];
+        const body = mode === 'published' ? { quantity: 1 } : { rows: [{ quantity: 1 }] };
         const result = await execute(transport, f.service, {
           fileId: 'workspace-node',
           method,
           body,
-          // Omitted mode must continue to select the published version.
-          ...(mode === 'draft' ? { mode } : {}),
+          // Development execution defaults to draft; published is an explicit selection.
+          ...(mode === 'published' ? { mode } : {}),
         });
         assert.equal(result.fileId, nativeId);
         assert.equal(result.mode, mode);
         assert.equal(result.executionAttempted, true);
-        assert.equal(result.requestValidation?.source, mode);
-        assert.equal(result.requestValidation?.outcome, 'passed');
         assert.deepEqual(result.data, { code: 0, data: { source: mode, accepted: true } });
         const calls = f.requests.filter((request) => request.path.includes('/dde/'));
         assert.deepEqual(
           calls.map(({ path, method }) => ({ path, method })),
-          [
-            { path: `/apis/dde/info/${mode}/${nativeId}`, method: 'GET' },
-            { path: `/apis/dde/${mode === 'draft' ? 'runDraft' : 'run'}/${nativeId}`, method },
-          ],
+          [{ path: `/apis/dde/${mode === 'draft' ? 'runDraft' : 'run'}/${nativeId}`, method }],
         );
-        assert.equal(calls[0]?.body, undefined);
-        assert.deepEqual(calls[1]?.body, body);
+        assert.deepEqual(calls[0]?.body, body);
         for (const call of calls) {
           assert.equal(call.authorization, 'Bearer loc_pat_fixture_only');
           assert.equal(call.applicationScope, applicationId);
@@ -200,29 +354,6 @@ for (const transport of ['embedded', 'stdio'] as const) {
 }
 
 for (const mode of ['published', 'draft'] as const) {
-  for (const [reason, options] of [
-    ['another native ID', { nativeFileId: 'foreign-api' }],
-    ['another native application', { nativeApplicationId: 'foreign-app' }],
-    ['missing native application', { nativeApplicationId: null }],
-    ['denied development access', { contractDenied: true }],
-  ] as const) {
-    test(`${mode} ${reason} prevents even a deliberate negative execution without metadata fallback`, async () => {
-      const f = fixture(options);
-      const result = await f.gateway.run({
-        fileId: nativeId,
-        mode,
-        method: 'POST',
-        body: mode === 'published' ? {} : [],
-        requestValidation: 'negative-test',
-      });
-      assert.equal(result.executionAttempted, false);
-      assert.equal(result.failurePhase, 'contract-read');
-      assert.equal(result.status, null);
-      assert.equal(result.data, undefined);
-      assert.equal(f.requests.length, 1);
-      assert.equal(f.requests[0]?.path, `/apis/dde/info/${mode}/${nativeId}`);
-    });
-  }
   test(`${mode} lost write acknowledgment preserves the unknown result without execution replay`, async () => {
     const f = fixture({ lostExecutionResponse: true });
     const result = await f.gateway.run({
@@ -235,8 +366,7 @@ for (const mode of ['published', 'draft'] as const) {
     assert.equal(result.failureKind, 'transport');
     assert.equal(result.failurePhase, 'execution');
     assert.equal(result.status, null);
-    assert.equal(result.requestValidation?.source, mode);
-    assert.equal(f.requests.length, 2);
+    assert.equal(f.requests.length, 1);
     assert.equal(f.requests.filter((request) => request.method === 'POST').length, 1);
   });
 }

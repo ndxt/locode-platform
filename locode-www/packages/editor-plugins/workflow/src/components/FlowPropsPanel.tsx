@@ -3,7 +3,8 @@ import { workflowText } from '../i18n';
 import { Trash2 } from 'lucide-react';
 import type { FlowPropsPanelProps } from '../types';
 import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
-import { validateFlowDocumentAttrs } from '../flow-validation';
+import { useFlowValidationIssues } from '../use-flow-validation';
+import { formatValidationIssue } from '@shenbi/editor-ui';
 import { FlowConfigPanel } from '../flow/FlowConfigPanel';
 import { FlowNodeConfigPanel } from '../flow/FlowNodeConfigPanel';
 import { InstanceConfigPanel } from '../instance/InstanceConfigPanel';
@@ -27,6 +28,7 @@ export function FlowPropsPanel({
   const currentFlowId = explicitFlowId ?? context?.file?.id;
   const currentFlowDocumentId = explicitDocumentId ?? context?.document?.schema?.id;
   const inspectorState = useFlowInspectorState();
+  const report = useFlowValidationIssues(inspectorState.fileId);
   const publishedDocument = usePublishedFlowDocument(inspectorState.fileId);
   const document = publishedDocument ?? inspectorState.document;
 
@@ -40,10 +42,13 @@ export function FlowPropsPanel({
 
   const attrs = document?.attrs ?? {};
   const patchAttrs = inspectorState.onAttrsChange;
-  const attrsIssues = validateFlowDocumentAttrs(attrs);
-  const attrsIssueMap = attrsIssues.reduce<Record<string, string>>((record, issue) => {
-    if (!record[issue.field]) {
-      record[issue.field] = issue.message;
+  const attrsIssueMap = report.reduce<Record<string, string>>((record, issue) => {
+    if (
+      issue.target.path.startsWith('/attrs/') &&
+      issue.target.fieldKey &&
+      !record[issue.target.fieldKey]
+    ) {
+      record[issue.target.fieldKey] = formatValidationIssue(issue);
     }
     return record;
   }, {});
@@ -80,6 +85,7 @@ export function FlowPropsPanel({
       {inspectorState.selectedNode ? (
         <FlowRoleOptionsProvider pluginContext={pluginContext} document={document}>
           <FlowNodeConfigPanel
+            fileId={inspectorState.fileId}
             selectedNode={inspectorState.selectedNode}
             document={document}
             unitExpressionOptions={inspectorState.unitExpressionOptions}
@@ -101,6 +107,7 @@ export function FlowPropsPanel({
       {inspectorState.selectedEdge ? (
         <FlowRoleOptionsProvider pluginContext={pluginContext} document={document}>
           <FlowNodeConfigPanel
+            fileId={inspectorState.fileId}
             selectedEdge={inspectorState.selectedEdge}
             document={document}
             unitExpressionOptions={inspectorState.unitExpressionOptions}
@@ -122,6 +129,7 @@ export function FlowPropsPanel({
       {inspectorState.selectedStage ? (
         <FlowRoleOptionsProvider pluginContext={pluginContext} document={document}>
           <FlowNodeConfigPanel
+            fileId={inspectorState.fileId}
             selectedStage={inspectorState.selectedStage}
             document={document}
             unitExpressionOptions={inspectorState.unitExpressionOptions}
@@ -148,7 +156,6 @@ export function FlowPropsPanel({
           pluginContext={pluginContext}
           attrs={attrs}
           layoutDirection={inspectorState.document?.layout?.direction}
-          attrsIssues={attrsIssues}
           attrsIssueMap={attrsIssueMap}
           onAttrsChange={patchAttrs ?? noopAttrsChange}
           hasDocument={Boolean(document)}

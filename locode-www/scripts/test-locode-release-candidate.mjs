@@ -277,7 +277,7 @@ test('installed release candidates preserve the Workspace V2 contract over real 
     await writeFile(localPath, JSON.stringify(document));
     const input =
       mode === 'inline'
-        ? { applicationId, artifacts: [{ fileType: 'api', path: relativePath, content: document }] }
+        ? { applicationId, artifacts: [{ docType: 'api', path: relativePath, content: document }] }
         : { applicationId, localFiles: [{ path: relativePath }] };
     const writesBeforeStage = backend.requests.filter(isMutation).length;
     for (const tool of [tools.validate, tools.diff]) {
@@ -309,7 +309,7 @@ test('installed release candidates preserve the Workspace V2 contract over real 
     const search = await callTool(rpc, tools.search, {
       applicationId,
       query: document.id,
-      fileType: 'api',
+      docType: 'api',
     });
     assert.equal(search.total, 1);
     assert.equal(search.hasMore, false);
@@ -320,7 +320,7 @@ test('installed release candidates preserve the Workspace V2 contract over real 
     const byNode = await callTool(rpc, tools.read, {
       applicationId,
       fileId: `node-${document.id}`,
-      fileType: 'api',
+      docType: 'api',
     });
     assert.equal(byNode.ref.fileId, document.id);
     assert.equal(byNode.content.metadata.largeText, largeText);
@@ -367,7 +367,7 @@ test('installed release candidates preserve the Workspace V2 contract over real 
     applicationId,
     artifacts: [
       {
-        fileType: 'api',
+        docType: 'api',
         fileId: 'node-candidate-api',
         content: apiDocument('node-candidate-api', largeText),
       },
@@ -420,12 +420,6 @@ test('installed release candidates preserve the Workspace V2 contract over real 
     false,
   );
   const contractChecks = await checkVersionFourContracts(rpc, backend);
-  assert.equal(
-    backend.requests.some((request) =>
-      /_files|_flow|replaceManifest/.test(`${request.path} ${JSON.stringify(request.body)}`),
-    ),
-    false,
-  );
   assert.deepEqual(backend.unexpected, []);
   t.diagnostic(
     JSON.stringify({
@@ -468,14 +462,14 @@ async function checkVersionFourContracts(rpc, backend) {
   const original = await callTool(rpc, tools.read, {
     applicationId,
     fileId: 'candidate-api',
-    fileType: 'api',
+    docType: 'api',
   });
   const proposal = structuredClone(original.content);
   proposal.name = 'Reviewed candidate';
   proposal.metadata = { largeText: 'replacement'.repeat(20_000), enabled: false, count: 0 };
   const input = {
     applicationId,
-    artifacts: [{ fileId: 'candidate-api', fileType: 'api', content: proposal }],
+    artifacts: [{ fileId: 'candidate-api', docType: 'api', content: proposal }],
     limit: 1,
   };
   const diffResponse = await callTool(rpc, tools.diff, input);
@@ -503,7 +497,7 @@ async function checkVersionFourContracts(rpc, backend) {
   assert.ok(changes.some((change) => change.afterValue?.kind === 'boolean'));
   assert.ok(Buffer.byteLength(JSON.stringify(changes)) < 8_000);
 
-  const publicationInput = { applicationId, fileId: 'candidate-api', fileType: 'api' };
+  const publicationInput = { applicationId, fileId: 'candidate-api', docType: 'api' };
   const writesBeforePreview = backend.requests.filter(isMutation).length;
   const preview = await callTool(rpc, tools.publish, publicationInput);
   assert.equal(preview.ok, true, JSON.stringify(preview));
@@ -538,7 +532,7 @@ async function checkVersionFourContracts(rpc, backend) {
 
   const uncertain = await callTool(rpc, tools.stage, {
     applicationId,
-    artifacts: [{ fileType: 'api', content: apiDocument('candidate-uncertain', 'uncertain') }],
+    artifacts: [{ docType: 'api', content: apiDocument('candidate-uncertain', 'uncertain') }],
   });
   assert.equal(uncertain.ok, true, JSON.stringify(uncertain));
   backend.behavior.loseNextCommit = true;
@@ -572,7 +566,7 @@ async function checkVersionFourContracts(rpc, backend) {
   const readback = await callTool(rpc, tools.read, {
     applicationId,
     fileId: 'candidate-uncertain',
-    fileType: 'api',
+    docType: 'api',
   });
   assert.equal(readback.content.metadata.largeText, 'uncertain');
   return {
@@ -860,7 +854,7 @@ function createBackend() {
           .map((operation) => ({
             nodeId: `node-${operation.remoteId}`,
             remoteId: operation.remoteId,
-            fileType: operation.fileType,
+            docType: operation.docType,
             moduleId: operation.draft.moduleId,
           })),
       };

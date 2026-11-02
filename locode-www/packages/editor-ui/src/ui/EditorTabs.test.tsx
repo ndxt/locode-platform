@@ -12,7 +12,6 @@ describe('EditorTabs', () => {
             kind: 'file',
             fileId: 'plan',
             filePath: '/plan.md',
-            fileType: 'md',
             docType: 'plan',
             fileName: 'Plan',
             isDirty: false,
@@ -21,16 +20,15 @@ describe('EditorTabs', () => {
             kind: 'file',
             fileId: 'requirement',
             filePath: '/requirement.md',
-            fileType: 'md',
             docType: 'requirement',
             fileName: 'Requirement',
             isDirty: false,
           },
           {
             kind: 'file',
-            fileId: 'db',
+            fileId: 'tableDesign',
             filePath: '/tables.db.json',
-            fileType: 'db',
+            docType: 'tableDesign',
             fileName: 'Tables',
             isDirty: false,
           },
@@ -44,7 +42,7 @@ describe('EditorTabs', () => {
     expect(plan.parentElement).toHaveStyle({ color: '#f97316' });
     expect(database.parentElement).toHaveStyle({ color: '#facc15' });
     expect(requirement.parentElement).toHaveStyle({ color: '#38bdf8' });
-    expect(plan).toHaveClass('lucide-file-text');
+    expect(plan).toHaveClass('lucide-clipboard-list');
     expect(requirement).toHaveClass('lucide-file-text');
     expect(database).toHaveClass('lucide-database');
   });
@@ -57,7 +55,7 @@ describe('EditorTabs', () => {
           kind: 'file' as const,
           fileId: id,
           filePath: `/${id}.page.json`,
-          fileType: 'page' as const,
+          docType: 'page' as const,
           fileName: id,
           isDirty: false,
         }))}
@@ -92,7 +90,7 @@ describe('EditorTabs', () => {
           {
             fileId: 'page-1',
             filePath: '/page-1.page.json',
-            fileType: 'page',
+            docType: 'page',
             fileName: 'Page 1',
             isDirty: true,
           },
@@ -112,7 +110,7 @@ describe('EditorTabs', () => {
           {
             fileId: 'page-1',
             filePath: '/page-1.page.json',
-            fileType: 'page',
+            docType: 'page',
             fileName: 'Page 1',
             isDirty: true,
           },
@@ -133,7 +131,7 @@ describe('EditorTabs', () => {
           {
             fileId: 'page-1',
             filePath: '/page-1.page.json',
-            fileType: 'page',
+            docType: 'page',
             fileName: 'Page 1',
             isDirty: true,
           },
@@ -157,7 +155,7 @@ describe('EditorTabs', () => {
           {
             fileId: 'page-1',
             filePath: '/page-1.page.json',
-            fileType: 'page',
+            docType: 'page',
             fileName: 'Page 1',
             isDirty: false,
             isPreview: true,

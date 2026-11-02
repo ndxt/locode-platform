@@ -2,13 +2,16 @@ package net.locode.platform.application.service.impl;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.service.ProjectWriteTargetResolver;
+import net.locode.platform.framework.common.ArtifactIdentity;
 import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +38,9 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     @Autowired
     @Lazy
     private ProjectWriteTargetResolver projectWriteTargetResolver;
+    @Autowired
+    @Lazy
+    private net.locode.platform.resource.service.TableDesignDocumentWriteGuard tableDesignWriteGuard;
 
     private String guardContent(ApplicationDocument document, String content, String userCode) {
         if (writeGuards != null) {
@@ -124,8 +130,26 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
         return saveOrdinaryDocument(input, userCode, false);
     }
 
+    @Override
+    public ApplicationDocument savePreparedDesignDocument(ApplicationDocument input, String userCode) {
+        if (input == null || !ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(input.getDocType())
+                || StringUtils.isBlank(input.getDocId()) || StringUtils.isBlank(input.getApplicationId()))
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_write.target"));
+        projectWriteGate.requireScope(input.getApplicationId(), ProjectWriteGateManager.WriteMode.CONTENT);
+        ApplicationDocument existing = applicationDocumentDao.getDocumentForUpdate(input.getDocId());
+        if (!input.getApplicationId().equals(input.getModuleId())) assertWorkspaceModuleScope(input.getApplicationId(), input.getModuleId());
+        JSONObject reviewed = tableDesignWriteGuard.previewImport(input, input.getDocContent(), userCode, existing == null);
+        JSONObject normalized = reviewed.getJSONObject("normalizedContent");
+        if (normalized != null) input.setDocContent(normalized.toJSONString(JSONWriter.Feature.WriteMapNullValue));
+        return saveOrdinaryDocument(input, userCode, false);
+    }
+
     private ApplicationDocument saveOrdinaryDocument(ApplicationDocument input, String userCode, boolean editorWrite) {
-        if (StringUtils.isBlank(input.getDocId()) || StringUtils.isBlank(input.getApplicationId())
+        input.setDocId(ArtifactIdentity.normalize(input.getDocId()));
+        if (input.getDocId() == null || input.getDocId().isEmpty()) {
+            input.setDocId(UuidOpt.getUuidAsString22());
+        }
+        if (StringUtils.isBlank(input.getApplicationId())
                 || StringUtils.isBlank(input.getDocType())
                 || ApplicationDocument.isSingletonDocType(input.getDocType())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "workspace 仅能保存有明确身份的普通文档");
@@ -145,14 +169,15 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
                         I18nSupport.getMessage("error.project_write.target"));
                 }
                 assertWorkspaceModuleScope(existing.getApplicationId(), existing.getModuleId());
+            } else {
+                if (!input.getApplicationId().equals(input.getModuleId())) assertWorkspaceModuleScope(input.getApplicationId(), input.getModuleId());
+                existing.setModuleId(input.getModuleId());
             }
             existing.setDocName(input.getDocName());
             fillContent(existing, editorWrite ? guardContent(existing, input.getDocContent(), userCode) : input.getDocContent(), userCode, DatetimeOpt.currentUtilDate());
-            applicationDocumentDao.updateDocumentContent(existing);
+            if (editorWrite) applicationDocumentDao.updateDocumentContent(existing);
+            else applicationDocumentDao.updateObject(new String[]{"moduleId", "docName", "docSummary", "docContent", "lastUpdator", "lastUpdateTime", "deleted", "creator", "createTime"}, existing);
             return existing;
-        }
-        if (!input.getDocId().matches("[0-9a-fA-F]{32}")) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "新文档 DOC_ID 必须为 UUID32");
         }
         if (editorWrite) assertWorkspaceModuleScope(input.getApplicationId(), input.getModuleId());
         ApplicationDocument document = newDocument(input.getDocId(), input.getApplicationId(), input.getModuleId(),

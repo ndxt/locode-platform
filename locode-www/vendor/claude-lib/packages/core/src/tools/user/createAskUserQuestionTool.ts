@@ -14,7 +14,7 @@ const ASK_USER_QUESTION_TOOL_PROMPT = [
   'Use it to gather preferences or requirements, clarify ambiguous instructions, get implementation decisions, or offer direction choices.',
   'Reuse existing user answers and authorization; do not ask again about ordinary choices the user has already delegated to you.',
   'When an unresolved user decision is required, call this tool instead of listing choices only in ordinary text, and wait for the answer before dependent actions. Silence is not a selection.',
-  'Provide 1 to 4 concise questions. Each question must have a short header and 2 to 4 mutually exclusive options unless multiSelect is true.',
+  'Provide concise questions with a short header and relevant mutually exclusive options unless multiSelect is true. An empty options array allows a custom answer.',
   'Users can always provide a custom answer through the UI, so do not add an "Other" option yourself.',
   'If an option is recommended, put it first and end its label with "(Recommended)".',
   'Set multiSelect to true when the user may need to pick more than one answer.',
@@ -35,7 +35,6 @@ export function createAskUserQuestionTool(): RuntimeTool {
         questions: {
           type: 'array',
           minItems: 1,
-          maxItems: 4,
           items: {
             type: 'object',
             properties: {
@@ -46,8 +45,6 @@ export function createAskUserQuestionTool(): RuntimeTool {
               },
               options: {
                 type: 'array',
-                minItems: 2,
-                maxItems: 4,
                 items: {
                   type: 'object',
                   properties: {

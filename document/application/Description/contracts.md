@@ -1,6 +1,6 @@
 # 应用workspace、文档与模块权限合同
 
-更新日期：2026-09-15。本文是后续开发遵循的组织契约；存量数据切换和验收状态见末节。历史重构方案与本文冲突时，以本文为准。
+本文定义文件组织、原生身份、业务模块、授权与工作区写入的现行合同。验证方法见[测试指南](testing.md)，阶段实施与验收事实见[过程记录索引](../process/README.md)。
 
 ## 1. 文件与业务关系各自负责什么
 
@@ -19,17 +19,26 @@
 
 文件路径由父目录和节点名称计算，路径缓存不参与身份匹配。文件改名、移动后业务 ID 保持不变。同级名称按最终文件名检查大小写冲突；拒绝目录环、缺失父目录、路径越界和系统保留名。
 
-| 文件类型 | 文件扩展名 | 正文来源 |
+文件节点和 workspace 接口只使用 `docType` 表达文档用途。格式、规范扩展名和编辑器由类型定义派生；不再传递独立的 `fileType`，也不以扩展名覆盖已知文档分类。
+
+数据库旧 workspace 的类型元数据通过独立维护工具一次性整理；启动、同步及归档恢复没有旧字段自动兼容分支。本机副本异常使用既有的同步与恢复入口，不做专门升级；执行顺序和原文备份见 [Workspace 文件同步](../../platform/Description/workspace-file-sync.md#一次性数据库整理)。
+
+| 文档类型 `docType` | 格式 / 扩展名 | 正文来源 |
 | --- | --- | --- |
-| `page` | `.page.json` | 页面草稿 |
-| `mobile` | `.mobile.json` | 移动页面草稿 |
-| `react-page` | `.page.tsx` | React 页面源码；辅助源码放在同名 `.modules/` 目录 |
-| `api` | `.api.json` | API 草稿 |
-| `flow` | `.flow.json` | 流程草稿（版本 0） |
-| `md` | `.md` | `requirement` 文档，允许空正文 |
-| `db` | `.db.json` | `tableDesign` 文档 |
-| `ontology` | `.ontology.json` | 本体模型草稿（`docType=ontology`） |
-| `document` | `.document.json` | 其他普通 JSON 文档，保留 `docType` |
+| `page` | JSON / `.page.json` | 页面草稿 |
+| `mobile` | JSON / `.mobile.json` | 移动页面草稿 |
+| `react-page` | TSX / `.page.tsx` | React 页面源码；辅助源码放在同名 `.modules/` 目录 |
+| `react-page-module` | TSX / `.tsx` | 所属 React 页面中的模块源码，随入口整包保存 |
+| `api` | JSON / `.api.json` | API 草稿 |
+| `flow` | JSON / `.flow.json` | 流程草稿（版本 0） |
+| `requirement` | Markdown / `.md` | 需求文档，允许空正文 |
+| `plan` | Markdown / `.md` | 开发计划，保留独立业务分类 |
+| `tableDesign` | JSON / `.db.json` | 表结构设计文档 |
+| `ontology` | JSON / `.ontology.json` | 本体模型草稿 |
+| `ontoCandidate` | JSON / `.onto-candidate.json` | 本体候选模型 |
+| `dict` / `menu` | JSON / `.dict.json` / `.menu.json` | 各自原生领域定义；实际读写能力仍由领域入口决定 |
+
+新文档分类必须具有明确的 `docType` 和格式定义，不注册含糊的 `document` 总类。`F_APPLICATION_DOCUMENT.DOC_TYPE` 使用相同文档分类；页面、接口、流程继续保存在各自原生表中，不为统一类型新增数据库字段。
 
 节点名称不需要附加上述规范扩展名。普通文档使用 UUID32 `DOC_ID`；名称可以修改，同类型可以有多份文档。`MODULE_ID` 不用于区分“项目文档”或“模块文档”，也不参与文档身份计算。
 
@@ -43,9 +52,9 @@
 
 `WorkspaceSyncManager.commit` 是客户端提交入口，校验修订、节点身份和幂等键；离线批量导入使用内部 `commitArchive`。保留的领域服务端入口使用 `commitArtifact`，在锁定当前 workspace 后复用同一提交逻辑。后者串行处理服务器当前状态，不应宣传为具有客户端旧版本冲突保护；需要该保护的编辑器使用正常同步协议。
 
-未知提交先按原 operationId 只读回执，缺失仍为 unknown。经明确授权，现有 `resolve-uncertain` 可封闭单个未发布的新 API，或单个身份一致的 `md/plan` 保存请求；原请求及原 CAS 完整保留在指纹中。两类均在原应用→workspace锁内核验从原 baseRevision 到当前的完整 changes 和匹配回执窗口，持久保存同一 not-committed 证明及原 operation fence，不写目标正文或重放原提交。人工后来正常保存计划不妨碍封闭旧操作，也不会被恢复覆盖。回执按7天、200条及256KB上限保留，changes连续不代表回执仍完整；窗口缺失、无权或原请求错配均继续unknown。已匹配committed回执优先返回；封闭后的迟到原提交必须拒绝，新的实际意图须重新读取和审阅当前内容。
+未知提交先按原 operationId 只读回执，缺失仍为 unknown。经明确授权，现有 `resolve-uncertain` 可封闭单个未发布的新 API，或单个身份一致的 `plan` 保存请求；原请求及原 CAS 完整保留在指纹中。两类均在原应用→workspace锁内核验从原 baseRevision 到当前的完整 changes 和匹配回执窗口，持久保存同一 not-committed 证明及原 operation fence，不写目标正文或重放原提交。人工后来正常保存计划不妨碍封闭旧操作，也不会被恢复覆盖。回执按7天、200条及256KB上限保留，changes连续不代表回执仍完整；窗口缺失、无权或原请求错配均继续unknown。已匹配committed回执优先返回；封闭后的迟到原提交必须拒绝，新的实际意图须重新读取和审阅当前内容。
 
-直接 REST 创建可传 `parentId` 指定目录；页面创建还必须传 `fileType`（`page`、`mobile` 或 `react-page`），保存已有页面时保留其登记类型。
+直接 REST 创建可传 `parentId` 指定目录；页面创建还必须传 `docType`（`page`、`mobile` 或 `react-page`），保存已有页面时保留其登记类型。
 
 不提供固定“未归类/未分类”目录，也不在读取时扫描业务表补树。对象存在而 workspace 没有登记属于数据不一致，应修复数据和绕过统一事务的创建入口。
 
@@ -53,7 +62,7 @@
 
 ## 4. 模块和权限
 
-`F_MODULE_INFO` 表示业务模块：既组织菜单可见权限，也组织业务日志、工作流引擎的业务上下文、数据范围定义和接口所属关系。菜单是业务模块的一种呈现方式，未显示为菜单的模块仍有业务意义。模块不再组织文件。新应用只创建通用模块，不再创建应用入口、`_files`、`_flow` 或内部资源模块。applicationId 与 moduleId 最大 32 字符；模块归属 APPLICATION_ID 容纳 32 字符，MODULE_ID/PRE_MODULE_ID 保留 32 字符合同。
+`F_MODULE_INFO` 表示业务模块：既组织菜单可见权限，也组织业务日志、工作流引擎的业务上下文、数据范围定义和接口所属关系。菜单是业务模块的一种呈现方式，未显示为菜单的模块仍有业务意义。模块不组织文件，新应用初始化时只创建一个通用模块。applicationId 与 moduleId 最大 32 字符；模块归属 APPLICATION_ID 容纳 32 字符，MODULE_ID/PRE_MODULE_ID 保留 32 字符合同。
 
 只有新应用初始化对 UTF-8 `"locode:common-module:v1" + NUL + 完整 applicationId` 求 SHA-256，取前 16 字节的小写十六进制作为确定性 32 字符通用模块 ID。生成键已占用时明确拒绝，模块主键约束最终保证唯一，不替代或合并现有模块。读取通过当前应用唯一 `MODULE_TYPE='C'` 原生记录取得已存真实 moduleId；缺失或多条时阻断，不按名称或客户端公式猜测。API 默认归属、本体应用级作用域及跨项目 COMMON 绑定共用该真实身份。已存 C 模块 ID 保留，不因新创建规则而重命名、复制或增加别名；通用模块仍禁止删除。
 
@@ -92,3 +101,14 @@ IDE 将原“数据与资源”和“权限管理”合并为“配置与管理�
 ## 5. 版本与归档
 
 现行项目formatVersion=2、项目身份/revision/generation、FULL/PARTIAL、版本操作和回执见 [归档格式](archive-format.md)、[操作合同](operation-contract.md)、[引用映射](reference-mapping.md)。不沿用旧模块目录导出或草稿更新后补树。
+
+## 6. 文件诊断与项目问题反馈
+
+页面、接口、流程的文件诊断使用共享校验报告，ER 和本体使用各自原生报告；AI 按路径
+读取同一报告。工作副本、新鲜度和分页遵循[编辑器问题读取合同](../../frontend/Description/contracts.md)。
+旧编译问题记录模块已退役，实体、DAO、服务、REST 接口和新库/测试建表定义一并删除，
+不提供旧接口兼容入口或替代表。已有控制库的显式清理 SQL 为
+[20261028_remove_compile_problems.sql](../../../locode-background-apis/deploy/sql/20261028_remove_compile_problems.sql)，执行前核对目标库、历史数据及数据库对象依赖。
+
+项目问题与反馈仍使用 `/pm/issues` 和开发任务/任务日志表，合同见 [issues](issues.md)，
+不与编辑器文件诊断合并。

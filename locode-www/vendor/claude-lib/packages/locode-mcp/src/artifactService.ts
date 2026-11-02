@@ -1,7 +1,12 @@
+import { DOC_TYPE_EXTENSIONS, isMarkdownDocType } from '@shenbi/schema';
+import { LocodeFlowModuleContextService } from './flowModuleContextService.js';
+import type {
+  LocodeFlowAssignmentContextInput,
+  LocodeFlowModuleContextUpdateInput,
+  LocodeFlowOrganizationDictionaryUpdateInput,
+} from './types.js';
 import { artifactDiffDigest, projectArtifactDiff } from './artifactDiff.js';
 import { readLocodeApiWriterContext } from './apiWriterContext.js';
-import { parseLocodeApiWriterWorkOrder } from './apiWriterWorkOrder.js';
-import { createLocodeApiWriterSkeleton } from './apiWriterSkeleton.js';
 import {
   businessProgressEvidenceBindingFromBatch,
   businessProgressArtifactFingerprint,
@@ -19,7 +24,6 @@ import {
 import { ProjectGenerationSession, validateProjectGeneration } from './projectGeneration.js';
 import { workspaceDirectoryId as directoryIdFor } from './workspaceDirectoryIdentity.js';
 import { frozenRecoveryIdentity, readRecoveryOutcome } from './workspaceUncertainRecovery.js';
-import { inspectWorkflowLayout } from '@shenbi/workflow-layout/geometry';
 import { resolveWorkspaceArtifactId } from './resourceIdentity.js';
 import { artifactSummary, contextPage } from './contextProjection.js';
 import type { LocodePageWorkspaceSummary } from './types.js';
@@ -42,13 +46,12 @@ import {
 } from './ontologyCandidateSelection.js';
 import {
   collectTableDesignStructureIssues,
-  collectFlowTopologyIssues,
   collectWorkflowFlowSaveIssues,
   bindWorkflowFlowSaveIntent,
   rekeyWorkflowFlowIntent,
-  normalizeWorkflowEdgeLayout,
-  validateGatewayApiStaticDocument,
-  validatePageStaticDocument,
+  validateDocument,
+  normalizeGatewayApiId,
+  GATEWAY_API_ID_MAX_LENGTH,
   type PageSchema,
   type SchemaNode,
 } from '@shenbi/schema';
@@ -89,6 +92,8 @@ import {
   readCanonicalApiMetadata,
   readReviewedApiMetadata,
   verifyApiMetadataReadback,
+  gatewayMethodFromTaskType,
+  readNativeApiDefinition,
 } from './apiDocumentation.js';
 import { LocodeDatabaseService, type LocodeDatabaseSessionState } from './databaseService.js';
 import { createBusinessModule, type LocodeModuleCreateInput } from './moduleService.js';
@@ -97,7 +102,7 @@ import {
   type DatabaseVerificationTarget,
 } from './databaseVerification.js';
 import { readOntologyVerification } from './ontologyVerification.js';
-import { ontologySchema, validateOntologySources } from '@shenbi/schema/ontology';
+import { ontologySchema } from '@shenbi/schema/ontology';
 import { readOntologyWorkspaceReport, type OntologyWorkspaceAccess } from './ontologyWorkspace.js';
 import type { DatabaseComparisonInput } from './databaseComparison.js';
 import { LocodeFlowRuntimeService } from './flowRuntimeService.js';
@@ -125,9 +130,7 @@ import {
   validateReactPageProject,
   extractReactPageSourceFromDraft,
   isReactPageDraft,
-  REACT_PAGE_CODE_USE_CASES,
-  REACT_PAGE_FILE_TYPE,
-  type ReactPageCodeUseCase,
+  REACT_PAGE_DOC_TYPE,
 } from './reactPageSource.js';
 import type {
   LocodeApplicationInfo,
@@ -258,8 +261,7 @@ interface SharedFileTreeFileNode {
   remoteModuleId?: string;
   id: string;
   type: 'file';
-  fileType: LocodeArtifactType;
-  docType?: string;
+  docType: LocodeArtifactType;
   name: string;
   parentId: string | null;
   remoteId: string;
@@ -275,7 +277,7 @@ type SharedFileTreeNode = SharedFileTreeDirectoryNode | SharedFileTreeFileNode;
 interface SharedFileTreeTombstone {
   id: string;
   remoteId?: string;
-  fileType?: LocodeArtifactType;
+  docType?: LocodeArtifactType;
   deletedAt: string;
   deletedBy?: string;
 }
@@ -379,6 +381,7 @@ export class LocodeArtifactService {
     return this.state.researchSources;
   }
   private readonly databaseService: LocodeDatabaseService;
+  private readonly flowModuleContextService: LocodeFlowModuleContextService;
   private readonly flowRuntimeService: LocodeFlowRuntimeService;
   private readonly gatewayRuntimeService: LocodeGatewayRuntimeService;
   private get mcpActivityOutbox() {
@@ -471,6 +474,11 @@ export class LocodeArtifactService {
       projectGeneration: this.projectGeneration,
       getApplicationInfo: () => this.getApplicationInfo(),
     });
+    this.flowModuleContextService = new LocodeFlowModuleContextService({
+      client: this.client,
+      applicationId: this.applicationId,
+      expectedGeneration: () => this.projectGeneration.require(),
+    });
     this.flowRuntimeService = new LocodeFlowRuntimeService(this.client);
     this.gatewayRuntimeService = new LocodeGatewayRuntimeService(this.client, this.applicationId);
   }
@@ -502,25 +510,6 @@ export class LocodeArtifactService {
   /** Host-only API profile context; no native writes or cached application inference. */
   readApiWriterContext(workOrder: unknown) {
     return readLocodeApiWriterContext(this.client, this.applicationId, workOrder);
-  }
-
-  /** Authoring aid only: observed scope and comparison hashes never grant a native write. */
-  async createApiSkeleton(workOrder: unknown) {
-    const order = parseLocodeApiWriterWorkOrder(workOrder);
-    if (order.target.mode !== 'create')
-      throw new Error('API skeleton requires a reviewed create work order.');
-    const context = await this.readApiWriterContext(order);
-    const skeleton = createLocodeApiWriterSkeleton(order);
-    return {
-      ...skeleton,
-      applicationId: context.applicationId,
-      generation: context.generation,
-      moduleId: String(context.module.moduleId),
-      target: context.target,
-      nativeContextHash: await artifactDiffDigest(context),
-      workOrderHash: await artifactDiffDigest(order),
-      skeletonDigest: await artifactDiffDigest(skeleton),
-    };
   }
 
   async extractResearchSource(
@@ -624,7 +613,7 @@ export class LocodeArtifactService {
                 isRecord(operation) &&
                 operation.kind === 'upsert' &&
                 operation.remoteId === artifact.fileId &&
-                operation.fileType === artifact.input.fileType,
+                operation.docType === artifact.input.docType,
             );
             const operation = matches.length === 1 ? matches[0] : undefined;
             const nodeId = firstString(operation, ['nodeId']);
@@ -633,8 +622,7 @@ export class LocodeArtifactService {
             return {
               nodeId,
               remoteId: artifact.fileId,
-              fileType: artifact.input.fileType,
-              ...(artifact.input.docType ? { docType: artifact.input.docType } : {}),
+              docType: artifact.input.docType,
             };
           });
           const receipt = await this.readOriginalArtifactStageReceipt(stage);
@@ -648,8 +636,7 @@ export class LocodeArtifactService {
             if (
               !isRecord(node) ||
               node.remoteId !== target.remoteId ||
-              node.fileType !== target.fileType ||
-              (target.docType !== undefined && node.docType !== target.docType)
+              node.docType !== target.docType
             )
               throw new Error(
                 'Original workspace receipt target differs from the frozen artifact.',
@@ -662,7 +649,7 @@ export class LocodeArtifactService {
                   (artifact.nodeId === target.nodeId || artifact.remoteId === target.remoteId) &&
                   (artifact.nodeId !== target.nodeId ||
                     artifact.remoteId !== target.remoteId ||
-                    artifact.fileType !== target.fileType),
+                    artifact.docType !== target.docType),
               )
             )
               throw new Error('Original workspace receipt artifact metadata is inconsistent.');
@@ -793,7 +780,7 @@ export class LocodeArtifactService {
     return structuredClone(ontologySchema);
   }
 
-  /** Developer-only reviewed design input. Does not grant runtime action permissions. */
+  /** Developer-only auxiliary design input. Does not grant runtime action permissions. */
   async listOntologyCandidates(
     moduleId: string,
     options: { offset?: number; limit?: number } = {},
@@ -804,72 +791,97 @@ export class LocodeArtifactService {
     );
   }
 
-  /** Developer-only reviewed design input. Does not grant runtime action permissions. */
+  /** Developer-only auxiliary design input. Does not grant runtime action permissions. */
   async getOntologyGenerationContext(moduleId: string): Promise<unknown> {
     return await this.client.request(
       `/app/ontology/draft/generation-context/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}`,
     );
   }
 
-  async generateReviewedOntologyTransition(
+  async generateOntologyTransition(
     moduleId: string,
     options: Parameters<typeof generateOntologyTransitionDraft>[1],
     candidateIds: string[] = [],
   ) {
-    return this.generateReviewedOntology(moduleId, candidateIds, (input) =>
+    return this.generateOntologyDraftFromContext(moduleId, candidateIds, (input) =>
       generateOntologyTransitionDraft(input, options),
     );
   }
 
-  async generateReviewedOntologyApproval(
+  async generateOntologyApproval(
     moduleId: string,
     options: Parameters<typeof generateOntologyApprovalDraft>[1],
     candidateIds: string[] = [],
   ) {
-    return this.generateReviewedOntology(moduleId, candidateIds, (input) =>
+    return this.generateOntologyDraftFromContext(moduleId, candidateIds, (input) =>
       generateOntologyApprovalDraft(input, options),
     );
   }
 
-  async generateReviewedOntologyQuery(
+  async generateOntologyQuery(
     moduleId: string,
     options: Parameters<typeof generateOntologyQueryDraft>[1],
   ) {
-    return this.generateReviewedOntology(moduleId, [], (input) =>
+    return this.generateOntologyDraftFromContext(moduleId, [], (input) =>
       options.api
         ? generateOntologyQueryApiDraft(input, { ...options, ...options.api })
         : generateOntologyQueryDraft(input, options),
     );
   }
 
-  private async generateReviewedOntology<T extends object>(
+  private async generateOntologyDraftFromContext<T extends object>(
     moduleId: string,
     candidateIds: string[],
     generate: (input: OntologyTransitionInput) => T,
   ) {
     if (
-      candidateIds.length > 20 ||
       new Set(candidateIds).size !== candidateIds.length ||
       candidateIds.some((id) => !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(id))
     )
-      throw new Error('Select at most 20 distinct valid candidate IDs');
-    const raw = await this.getOntologyGenerationContext(moduleId);
-    if (!raw || typeof raw !== 'object') throw new Error('Missing reviewed design context');
-    const context = raw as Record<string, unknown>;
-    const definition = context.definition as OntologyTransitionInput & {
-      'x-design-review'?: { status?: string; reviewId?: string; contentHash?: string };
+      throw new Error('Select distinct valid candidate IDs');
+    type GenerationContext = {
+      kind: 'ontology-design-generation-context';
+      runnable: false;
+      scope: { applicationId: string; moduleId: string; topUnit: string };
+      definition: OntologyTransitionInput;
+      sourceDocuments: Record<string, unknown>;
+      draftRevisions: Record<string, unknown>;
+      contentHash: string;
     };
-    const review = definition?.['x-design-review'];
-    if (
-      context.kind !== 'reviewed-design-generation-context' ||
-      context.runnable !== false ||
-      review?.status !== 'approved' ||
-      !review.reviewId ||
-      !review.contentHash ||
-      context.contentHash !== review.contentHash
-    ) {
-      throw new Error('Current design approval is required before generating a transition');
-    }
+    const record = (value: unknown): value is Record<string, unknown> =>
+      value !== null && typeof value === 'object' && !Array.isArray(value);
+    const readContext = (value: unknown): GenerationContext => {
+      if (
+        !record(value) ||
+        value.kind !== 'ontology-design-generation-context' ||
+        value.runnable !== false ||
+        !record(value.scope) ||
+        value.scope.applicationId !== this.applicationId ||
+        value.scope.moduleId !== moduleId ||
+        typeof value.scope.topUnit !== 'string' ||
+        !value.scope.topUnit.trim() ||
+        !record(value.definition) ||
+        !record(value.sourceDocuments) ||
+        !Object.keys(value.sourceDocuments).length ||
+        !record(value.draftRevisions) ||
+        typeof value.contentHash !== 'string' ||
+        !value.contentHash.trim()
+      ) {
+        throw new Error('Missing authorized design input, native scope or frozen source evidence');
+      }
+      return value as GenerationContext;
+    };
+    const evidence = (value: GenerationContext) =>
+      canonicalJson({
+        scope: value.scope,
+        definition: value.definition,
+        sourceDocuments: value.sourceDocuments,
+        draftRevisions: value.draftRevisions,
+        contentHash: value.contentHash,
+      });
+    const context = readContext(await this.getOntologyGenerationContext(moduleId));
+    const frozenEvidence = evidence(context);
+    const definition = context.definition;
     const candidates = await Promise.all(
       candidateIds.map(
         async (id) =>
@@ -881,45 +893,11 @@ export class LocodeArtifactService {
     if (candidates.some((candidate, i) => !candidate || candidate.candidateId !== candidateIds[i]))
       throw new Error('Candidate response identity does not match the requested selection');
     const selection = selectOntologyGenerationCandidates(definition, candidates);
-    const bodyReport = validateOntologySources([
-      {
-        fileId: 'reviewed-design',
-        name: 'Reviewed design',
-        group: '',
-        definition: selection.input,
-      },
-    ]);
-    const bodyErrors = bodyReport.diagnostics.filter(
-      (diagnostic) => diagnostic.severity === 'error',
-    );
-    if (bodyErrors.length)
-      throw Object.assign(
-        new Error(
-          'The reviewed design has document errors; repair and review it again. ' +
-            bodyErrors.map((d) => `${d.code} ${d.path}: ${d.message}`).join('; '),
-        ),
-        { diagnostics: bodyReport.diagnostics },
-      );
     const fragment = generate(selection.input);
-    // These reads are not an atomic snapshot. Reject changes observed during generation;
-    // publication must independently revalidate these receipts and storage bindings.
-    const latest = (await this.getOntologyGenerationContext(moduleId)) as {
-      contentHash?: unknown;
-      definition?: typeof definition;
-      draftRevisions?: unknown;
-    };
-    const revisionKey = (value: unknown) =>
-      JSON.stringify(
-        Object.entries((value ?? {}) as Record<string, unknown>).sort(([a], [b]) =>
-          a.localeCompare(b),
-        ),
-      );
-    if (
-      latest?.contentHash !== context.contentHash ||
-      latest?.definition?.['x-design-review']?.reviewId !== review.reviewId ||
-      latest?.definition?.['x-design-review']?.status !== 'approved' ||
-      revisionKey(latest?.draftRevisions) !== revisionKey(context.draftRevisions)
-    ) {
+    // Generation reads do not grant write authority. Freeze the complete native input;
+    // normal artifact staging and publication still enforce their own contracts.
+    const latest = readContext(await this.getOntologyGenerationContext(moduleId));
+    if (evidence(latest) !== frozenEvidence) {
       throw new Error('Design changed during generation; reload and regenerate');
     }
     for (const evidence of selection.candidateEvidence) {
@@ -930,16 +908,17 @@ export class LocodeArtifactService {
         !current ||
         current.candidateId !== evidence.candidateId ||
         current.revision !== evidence.revision ||
-        current.contentHash !== evidence.contentHash ||
-        current.status !== 'accepted'
+        current.contentHash !== evidence.contentHash
       ) {
         throw new Error('Candidate changed during generation; reload and regenerate');
       }
     }
     return {
       ...fragment,
-      candidateEvidence: selection.candidateEvidence,
-      designReviewId: review.reviewId,
+      candidateEvidence: selection.candidateEvidence.map((item) => ({ ...item, ...context.scope })),
+      candidateBusinessConfirmationRequired: selection.candidateEvidence.length > 0,
+      scope: context.scope,
+      sourceDocuments: context.sourceDocuments,
       designContentHash: context.contentHash,
       draftRevisions: context.draftRevisions,
     };
@@ -1010,7 +989,7 @@ export class LocodeArtifactService {
       if (matches.length !== 1)
         throw new Error('The artifact is not unique in the authorized workspace.');
       const file = matches[0]!;
-      return { fileId, fileType: file.fileType, name: file.name, raw: { ...file } };
+      return { fileId, docType: file.docType, name: file.name, raw: { ...file } };
     };
     const workspace: OntologyWorkspaceAccess = (!nativeSaved && this.options.ontologyWorkspace) || {
       snapshot: async () => {
@@ -1023,7 +1002,7 @@ export class LocodeArtifactService {
           revision: state.workspaceRevision,
           files: files.map((file) => ({
             fileId: file.remoteId,
-            fileType: file.fileType,
+            docType: file.docType,
             name: file.name,
             remoteId: file.remoteId,
             runtimeId: file.remoteId,
@@ -1085,11 +1064,7 @@ export class LocodeArtifactService {
     };
   }
 
-  async readFile(input: {
-    fileId?: string;
-    path?: string;
-    fileType?: LocodeArtifactType;
-  }): Promise<{
+  async readFile(input: { fileId?: string; path?: string; docType?: LocodeArtifactType }): Promise<{
     ref: LocodeArtifactRef;
     content?: Record<string, unknown>;
     source?: string;
@@ -1104,12 +1079,12 @@ export class LocodeArtifactService {
   private async readResolvedArtifact(
     ref: LocodeArtifactRef,
   ): ReturnType<LocodeArtifactService['readFile']> {
-    if (isDocumentArtifact(ref.fileType)) {
+    if (isDocumentArtifact(ref.docType)) {
       const draft = (await this.readDocumentDrafts([ref]))[0]!;
       ref.raw = { ...ref.raw, ...draft };
       ref.name = firstString(draft, ['docName']) ?? ref.name;
       ref.moduleId = firstString(draft, ['moduleId']);
-      return ref.fileType === 'md'
+      return isMarkdownDocType(ref.docType)
         ? { ref, source: String(draft.docContent ?? '') }
         : {
             ref,
@@ -1120,7 +1095,7 @@ export class LocodeArtifactService {
           };
     }
 
-    if (ref.fileType === REACT_PAGE_FILE_TYPE) {
+    if (ref.docType === REACT_PAGE_DOC_TYPE) {
       const draft = await this.readNativeArtifactDraft('/page/info/draft/', ref);
       const source = isRecord(draft) ? extractReactPageSourceFromDraft(draft) : undefined;
       return {
@@ -1133,7 +1108,7 @@ export class LocodeArtifactService {
         >,
       };
     }
-    if (ref.fileType === 'page' || ref.fileType === 'mobile') {
+    if (ref.docType === 'page' || ref.docType === 'mobile') {
       const draft = await this.readNativeArtifactDraft('/page/info/draft/', ref);
       const document = mergeLocodePageDraftToSchema(isRecord(draft) ? draft : {});
       return {
@@ -1142,7 +1117,7 @@ export class LocodeArtifactService {
         workspace: summarizePageWorkspace(document),
       };
     }
-    if (ref.fileType === 'api') {
+    if (ref.docType === 'api') {
       const draft = await this.readNativeArtifactDraft('/dde/info/draft/', ref);
       ref.moduleId = firstString(isRecord(draft) ? draft : undefined, ['moduleId']) ?? ref.moduleId;
       return {
@@ -1167,7 +1142,7 @@ export class LocodeArtifactService {
   }
 
   private async readDocumentDrafts(refs: LocodeArtifactRef[]): Promise<Record<string, unknown>[]> {
-    if (!refs.every((ref) => isDocumentArtifact(ref.fileType)))
+    if (!refs.every((ref) => isDocumentArtifact(ref.docType)))
       throw new Error('Document batch contains a non-document artifact.');
     // The existing workspace API accepts at most 100 identities per batch.
     if (refs.length > 100) {
@@ -1180,7 +1155,7 @@ export class LocodeArtifactService {
       items: Array<{ status: string; draft?: Record<string, unknown> }>;
     }>(`/app/workspace/${encodeURIComponent(this.applicationId)}/contents:batch`, {
       method: 'POST',
-      body: refs.map((ref) => ({ remoteId: ref.fileId, fileType: ref.fileType })),
+      body: refs.map((ref) => ({ remoteId: ref.fileId, docType: ref.docType })),
     });
     if (!Array.isArray(result.items) || result.items.length !== refs.length)
       throw new Error('Document batch identities are incomplete.');
@@ -1191,7 +1166,7 @@ export class LocodeArtifactService {
       if (
         firstString(draft, ['docId']) !== ref.fileId ||
         firstString(draft, ['applicationId']) !== this.applicationId ||
-        documentArtifactType(firstString(draft, ['docType'])) !== ref.fileType
+        documentArtifactType(firstString(draft, ['docType'])) !== ref.docType
       )
         throw new Error(
           'Document identity, application scope or type differs from the requested artifact.',
@@ -1200,339 +1175,58 @@ export class LocodeArtifactService {
     });
   }
 
-  private async readReferencedArtifacts(
-    artifacts: LocodeArtifactInput[],
-  ): Promise<LocodeArtifactRef[]> {
-    const targets = collectArtifactReferenceTargets(artifacts);
-    const signal = this.client.requestSignal;
-    const results = await Promise.all(
-      targets.map(async (target) => {
-        let remainingWaitMs = 1_000;
-        for (let attempt = 0; ; attempt += 1) {
-          signal?.throwIfAborted();
-          try {
-            const read = await this.readFile(target);
-            if (target.fileType !== 'api' || !read.content) return read.ref;
-            const method = gatewayMethodFromArtifactInput({
-              fileType: 'api',
-              fileId: target.fileId,
-              content: read.content,
-            });
-            return {
-              ...read.ref,
-              raw: { ...read.ref.raw, ...(method ? { httpMethod: method } : {}) },
-            };
-          } catch (error) {
-            if (
-              error instanceof LocodeBackendError &&
-              (error.httpStatus === 404 ||
-                (error.failureKind === 'business' && error.businessCode === 404))
-            )
-              return undefined;
-            if (attempt >= 2 || !isTransientArtifactReferenceError(error)) throw error;
-            const delayMs = Math.max(
-              attempt === 0 ? 250 : 750,
-              error instanceof LocodeBackendError ? (error.retryAfterMs ?? 0) : 0,
-            );
-            // Do not shorten Retry-After or leave an invocation waiting on an oversized timer.
-            if (!Number.isFinite(delayMs) || delayMs > remainingWaitMs) throw error;
-            remainingWaitMs -= delayMs;
-            await waitForArtifactReferenceRetry(delayMs, signal);
-          }
-        }
-      }),
-    );
-    return results.filter((ref): ref is LocodeArtifactRef => Boolean(ref));
-  }
-
   private resolveArtifactModule(
     artifact: LocodeArtifactInput,
     existing?: LocodeArtifactRef,
   ): string | undefined {
     if (
-      artifact.fileType === 'page' ||
-      artifact.fileType === 'mobile' ||
-      artifact.fileType === REACT_PAGE_FILE_TYPE ||
-      isDocumentArtifact(artifact.fileType)
+      artifact.docType === 'page' ||
+      artifact.docType === 'mobile' ||
+      artifact.docType === REACT_PAGE_DOC_TYPE ||
+      isDocumentArtifact(artifact.docType)
     ) {
       return normalizeString(artifact.moduleId) ?? existing?.moduleId;
     }
-    if (artifact.fileType !== 'api' && artifact.fileType !== 'flow') return undefined;
+    if (artifact.docType !== 'api' && artifact.docType !== 'flow') return undefined;
     return (
       normalizeString(artifact.moduleId) ??
       firstString(
         parseOptionalJsonObject(
-          artifact.fileType === 'api' ? artifact.content?.meta : artifact.content?.attrs,
+          artifact.docType === 'api' ? artifact.content?.meta : artifact.content?.attrs,
         ),
         ['moduleId'],
       ) ??
       existing?.moduleId ??
-      (artifact.fileType === 'api'
+      (artifact.docType === 'api'
         ? this.applicationContextCache?.value.defaultModuleIds.api
         : undefined)
     );
-  }
-
-  private async validateExistingArtifactModules(
-    artifacts: LocodeArtifactInput[],
-  ): Promise<LocodeArtifactValidationIssue[]> {
-    const candidates = artifacts.flatMap((artifact, index) => {
-      if (artifact.fileType !== 'api' && artifact.fileType !== 'flow') return [];
-      const explicit =
-        normalizeString(artifact.moduleId) ??
-        firstString(
-          parseOptionalJsonObject(
-            artifact.fileType === 'api' ? artifact.content?.meta : artifact.content?.attrs,
-          ),
-          ['moduleId'],
-        );
-      const fileId = normalizeString(artifact.fileId) ?? artifactIdFromContent(artifact);
-      return !explicit && fileId ? [{ artifact, index, fileId }] : [];
-    });
-    if (!candidates.length || this.applicationId === '__validation__') return [];
-    const context = await this.getContext().catch(() => undefined);
-    return (
-      await Promise.all(
-        candidates.map(async ({ artifact, index, fileId }) => {
-          const existing = context?.artifacts.find((item) => item.fileId === fileId);
-          if (context) return this.validateArtifactModule(artifact, index, existing);
-          const endpoint = artifact.fileType === 'api' ? '/dde/info/draft/' : '/flow/define/draft/';
-          const draft = await this.client
-            .request<unknown>(`${endpoint}${encodeURIComponent(fileId)}`)
-            .catch((error: unknown) => {
-              // A caller may supply the ID of a new draft. Only an explicit absence is safe
-              // to treat as new; authorization and transport failures cannot prove that.
-              if (
-                error instanceof LocodeBackendError &&
-                (error.httpStatus === 404 ||
-                  (error.failureKind === 'business' && error.businessCode === 404))
-              )
-                return undefined;
-              throw error;
-            });
-          const issue = this.legacyModuleIssue(
-            artifact.fileType,
-            firstString(isRecord(draft) ? draft : undefined, ['moduleId']),
-            index,
-          );
-          return issue ? [issue] : [];
-        }),
-      )
-    ).flat();
-  }
-
-  private async repairLegacyArtifactModules(
-    artifacts: LocodeArtifactInput[],
-    validateStatic: typeof validateArtifactInput,
-  ): Promise<{
-    artifacts: LocodeArtifactInput[];
-    issues: LocodeArtifactValidationIssue[];
-  }> {
-    const issues: LocodeArtifactValidationIssue[] = [];
-    if (this.applicationId === '__validation__') return { artifacts, issues };
-    if (
-      artifacts.some((artifact, index) =>
-        validateStatic(artifact, index).some((issue) => issue.severity === 'error'),
-      )
-    )
-      return { artifacts, issues };
-    const candidates = artifacts.filter((artifact) => {
-      if (artifact.fileType !== 'api' && artifact.fileType !== 'flow') return false;
-      const moduleId = this.resolveArtifactModule(artifact);
-      return (
-        this.isRetiredArtifactModule(moduleId) ||
-        (!artifact.moduleId &&
-          !firstString(
-            parseOptionalJsonObject(
-              artifact.fileType === 'api' ? artifact.content?.meta : artifact.content?.attrs,
-            ),
-            ['moduleId'],
-          ) &&
-          Boolean(artifact.fileId ?? artifactIdFromContent(artifact)))
-      );
-    });
-    if (!candidates.length) return { artifacts, issues };
-    const context = await this.getContext().catch(() => undefined);
-    let modules: LocodeModuleInfo[] | undefined;
-    const repaired = [...artifacts];
-    for (const artifact of candidates) {
-      const index = artifacts.indexOf(artifact);
-      const reference = normalizeString(artifact.fileId) ?? artifactIdFromContent(artifact);
-      let existing = context?.artifacts.find((item) => item.fileId === reference);
-      let moduleId = this.resolveArtifactModule(artifact, existing);
-      const originalModuleId = moduleId;
-      // Read the current draft when repairing an alias; cached inventory cannot establish
-      // the latest business ownership. A failed read must never be treated as a new file.
-      if (this.isRetiredArtifactModule(moduleId) || !context) {
-        if (reference) {
-          try {
-            const state = await this.readSharedFileTreeManifest();
-            const fileId = resolveWorkspaceArtifactId(
-              state.manifest.nodes,
-              reference,
-              artifact.fileType,
-            );
-            const draft = await this.readArtifactDraft(
-              artifact.fileType === 'api' ? '/dde/info/draft/' : '/flow/define/draft/',
-              fileId,
-            );
-            existing = isRecord(draft)
-              ? {
-                  fileId,
-                  fileType: artifact.fileType,
-                  name: fileId,
-                  moduleId: firstString(draft, ['moduleId']),
-                  raw: draft,
-                }
-              : undefined;
-          } catch (error) {
-            if (
-              !(
-                error instanceof LocodeBackendError &&
-                (error.httpStatus === 404 ||
-                  (error.failureKind === 'business' && error.businessCode === 404))
-              )
-            )
-              throw error;
-            existing = undefined;
-          }
-        }
-        moduleId = this.resolveArtifactModule(artifact, existing);
-      }
-      if (
-        !this.isRetiredArtifactModule(moduleId) &&
-        !this.isRetiredArtifactModule(originalModuleId)
-      )
-        continue;
-      modules ??= await this.listModules();
-      const valid = (id: string | undefined) =>
-        id &&
-        modules!.some(
-          (module) =>
-            module.moduleId === id &&
-            module.applicationId === this.applicationId &&
-            !this.isRetiredArtifactModule(id),
-        );
-      const commonModuleId = this.commonModuleId(modules);
-      const replacement = valid(existing?.moduleId)
-        ? existing!.moduleId
-        : valid(commonModuleId)
-          ? commonModuleId
-          : undefined;
-      if (!replacement || (artifact.fileType === 'flow' && !existing)) {
-        issues.push({
-          artifactIndex: index,
-          severity: 'error',
-          target: 'moduleId',
-          code: !replacement ? 'ARTIFACT_COMMON_MODULE_MISSING' : 'ARTIFACT_MODULE_REQUIRED',
-          message: '无法确认可用的业务模块，请从当前应用选择 moduleId 后重新暂存。',
-        });
-        continue;
-      }
-      const field = artifact.fileType === 'api' ? 'meta' : 'attrs';
-      repaired[index] = {
-        ...artifact,
-        moduleId: replacement,
-        ...(artifact.content
-          ? {
-              content: {
-                ...artifact.content,
-                [field]: {
-                  ...parseOptionalJsonObject(artifact.content[field]),
-                  moduleId: replacement,
-                },
-              },
-            }
-          : {}),
-      };
-      issues.push({
-        artifactIndex: index,
-        severity: 'warning',
-        target: 'moduleId',
-        code: 'LOCODE_LEGACY_INTERNAL_MODULE_REPAIRED',
-        message: `已将停用的内部模块 ${this.isRetiredArtifactModule(originalModuleId) ? originalModuleId : moduleId} 修复为 ${replacement}；文件身份和业务内容保持不变。`,
-      });
-    }
-    return { artifacts: repaired, issues };
-  }
-
-  private isRetiredArtifactModule(moduleId: string | undefined): boolean {
-    return moduleId === `${this.applicationId}_files` || moduleId === `${this.applicationId}_flow`;
-  }
-
-  private legacyModuleIssue(
-    fileType: unknown,
-    moduleId: string | undefined,
-    artifactIndex: number,
-  ): LocodeArtifactValidationIssue | undefined {
-    if (
-      this.applicationId === '__validation__' ||
-      (fileType !== 'api' && fileType !== 'flow') ||
-      (moduleId !== `${this.applicationId}_files` && moduleId !== `${this.applicationId}_flow`)
-    )
-      return undefined;
-    return {
-      artifactIndex,
-      severity: 'error',
-      code: 'LOCODE_LEGACY_INTERNAL_MODULE',
-      target: 'moduleId',
-      message: `moduleId ${moduleId} 是已停用的内部文件模块，请显式选择当前应用的业务模块${fileType === 'api' ? '（通用接口可选择当前通用模块）' : ''}；不会自动修改权限归属。`,
-    };
-  }
-
-  private validateArtifactModule(
-    artifact: LocodeArtifactInput,
-    artifactIndex: number,
-    existing?: LocodeArtifactRef,
-  ): LocodeArtifactValidationIssue[] {
-    const issue = this.legacyModuleIssue(
-      artifact.fileType,
-      this.resolveArtifactModule(artifact, existing),
-      artifactIndex,
-    );
-    return issue ? [issue] : [];
-  }
-
-  private assertSupportedArtifactModule(
-    fileType: unknown,
-    moduleId: string | undefined,
-    index: number,
-  ): void {
-    const issue = this.legacyModuleIssue(fileType, moduleId, index);
-    if (issue) throw new Error(`${issue.code}: ${issue.message}`);
   }
 
   validateArtifacts(artifacts: LocodeArtifactInput[]): LocodeArtifactValidationResult {
     const issues: LocodeArtifactValidationIssue[] = [];
     artifacts.forEach((artifact, index) => {
       issues.push(...validateArtifactInput(artifact, index));
-      issues.push(...this.validateArtifactModule(artifact, index));
-      issues.push(...collectFlowLayoutValidationIssues(artifact, index, true));
     });
-    issues.push(...validateGatewayArtifactReferences(artifacts));
     return {
       ok: !issues.some((issue) => issue.severity === 'error'),
       issues,
+      ...documentDiagnosticsReport(artifacts),
       contractAudit: auditBusinessContracts(artifacts),
     };
   }
-
   private async validateExistingDocumentTypes(
     artifacts: LocodeArtifactInput[],
   ): Promise<LocodeArtifactValidationIssue[]> {
     const candidates = artifacts.flatMap((artifact, artifactIndex) =>
-      isDocumentArtifact(artifact.fileType) && artifact.fileId && artifact.docType
+      isDocumentArtifact(artifact.docType) && artifact.fileId && artifact.docType
         ? [{ artifact, artifactIndex }]
         : [],
     );
     if (!candidates.length || this.applicationId === '__validation__') return [];
     const { manifest } = await this.readSharedFileTreeManifest();
     return candidates.flatMap(({ artifact, artifactIndex }) => {
-      const fileId = resolveWorkspaceArtifactId(
-        manifest.nodes,
-        artifact.fileId!,
-        artifact.fileType,
-      );
+      const fileId = resolveWorkspaceArtifactId(manifest.nodes, artifact.fileId!);
       const existing = manifest.nodes.find(
         (node): node is SharedFileTreeFileNode => node.type === 'file' && node.remoteId === fileId,
       );
@@ -1543,7 +1237,7 @@ export class LocodeArtifactService {
               severity: 'error' as const,
               code: 'DOCUMENT_TYPE_IMMUTABLE',
               target: 'docType',
-              message: `Document ${fileId} already has docType=${existing.docType}; requested ${artifact.docType}. Omit docType or retain the stored type when updating. Do not replay the rejected commit or create a duplicate to bypass identity.`,
+              message: `Document ${fileId} already has docType=${existing.docType}; requested ${artifact.docType}. Retain the stored docType when updating. Do not replay the rejected commit or create a duplicate to bypass identity.`,
             },
           ]
         : [];
@@ -1556,7 +1250,7 @@ export class LocodeArtifactService {
     if (this.applicationId === '__validation__') return [];
     const candidates = artifacts.flatMap((artifact, artifactIndex) => {
       const moduleId = normalizeString(artifact.moduleId);
-      return isDocumentArtifact(artifact.fileType) && moduleId
+      return isDocumentArtifact(artifact.docType) && moduleId
         ? [{ moduleId, artifactIndex, artifact }]
         : [];
     });
@@ -1570,29 +1264,27 @@ export class LocodeArtifactService {
           if (!modules.has(moduleId)) {
             modules.set(
               moduleId,
-              this.isRetiredArtifactModule(moduleId)
-                ? Promise.resolve(false)
-                : this.client
-                    .request<unknown>(`/app/module/${encodeURIComponent(moduleId)}`)
-                    .then(
-                      (module) =>
-                        isRecord(module) &&
-                        module.moduleId === moduleId &&
-                        module.applicationId === this.applicationId,
-                    )
-                    .catch(() => false),
+              this.client
+                .request<unknown>(`/app/module/${encodeURIComponent(moduleId)}`)
+                .then(
+                  (module) =>
+                    isRecord(module) &&
+                    module.moduleId === moduleId &&
+                    module.applicationId === this.applicationId,
+                )
+                .catch(() => false),
             );
           }
           if (await modules.get(moduleId)) {
             const fileId =
               artifact.fileId && manifest
-                ? resolveWorkspaceArtifactId(manifest.nodes, artifact.fileId, artifact.fileType)
+                ? resolveWorkspaceArtifactId(manifest.nodes, artifact.fileId, artifact.docType)
                 : undefined;
             const existing =
               fileId &&
               manifest?.nodes.find((node) => node.type === 'file' && node.remoteId === fileId);
             if (existing) {
-              const read = await this.readFile({ fileId, fileType: artifact.fileType });
+              const read = await this.readFile({ fileId, docType: artifact.docType });
               if (read.ref.moduleId !== moduleId)
                 return [
                   {
@@ -1622,13 +1314,21 @@ export class LocodeArtifactService {
     ).flat();
   }
 
-  private async validateNativeTableDesignSources(artifacts: LocodeArtifactInput[]): Promise<void> {
-    const candidates = artifacts.filter((artifact) => artifact.fileType === 'db');
-    if (!candidates.length) return;
+  private async validateNativeTableDesignSources(artifacts: LocodeArtifactInput[]): Promise<{
+    artifacts: LocodeArtifactInput[];
+    normalizedContents: NonNullable<LocodeArtifactValidationResult['normalizedContents']>;
+  }> {
+    const normalized = [...artifacts];
+    const normalizedContents: NonNullable<LocodeArtifactValidationResult['normalizedContents']> =
+      [];
+    const candidates = artifacts.flatMap((artifact, artifactIndex) =>
+      artifact.docType === 'tableDesign' ? [{ artifact, artifactIndex }] : [],
+    );
+    if (!candidates.length) return { artifacts: normalized, normalizedContents };
     const { manifest } = await this.readSharedFileTreeManifest();
-    for (const artifact of candidates) {
+    for (const { artifact, artifactIndex } of candidates) {
       const fileId = artifact.fileId
-        ? resolveWorkspaceArtifactId(manifest.nodes, artifact.fileId, artifact.fileType)
+        ? resolveWorkspaceArtifactId(manifest.nodes, artifact.fileId, artifact.docType)
         : undefined;
       const existing = fileId
         ? manifest.nodes.find((node) => node.type === 'file' && node.remoteId === fileId)
@@ -1636,10 +1336,10 @@ export class LocodeArtifactService {
       const operation = existing ? 'update' : 'create';
       let moduleId = normalizeString(artifact.moduleId);
       if (existing) {
-        const read = await this.readFile({ fileId: fileId!, fileType: 'db' });
+        const read = await this.readFile({ fileId: fileId!, docType: 'tableDesign' });
         if (
           read.ref.fileId !== fileId ||
-          read.ref.fileType !== 'db' ||
+          read.ref.docType !== 'tableDesign' ||
           read.ref.raw.docType !== 'tableDesign'
         )
           throw new Error('TABLE_DESIGN_SOURCE_INVALID: Native document identity does not match.');
@@ -1672,58 +1372,56 @@ export class LocodeArtifactService {
         throw new Error(
           'TABLE_DESIGN_SOURCE_INVALID: Native source validation returned an invalid receipt.',
         );
+      if (result.sourcesUpdated !== undefined || result.normalizedContent !== undefined) {
+        if (
+          result.sourcesUpdated !== true ||
+          !isRecord(result.normalizedContent) ||
+          collectTableDesignStructureIssues(result.normalizedContent).length
+        )
+          throw new Error(
+            'TABLE_DESIGN_SOURCE_INVALID: Native source refresh returned invalid content.',
+          );
+        normalized[artifactIndex] = { ...artifact, content: result.normalizedContent };
+        normalizedContents.push({ artifactIndex, content: result.normalizedContent });
+      }
     }
+    return { artifacts: normalized, normalizedContents };
   }
 
   async validateArtifactsWithContext(
     artifacts: LocodeArtifactInput[],
   ): Promise<LocodeArtifactValidationResult> {
-    const validateStatic = createArtifactStaticValidator();
-    const repaired = await this.repairLegacyArtifactModules(artifacts, validateStatic);
-    artifacts = repaired.artifacts;
-    const issues: LocodeArtifactValidationIssue[] = [...repaired.issues];
+    const validateInput = createArtifactInputValidator();
+    const issues: LocodeArtifactValidationIssue[] = [];
+    let normalizedContents: LocodeArtifactValidationResult['normalizedContents'];
     artifacts.forEach((artifact, index) => {
-      issues.push(...validateStatic(artifact, index));
-      issues.push(...this.validateArtifactModule(artifact, index));
+      issues.push(...validateInput(artifact, index));
     });
+    if (!issues.some((issue) => issue.severity === 'error')) {
+      // Revalidate caller-owned inputs after the async boundary so mutations made immediately
+      // after validateArtifactsWithContext returns cannot diverge from the validated operation.
+      await Promise.resolve();
+      artifacts.forEach((artifact, index) => {
+        issues.push(...validateInput(artifact, index));
+      });
+    }
     if (!issues.some((issue) => issue.severity === 'error')) {
       issues.push(...(await this.validateDocumentArtifactModules(artifacts)));
       issues.push(...(await this.validateExistingDocumentTypes(artifacts)));
-      issues.push(...(await this.validateExistingArtifactModules(artifacts)));
     }
     if (!issues.some((issue) => issue.severity === 'error')) {
-      await this.validateNativeTableDesignSources(artifacts);
-      if (artifacts.some((artifact) => artifact.fileType === 'flow')) {
-        const nodes =
-          this.applicationId === '__validation__'
-            ? []
-            : (await this.readSharedFileTreeManifest()).manifest.nodes;
-        artifacts.forEach((artifact, index) => {
-          const reference = artifact.fileId ?? artifactIdFromContent(artifact);
-          const existing = nodes.some(
-            (node) =>
-              node.type === 'file' &&
-              node.fileType === 'flow' &&
-              (node.id === reference || node.remoteId === reference),
-          );
-          issues.push(...collectFlowLayoutValidationIssues(artifact, index, !existing));
-        });
-      }
+      const native = await this.validateNativeTableDesignSources(artifacts);
+      artifacts = native.artifacts;
+      if (native.normalizedContents.length) normalizedContents = native.normalizedContents;
     }
-    const referencedArtifacts = !issues.some((issue) => issue.severity === 'error')
-      ? await this.readReferencedArtifacts(artifacts)
-      : [];
-    if (!issues.some((issue) => issue.severity === 'error')) {
-      issues.push(...validateGatewayArtifactReferences(artifacts, referencedArtifacts));
-    }
-    const validation: LocodeArtifactValidationResult = {
+    return {
       ok: !issues.some((issue) => issue.severity === 'error'),
       issues,
+      ...(normalizedContents ? { normalizedContents } : {}),
+      ...documentDiagnosticsReport(artifacts),
       contractAudit: auditBusinessContracts(artifacts),
     };
-    return validation;
   }
-
   async publishArtifact(
     input: LocodeArtifactPublicationInput,
     onReviewedVersion?: ((status: Readonly<LocodeArtifactPublicationStatus>) => void) | undefined,
@@ -1736,13 +1434,13 @@ export class LocodeArtifactService {
       this.applicationId,
       input,
       async () => {
-        const read = await this.readFile({ fileId: input.fileId, fileType: input.fileType });
-        if (read.ref.fileId !== input.fileId || read.ref.fileType !== input.fileType)
+        const read = await this.readFile({ fileId: input.fileId, docType: input.docType });
+        if (read.ref.fileId !== input.fileId || read.ref.docType !== input.docType)
           throw new Error('Saved publication identity does not match the native target.');
         return await this.validateArtifactsWithContext([
           {
             fileId: input.fileId,
-            fileType: input.fileType,
+            docType: input.docType,
             ...(read.ref.moduleId === undefined ? {} : { moduleId: read.ref.moduleId }),
             name: read.ref.name,
             ...(read.content === undefined ? {} : { content: read.content }),
@@ -1985,7 +1683,7 @@ export class LocodeArtifactService {
       !(await this.matchesArtifactStageOwner(stage))
     )
       throw new Error('Artifact stage identity is unavailable.');
-    const designs = stage.payload.filter((artifact) => artifact.input.fileType === 'db');
+    const designs = stage.payload.filter((artifact) => artifact.input.docType === 'tableDesign');
     return {
       stageId: stage.id,
       docIds: designs.map((artifact) => artifact.fileId),
@@ -2014,11 +1712,10 @@ export class LocodeArtifactService {
     owner: string,
     slotId: string,
   ): Promise<LocodeStageResult> {
-    const id = crypto.randomUUID().replace(/-/g, '');
+    const id = createShortId();
     const result = await this.stageArtifactBatch(
       [
         {
-          fileType: 'db',
           docType: 'tableDesign',
           fileId: id,
           name: input.name,
@@ -2062,20 +1759,30 @@ export class LocodeArtifactService {
         'stageArtifacts requires at least one artifact and will not create an empty stage.',
       );
     }
-    const validateStatic = createArtifactStaticValidator();
-    const repaired = await this.repairLegacyArtifactModules(artifacts, validateStatic);
-    artifacts = repaired.artifacts;
-    const issues: LocodeArtifactValidationIssue[] = [...repaired.issues];
+    const validateStatic = createArtifactInputValidator();
+    const issues: LocodeArtifactValidationIssue[] = [];
+    let normalizedContents: LocodeArtifactValidationResult['normalizedContents'];
     artifacts.forEach((artifact, index) => {
       issues.push(...validateStatic(artifact, index));
-      issues.push(...this.validateArtifactModule(artifact, index));
     });
+    if (!issues.some((issue) => issue.severity === 'error')) {
+      // Keep the mutable caller input guarded across the async stage boundary. The second pass
+      // reuses the operation-local validator and catches metadata changed after stageArtifacts
+      // returned its promise, before any native lookup or write is allowed.
+      await Promise.resolve();
+      artifacts.forEach((artifact, index) => {
+        issues.push(...validateStatic(artifact, index));
+      });
+    }
     if (!issues.some((issue) => issue.severity === 'error')) {
       issues.push(...(await this.validateDocumentArtifactModules(artifacts)));
       issues.push(...(await this.validateExistingDocumentTypes(artifacts)));
     }
-    if (!issues.some((issue) => issue.severity === 'error'))
-      await this.validateNativeTableDesignSources(artifacts);
+    if (!issues.some((issue) => issue.severity === 'error')) {
+      const native = await this.validateNativeTableDesignSources(artifacts);
+      artifacts = native.artifacts;
+      if (native.normalizedContents.length) normalizedContents = native.normalizedContents;
+    }
     if (
       !issues.some((issue) => issue.severity === 'error') &&
       artifacts.some((artifact) => artifact.fileId)
@@ -2086,7 +1793,7 @@ export class LocodeArtifactService {
         const fileId = resolveWorkspaceArtifactId(
           state.manifest.nodes,
           artifact.fileId,
-          artifact.fileType,
+          artifact.docType,
         );
         return {
           ...artifact,
@@ -2097,23 +1804,14 @@ export class LocodeArtifactService {
         };
       });
     }
-    const referencedArtifacts = !issues.some((issue) => issue.severity === 'error')
-      ? await this.readReferencedArtifacts(artifacts)
-      : [];
     const context = !issues.some((issue) => issue.severity === 'error')
       ? await this.getContext().catch(() => undefined)
       : undefined;
-    if (!issues.some((issue) => issue.severity === 'error')) {
-      issues.push(
-        ...validateGatewayArtifactReferences(artifacts, [
-          ...(context?.artifacts ?? []),
-          ...referencedArtifacts,
-        ]),
-      );
-    }
     const validation: LocodeArtifactValidationResult = {
       ok: !issues.some((issue) => issue.severity === 'error'),
       issues,
+      ...(normalizedContents ? { normalizedContents } : {}),
+      ...documentDiagnosticsReport(artifacts),
     };
     const directExistingArtifacts = new Map<string, LocodeArtifactRef>();
     const directExistingArtifactKeys =
@@ -2125,9 +1823,9 @@ export class LocodeArtifactService {
                 const fileId = normalizeString(artifact.fileId) ?? artifactIdFromContent(artifact);
                 if (!fileId) return undefined;
                 try {
-                  const read = await this.readFile({ fileId, fileType: artifact.fileType });
+                  const read = await this.readFile({ fileId, docType: artifact.docType });
                   directExistingArtifacts.set(fileId, read.ref);
-                  return artifactKey(artifact.fileType, fileId);
+                  return artifactKey(artifact.docType, fileId);
                 } catch (error) {
                   if (
                     error instanceof LocodeBackendError &&
@@ -2144,15 +1842,15 @@ export class LocodeArtifactService {
     // the cached backend inventory; do not misclassify its geometry as a new drawing.
     const flowWorkspaceNodes =
       !issues.some((issue) => issue.severity === 'error') &&
-      artifacts.some((artifact) => artifact.fileType === 'flow')
+      artifacts.some((artifact) => artifact.docType === 'flow')
         ? (await this.readSharedFileTreeManifest()).manifest.nodes
         : [];
     const existingArtifactKeys = new Set([
-      ...(context?.artifacts.map((artifact) => artifactKey(artifact.fileType, artifact.fileId)) ??
+      ...(context?.artifacts.map((artifact) => artifactKey(artifact.docType, artifact.fileId)) ??
         []),
       ...directExistingArtifactKeys,
       ...flowWorkspaceNodes.flatMap((node) =>
-        node.type === 'file' && node.fileType === 'flow'
+        node.type === 'file' && node.docType === 'flow'
           ? [artifactKey('flow', node.remoteId ?? node.id)]
           : [],
       ),
@@ -2160,9 +1858,8 @@ export class LocodeArtifactService {
     const staged = artifacts.map((artifact): StagedArtifact => {
       const fileId =
         normalizeString(artifact.fileId) ??
-        (isDocumentArtifact(artifact.fileType)
-          ? crypto.randomUUID().replace(/-/g, '')
-          : (artifactIdFromContent(artifact) ?? createShortId()));
+        (!isDocumentArtifact(artifact.docType) ? artifactIdFromContent(artifact) : undefined) ??
+        createShortId();
       const name =
         normalizeString(artifact.name) ??
         artifactNameFromContent(artifact) ??
@@ -2172,23 +1869,7 @@ export class LocodeArtifactService {
         context?.artifacts.find((item) => item.fileId === fileId) ??
         directExistingArtifacts.get(fileId);
       const moduleId = this.resolveArtifactModule(artifact, existing);
-      const moduleIssues = this.validateArtifactModule(
-        artifact,
-        artifacts.indexOf(artifact),
-        existing,
-      );
-      for (const issue of moduleIssues) {
-        if (
-          !issues.some(
-            (current) =>
-              current.artifactIndex === issue.artifactIndex && current.code === issue.code,
-          )
-        ) {
-          issues.push(issue);
-        }
-      }
-      if (moduleIssues.length) validation.ok = false;
-      if (artifact.fileType === 'flow' && !moduleId) {
+      if (artifact.docType === 'flow' && !moduleId) {
         issues.push({
           artifactIndex: artifacts.indexOf(artifact),
           severity: 'error',
@@ -2197,35 +1878,26 @@ export class LocodeArtifactService {
         validation.ok = false;
       }
       const path = resolveStagedArtifactDisplayPath({ input: artifact, fileId, name });
-      const docType = artifact.docType ?? firstString(existing?.raw, ['docType']);
       return {
-        input: isDocumentArtifact(artifact.fileType)
-          ? { ...artifact, ...(docType === undefined ? {} : { docType }) }
-          : artifact.fileType === 'flow' &&
-              moduleId &&
-              !collectWorkflowFlowSaveIssues(artifact.content).length
-            ? {
-                ...artifact,
-                content: bindWorkflowFlowSaveIntent(artifact.content, { id: fileId, moduleId }),
-              }
-            : artifact,
+        input:
+          artifact.docType === 'api' && isRecord(artifact.content)
+            ? { ...artifact, content: { ...artifact.content, id: fileId } }
+            : artifact.docType === 'flow' &&
+                moduleId &&
+                !collectWorkflowFlowSaveIssues(artifact.content).length
+              ? {
+                  ...artifact,
+                  content: bindWorkflowFlowSaveIntent(artifact.content, { id: fileId, moduleId }),
+                }
+              : artifact,
         fileId,
         name,
         moduleId,
         ...(path ? { path } : {}),
-        operation: existingArtifactKeys.has(artifactKey(artifact.fileType, fileId))
+        operation: existingArtifactKeys.has(artifactKey(artifact.docType, fileId))
           ? 'update'
           : 'create',
       };
-    });
-    staged.forEach((artifact, index) => {
-      issues.push(
-        ...collectFlowLayoutValidationIssues(
-          artifact.input,
-          index,
-          artifact.operation === 'create',
-        ),
-      );
     });
     validation.ok = !issues.some((issue) => issue.severity === 'error');
     if (!validation.ok) {
@@ -2298,26 +1970,6 @@ export class LocodeArtifactService {
                 : [],
             ),
           );
-        const flowIssues = stage.payload.flatMap((artifact) =>
-          artifact.input.fileType === 'flow'
-            ? collectFlowTopologyIssues(artifact.input.content)
-            : [],
-        );
-        if (flowIssues.length)
-          throw new Error(flowIssues.map((issue) => `${issue.code}: ${issue.message}`).join('; '));
-        const layoutIssues = stage.payload
-          .flatMap((artifact, index) =>
-            collectFlowLayoutValidationIssues(
-              artifact.input,
-              index,
-              artifact.operation !== 'update',
-            ),
-          )
-          .filter((issue) => issue.severity === 'error');
-        if (layoutIssues.length)
-          throw new Error(
-            layoutIssues.map((issue) => `${issue.code}: ${issue.message}`).join('; '),
-          );
         if (!stage.preparedRequest)
           throw new Error(
             'PROJECT_GENERATION_REQUIRED: stage has no frozen request; review and stage again.',
@@ -2331,7 +1983,6 @@ export class LocodeArtifactService {
         stage.updatedAt = new Date().toISOString();
         await this.stageRepository.update(stage);
         try {
-          assertFrozenFlowTopology(stage.preparedRequest, stage.payload);
           let response: Record<string, unknown>;
           const readingReceipt = stage.workspaceCommitPending === true;
           try {
@@ -2394,7 +2045,10 @@ export class LocodeArtifactService {
         const identity = frozenRecoveryIdentity(stage);
         // Original-operation GET and resolver POST both require current backend developer authority.
         // Only this validated plan scope can retire an old-token request; API ownership is unchanged.
-        if (identity.fileType !== 'md' && stage.authContextHash !== this.stageAuthContextHash)
+        if (
+          !isMarkdownDocType(identity.docType) &&
+          stage.authContextHash !== this.stageAuthContextHash
+        )
           throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
         const base = {
           stageId,
@@ -2559,11 +2213,11 @@ export class LocodeArtifactService {
     if (stage.preparedRequest?.expectedNoDesignDocuments === true) {
       try {
         const artifact = stage.payload[0];
-        if (stage.payload.length !== 1 || !artifact || artifact.input.fileType !== 'db')
+        if (stage.payload.length !== 1 || !artifact || artifact.input.docType !== 'tableDesign')
           throw new Error('First design stage has invalid native identity.');
         this.projectGeneration.frozen(stage.preparedRequest.expectedGeneration);
         this.invalidateApplicationContext();
-        const saved = await this.readFile({ fileId: artifact.fileId, fileType: 'db' });
+        const saved = await this.readFile({ fileId: artifact.fileId, docType: 'tableDesign' });
         if (
           saved.ref.raw.docType !== 'tableDesign' ||
           saved.ref.moduleId !== artifact.moduleId ||
@@ -2578,7 +2232,6 @@ export class LocodeArtifactService {
           !state.manifest.nodes.some(
             (node) =>
               node.type === 'file' &&
-              node.fileType === 'db' &&
               node.docType === 'tableDesign' &&
               node.remoteId === artifact.fileId,
           )
@@ -2595,14 +2248,14 @@ export class LocodeArtifactService {
             .filter(isRecord)
             .find(
               (result) =>
-                result.remoteId === artifact.fileId && result.fileType === artifact.input.fileType,
+                result.remoteId === artifact.fileId && result.docType === artifact.input.docType,
             ),
           ['moduleId'],
-        ) ?? (!this.isRetiredArtifactModule(artifact.moduleId) ? artifact.moduleId : undefined);
+        ) ?? artifact.moduleId;
       return {
         fileId: artifact.fileId,
         ...(artifact.path ? { path: artifact.path } : {}),
-        fileType: artifact.input.fileType,
+        docType: artifact.input.docType,
         name: artifact.name,
         ...(moduleId === undefined ? {} : { moduleId }),
         operation: artifact.operation,
@@ -2823,7 +2476,7 @@ export class LocodeArtifactService {
                   kind: 'delete',
                   nodeId: node.id,
                   ...(node.type === 'file'
-                    ? { fileType: node.fileType, remoteId: node.remoteId }
+                    ? { docType: node.docType, remoteId: node.remoteId }
                     : {}),
                 });
             }
@@ -2835,9 +2488,7 @@ export class LocodeArtifactService {
                 kind: draft ? 'upsert' : 'metadata',
                 nodeId: node.id,
                 node,
-                ...(node.type === 'file'
-                  ? { fileType: node.fileType, remoteId: node.remoteId }
-                  : {}),
+                ...(node.type === 'file' ? { docType: node.docType, remoteId: node.remoteId } : {}),
                 ...(draft ? { draft, publish: false } : {}),
               });
             }
@@ -2848,7 +2499,7 @@ export class LocodeArtifactService {
             };
             if (
               drafts.size === 0 &&
-              !operations.some((operation) => operation.kind === 'delete' && operation.fileType)
+              !operations.some((operation) => operation.kind === 'delete' && operation.docType)
             ) {
               operations.splice(0, operations.length, {
                 kind: 'replaceManifest',
@@ -2976,11 +2627,11 @@ export class LocodeArtifactService {
     const results = context.artifacts
       .filter((artifact) => {
         if (input.moduleId !== undefined && artifact.moduleId !== input.moduleId) return false;
-        if (input.fileType && artifact.fileType !== input.fileType) return false;
+        if (input.docType && artifact.docType !== input.docType) return false;
         if (!query) return true;
         return [
           artifact.fileId,
-          artifact.fileType,
+          artifact.docType,
           artifact.name,
           artifact.path,
           artifact.routeUrl,
@@ -2989,12 +2640,12 @@ export class LocodeArtifactService {
           .filter((value): value is string => Boolean(value))
           .some((value) => value.toLowerCase().includes(query));
       })
-      .sort((a, b) => a.fileId.localeCompare(b.fileId) || a.fileType.localeCompare(b.fileType));
+      .sort((a, b) => a.fileId.localeCompare(b.fileId) || a.docType.localeCompare(b.docType));
     const page = results.slice(offset, offset + limit);
     const nextOffset = offset + page.length;
     return {
       ...(query ? { query } : {}),
-      ...(input.fileType ? { fileType: input.fileType } : {}),
+      ...(input.docType ? { docType: input.docType } : {}),
       ...(input.moduleId !== undefined ? { moduleId: input.moduleId } : {}),
       total: results.length,
       offset,
@@ -3036,7 +2687,7 @@ export class LocodeArtifactService {
       artifacts.map(async (artifact, artifactIndex): Promise<LocodeArtifactDiffResult> => {
         const identity = {
           artifactIndex,
-          fileType: artifact.fileType,
+          docType: artifact.docType,
           ...(artifact.fileId ? { fileId: artifact.fileId } : {}),
           ...(artifact.name ? { name: artifact.name } : {}),
           ...(artifact.path ? { path: artifact.path } : {}),
@@ -3046,7 +2697,7 @@ export class LocodeArtifactService {
           current = await this.readFile({
             ...(artifact.fileId === undefined ? {} : { fileId: artifact.fileId }),
             ...(artifact.path === undefined ? {} : { path: artifact.path }),
-            fileType: artifact.fileType,
+            docType: artifact.docType,
           });
         } catch (error) {
           if (offset > 0 || input.expectedSnapshots)
@@ -3055,13 +2706,13 @@ export class LocodeArtifactService {
               { cause: error },
             );
           const proposed =
-            artifact.fileType === REACT_PAGE_FILE_TYPE
+            artifact.docType === REACT_PAGE_DOC_TYPE
               ? {
                   source: artifact.source ?? '',
                   modules: artifact.modules ?? {},
                   ...(artifact.content ? { metadata: artifact.content } : {}),
                 }
-              : artifact.fileType === 'md'
+              : isMarkdownDocType(artifact.docType)
                 ? { source: artifact.source ?? '' }
                 : artifact.content;
           const readError = error as {
@@ -3092,17 +2743,17 @@ export class LocodeArtifactService {
           };
         }
         const before =
-          artifact.fileType === REACT_PAGE_FILE_TYPE
+          artifact.docType === REACT_PAGE_DOC_TYPE
             ? {
                 source: current.source ?? '',
                 modules: current.modules ?? {},
                 ...(artifact.content ? { metadata: current.content } : {}),
               }
-            : artifact.fileType === 'md'
+            : isMarkdownDocType(artifact.docType)
               ? { source: current.source ?? '' }
               : current.content;
         const proposed =
-          artifact.fileType === REACT_PAGE_FILE_TYPE
+          artifact.docType === REACT_PAGE_DOC_TYPE
             ? {
                 source: artifact.source ?? '',
                 modules: artifact.modules ?? current.modules ?? {},
@@ -3110,7 +2761,7 @@ export class LocodeArtifactService {
                   ? { metadata: { ...current.content, ...artifact.content } }
                   : {}),
               }
-            : artifact.fileType === 'md'
+            : isMarkdownDocType(artifact.docType)
               ? { source: artifact.source ?? '' }
               : artifact.content;
         const [baseDigest, proposedDigest] = await Promise.all([
@@ -3143,9 +2794,9 @@ export class LocodeArtifactService {
   ): Promise<LocodeApiContractContextResult> {
     const ref = await this.resolveArtifactRef({
       ...input,
-      fileType: 'api',
+      docType: 'api',
     });
-    if (ref.fileType !== 'api') {
+    if (ref.docType !== 'api') {
       throw new Error('API contract context only supports api drafts.');
     }
     const draft = await this.readNativeArtifactDraft('/dde/info/draft/', ref);
@@ -3190,8 +2841,8 @@ export class LocodeArtifactService {
     const fileId = normalizeString(input.fileId);
     if (!fileId) throw new Error('fileId is required.');
     const reviewedMetadata = readReviewedApiMetadata(input.reviewedMetadata);
-    const ref = await this.resolveArtifactRef({ fileId, fileType: 'api' });
-    if (ref.fileType !== 'api') {
+    const ref = await this.resolveArtifactRef({ fileId, docType: 'api' });
+    if (ref.docType !== 'api') {
       throw new Error('API documentation metadata can only be saved to api drafts.');
     }
     // Capture CAS before reading the draft: a concurrent workspace save during the
@@ -3212,11 +2863,10 @@ export class LocodeArtifactService {
     });
     const api = describeGatewayApi(ref, document);
     const moduleId = ref.moduleId ?? firstString(draft, ['moduleId']);
-    this.assertSupportedArtifactModule('api', moduleId, 0);
     const nodes = state.manifest.nodes.filter(
       (node) =>
         node.type === 'file' &&
-        node.fileType === 'api' &&
+        node.docType === 'api' &&
         (node.remoteId === ref.fileId || (!node.remoteId && node.id === ref.fileId)),
     );
     if (nodes.length !== 1 || !state.workspaceRevision)
@@ -3237,7 +2887,7 @@ export class LocodeArtifactService {
           operation: 'update',
           input: {
             fileId: ref.fileId,
-            fileType: 'api',
+            docType: 'api',
             name: ref.name,
             moduleId,
             content: document,
@@ -3260,7 +2910,7 @@ export class LocodeArtifactService {
           kind: 'upsert',
           nodeId: node.id,
           remoteId: ref.fileId,
-          fileType: 'api',
+          docType: 'api',
           node: { ...node, updatedAt: Date.now() },
           draft: updatedDraft,
         },
@@ -3331,7 +2981,7 @@ export class LocodeArtifactService {
       const nodes = state.manifest.nodes.filter(
         (node) =>
           node.type === 'file' &&
-          node.fileType === 'api' &&
+          node.docType === 'api' &&
           (node.remoteId === ref.fileId || (!node.remoteId && node.id === ref.fileId)),
       );
       if (nodes.length !== 1 || !state.workspaceRevision) {
@@ -3392,7 +3042,7 @@ export class LocodeArtifactService {
       const matches = ledger.items.filter(
         (item) =>
           item.verification?.identity?.fileId === parsed.fileId &&
-          item.verification.identity.fileType === 'flow',
+          item.verification.identity.docType === 'flow',
       );
       if (matches.length !== 1)
         throw new Error('Approval requires a unique registered current workflow target.');
@@ -3484,7 +3134,7 @@ export class LocodeArtifactService {
       const matches = ledger.items.filter(
         (item) =>
           item.verification?.identity?.fileId === input.fileId &&
-          item.verification.identity.fileType === input.fileType,
+          item.verification.identity.docType === input.docType,
       );
       if (matches.length !== 1)
         throw new Error('A single registered publication target is required.');
@@ -3499,7 +3149,7 @@ export class LocodeArtifactService {
     }
     const reviewed: BusinessProgressArtifactPublicationReview = {
       fileId: input.fileId,
-      fileType: input.fileType,
+      docType: input.docType,
       confirmPublish: input.confirmPublish === true,
       expectedDraftDigest: input.expectedDraftDigest ?? '',
       expectedPublicationRevision: null,
@@ -3574,13 +3224,13 @@ export class LocodeArtifactService {
         fingerprint: await businessProgressArtifactFingerprint(actual, identity),
       };
     }
-    if (!identity.fileId || !identity.fileType)
+    if (!identity.fileId || !identity.docType)
       throw new Error('Native file identity/type is missing.');
-    const before = await this.readNativeArtifactHeader(identity.fileId, identity.fileType);
+    const before = await this.readNativeArtifactHeader(identity.fileId, identity.docType);
     if (before.generation !== identity.generation || identity.applicationId !== this.applicationId)
       throw new Error('Registered native application generation is stale or missing.');
     let actual: unknown;
-    if (identity.fileType === 'ontology') {
+    if (identity.docType === 'ontology') {
       const read = await this.readOntologyVerification({ fileId: identity.fileId });
       if (canonicalJson(read.identity) !== canonicalJson(identity))
         throw new Error('Native ontology identity changed.');
@@ -3588,18 +3238,18 @@ export class LocodeArtifactService {
     } else {
       const read = await this.readFile({
         fileId: identity.fileId,
-        fileType: identity.fileType as LocodeArtifactType,
+        docType: identity.docType as LocodeArtifactType,
       });
       if (
         read.ref.fileId !== identity.fileId ||
-        read.ref.fileType !== identity.fileType ||
+        read.ref.docType !== identity.docType ||
         (identity.moduleId && (read.ref.moduleId ?? before.moduleId) !== identity.moduleId)
       )
         throw new Error('Native artifact identity changed.');
-      actual = identity.fileType === 'md' ? read.source : read.content;
+      actual = isMarkdownDocType(identity.docType) ? read.source : read.content;
       if (actual === undefined) throw new Error('Native artifact content is unavailable.');
     }
-    const after = await this.readNativeArtifactHeader(identity.fileId, identity.fileType);
+    const after = await this.readNativeArtifactHeader(identity.fileId, identity.docType);
     if (canonicalJson(before) !== canonicalJson(after))
       throw new Error('Native content or project generation changed during readback.');
     return {
@@ -3611,7 +3261,7 @@ export class LocodeArtifactService {
 
   private async readNativeArtifactHeader(
     fileId: string,
-    fileType: string,
+    docType: string,
   ): Promise<{
     generation: string;
     nodeRevision: string;
@@ -3634,7 +3284,7 @@ export class LocodeArtifactService {
         isRecord(node) &&
         node.type === 'file' &&
         node.remoteId === fileId &&
-        node.fileType === fileType,
+        node.docType === docType,
     );
     if (matches.length !== 1)
       throw new Error('A unique native Workspace V2 saved artifact is required.');
@@ -3797,8 +3447,24 @@ export class LocodeArtifactService {
   }
 
   async runGateway(input: LocodeGatewayRunInput): Promise<LocodeGatewayRunResult> {
-    const ref = await this.resolveArtifactRef({ fileId: input.fileId, fileType: 'api' });
+    const ref = await this.resolveArtifactRef({ fileId: input.fileId, docType: 'api' });
     return await this.gatewayRuntimeService.run({ ...input, fileId: ref.fileId });
+  }
+
+  readFlowModuleContext(input: { moduleId: string }) {
+    return this.flowModuleContextService.readModuleContext(input);
+  }
+
+  updateFlowModuleContext(input: LocodeFlowModuleContextUpdateInput) {
+    return this.flowModuleContextService.updateModuleContext(input);
+  }
+
+  readFlowAssignmentContext(input: LocodeFlowAssignmentContextInput) {
+    return this.flowModuleContextService.readAssignmentContext(input);
+  }
+
+  updateFlowOrganizationDictionary(input: LocodeFlowOrganizationDictionaryUpdateInput) {
+    return this.flowModuleContextService.updateOrganizationDictionary(input);
   }
 
   async listFlowInstances(
@@ -3808,7 +3474,7 @@ export class LocodeArtifactService {
       throw new Error('Flow instance queries must use the configured application identity.');
     const flowCode = normalizeString(input.flowCode);
     const ref = flowCode
-      ? await this.resolveArtifactRef({ fileId: flowCode, fileType: 'flow' })
+      ? await this.resolveArtifactRef({ fileId: flowCode, docType: 'flow' })
       : undefined;
     return await this.flowRuntimeService.listInstances({
       ...input,
@@ -3880,9 +3546,7 @@ export class LocodeArtifactService {
     const common = modules.filter(
       (module) => module.applicationId === this.applicationId && module.moduleType === 'C',
     );
-    return common.length === 1 && !this.isRetiredArtifactModule(common[0]!.moduleId)
-      ? common[0]!.moduleId
-      : undefined;
+    return common.length === 1 ? common[0]!.moduleId : undefined;
   }
 
   private async listModules(): Promise<LocodeModuleInfo[]> {
@@ -3913,17 +3577,19 @@ export class LocodeArtifactService {
       .map((row): LocodeArtifactRef | null => {
         const fileId = firstString(row, ['docId']);
         if (!fileId) return null;
-        const fileType = documentArtifactType(firstString(row, ['docType'])) ?? 'document';
+        const docType = documentArtifactType(firstString(row, ['docType']));
+        if (!docType)
+          throw new Error(`Unsupported document type for ${fileId}: ${String(row.docType)}`);
         const name = firstString(row, ['docName']) ?? fileId;
         return {
           fileId,
-          fileType,
+          docType,
           name,
           moduleId: firstString(row, ['moduleId']),
           raw: row,
           path:
-            displayPathMap.get(artifactKey(fileType, fileId)) ??
-            `未归类/${artifactFileName(name, fileType)}`,
+            displayPathMap.get(artifactKey(docType, fileId)) ??
+            `未归类/${artifactFileName(name, docType)}`,
         };
       });
     return [
@@ -3973,22 +3639,26 @@ export class LocodeArtifactService {
     endpoint: string,
     ref: LocodeArtifactRef,
   ): Promise<unknown> {
-    const draft = await this.readArtifactDraft(endpoint, ref.fileId);
+    const draft =
+      ref.docType === 'api'
+        ? await readNativeApiDefinition(this.client, ref.fileId, 'draft', this.applicationId)
+        : await this.readArtifactDraft(endpoint, ref.fileId);
     const raw = isRecord(draft) ? draft : {};
-    const idField =
-      ref.fileType === 'api' ? 'optApiId' : ref.fileType === 'flow' ? 'flowCode' : 'pageId';
-    const nativeId = raw[idField];
-    if (nativeId !== ref.fileId || raw.applicationId !== this.applicationId)
+    if (
+      ref.docType !== 'api' &&
+      (raw[ref.docType === 'flow' ? 'flowCode' : 'pageId'] !== ref.fileId ||
+        raw.applicationId !== this.applicationId)
+    )
       throw new Error(
         'Native artifact identity or application differs from the requested artifact.',
       );
     ref.raw = { ...ref.raw, ...raw };
     ref.moduleId = firstString(raw, ['moduleId']);
-    if (ref.fileType === 'api') {
+    if (ref.docType === 'api') {
       const document = backendDraftToGatewayDocument(draft, { id: ref.fileId, name: ref.name });
       ref.name = firstString(raw, ['optName']) ?? document.name;
     } else {
-      ref.name = firstString(raw, [ref.fileType === 'flow' ? 'flowName' : 'pageName']) ?? ref.name;
+      ref.name = firstString(raw, [ref.docType === 'flow' ? 'flowName' : 'pageName']) ?? ref.name;
     }
     return draft;
   }
@@ -3996,18 +3666,18 @@ export class LocodeArtifactService {
   private async resolveArtifactRef(input: {
     fileId?: string;
     path?: string;
-    fileType?: LocodeArtifactType;
+    docType?: LocodeArtifactType;
   }): Promise<LocodeArtifactRef> {
     let fileId = normalizeString(input.fileId);
     if (fileId) {
       const state = await this.readSharedFileTreeManifest();
-      fileId = resolveWorkspaceArtifactId(state.manifest.nodes, fileId, input.fileType);
+      fileId = resolveWorkspaceArtifactId(state.manifest.nodes, fileId, input.docType);
     }
     const path = normalizeString(input.path);
-    if (fileId && input.fileType) {
+    if (fileId && input.docType) {
       return {
         fileId,
-        fileType: input.fileType,
+        docType: input.docType,
         name: fileId,
         raw: {},
       };
@@ -4020,18 +3690,18 @@ export class LocodeArtifactService {
     });
     if (
       matched &&
-      (!input.fileType ||
-        matched.fileType === input.fileType ||
-        (input.fileType === 'page' && matched.fileType === 'mobile'))
+      (!input.docType ||
+        matched.docType === input.docType ||
+        (input.docType === 'page' && matched.docType === 'mobile'))
     ) {
       return matched;
     }
     if (!fileId) throw new Error('fileId or path is required to read a Locode artifact.');
-    const fileType = input.fileType;
-    if (!fileType) throw new Error(`fileType is required when fileId ${fileId} is not in context.`);
+    const docType = input.docType;
+    if (!docType) throw new Error(`docType is required when fileId ${fileId} is not in context.`);
     return {
       fileId,
-      fileType,
+      docType,
       name: fileId,
       raw: {},
     };
@@ -4052,13 +3722,6 @@ export class LocodeArtifactService {
         (node): node is SharedFileTreeFileNode =>
           node.type === 'file' && node.remoteId === artifact.fileId,
       );
-      if (isDocumentArtifact(artifact.input.fileType) && artifact.input.docType === undefined) {
-        const docType = existing?.docType ?? defaultDocumentType(artifact.input.fileType);
-        artifact.input = {
-          ...artifact.input,
-          ...(docType === undefined ? {} : { docType }),
-        };
-      }
       const path = resolveArtifactPathInfo(artifact, existing, nodes);
       let parentId = existing?.parentId ?? null;
       if (artifact.path || !existing) {
@@ -4071,15 +3734,11 @@ export class LocodeArtifactService {
         nodes = result.nodes;
         parentId = result.parentId;
       }
-      const docType = isDocumentArtifact(artifact.input.fileType)
-        ? (artifact.input.docType ?? defaultDocumentType(artifact.input.fileType))
-        : undefined;
       const node: SharedFileTreeFileNode = {
         ...existing,
         id: existing?.id ?? artifact.fileId,
         type: 'file',
-        fileType: artifact.input.fileType,
-        ...(docType === undefined ? {} : { docType }),
+        docType: artifact.input.docType,
         name: path.fileName,
         parentId,
         remoteId: artifact.fileId,
@@ -4091,7 +3750,7 @@ export class LocodeArtifactService {
           `ARTIFACT_PATH_CONFLICT: Workspace path already exists: ${artifact.path ?? path.fileName}`,
         );
       let effectiveArtifact = artifact;
-      if (artifact.input.fileType === REACT_PAGE_FILE_TYPE && existing) {
+      if (artifact.input.docType === REACT_PAGE_DOC_TYPE && existing) {
         const previous = await this.readArtifactDraft('/page/info/draft/', artifact.fileId);
         if (!isRecord(previous)) throw new Error('React page draft metadata is unavailable.');
         effectiveArtifact = {
@@ -4106,7 +3765,7 @@ export class LocodeArtifactService {
         };
       }
       let previousApiFlow: unknown;
-      if (artifact.input.fileType === 'api' && existing) {
+      if (artifact.input.docType === 'api' && existing) {
         const previous = await this.readArtifactDraft('/dde/info/draft/', artifact.fileId);
         previousApiFlow = isRecord(previous) ? previous.dataOptDescJson : undefined;
       }
@@ -4114,7 +3773,7 @@ export class LocodeArtifactService {
         kind: 'upsert',
         nodeId: node.id,
         remoteId: node.remoteId,
-        fileType: node.fileType,
+        docType: node.docType,
         node,
         draft: this.buildArtifactDraft(effectiveArtifact, application, previousApiFlow),
         ...(artifact.input.expectedNodeRevision !== undefined
@@ -4148,26 +3807,24 @@ export class LocodeArtifactService {
     application: LocodeApplicationInfo,
     previousApiFlow?: unknown,
   ): Record<string, unknown> {
-    this.assertSupportedArtifactModule(artifact.input.fileType, artifact.moduleId, 0);
     const common = {
       applicationId: this.applicationId,
       ...(application.topUnit ? { topUnit: application.topUnit } : {}),
       ...(application.appName ? { appName: application.appName } : {}),
     };
-    if (isDocumentArtifact(artifact.input.fileType)) {
+    if (isDocumentArtifact(artifact.input.docType)) {
       return {
         docId: artifact.fileId,
         applicationId: this.applicationId,
         ...(artifact.moduleId ? { moduleId: artifact.moduleId } : {}),
-        docType: artifact.input.docType ?? defaultDocumentType(artifact.input.fileType),
+        docType: artifact.input.docType,
         docName: artifact.name,
-        docContent:
-          artifact.input.fileType === 'md'
-            ? (artifact.input.source ?? '')
-            : JSON.stringify(artifact.input.content),
+        docContent: isMarkdownDocType(artifact.input.docType)
+          ? (artifact.input.source ?? '')
+          : JSON.stringify(artifact.input.content),
       };
     }
-    if (artifact.input.fileType === REACT_PAGE_FILE_TYPE) {
+    if (artifact.input.docType === REACT_PAGE_DOC_TYPE) {
       const { pageDefinition, dataStructure } = splitPageSchemaForDraft(
         (artifact.input.content ?? {}) as unknown as PageSchema,
       );
@@ -4184,7 +3841,7 @@ export class LocodeArtifactService {
         dataStructure,
       };
     }
-    if (artifact.input.fileType === 'page' || artifact.input.fileType === 'mobile') {
+    if (artifact.input.docType === 'page' || artifact.input.docType === 'mobile') {
       const schema = normalizeLocodePageSchema(artifact.input.content as unknown as PageSchema);
       return {
         ...common,
@@ -4194,7 +3851,7 @@ export class LocodeArtifactService {
         ...splitPageSchemaForDraft(schema),
       };
     }
-    if (artifact.input.fileType === 'api') {
+    if (artifact.input.docType === 'api') {
       const document = artifact.input.content as unknown as LocodeGatewayDocument;
       return {
         ...common,
@@ -4246,7 +3903,7 @@ export class LocodeArtifactService {
     if (operation.action === 'rename' && source) {
       const newName = normalizeString(operation.newName);
       if (!newName) throw new Error('newName is required for rename.');
-      if (source.type === 'file' && source.fileType !== 'flow' && options.persistDrafts !== false) {
+      if (source.type === 'file' && source.docType !== 'flow' && options.persistDrafts !== false) {
         drafts.set(
           source.id,
           await this.buildCopiedOrRenamedFileDraft(
@@ -4291,13 +3948,11 @@ export class LocodeArtifactService {
     application: LocodeApplicationInfo,
     operation: 'create' | 'update',
   ): Promise<Record<string, unknown>> {
-    const read = await this.readFile({ fileId: source.remoteId, fileType: source.fileType });
-    const copiedInput = normalizeCopiedFileOperationInput(read, source.fileType, remoteId, name);
-    const docType = source.docType ?? firstString(read.ref.raw, ['docType']);
+    const read = await this.readFile({ fileId: source.remoteId, docType: source.docType });
+    const copiedInput = normalizeCopiedFileOperationInput(read, source.docType, remoteId, name);
     const staged: StagedArtifact = {
       input: {
-        fileType: source.fileType,
-        ...(docType === undefined ? {} : { docType }),
+        docType: source.docType,
         fileId: remoteId,
         name,
         ...copiedInput,
@@ -4342,7 +3997,7 @@ export class LocodeArtifactService {
       const fileNode: SharedFileTreeFileNode = {
         id: existingFile?.id ?? artifact.fileId,
         type: 'file',
-        fileType: artifact.input.fileType,
+        docType: artifact.input.docType,
         name: pathInfo.fileName,
         parentId: directoryResult.parentId,
         remoteId: artifact.fileId,
@@ -4645,169 +4300,6 @@ export class LocodeArtifactService {
   }
 }
 
-function collectArtifactReferenceTargets(
-  artifacts: LocodeArtifactInput[],
-): Array<{ fileId: string; fileType: LocodeArtifactType }> {
-  const targets = new Map<string, { fileId: string; fileType: LocodeArtifactType }>();
-  for (const artifact of artifacts) {
-    if (artifact.fileType === 'page' || artifact.fileType === 'mobile') {
-      for (const node of walkPageNodes(artifact.content as unknown as PageSchema)) {
-        if (node.component !== 'Model') continue;
-        const fileId = firstString(node.props, ['fileId']);
-        if (fileId) targets.set(`page:${fileId}`, { fileId, fileType: 'page' });
-      }
-    }
-    if (
-      artifact.fileType !== 'page' &&
-      artifact.fileType !== 'mobile' &&
-      artifact.fileType !== 'flow'
-    ) {
-      continue;
-    }
-    walkGatewayActions(artifact.content, '', (action) => {
-      if (action.type !== 'callGateway' && action.type !== 'downloadGateway') return;
-      const fileId = normalizeString(action.gatewayFileId);
-      if (fileId) targets.set(`api:${fileId}`, { fileId, fileType: 'api' });
-    });
-  }
-  return [...targets.values()];
-}
-
-function validateGatewayArtifactReferences(
-  artifacts: LocodeArtifactInput[],
-  existingArtifacts: LocodeArtifactRef[] = [],
-): LocodeArtifactValidationIssue[] {
-  const availableGatewayMethods = new Map<string, string | undefined>();
-  for (const artifact of existingArtifacts.filter((item) => item.fileType === 'api')) {
-    availableGatewayMethods.set(artifact.fileId, gatewayMethodFromArtifactRef(artifact));
-  }
-  for (const artifact of artifacts.filter((item) => item.fileType === 'api')) {
-    const id = artifactIdFromContent(artifact) ?? normalizeString(artifact.fileId);
-    if (id) availableGatewayMethods.set(id, gatewayMethodFromArtifactInput(artifact));
-  }
-  const availablePageIds = new Set<string>(
-    existingArtifacts
-      .filter(
-        (artifact) =>
-          artifact.fileType === 'page' ||
-          artifact.fileType === 'mobile' ||
-          artifact.fileType === REACT_PAGE_FILE_TYPE,
-      )
-      .map((artifact) => artifact.fileId),
-  );
-  for (const artifact of artifacts.filter(
-    (item) =>
-      item.fileType === 'page' ||
-      item.fileType === 'mobile' ||
-      item.fileType === REACT_PAGE_FILE_TYPE,
-  )) {
-    const id = artifactIdFromContent(artifact) ?? normalizeString(artifact.fileId);
-    if (id) availablePageIds.add(id);
-  }
-  const issues: LocodeArtifactValidationIssue[] = [];
-  artifacts.forEach((artifact, artifactIndex) => {
-    if (artifact.fileType === 'page' || artifact.fileType === 'mobile') {
-      const document = artifact.content as unknown as PageSchema;
-      for (const node of walkPageNodes(document)) {
-        if (node.component !== 'Model') continue;
-        const targetId = firstString(node.props, ['fileId']);
-        if (!targetId || availablePageIds.has(targetId)) continue;
-        issues.push({
-          artifactIndex,
-          severity: 'error',
-          code: 'page-artifact-reference-missing',
-          target: `Model.props.fileId`,
-          message: `Model 引用的页面文件不存在：${targetId}`,
-        });
-      }
-    }
-    if (
-      artifact.fileType !== 'page' &&
-      artifact.fileType !== 'mobile' &&
-      artifact.fileType !== 'flow'
-    )
-      return;
-    walkGatewayActions(artifact.content, '', (action, path) => {
-      if (action.type !== 'callGateway' && action.type !== 'downloadGateway') return;
-      const targetId = typeof action.gatewayFileId === 'string' ? action.gatewayFileId.trim() : '';
-      if (!targetId) {
-        issues.push({
-          artifactIndex,
-          severity: 'error',
-          code: 'gateway-artifact-reference-missing',
-          target: `${path}.gatewayFileId`,
-          message: `${action.type} 必须配置 gatewayFileId`,
-        });
-        return;
-      }
-      if (!availableGatewayMethods.has(targetId)) {
-        issues.push({
-          artifactIndex,
-          severity: 'error',
-          code: 'gateway-artifact-reference-missing',
-          target: `${path}.gatewayFileId`,
-          message: `${action.type} 引用的 Gateway 文件不存在：${targetId}`,
-        });
-        return;
-      }
-      const expectedMethod = availableGatewayMethods.get(targetId);
-      const dynamicMethod = typeof action.method === 'string' && /\$\{|\{\{|^=/.test(action.method);
-      const configuredMethod = dynamicMethod
-        ? undefined
-        : (normalizeHttpMethod(action.method) ??
-          (typeof action.method === 'string' && action.method.trim()
-            ? action.method.trim().toUpperCase()
-            : 'GET'));
-      if (expectedMethod && configuredMethod && expectedMethod !== configuredMethod) {
-        issues.push({
-          artifactIndex,
-          severity: 'error',
-          code: 'gateway-artifact-method-mismatch',
-          target: `${path}.method`,
-          message: `${action.type} 的 method=${configuredMethod} 与 Gateway ${targetId} 的 method=${expectedMethod} 不一致`,
-        });
-      }
-    });
-  });
-  return issues;
-}
-
-function gatewayMethodFromArtifactRef(artifact: LocodeArtifactRef): string | undefined {
-  const taskType = firstString(artifact.raw, ['taskType']);
-  return (
-    normalizeHttpMethod(firstString(artifact.raw, ['method', 'httpMethod'])) ??
-    (taskType ? methodFromTaskType(taskType) : undefined)
-  );
-}
-
-function gatewayMethodFromArtifactInput(artifact: LocodeArtifactInput): string | undefined {
-  const document = isRecord(artifact.content) ? artifact.content : {};
-  const nodes = Array.isArray(document.nodes) ? document.nodes.filter(isRecord) : [];
-  const start = nodes.find((node) => getGatewayNodeKind(node as GatewayNodeRecord) === 'start');
-  const config = getGatewayNodeConfig(start as GatewayNodeRecord | undefined);
-  return (
-    normalizeHttpMethod(firstString(config, ['httpMethod', 'method'])) ??
-    methodFromTaskType(
-      firstString(isRecord(document.meta) ? document.meta : undefined, ['taskType']),
-    )
-  );
-}
-
-function walkGatewayActions(
-  value: unknown,
-  path: string,
-  visit: (action: Record<string, unknown>, path: string) => void,
-): void {
-  if (Array.isArray(value)) {
-    value.forEach((item, index) => walkGatewayActions(item, `${path}[${index}]`, visit));
-    return;
-  }
-  if (!isRecord(value)) return;
-  if (typeof value.type === 'string') visit(value, path || 'action');
-  for (const [key, child] of Object.entries(value))
-    walkGatewayActions(child, path ? `${path}.${key}` : key, visit);
-}
-
 export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArtifactService {
   const applicationId = normalizeString(env.LOCODE_APPLICATION_ID);
   if (!applicationId) throw new Error('LOCODE_APPLICATION_ID is required.');
@@ -4836,11 +4328,8 @@ export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArt
 }
 
 type ApiDescriptor = LocodeApiContractContextResult['api'];
-type ApiHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 type ApiRequestRoot = LocodeApiContractContextResult['requestRoot'];
 type GatewayNodeRecord = Record<string, unknown>;
-
-const API_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 
 function walkPageNodes(document: PageSchema): SchemaNode[] {
   const result: SchemaNode[] = [];
@@ -4976,11 +4465,10 @@ function describeGatewayApi(
   const startNode = getGatewayNodes(document).find((node) => getGatewayNodeKind(node) === 'start');
   const startConfig = getGatewayNodeConfig(startNode);
   const meta = isRecord(document.meta) ? document.meta : {};
-  const taskType = firstString(meta, ['taskType']) ?? firstString(ref.raw, ['taskType']);
+  const taskType = firstString(ref.raw, ['taskType']);
   const requestBodyType =
     firstString(meta, ['requestBodyType']) ?? firstString(ref.raw, ['requestBodyType']);
-  const configuredMethod = firstString(startConfig, ['httpMethod', 'method']);
-  const method = normalizeHttpMethod(configuredMethod) ?? methodFromTaskType(taskType);
+  const method = gatewayMethodFromTaskType(taskType);
   const routePath =
     firstString(startConfig, ['path', 'routeUrl', 'url']) ??
     firstString(meta, ['routeUrl']) ??
@@ -4996,26 +4484,17 @@ function describeGatewayApi(
   };
 }
 
-function methodFromTaskType(taskType: string | undefined): ApiHttpMethod {
-  const normalized = normalizeString(taskType)?.toUpperCase();
-  if (normalized === 'P') return 'POST';
-  if (normalized === 'U') return 'PUT';
-  if (normalized === 'D') return 'DELETE';
-  return 'GET';
-}
-
-function normalizeHttpMethod(value: unknown): ApiHttpMethod | undefined {
-  const normalized = normalizeString(value)?.toUpperCase();
-  return normalized && API_METHODS.has(normalized) ? (normalized as ApiHttpMethod) : undefined;
-}
-
 function normalizeRoutePath(value: string): string {
   const trimmed = normalizeString(value) ?? '/';
   return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
 }
 
-function inferApiRequestRoot(method: string, requestBodyType: string | undefined): ApiRequestRoot {
-  if (method.toUpperCase() === 'GET') return 'query';
+function inferApiRequestRoot(
+  method: string | null,
+  requestBodyType: string | undefined,
+): ApiRequestRoot {
+  if (method === null) return null;
+  if (method === 'GET' || method === 'DELETE') return 'query';
   if (normalizeString(requestBodyType)?.toLowerCase() === 'query') return 'query';
   return 'body';
 }
@@ -5061,39 +4540,21 @@ function errorToMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function isTransientArtifactReferenceError(error: unknown): boolean {
-  if (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name)) return false;
-  if (error instanceof LocodeBackendError)
-    return error.failureKind === 'http' && [408, 429, 502, 503, 504].includes(error.httpStatus);
-  // Only recognized fetch transport failures qualify; codec/identity/programming errors do not.
-  return (
-    error instanceof TypeError &&
-    /^(?:fetch failed|failed to fetch|networkerror when attempting to fetch resource\.?|load failed)$/i.test(
-      error.message,
-    )
-  );
-}
-
-function waitForArtifactReferenceRetry(delayMs: number, signal?: AbortSignal): Promise<void> {
-  signal?.throwIfAborted();
-  return new Promise((resolve, reject) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal!.reason);
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, delayMs);
-    signal?.addEventListener('abort', onAbort, { once: true });
+/** Definition diagnostics are advisory and retain the shared schema result verbatim. */
+function documentDiagnosticsReport(artifacts: LocodeArtifactInput[]) {
+  const diagnostics = artifacts.flatMap((artifact, artifactIndex) => {
+    const kind = artifact.docType;
+    if (kind !== 'page' && kind !== 'mobile' && kind !== 'api' && kind !== 'flow') return [];
+    return [{ artifactIndex, issues: validateDocument({ kind, content: artifact.content }) }];
   });
+  return diagnostics.length ? { diagnostics } : {};
 }
 
-/** Pure static results belong only to this operation and the complete candidate at this index. */
-function createArtifactStaticValidator(): typeof validateArtifactInput {
+/** Transport-input results belong only to this operation and its complete candidate. */
+function createArtifactInputValidator(): typeof validateArtifactInput {
   const checked = new Map<number, { candidate: string; issues: LocodeArtifactValidationIssue[] }>();
   return (artifact, index) => {
-    const candidate = artifactStaticCandidateKey(artifact);
+    const candidate = artifactInputCandidateKey(artifact);
     const previous = checked.get(index);
     if (previous?.candidate === candidate) return previous.issues;
     const issues = validateArtifactInput(artifact, index);
@@ -5102,12 +4563,12 @@ function createArtifactStaticValidator(): typeof validateArtifactInput {
   };
 }
 
-function artifactStaticCandidateKey(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(artifactStaticCandidateKey).join(',')}]`;
+function artifactInputCandidateKey(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(artifactInputCandidateKey).join(',')}]`;
   if (isRecord(value))
     return `{${Object.keys(value)
       .sort()
-      .map((key) => `${JSON.stringify(key)}:${artifactStaticCandidateKey(value[key])}`)
+      .map((key) => `${JSON.stringify(key)}:${artifactInputCandidateKey(value[key])}`)
       .join(',')}}`;
   // Unlike a JSON-only digest, retain undefined versus null and negative zero as distinct values.
   return `${typeof value}:${Object.is(value, -0) ? '-0' : JSON.stringify(value)}`;
@@ -5118,25 +4579,51 @@ function validateArtifactInput(
   artifactIndex: number,
 ): LocodeArtifactValidationIssue[] {
   const issues: LocodeArtifactValidationIssue[] = [];
-  if (!isArtifactFileType(artifact.fileType)) {
-    issues.push({
-      artifactIndex,
-      severity: 'error',
-      code: 'ARTIFACT_FILE_TYPE_INVALID',
-      target: '/fileType',
-      message: 'fileType must be page, mobile, api, flow, or react-page.',
-    });
+  if (artifact.docType === 'api') {
+    for (const [target, id] of [
+      ['/fileId', artifact.fileId],
+      ['/content/id', artifact.content?.id],
+    ] as const) {
+      if (id === undefined) continue;
+      try {
+        normalizeGatewayApiId(id);
+      } catch {
+        issues.push({
+          artifactIndex,
+          severity: 'error',
+          code: 'LOCODE_API_ID_INVALID',
+          target,
+          message: `API id must be a string of at most ${GATEWAY_API_ID_MAX_LENGTH} characters after trimming.`,
+        });
+        break;
+      }
+    }
   }
-  if (artifact.docType === 'tableDesign' && artifact.fileType !== 'db') {
+  if (!isArtifactDocType(artifact.docType)) {
     issues.push({
       artifactIndex,
       severity: 'error',
       code: 'ARTIFACT_DOCUMENT_TYPE_INVALID',
-      target: 'fileType',
-      message: 'tableDesign documents require fileType db and its native source validation.',
+      target: '/docType',
+      message:
+        'docType must be page, mobile, api, flow, react-page, requirement, plan, tableDesign, ontology or ontoCandidate.',
     });
+    return issues;
   }
-  if (isDocumentArtifact(artifact.fileType)) {
+  if (
+    artifact.content?.type === 'database-er-module-table-design' &&
+    artifact.docType !== 'tableDesign'
+  ) {
+    issues.push({
+      artifactIndex,
+      severity: 'error',
+      code: 'ARTIFACT_DOCUMENT_TYPE_INVALID',
+      target: '/docType',
+      message: 'Table design JSON must use docType tableDesign.',
+    });
+    return issues;
+  }
+  if (isDocumentArtifact(artifact.docType)) {
     if (
       artifact.moduleId !== undefined &&
       (typeof artifact.moduleId !== 'string' || !normalizeString(artifact.moduleId))
@@ -5149,23 +4636,6 @@ function validateArtifactInput(
         message: 'Document moduleId must be a non-blank string when supplied.',
       });
     }
-    const docType = artifact.docType ?? defaultDocumentType(artifact.fileType);
-    if (
-      !docType ||
-      docType === 'workspace' ||
-      (artifact.fileType === 'md' && docType !== 'requirement' && docType !== 'plan') ||
-      (artifact.fileType === 'db' && docType !== 'tableDesign') ||
-      (artifact.fileType === 'ontology' && docType !== 'ontology') ||
-      (docType === 'plan' && artifact.fileType !== 'md')
-    ) {
-      issues.push({
-        artifactIndex,
-        severity: 'error',
-        code: 'ARTIFACT_DOCUMENT_TYPE_INVALID',
-        target: '/docType',
-        message: '普通文档必须有匹配的 docType，系统单例不能进入文件树。',
-      });
-    }
     if (!(artifact.name || artifact.path))
       issues.push({
         artifactIndex,
@@ -5175,17 +4645,19 @@ function validateArtifactInput(
         message: '文档必须提供名称或路径。',
       });
     if (
-      artifact.fileType === 'md' ? typeof artifact.source !== 'string' : !isRecord(artifact.content)
+      isMarkdownDocType(artifact.docType)
+        ? typeof artifact.source !== 'string'
+        : !isRecord(artifact.content)
     ) {
       issues.push({
         artifactIndex,
         severity: 'error',
         code: 'ARTIFACT_DOCUMENT_BODY_INVALID',
-        target: artifact.fileType === 'md' ? '/source' : '/content',
+        target: isMarkdownDocType(artifact.docType) ? '/source' : '/content',
         message: 'Markdown 使用 source，JSON 文档使用 content。',
       });
     }
-    if (artifact.fileType === 'db') {
+    if (artifact.docType === 'tableDesign') {
       issues.push(
         ...collectTableDesignStructureIssues(artifact.content).map((issue) => ({
           artifactIndex,
@@ -5196,17 +4668,7 @@ function validateArtifactInput(
     }
     return issues;
   }
-  if (artifact.fileType === REACT_PAGE_FILE_TYPE) {
-    if (!REACT_PAGE_CODE_USE_CASES.has(artifact.codePageUseCase as ReactPageCodeUseCase)) {
-      issues.push({
-        artifactIndex,
-        severity: 'error',
-        code: 'ARTIFACT_CODE_PAGE_USE_CASE_REQUIRED',
-        target: '/codePageUseCase',
-        message:
-          'react-page requires codePageUseCase: explicit-user-confirmed or json-impractical.',
-      });
-    }
+  if (artifact.docType === REACT_PAGE_DOC_TYPE) {
     if (!normalizeString(artifact.name) && !nameFromPath(artifact.path)) {
       issues.push({
         artifactIndex,
@@ -5241,45 +4703,7 @@ function validateArtifactInput(
     });
     return issues;
   }
-  const id = artifactIdFromContent(artifact);
-  const name = artifactNameFromContent(artifact) ?? artifact.name;
-  if (!id && !artifact.fileId) {
-    issues.push({
-      artifactIndex,
-      severity: 'error',
-      code: 'ARTIFACT_ID_REQUIRED',
-      target: '/content/id',
-      message: 'artifact content.id or fileId is required.',
-    });
-  }
-  if (!name) {
-    issues.push({
-      artifactIndex,
-      severity: 'error',
-      code: 'ARTIFACT_NAME_REQUIRED',
-      target: '/content/name',
-      message: 'artifact name or content.name is required.',
-    });
-  }
-  if (artifact.fileType === 'api' && artifact.content.type !== 'api-gateway') {
-    issues.push({
-      artifactIndex,
-      severity: 'error',
-      code: 'ARTIFACT_API_TYPE_INVALID',
-      target: '/content/type',
-      message: 'api artifact content.type must be api-gateway.',
-    });
-  }
-  if (artifact.fileType === 'flow' && !isFlowDocumentSchema(artifact.content)) {
-    issues.push({
-      artifactIndex,
-      severity: 'error',
-      code: 'ARTIFACT_FLOW_TYPE_INVALID',
-      target: '/content/type',
-      message: 'flow artifact must be a workflow-flow document.',
-    });
-  }
-  if (artifact.fileType === 'flow' && isFlowDocumentSchema(artifact.content)) {
+  if (artifact.docType === 'flow' && isFlowDocumentSchema(artifact.content)) {
     issues.push(
       ...collectWorkflowFlowSaveIssues(artifact.content).map((issue) => ({
         artifactIndex,
@@ -5289,58 +4713,8 @@ function validateArtifactInput(
         message: issue.message,
       })),
     );
-    issues.push(
-      ...collectFlowTopologyIssues(artifact.content).map((issue) => ({
-        artifactIndex,
-        severity: 'error' as const,
-        code: issue.code,
-        target: `nodes.${issue.nodeId}`,
-        message: issue.message,
-      })),
-    );
   }
 
-  if (
-    (artifact.fileType === 'page' || artifact.fileType === 'mobile') &&
-    !isRecord(artifact.content.body) &&
-    !Array.isArray(artifact.content.body)
-  ) {
-    issues.push({
-      artifactIndex,
-      severity: 'error',
-      code: 'ARTIFACT_PAGE_BODY_REQUIRED',
-      target: '/content/body',
-      message: 'page/mobile artifact content.body is required.',
-    });
-  }
-  if (artifact.fileType === 'page' && isRecord(artifact.content)) {
-    const validation = validatePageStaticDocument({
-      ...artifact.content,
-      ...(artifact.content.id === undefined && artifact.fileId ? { id: artifact.fileId } : {}),
-      ...(artifact.content.name === undefined && artifact.name ? { name: artifact.name } : {}),
-    });
-    for (const issue of validation.issues) {
-      issues.push({
-        artifactIndex,
-        severity: issue.severity,
-        code: issue.ruleId,
-        ...(issue.target === undefined ? {} : { target: issue.target }),
-        message: issue.message,
-      });
-    }
-  }
-  if (artifact.fileType === 'api' && isRecord(artifact.content)) {
-    const validation = validateGatewayApiStaticDocument(artifact.content);
-    for (const issue of validation.issues) {
-      issues.push({
-        artifactIndex,
-        severity: issue.severity,
-        code: issue.ruleId,
-        ...(issue.target === undefined ? {} : { target: issue.target }),
-        message: issue.message,
-      });
-    }
-  }
   return issues;
 }
 
@@ -5373,20 +4747,20 @@ function normalizePageRef(
   const fileId = firstString(value, ['pageId']);
   const name = firstString(value, ['pageName']);
   if (!fileId || !name) return null;
-  const fileType: Extract<LocodeArtifactType, 'page' | 'react-page'> =
-    isReactPageDraft(value) || options.displayPathMap.has(artifactKey(REACT_PAGE_FILE_TYPE, fileId))
-      ? REACT_PAGE_FILE_TYPE
+  const docType: Extract<LocodeArtifactType, 'page' | 'react-page'> =
+    isReactPageDraft(value) || options.displayPathMap.has(artifactKey(REACT_PAGE_DOC_TYPE, fileId))
+      ? REACT_PAGE_DOC_TYPE
       : 'page';
   const path = resolveArtifactRefDisplayPath({
     fileId,
-    fileType,
+    docType,
     name,
-    fallbackPath: `未归类/${artifactFileName(name, fileType)}`,
+    fallbackPath: `未归类/${artifactFileName(name, docType)}`,
     displayPathMap: options.displayPathMap,
   });
   return {
     fileId,
-    fileType,
+    docType,
     name,
     moduleId: firstString(value, ['moduleId']),
     path,
@@ -5404,14 +4778,14 @@ function normalizeApiRef(
   const routeUrl = firstString(value, ['routeUrl']);
   const path = resolveArtifactRefDisplayPath({
     fileId,
-    fileType: 'api',
+    docType: 'api',
     name,
     fallbackPath: `未归类/${name}.api.json`,
     displayPathMap: options.displayPathMap,
   });
   return {
     fileId,
-    fileType: 'api',
+    docType: 'api',
     name,
     moduleId: firstString(value, ['moduleId']),
     path,
@@ -5429,26 +4803,20 @@ function normalizeFlowRef(
   if (!fileId || !name) return null;
   const path = resolveArtifactRefDisplayPath({
     fileId,
-    fileType: 'flow',
+    docType: 'flow',
     name,
     fallbackPath: `未归类/${name}.flow.json`,
     displayPathMap: options.displayPathMap,
   });
   return {
     fileId,
-    fileType: 'flow',
+    docType: 'flow',
     name,
     moduleId: firstString(value, ['moduleId']),
     path,
     raw: value,
   };
 }
-
-const INTERNAL_DISPLAY_ROOT_NAMES = new Set([
-  '内部文件模块（勿删）',
-  '内部流程模块（勿删）',
-  '内部资源模块（勿删）',
-]);
 
 function buildSharedFileTreeDisplayPathMap(nodes: SharedFileTreeNode[]): Map<string, string> {
   const directories = new Map<string, SharedFileTreeDirectoryNode>();
@@ -5462,8 +4830,8 @@ function buildSharedFileTreeDisplayPathMap(nodes: SharedFileTreeNode[]): Map<str
     const parts = [...directoryNamesFor(node.parentId, directories), canonicalNodeName(node)];
     const normalized = normalizeArtifactDisplayPath(parts.join('/'));
     if (!normalized?.path) continue;
-    map.set(artifactKey(node.fileType, node.remoteId), normalized.path);
-    map.set(artifactKey(node.fileType, node.id), normalized.path);
+    map.set(artifactKey(node.docType, node.remoteId), normalized.path);
+    map.set(artifactKey(node.docType, node.id), normalized.path);
   }
   return map;
 }
@@ -5488,13 +4856,13 @@ function directoryNamesFor(
 
 function resolveArtifactRefDisplayPath(options: {
   fileId: string;
-  fileType: LocodeArtifactType;
+  docType: LocodeArtifactType;
   name: string;
   fallbackPath: string;
   displayPathMap: Map<string, string>;
   defaultDirectory?: string;
 }): string {
-  const mapped = options.displayPathMap.get(artifactKey(options.fileType, options.fileId));
+  const mapped = options.displayPathMap.get(artifactKey(options.docType, options.fileId));
   const normalizedMapped = normalizeArtifactDisplayPath(mapped);
   if (normalizedMapped?.path && !shouldUseDefaultDirectory(normalizedMapped)) {
     return normalizedMapped.path;
@@ -5502,12 +4870,12 @@ function resolveArtifactRefDisplayPath(options: {
 
   const normalizedFallback = normalizeArtifactDisplayPath(options.fallbackPath);
   if (options.defaultDirectory && shouldUseDefaultDirectory(normalizedFallback)) {
-    return `${options.defaultDirectory}/${artifactFileName(options.name, options.fileType)}`;
+    return `${options.defaultDirectory}/${artifactFileName(options.name, options.docType)}`;
   }
   return (
     normalizedMapped?.path ??
     normalizedFallback?.path ??
-    artifactFileName(options.name, options.fileType)
+    artifactFileName(options.name, options.docType)
   );
 }
 
@@ -5517,52 +4885,39 @@ function resolveStagedArtifactDisplayPath(
   return normalizeArtifactDisplayPath(artifact.input.path)?.path;
 }
 
-function normalizeArtifactDisplayPath(
-  path: string | undefined,
-): { path: string; strippedInternalRoot: boolean } | undefined {
+function normalizeArtifactDisplayPath(path: string | undefined): { path: string } | undefined {
   const normalized = normalizeString(path)
     ?.replace(/\\/g, '/')
     .replace(/^\/+|\/+$/g, '');
   if (!normalized) return undefined;
   const parts = normalized.split('/').filter(Boolean);
   if (parts.length === 0) return undefined;
-  const strippedInternalRoot = INTERNAL_DISPLAY_ROOT_NAMES.has(parts[0] ?? '');
-  if (strippedInternalRoot) parts.shift();
-  if (parts.length === 0) return undefined;
-  return { path: parts.join('/'), strippedInternalRoot };
+  return { path: parts.join('/') };
 }
 
-function shouldUseDefaultDirectory(
-  normalizedPath: { path: string; strippedInternalRoot: boolean } | undefined,
-): boolean {
+function shouldUseDefaultDirectory(normalizedPath: { path: string } | undefined): boolean {
   if (!normalizedPath?.path) return true;
-  const hasDirectory = normalizedPath.path.split('/').filter(Boolean).length > 1;
-  return normalizedPath.strippedInternalRoot || !hasDirectory;
+  return normalizedPath.path.split('/').filter(Boolean).length <= 1;
 }
 
-function isDocumentArtifact(fileType: string): boolean {
+function isDocumentArtifact(docType: string): boolean {
   return (
-    fileType === 'md' || fileType === 'db' || fileType === 'ontology' || fileType === 'document'
+    isMarkdownDocType(docType) ||
+    docType === 'tableDesign' ||
+    docType === 'ontology' ||
+    docType === 'ontoCandidate'
   );
 }
 function documentArtifactType(docType: string | undefined): LocodeArtifactType | undefined {
-  if (docType === 'requirement' || docType === 'plan') return 'md';
-  if (docType === 'tableDesign') return 'db';
+  if (docType === 'requirement' || docType === 'plan') return docType;
+  if (docType === 'tableDesign') return 'tableDesign';
   if (docType === 'ontology') return 'ontology';
-  return undefined;
-}
-function defaultDocumentType(fileType: string): string | undefined {
-  if (fileType === 'md') return 'requirement';
-  if (fileType === 'db') return 'tableDesign';
-  if (fileType === 'ontology') return 'ontology';
+  if (docType === 'ontoCandidate') return 'ontoCandidate';
   return undefined;
 }
 
-function artifactFileName(name: string, fileType: LocodeArtifactType): string {
-  if (fileType === REACT_PAGE_FILE_TYPE) {
-    return `${name}.page.tsx`;
-  }
-  return fileType === 'md' ? `${name}.md` : `${name}.${fileType}.json`;
+function artifactFileName(name: string, docType: LocodeArtifactType): string {
+  return `${name}${DOC_TYPE_EXTENSIONS[docType]}`;
 }
 
 function extractTotalRows(payload: unknown): number | undefined {
@@ -5575,13 +4930,13 @@ function extractTotalRows(payload: unknown): number | undefined {
 }
 
 function artifactIdFromContent(artifact: LocodeArtifactInput): string | undefined {
-  if (!artifact.content || isDocumentArtifact(artifact.fileType)) return undefined;
+  if (!artifact.content || isDocumentArtifact(artifact.docType)) return undefined;
   return firstString(artifact.content, ['id']);
 }
 
 function artifactNameFromContent(artifact: LocodeArtifactInput): string | undefined {
   if (!artifact.content) return undefined;
-  if (artifact.fileType === 'flow') {
+  if (artifact.docType === 'flow') {
     return typeof artifact.content.name === 'string' && artifact.content.name.trim()
       ? artifact.content.name
       : undefined;
@@ -5597,8 +4952,8 @@ function nameFromPath(path: string | undefined): string | undefined {
     .replace(/\.json$/i, '');
 }
 
-function artifactKey(fileType: LocodeArtifactType, fileId: string): string {
-  return `${fileType}:${fileId}`;
+function artifactKey(docType: LocodeArtifactType, fileId: string): string {
+  return `${docType}:${fileId}`;
 }
 
 function normalizeSharedFileTreeManifestState(
@@ -5656,13 +5011,9 @@ function normalizeSharedFileTreeNode(value: unknown): SharedFileTreeNode[] {
       },
     ];
   }
-  const fileType = firstString(value, ['fileType']);
-  if (value.type !== 'file' || !isArtifactFileType(fileType))
+  const docType = firstString(value, ['docType']);
+  if (value.type !== 'file' || !isArtifactDocType(docType))
     throw new Error('Unsupported workspace node type');
-  const docType = firstString(value, ['docType']) ?? defaultDocumentType(fileType);
-  if (isDocumentArtifact(fileType) && (!docType || docType === 'workspace')) {
-    throw new Error('Invalid workspace document type');
-  }
   const remoteId = firstString(value, ['remoteId']) ?? id;
   const lastUpdateTime = firstString(value, ['lastUpdateTime']);
   const remoteUpdatedAt = normalizeTimestamp(value.remoteUpdatedAt);
@@ -5671,8 +5022,7 @@ function normalizeSharedFileTreeNode(value: unknown): SharedFileTreeNode[] {
     {
       id,
       type: 'file',
-      fileType,
-      ...(docType ? { docType } : {}),
+      docType,
       name,
       parentId,
       remoteId,
@@ -5692,30 +5042,31 @@ function normalizeSharedFileTreeTombstone(value: unknown): SharedFileTreeTombsto
   const deletedAt = firstString(value, ['deletedAt']);
   if (!id || !deletedAt) return [];
   const remoteId = firstString(value, ['remoteId']);
-  const fileType = firstString(value, ['fileType']);
+  const docType = firstString(value, ['docType']);
   const deletedBy = firstString(value, ['deletedBy']);
   return [
     {
       id,
       ...(remoteId ? { remoteId } : {}),
-      ...(isArtifactFileType(fileType) ? { fileType } : {}),
+      ...(isArtifactDocType(docType) ? { docType } : {}),
       deletedAt,
       ...(deletedBy ? { deletedBy } : {}),
     },
   ];
 }
 
-function isArtifactFileType(value: unknown): value is LocodeArtifactType {
+function isArtifactDocType(value: unknown): value is LocodeArtifactType {
   return (
     value === 'page' ||
     value === 'mobile' ||
     value === 'api' ||
     value === 'flow' ||
-    value === 'md' ||
-    value === 'db' ||
+    value === 'requirement' ||
+    value === 'tableDesign' ||
     value === 'ontology' ||
-    value === 'document' ||
-    value === REACT_PAGE_FILE_TYPE
+    value === 'ontoCandidate' ||
+    value === 'plan' ||
+    value === REACT_PAGE_DOC_TYPE
   );
 }
 
@@ -5764,7 +5115,7 @@ function resolveArtifactPathInfo(
   if (!normalizedPath) throw new Error('ARTIFACT_PATH_INVALID: File path is empty.');
   const parts = normalizedPath.split('/');
   const leaf = parts.at(-1)!;
-  const extension = artifactFileName('', artifact.input.fileType);
+  const extension = artifactFileName('', artifact.input.docType);
   if (!leaf.endsWith(extension))
     throw new Error(`ARTIFACT_PATH_INVALID: File path must end with ${extension}.`);
   const fileName = leaf.slice(0, -extension.length);
@@ -5818,7 +5169,7 @@ function stageSummary(
 ): LocodeStageResult['artifacts'][number] {
   return {
     artifactIndex,
-    fileType: item.input.fileType,
+    docType: item.input.docType,
     fileId: item.fileId,
     name: item.name,
     ...(item.moduleId === undefined ? {} : { moduleId: item.moduleId }),
@@ -5880,7 +5231,7 @@ function sharedNodeToFileTreeNode(
     path: buildSharedNodePath(node, nodes),
     ...(node.type === 'file'
       ? {
-          fileType: node.fileType,
+          docType: node.docType,
           remoteId: node.remoteId,
         }
       : {}),
@@ -5896,7 +5247,7 @@ function buildSharedNodePath(node: SharedFileTreeNode, nodes: SharedFileTreeNode
   );
   const parts = [...directoryNamesFor(node.parentId, directories)];
   if (node.type === 'file') {
-    parts.push(artifactFileName(node.name, node.fileType));
+    parts.push(artifactFileName(node.name, node.docType));
   } else {
     parts.push(node.name);
   }
@@ -6329,7 +5680,7 @@ function normalizeFileOperationPath(path: string | undefined): string | undefine
 
 type SharedNodeNameDescriptor =
   | Pick<SharedFileTreeDirectoryNode, 'type' | 'name'>
-  | Pick<SharedFileTreeFileNode, 'type' | 'name' | 'fileType'>;
+  | Pick<SharedFileTreeFileNode, 'type' | 'name' | 'docType'>;
 
 function hasSiblingCanonicalName(
   nodes: SharedFileTreeNode[],
@@ -6349,7 +5700,7 @@ function hasSiblingCanonicalName(
 
 function canonicalNodeName(node: SharedNodeNameDescriptor, overrideName?: string): string {
   const name = overrideName ?? node.name;
-  return node.type === 'directory' ? name : artifactFileName(name, node.fileType);
+  return node.type === 'directory' ? name : artifactFileName(name, node.docType);
 }
 
 function isValidFileOperationName(name: string): boolean {
@@ -6450,8 +5801,7 @@ function copySharedNodeSubtree(
       id,
       sourceId: node.id,
       type: 'file',
-      fileType: node.fileType,
-      ...(node.docType ? { docType: node.docType } : {}),
+      docType: node.docType,
       name,
       parentId,
       remoteId: id,
@@ -6479,109 +5829,29 @@ function getFileOperationCopyName(
 
 function normalizeCopiedFileOperationInput(
   read: { content?: Record<string, unknown>; source?: string; modules?: Record<string, string> },
-  fileType: LocodeArtifactType,
+  docType: LocodeArtifactType,
   id: string,
   name: string,
-): Pick<LocodeArtifactInput, 'content' | 'source' | 'modules' | 'codePageUseCase'> {
-  if (fileType === 'md') return { source: read.source ?? '' };
-  if (isDocumentArtifact(fileType)) return { content: structuredClone(read.content ?? {}) };
-  if (fileType === REACT_PAGE_FILE_TYPE) {
+): Pick<LocodeArtifactInput, 'content' | 'source' | 'modules'> {
+  if (isMarkdownDocType(docType)) return { source: read.source ?? '' };
+  if (isDocumentArtifact(docType)) return { content: structuredClone(read.content ?? {}) };
+  if (docType === REACT_PAGE_DOC_TYPE) {
     return {
       source: read.source ?? '',
       modules: structuredClone(read.modules ?? {}),
       content: structuredClone(read.content ?? {}),
-      codePageUseCase: 'explicit-user-confirmed',
     };
   }
   const content = read.content ?? {};
   const next = JSON.parse(JSON.stringify(content)) as Record<string, unknown>;
   next.id = id;
   next.name = name;
-  if (fileType === 'flow') {
+  if (docType === 'flow') {
     return { content: rekeyWorkflowFlowIntent(content, { id, name }) };
   }
   return { content: next };
 }
 
 /** Revalidate the frozen bytes that will actually be sent, including pre-upgrade stages. */
-function assertFrozenFlowTopology(
-  request: Record<string, unknown>,
-  artifacts: StagedArtifact[],
-): void {
-  for (const operation of (Array.isArray(request.operations) ? request.operations : []).filter(
-    isRecord,
-  )) {
-    if (operation.kind !== 'upsert' || operation.fileType !== 'flow') continue;
-    const draft = isRecord(operation.draft) ? operation.draft : {};
-    const document = backendFormatToFlowDocument(
-      draft.flowJsonDesc,
-      String(draft.flowCode ?? ''),
-      String(draft.flowName ?? ''),
-    );
-    bindWorkflowFlowSaveIntent(document, {
-      id: String(draft.flowCode ?? ''),
-      ...(typeof draft.moduleId === 'string' ? { moduleId: draft.moduleId } : {}),
-    });
-    const issues = collectFlowTopologyIssues(document);
-    if (issues.length)
-      throw new Error(issues.map((issue) => `${issue.code}: ${issue.message}`).join('; '));
-    const source = artifacts.find((artifact) => artifact.fileId === document.id);
-    const layoutIssues = collectFlowLayoutValidationIssues(
-      { fileType: 'flow', content: document },
-      0,
-      source?.operation !== 'update',
-    ).filter((issue) => issue.severity === 'error');
-    if (layoutIssues.length)
-      throw new Error(layoutIssues.map((issue) => `${issue.code}: ${issue.message}`).join('; '));
-  }
-}
 
 /** Geometry never moves a document while validating, staging or replaying a frozen request. */
-function collectFlowLayoutValidationIssues(
-  artifact: LocodeArtifactInput,
-  artifactIndex: number,
-  isNew: boolean,
-): LocodeArtifactValidationIssue[] {
-  if (artifact.fileType !== 'flow' || !isFlowDocumentSchema(artifact.content)) return [];
-  if (
-    artifact.content.nodes.some(
-      (node) => !isRecord(node) || !Number.isFinite(node.x) || !Number.isFinite(node.y),
-    )
-  ) {
-    return [
-      {
-        artifactIndex,
-        code: 'FLOW_LAYOUT_INVALID_COORDINATE',
-        severity: isNew ? 'error' : 'warning',
-        target: 'nodes',
-        message: '节点坐标必须是有限数值；新流程请先调用 flow_layout。',
-      },
-    ];
-  }
-  const quality = inspectWorkflowLayout({
-    ...artifact.content,
-    edges: artifact.content.edges.filter(isRecord).map((edge) => ({
-      ...edge,
-      layout: normalizeWorkflowEdgeLayout(edge.layout),
-    })),
-  } as unknown as Parameters<typeof inspectWorkflowLayout>[0]);
-  return quality.issues.map((issue) => ({
-    artifactIndex,
-    code: issue.code,
-    severity:
-      isNew &&
-      [
-        'FLOW_LAYOUT_NODE_OVERLAP',
-        'FLOW_LAYOUT_EDGE_NODE_HIT',
-        'FLOW_LAYOUT_UNROUTED_EDGE',
-        'FLOW_LAYOUT_INVALID_ROUTE',
-        'FLOW_LAYOUT_INVALID_ELEMENT_METADATA',
-      ].includes(issue.code)
-        ? 'error'
-        : 'warning',
-    target: issue.nodeIds.length
-      ? `nodes.${issue.nodeIds.join(',')}`
-      : `edges.${issue.edgeIds.join(',')}`,
-    message: `${issue.message}${isNew ? ' 请先调用 flow_layout 并检查布局。' : ' 已有草稿保留当前位置；可显式执行自动布局。'}`,
-  }));
-}

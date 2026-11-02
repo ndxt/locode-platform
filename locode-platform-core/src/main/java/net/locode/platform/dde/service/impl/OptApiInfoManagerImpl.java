@@ -23,6 +23,7 @@ import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.dde.service.ApiPublicationDigest;
 import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.dde.utils.ApiDescription;
+import net.locode.platform.framework.common.ArtifactIdentity;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
@@ -77,11 +78,12 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
 
     @Override
     public OptApiDraft createOptApiDraft(OptApiDraft apiDraft) {
-        ApiDescription.normalize(apiDraft);
-        apiDraft.setModuleId(artifactModuleResolver.resolveApiModule(apiDraft.getApplicationId(), apiDraft.getModuleId()));
-        if (StringUtils.isBlank(apiDraft.getOptApiId())) {
+        apiDraft.setOptApiId(ArtifactIdentity.normalize(apiDraft.getOptApiId()));
+        if (apiDraft.getOptApiId() == null || apiDraft.getOptApiId().isEmpty()) {
             apiDraft.setOptApiId(UuidOpt.getUuidAsString22());
         }
+        ApiDescription.normalize(apiDraft);
+        apiDraft.setModuleId(artifactModuleResolver.resolveApiModule(apiDraft.getApplicationId(), apiDraft.getModuleId()));
         Date now = DatetimeOpt.currentUtilDate();
         apiDraft.setCreateTime(now);
         apiDraft.setLastUpdateTime(now);
@@ -100,6 +102,7 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
 
     @Override
     public OptApiDraft updateOptApiDraft(OptApiDraft apiDraft) {
+        apiDraft.setOptApiId(ArtifactIdentity.normalize(apiDraft.getOptApiId()));
         ApiDescription.normalize(apiDraft);
         OptApiDraft existing = optApiDraftDao.getObjectById(apiDraft.getOptApiId());
         if (existing == null || !java.util.Objects.equals(existing.getApplicationId(), apiDraft.getApplicationId())) {
@@ -182,7 +185,6 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.api.publication_state_changed"));
         }
-        ApiPublicationDigest.validate(apiDraft);
         String digest = ApiPublicationDigest.digest(apiDraft);
         if (expectedDraftDigest != null && !digest.equals(expectedDraftDigest)) {
             throw new ObjectException(409, I18nSupport.getMessage("error.api.publication_draft_changed"));
@@ -261,7 +263,7 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
         JSONObject tree = workspace == null ? null : workspace.getJSONObject("fileTree");
         if (tree != null && tree.getJSONArray("nodes") != null) {
             for (Object item : tree.getJSONArray("nodes")) {
-                if (item instanceof JSONObject node && "api".equals(node.getString("fileType"))) {
+                if (item instanceof JSONObject node && "api".equals(node.getString("docType"))) {
                     String remoteId = node.getString("remoteId");
                     nodes.put(StringUtils.isBlank(remoteId) ? node.getString("id") : remoteId, node);
                 }

@@ -1,3 +1,9 @@
+import { isMarkdownDocType } from '@shenbi/schema';
+import { buildWorkflowApprovalFragment, type WorkflowApprovalFragmentInput } from '@shenbi/schema';
+import type {
+  LocodeFlowModuleContextUpdateInput,
+  LocodeFlowOrganizationDictionaryUpdateInput,
+} from './types.js';
 import type { LocodeArtifactService } from './artifactService.js';
 import { parseApprovalReadbackInput } from './approvalReadbackService.js';
 import type { BatchProgress } from '@local/claude-code-agent-core/browser';
@@ -56,6 +62,11 @@ import {
   LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
   LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
   LOCODE_FLOW_LAYOUT_TOOL_NAME,
+  LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME,
+  LOCODE_FLOW_READ_MODULE_CONTEXT_TOOL_NAME,
+  LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME,
+  LOCODE_FLOW_READ_ASSIGNMENT_CONTEXT_TOOL_NAME,
+  LOCODE_FLOW_UPDATE_ORGANIZATION_DICTIONARY_TOOL_NAME,
   LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
   LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
@@ -78,11 +89,10 @@ import {
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
   LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME,
-  LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   resolveLegacyLocodeToolName,
 } from './toolDefinitions.js';
-import { isRecord } from './utils.js';
+import { createId, isRecord } from './utils.js';
 import { readReviewedApiMetadata } from './apiDocumentation.js';
 import { validateLocodeToolInput } from './toolInputValidation.js';
 import { sha256Hex } from './sha256.js';
@@ -101,9 +111,6 @@ import {
 export interface LocodeSkillToolProvider {
   list(): unknown[];
   read(name: string, path: string): string;
-  readSkills?: Set<string>;
-  recordRead?: (name: string) => void;
-  nativeSkillsReady?: () => boolean | Promise<boolean>;
   bundleVersion?: () => string;
 }
 
@@ -125,7 +132,10 @@ export async function executeLocodeArtifactTool(
   if (hostContext?.signal) service = service.withRequestSignal(hostContext.signal);
   // A pure transform returns caller-owned data exactly; sanitizing arbitrary business keys
   // here would silently remove fields (e.g. a variable named "token") before the next stage.
-  if (resolveLegacyLocodeToolName(name) === LOCODE_FLOW_LAYOUT_TOOL_NAME)
+  if (
+    resolveLegacyLocodeToolName(name) === LOCODE_FLOW_LAYOUT_TOOL_NAME ||
+    resolveLegacyLocodeToolName(name) === LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME
+  )
     return await executeLocodeArtifactToolInternal(
       service,
       name,
@@ -180,7 +190,10 @@ export async function executeLocodeArtifactToolWithActivity(
     }
     if (
       activityContext &&
-      (resolveLegacyLocodeToolName(name) === LOCODE_DICTIONARY_CREATE_TOOL_NAME ||
+      (resolveLegacyLocodeToolName(name) === LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME ||
+        resolveLegacyLocodeToolName(name) ===
+          LOCODE_FLOW_UPDATE_ORGANIZATION_DICTIONARY_TOOL_NAME ||
+        resolveLegacyLocodeToolName(name) === LOCODE_DICTIONARY_CREATE_TOOL_NAME ||
         resolveLegacyLocodeToolName(name) === LOCODE_DICTIONARY_UPDATE_TOOL_NAME ||
         resolveLegacyLocodeToolName(name) === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME ||
         resolveLegacyLocodeToolName(name) === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME) &&
@@ -228,6 +241,13 @@ async function executeLocodeArtifactToolInternal(
   hostContext?: LocodeToolHostContext,
 ): Promise<unknown> {
   name = resolveLegacyLocodeToolName(name);
+  if (name === LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input) as unknown as WorkflowApprovalFragmentInput;
+    return buildWorkflowApprovalFragment({
+      ...parsed,
+      idFactory: { nodeId: createId, edgeId: () => createId('edge') },
+    });
+  }
   if (name === LOCODE_FLOW_LAYOUT_TOOL_NAME) {
     const parsed = validateLocodeToolInput(name, input);
     const { layoutWorkflow } = await import('@shenbi/workflow-layout');
@@ -253,10 +273,6 @@ async function executeLocodeArtifactToolInternal(
   }
   if (name === LOCODE_MODULE_CREATE_TOOL_NAME) {
     const parsed = validateLocodeToolInput(name, input);
-    if (parsed.confirmWrite === true) {
-      const gate = await validateRequiredSkillReadiness(['locode'], skillProvider, true);
-      if (gate) return gate;
-    }
     return await service.createBusinessModule({
       moduleId: parsed.moduleId as string,
       moduleName: parsed.moduleName as string,
@@ -269,9 +285,6 @@ async function executeLocodeArtifactToolInternal(
     if (!skillProvider) throw new Error('Locode skill tools are unavailable in this runtime.');
     return {
       bundleVersion: skillProvider.bundleVersion?.(),
-      nativeSkillsReady: skillProvider.nativeSkillsReady
-        ? await skillProvider.nativeSkillsReady()
-        : undefined,
       skills: skillProvider.list(),
     };
   }
@@ -285,8 +298,6 @@ async function executeLocodeArtifactToolInternal(
       typeof parsed.path === 'string' && parsed.path.trim() ? parsed.path.trim() : 'SKILL.md';
     const skillName = parsed.name.trim();
     const content = skillProvider.read(skillName, path);
-    skillProvider.readSkills?.add(skillName);
-    skillProvider.recordRead?.(skillName);
     return {
       name: skillName,
       path,
@@ -298,14 +309,8 @@ async function executeLocodeArtifactToolInternal(
     const parsed = isRecord(input) ? input : {};
     if (typeof parsed.value !== 'string') throw new Error('value is required.');
     const value = parsed.value;
-    const length =
-      typeof parsed.length === 'number' && Number.isInteger(parsed.length)
-        ? Math.min(64, Math.max(1, parsed.length))
-        : 22;
-    const count =
-      typeof parsed.count === 'number' && Number.isInteger(parsed.count)
-        ? Math.min(100, Math.max(1, parsed.count))
-        : 1;
+    const length = typeof parsed.length === 'number' ? parsed.length : 22;
+    const count = typeof parsed.count === 'number' ? parsed.count : 1;
     const ids = Array.from({ length: count }, (_, index) =>
       sha256Hex(count === 1 ? value : `${value}:${index}`).slice(0, length),
     );
@@ -362,7 +367,7 @@ async function executeLocodeArtifactToolInternal(
   if (name === LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
     if (Object.hasOwn(parsed, 'candidateIds'))
-      throw new Error('Query generation uses the approved object model; omit candidateIds.');
+      throw new Error('Query generation uses the auxiliary object model; omit candidateIds.');
     const options = isRecord(parsed.options) ? parsed.options : {};
     const binding = isRecord(options.binding) ? options.binding : {};
     if (
@@ -374,16 +379,12 @@ async function executeLocodeArtifactToolInternal(
         binding.serviceId,
         binding.tableId,
         binding.tableName,
-      ].some((value) => typeof value !== 'string' || !value.trim() || value.length > 1024) ||
+      ].some((value) => typeof value !== 'string' || !value.trim()) ||
       !Number.isInteger(options.pageSize) ||
       (options.pageSize as number) < 1 ||
-      (options.pageSize as number) > 200 ||
       !Array.isArray(options.properties) ||
       !options.properties.length ||
-      options.properties.length > 100 ||
-      options.properties.some(
-        (value) => typeof value !== 'string' || !value.length || value.length > 1024,
-      ) ||
+      options.properties.some((value) => typeof value !== 'string' || !value.length) ||
       new Set(options.properties).size !== options.properties.length
     )
       throw new Error(
@@ -399,9 +400,9 @@ async function executeLocodeArtifactToolInternal(
         options.api.timeContract !== 'server-local-calendar-date')
     )
       throw new Error('Complete query API requires an explicit reviewed calendar-date contract');
-    return await service.generateReviewedOntologyQuery(
+    return await service.generateOntologyQuery(
       parsed.moduleId as string,
-      options as unknown as Parameters<LocodeArtifactService['generateReviewedOntologyQuery']>[1],
+      options as unknown as Parameters<LocodeArtifactService['generateOntologyQuery']>[1],
     );
   }
   if (name === LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME) {
@@ -425,18 +426,16 @@ async function executeLocodeArtifactToolInternal(
       binding.tableName,
     ];
     if (
-      fields.some((value) => typeof value !== 'string' || !value.trim() || value.length > 1024) ||
+      fields.some((value) => typeof value !== 'string' || !value.trim()) ||
       !['agree', 'reject'].includes(options.approvalResult as string) ||
       (parsed.candidateIds !== undefined &&
         (!Array.isArray(parsed.candidateIds) ||
           parsed.candidateIds.some((value) => typeof value !== 'string')))
     )
       throw new Error('Explicit module and complete reviewed approval options are required');
-    return await service.generateReviewedOntologyApproval(
+    return await service.generateOntologyApproval(
       parsed.moduleId as string,
-      options as unknown as Parameters<
-        LocodeArtifactService['generateReviewedOntologyApproval']
-      >[1],
+      options as unknown as Parameters<LocodeArtifactService['generateOntologyApproval']>[1],
       (parsed.candidateIds ?? []) as string[],
     );
   }
@@ -464,7 +463,7 @@ async function executeLocodeArtifactToolInternal(
         'A module, transition, reviewed storage binding and stored key expression are required.',
       );
     }
-    return await service.generateReviewedOntologyTransition(
+    return await service.generateOntologyTransition(
       parsed.moduleId as string,
       {
         lifecycleId: parsed.lifecycleId as string,
@@ -583,12 +582,6 @@ async function executeLocodeArtifactToolInternal(
   }
   if (name === LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME) {
     const parsed = validateLocodeToolInput(name, input);
-    const skillGate = await validateRequiredSkillReadiness(
-      ['locode', 'locode-db'],
-      skillProvider,
-      true,
-    );
-    if (skillGate) return { ...skillGate, artifacts: [] };
     return await service.stageDesignDocument({
       name: String(parsed.name),
       moduleId: String(parsed.moduleId),
@@ -677,10 +670,6 @@ async function executeLocodeArtifactToolInternal(
     if (parsed.catalogType !== 'L' && parsed.catalogType !== 'T') {
       throw new Error('catalogType must be L or T.');
     }
-    if (parsed.confirmWrite === true) {
-      const skillGate = await validateRequiredSkillReadiness(['locode'], skillProvider, true);
-      if (skillGate) return skillGate;
-    }
     return await service.createDictionary({
       catalogCode: typeof parsed.catalogCode === 'string' ? parsed.catalogCode : '',
       catalogName: typeof parsed.catalogName === 'string' ? parsed.catalogName : '',
@@ -692,10 +681,6 @@ async function executeLocodeArtifactToolInternal(
   }
   if (name === LOCODE_DICTIONARY_UPDATE_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
-    if (parsed.confirmWrite === true) {
-      const skillGate = await validateRequiredSkillReadiness(['locode'], skillProvider, true);
-      if (skillGate) return skillGate;
-    }
     return await service.updateDictionary({
       catalogCode: typeof parsed.catalogCode === 'string' ? parsed.catalogCode : '',
       ...(typeof parsed.catalogName === 'string' ? { catalogName: parsed.catalogName } : {}),
@@ -711,14 +696,6 @@ async function executeLocodeArtifactToolInternal(
   }
   if (name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
-    if (parsed.confirmWrite === true) {
-      const skillGate = await validateRequiredSkillReadiness(
-        ['locode', 'locode-db'],
-        skillProvider,
-        true,
-      );
-      if (skillGate) return skillGate;
-    }
     return await service.updateDatabaseMetadataColumns({
       ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
       ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
@@ -882,7 +859,9 @@ async function executeLocodeArtifactToolInternal(
       await service.readFile({
         ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
         ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
-        ...(isArtifactType(parsed.fileType) ? { fileType: parsed.fileType } : {}),
+        ...(isArtifactType(parsed.docType) || parsed.docType === 'ontology'
+          ? { docType: parsed.docType }
+          : {}),
       }),
     );
   }
@@ -891,7 +870,9 @@ async function executeLocodeArtifactToolInternal(
     const page = contextPage(parsed);
     return await service.searchFiles({
       ...(typeof parsed.query === 'string' ? { query: parsed.query } : {}),
-      ...(isArtifactType(parsed.fileType) ? { fileType: parsed.fileType } : {}),
+      ...(isArtifactType(parsed.docType) || parsed.docType === 'ontology'
+        ? { docType: parsed.docType }
+        : {}),
       ...(typeof parsed.moduleId === 'string' ? { moduleId: parsed.moduleId } : {}),
       ...page,
     });
@@ -902,16 +883,6 @@ async function executeLocodeArtifactToolInternal(
       ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
       ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
     });
-  }
-  if (name === LOCODE_API_SKELETON_TOOL_NAME) {
-    const parsed = validateLocodeToolInput(name, input);
-    const gate = await validateRequiredSkillReadiness(
-      ['locode', 'locode-api'],
-      skillProvider,
-      true,
-    );
-    if (gate) return gate;
-    return await service.createApiSkeleton(parsed.work_order);
   }
   if (name === LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
@@ -941,16 +912,10 @@ async function executeLocodeArtifactToolInternal(
   }
   if (name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME) {
     const artifacts = readArtifacts(input);
-    const skillGate = await validateSkillReadiness(artifacts, skillProvider);
-    if (skillGate) return skillGate;
     return await service.validateArtifactsWithContext(artifacts);
   }
   if (name === LOCODE_ARTIFACT_STAGE_TOOL_NAME) {
     const artifacts = readArtifacts(input);
-    const skillGate = await validateSkillReadiness(artifacts, skillProvider);
-    if (skillGate) {
-      return { ...skillGate, artifacts: [] };
-    }
     return await service.stageArtifacts(artifacts);
   }
   if (name === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME) {
@@ -982,11 +947,41 @@ async function executeLocodeArtifactToolInternal(
       ...(parsed.mode !== undefined ? { mode: parsed.mode } : {}),
       ...(typeof parsed.method === 'string' ? { method: parsed.method } : {}),
       ...(isRecord(parsed.query) ? { query: parsed.query } : {}),
-      ...(parsed.requestValidation !== undefined
-        ? { requestValidation: parsed.requestValidation as 'contract' | 'negative-test' }
-        : {}),
       ...(Object.prototype.hasOwnProperty.call(parsed, 'body') ? { body: parsed.body } : {}),
     });
+  }
+  if (name === LOCODE_FLOW_READ_MODULE_CONTEXT_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input);
+    return service.readFlowModuleContext({ moduleId: parsed.moduleId as string });
+  }
+  if (name === LOCODE_FLOW_READ_ASSIGNMENT_CONTEXT_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input);
+    return service.readFlowAssignmentContext({
+      moduleId: parsed.moduleId as string,
+      ...(typeof parsed.unitCode === 'string' ? { unitCode: parsed.unitCode } : {}),
+      ...(parsed.roleType === 'XZ' || parsed.roleType === 'GW'
+        ? { roleType: parsed.roleType }
+        : {}),
+      ...(typeof parsed.roleCode === 'string' ? { roleCode: parsed.roleCode } : {}),
+    });
+  }
+  if (
+    name === LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME ||
+    name === LOCODE_FLOW_UPDATE_ORGANIZATION_DICTIONARY_TOOL_NAME
+  ) {
+    const parsed = validateLocodeToolInput(name, input);
+    const mutation = {
+      moduleId: parsed.moduleId,
+      kind: parsed.kind,
+      entries: parsed.entries,
+      expectedFingerprint: parsed.expectedFingerprint,
+      confirmWrite: parsed.confirmWrite === true,
+    };
+    return name === LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME
+      ? service.updateFlowModuleContext(mutation as unknown as LocodeFlowModuleContextUpdateInput)
+      : service.updateFlowOrganizationDictionary(
+          mutation as unknown as LocodeFlowOrganizationDictionaryUpdateInput,
+        );
   }
   if (name === LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME) {
     return await service.listFlowInstances(isRecord(input) ? input : {});
@@ -1086,8 +1081,6 @@ async function executeLocodeArtifactToolInternal(
     const validated = validateLocodeToolInput(name, input);
     const parsed =
       validated as unknown as import('./artifactPublication.js').LocodeArtifactPublicationInput;
-    const missing = await validateArtifactPublicationSkillReadiness(input, skillProvider);
-    if (missing) return missing;
     return hostContext?.batchProgress
       ? await service.publishArtifactWithAcceptance(parsed, hostContext.batchProgress)
       : await service.publishArtifact(parsed);
@@ -1124,84 +1117,6 @@ async function executeLocodeArtifactToolInternal(
   throw new Error(`Unknown Locode tool: ${name}`);
 }
 
-export async function validateArtifactPublicationSkillReadiness(
-  input: unknown,
-  skillProvider?: LocodeSkillToolProvider,
-) {
-  const parsed = validateLocodeToolInput(LOCODE_ARTIFACT_PUBLISH_TOOL_NAME, input);
-  return parsed.confirmPublish === true
-    ? await validateSkillReadiness(
-        [{ fileType: parsed.fileType as LocodeArtifactInput['fileType'] }],
-        skillProvider,
-      )
-    : undefined;
-}
-
-async function validateSkillReadiness(
-  artifacts: Array<Pick<LocodeArtifactInput, 'fileType'>>,
-  skillProvider?: LocodeSkillToolProvider,
-): Promise<
-  | {
-      ok: false;
-      issues: Array<{
-        artifactIndex: number;
-        severity: 'error';
-        code: 'LOCODE_SKILL_REQUIRED';
-        target: 'skills';
-        requiredSkills: string[];
-        installCommand: string;
-        message: string;
-      }>;
-    }
-  | undefined
-> {
-  if (artifacts.length === 0) return undefined;
-  const required = new Set<string>(['locode']);
-  for (const artifact of artifacts) {
-    if (artifact.fileType === 'page') {
-      required.add('locode-page');
-      required.add('locode-page-theme');
-    } else if (artifact.fileType === 'mobile') {
-      required.add('locode-mobile');
-    } else if (artifact.fileType === 'api') {
-      required.add('locode-api');
-    } else if (artifact.fileType === 'flow') required.add('locode-flow');
-    else if (artifact.fileType === 'db') required.add('locode-db');
-    else if (artifact.fileType === 'react-page') {
-      required.add('locode-react-page');
-    }
-  }
-  return await validateRequiredSkillReadiness(Array.from(required), skillProvider);
-}
-
-async function validateRequiredSkillReadiness(
-  required: string[],
-  skillProvider?: LocodeSkillToolProvider,
-  failClosed = false,
-) {
-  if (!skillProvider && !failClosed) return undefined;
-  if (skillProvider?.nativeSkillsReady && (await skillProvider.nativeSkillsReady())) {
-    return undefined;
-  }
-  const missing = required.filter((name) => !skillProvider?.readSkills?.has(name));
-  if (missing.length === 0) return undefined;
-  const bundleVersion = skillProvider?.bundleVersion?.() ?? 'latest';
-  return {
-    ok: false as const,
-    issues: [
-      {
-        artifactIndex: 0,
-        severity: 'error' as const,
-        code: 'LOCODE_SKILL_REQUIRED' as const,
-        target: 'skills' as const,
-        requiredSkills: missing,
-        installCommand: `npx --yes @locode2/skills@${bundleVersion} install --client <codex|opencode|claude-code>`,
-        message: `提交前必须在当前会话读取 Locode Skill：${missing.join(', ')}。stdio 请调用 skill_read，内置宿主请通过真实 Skill provider 加载；若尚未安装，可安装 @locode2/skills@${bundleVersion}。`,
-      },
-    ],
-  };
-}
-
 function readArtifacts(input: unknown): LocodeArtifactInput[] {
   if (!isRecord(input)) {
     throw new LocodeArtifactsRequiredError('tool input must be an object containing artifacts.');
@@ -1227,38 +1142,34 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
         `artifacts[${artifactIndex}] must be an object; no artifact may be discarded.`,
       );
     }
-    if (!isArtifactType(artifact.fileType)) {
+    if (!isArtifactType(artifact.docType)) {
       throw new LocodeArtifactsRequiredError(
-        `artifacts[${artifactIndex}].fileType must be page, mobile, api, flow, md, or react-page.`,
+        `artifacts[${artifactIndex}].docType must be page, mobile, api, flow, requirement, plan, tableDesign, ontoCandidate, or react-page.`,
       );
     }
-    if (artifact.fileType === 'react-page') {
+    if (
+      isRecord(artifact.content) &&
+      artifact.content.type === 'database-er-module-table-design' &&
+      artifact.docType !== 'tableDesign'
+    ) {
+      throw new LocodeArtifactsRequiredError(
+        `artifacts[${artifactIndex}].docType must be tableDesign for table design JSON.`,
+      );
+    }
+    if (artifact.docType === 'react-page') {
       if (typeof artifact.source !== 'string' || !artifact.source.trim()) {
         throw new LocodeArtifactsRequiredError(
           `artifacts[${artifactIndex}].source must be a non-empty string for react-page.`,
         );
       }
-    } else if (artifact.fileType === 'md') {
+    } else if (isMarkdownDocType(artifact.docType)) {
       if (typeof artifact.source !== 'string') {
         throw new LocodeArtifactsRequiredError(
-          `artifacts[${artifactIndex}].source must be a string for md.`,
+          `artifacts[${artifactIndex}].source must be a string for a Markdown document.`,
         );
       }
-      if (
-        artifact.docType !== undefined &&
-        artifact.docType !== 'plan' &&
-        artifact.docType !== 'requirement'
-      ) {
-        throw new LocodeArtifactsRequiredError(
-          `artifacts[${artifactIndex}].docType must be plan or requirement for md.`,
-        );
-      }
-    } else if (artifact.fileType === 'db' && artifact.docType !== 'tableDesign') {
-      throw new LocodeArtifactsRequiredError(
-        `artifacts[${artifactIndex}].docType must be tableDesign for db.`,
-      );
     } else if (
-      artifact.fileType === 'db' &&
+      artifact.docType === 'tableDesign' &&
       artifact.fileId !== undefined &&
       (typeof artifact.fileId !== 'string' || artifact.fileId.trim().length === 0)
     ) {
@@ -1267,18 +1178,15 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
       );
     } else if (!isRecord(artifact.content)) {
       throw new LocodeArtifactsRequiredError(
-        `artifacts[${artifactIndex}].content must be an object for ${artifact.fileType}.`,
+        `artifacts[${artifactIndex}].content must be an object for ${artifact.docType}.`,
       );
     }
     return {
-      fileType: artifact.fileType,
+      docType: artifact.docType,
       ...(isRecord(artifact.content) ? { content: artifact.content } : {}),
       ...(typeof artifact.source === 'string' ? { source: artifact.source } : {}),
       ...(isRecord(artifact.modules)
         ? { modules: artifact.modules as Record<string, string> }
-        : {}),
-      ...(isReactPageUseCase(artifact.codePageUseCase)
-        ? { codePageUseCase: artifact.codePageUseCase }
         : {}),
       ...(typeof artifact.fileId === 'string' ? { fileId: artifact.fileId } : {}),
       ...(typeof artifact.expectedNodeRevision === 'string'
@@ -1290,10 +1198,6 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
       ...(typeof artifact.name === 'string' ? { name: artifact.name } : {}),
       ...(typeof artifact.moduleId === 'string' ? { moduleId: artifact.moduleId } : {}),
       ...(typeof artifact.path === 'string' ? { path: artifact.path } : {}),
-      ...((artifact.fileType === 'md' || artifact.fileType === 'db') &&
-      typeof artifact.docType === 'string'
-        ? { docType: artifact.docType }
-        : {}),
       ...(typeof artifact.deviationReason === 'string'
         ? { deviationReason: artifact.deviationReason }
         : {}),
@@ -1378,22 +1282,18 @@ function readSeedTables(value: unknown): Array<{
   }));
 }
 
-function isArtifactType(value: unknown): value is LocodeArtifactInput['fileType'] {
+function isArtifactType(value: unknown): value is LocodeArtifactInput['docType'] {
   return (
     value === 'page' ||
     value === 'mobile' ||
     value === 'api' ||
     value === 'flow' ||
-    value === 'md' ||
-    value === 'db' ||
+    value === 'requirement' ||
+    value === 'plan' ||
+    value === 'tableDesign' ||
+    value === 'ontoCandidate' ||
     value === 'react-page'
   );
-}
-
-function isReactPageUseCase(
-  value: unknown,
-): value is NonNullable<LocodeArtifactInput['codePageUseCase']> {
-  return value === 'explicit-user-confirmed' || value === 'json-impractical';
 }
 
 function isFlowLogKind(value: unknown): value is 'logs' | 'warnings' | 'node' | 'user' {

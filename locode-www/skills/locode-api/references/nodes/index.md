@@ -1,8 +1,8 @@
 # Gateway Node Index
 
-Read this index first. After deciding which Gateway nodes an API needs, read only the listed node contract files for those node kinds.
+Use this catalog to locate an unknown contract. Reuse sufficient current recipe/context; no index-first or per-contract reading checklist is required.
 
-Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
+Generated from `packages/schema/contracts/gateway`. Total node contracts: 98.
 
 ## gateway-data
 
@@ -30,7 +30,7 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 - `compare` -> `gateway-data-proc/compare.md` - 比较两个数据集之间的变化; ports: old:in:array, new:in:array, output:out:object
 - `cross-table` -> `gateway-data-proc/cross-table.md` - 交叉制表，主要功能是行转列; ports: input:in:array, output:out:array
 - `decipher` -> `gateway-data-proc/decipher.md` - 对数据进行解密; ports: input:in:any, output:out:any
-- `define-data` -> `gateway-data-proc/define-data.md` - 从请求、会话及其他已有数据集组装新的对象或数据集; ports: output:out:object
+- `define-data` -> `gateway-data-proc/define-data.md` - 在显式执行路径中，从请求、会话及已有数据集组装新结构；input 仅确定执行顺序; ports: input:in:any, output:out:any
 - `desensitize` -> `gateway-data-proc/desensitize.md` - 对数据中的敏感数据进行脱敏操作; ports: input:in:array, output:out:array
 - `encrypt` -> `gateway-data-proc/encrypt.md` - 对数据进行对称加密; ports: input:in:any, output:out:any
 - `filter` -> `gateway-data-proc/filter.md` - 通过对指定数据集的数据筛选，生成新的数据集; ports: input:in:array, output:out:array
@@ -40,7 +40,7 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 - `join` -> `gateway-data-proc/join.md` - 类似数据库 JOIN 操作，对两个数据集进行左右连接; ports: left:in:array, right:in:array, output:out:array
 - `map` -> `gateway-data-proc/map.md` - 以一个主输入数据集逐行映射新的节点结果；表达式可用 __. 引用其他数据集; ports: input:in:any, output:out:any
 - `minus` -> `gateway-data-proc/minus.md` - 求两个集合的差集数据，筛选主数据中主键不在从数据集中的记录; ports: main:in:array, sub:in:array, output:out:array
-- `script` -> `gateway-data-proc/script.md` - 仅开发者明确要求使用或修改脚本时选用；默认使用原生算子，能力不足先说明缺口。使用 Graal JavaScript 或 Python 执行 runOpt(bizModel)，读取真实 Java 数据集并返回当前节点结果; ports: input:in:any, output:out:any
+- `script` -> `gateway-data-proc/script.md` - 优先使用合适的原生算子；需要自定义逻辑时可使用脚本。使用 Graal JavaScript 或 Python 执行 runOpt(bizModel)，读取真实 Java 数据集并返回当前节点结果; ports: input:in:any, output:out:any
 - `signature` -> `gateway-data-proc/signature.md` - 对文件或数据进行数字签名与验签，支持 SM2_WITH_SM3 算法; ports: input:in:any, output:out:any
 - `sort` -> `gateway-data-proc/sort.md` - 将指定的数据根据排序字段进行排序; ports: input:in:array, output:out:array
 - `sort-as-tree` -> `gateway-data-proc/sort-as-tree.md` - 按照父子关系进行树形排序，生成深度优先遍历的列表; ports: input:in:array, output:out:array
@@ -52,10 +52,10 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 
 - `commit` -> `gateway-database/commit.md` - 手动事务操作，支持提交或回滚数据库操作; ports: input:in:any, output:out:any
 - `query` -> `gateway-database/query.md` - 根据元数据对象查询，支持单个对象查询和列表查询; ports: params:in:object, result:out:any
-- `sql-query` -> `gateway-database/sql-query.md` - 执行 SQL 查询语句; ports: params:in:object, rows:out:array
+- `sql-query` -> `gateway-database/sql-query.md` - 执行 SQL 查询；默认数组结果直接保存到当前节点 ID 的数据集，typed variable 的 value 使用节点 ID（如 node_sql），不要追加 .rows；rows 只是连线输出端口，不是结果属性。firstRowAsObject 为对象，分页信息模式为 {objList,pageDesc}，离线模式为文件数据; ports: params:in:object, rows:out:any
 - `sql-run` -> `gateway-database/sql-run.md` - 执行 SQL，返回 {affectedRows, sql, parameters}；sql 为实际 JDBC SQL，parameters 为按占位符顺序绑定的参数数组。批量执行时 affectedRows 为合计，sql 和 parameters 为逐次执行的对应数组。错误走平台异常通道。; ports: params:in:object, result:out:object
 - `sql-write` -> `gateway-database/sql-write.md` - 将指定的数据写入到关系型数据库的特定表中; ports: data:in:array, result:out:object
-- `update` -> `gateway-database/update.md` - 根据元数据中的表结构自动更新数据库，支持级联更新; ports: data:in:object, result:out:object
+- `update` -> `gateway-database/update.md` - 根据元数据表结构更新数据库，支持级联；输出数据集为输入数据（可回填生成值），不是影响行数或状态对象; ports: data:in:object, result:out:object
 
 ## gateway-endpoints
 
@@ -93,16 +93,15 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 - `loop-break` -> `gateway-flow/loop-break.md` - 提前结束循环并跳到循环外继续执行; ports: input:in:any, output:out:any
 - `loop-continue` -> `gateway-flow/loop-continue.md` - 跳过当前剩余步骤，直接进入下一次循环; ports: input:in:any, output:out:any
 - `loop-end` -> `gateway-flow/loop-end.md` - 标记循环体边界；循环完成后沿出口继续，不创建数据集或自动汇总; ports: input:in:any, output:out:any
-- `loop-start` -> `gateway-flow/loop-start.md` - 开始循环，每轮当前值写入本节点 ID 的数据集；由引擎自动迭代; ports: items:in:array, item:out:any
+- `loop-start` -> `gateway-flow/loop-start.md` - 开始循环，每轮当前值写入本节点 ID 的数据集；由引擎自动迭代; ports: items:in:any, item:out:any
 
 ## gateway-http
 
-- `call-module` -> `gateway-http/call-module.md` - 调用指定子 API 并返回结果数据集; ports: params:in:object, result:out:any
+- `call-module` -> `gateway-http/call-module.md` - 调用指定子 API 并返回结果数据集; ports: input:in:any, result:out:any
 - `http` -> `gateway-http/http.md` - 调用第三方 HTTP(S) REST 服务; ports: request:in:object, response:out:object
 
 ## gateway-system
 
-- `basic-data-migration` -> `gateway-system/basic-data-migration.md` - 按对象、目录及筛选范围预览和异步迁移，自动补齐前置；scope + planDigest 绑定预检，展示预测与实际快照；rulesPreview/rulesSave 支持 presets + decisions，返回目录/明细模拟统计及数据版本绑定 receipt，保存后统一预检；pause/resume/stop 使用 runId + controlVersion + commandId；configure: rootPlacements[源根]={mode:ROOT} 表示无父机构迁入，{mode:PARENT,parentUnit:目标编码} 表示迁入已有机构下；roots 为原有显式绑定，preserveRootAttributes=true 保留绑定目标资料；仅目标租户管理员可用; ports: params:in:object, result:out:object
 - `dictionary` -> `gateway-system/dictionary.md` - 数据字典操作; ports: params:in:object, data:out:array
 - `log-query` -> `gateway-system/log-query.md` - 查询日志; ports: params:in:object, logs:out:array
 - `log-write` -> `gateway-system/log-write.md` - 写入日志; ports: log:in:object, result:out:object
@@ -121,14 +120,14 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 
 ## gateway-workflow
 
-- `create-flow` -> `gateway-workflow/create-flow.md` - 创建新流程实例; ports: params:in:object, flowId:out:object
+- `create-flow` -> `gateway-workflow/create-flow.md` - 创建新流程实例，默认使用最新正式版本，可通过 optParams.flowVersion 指定正式版本; ports: input:in:any, instance:out:object
 - `flow-dispatch` -> `gateway-workflow/flow-dispatch.md` - 流程分发; ports: flowId:in:string, result:out:object
-- `flow-query` -> `gateway-workflow/flow-query.md` - 按时间、应用、业务、节点和状态等条件查询当前租户的流程实例或节点; ports: params:in:object, records:out:any
+- `flow-query` -> `gateway-workflow/flow-query.md` - 按时间、应用、业务、节点和状态等条件查询当前租户的流程实例或节点; ports: input:in:any, records:out:any
 - `flow-runtime` -> `gateway-workflow/flow-runtime.md` - 流程运行时操作; ports: flowId:in:string, result:out:object
 - `flow-script` -> `gateway-workflow/flow-script.md` - 流程脚本运行，支持在流程中执行自定义脚本; ports: input:in:object, output:out:object
 - `flow-stats` -> `gateway-workflow/flow-stats.md` - 按业务、时间、节点、状态、应用和部门统计当前租户的流程或节点数量; ports: params:in:object, stats:out:array
 - `flow-status` -> `gateway-workflow/flow-status.md` - 管理流程实例状态（停止/暂停/激活/删除）与节点状态（暂停/激活/强制修改）; ports: flowId:in:string, status:out:object
-- `submit-flow` -> `gateway-workflow/submit-flow.md` - 提交流程实例; ports: flowId:in:string, result:out:object
+- `submit-flow` -> `gateway-workflow/submit-flow.md` - 提交流程实例; ports: input:in:any, nextNodeInstIds:out:array
 - `task-list` -> `gateway-workflow/task-list.md` - 获取任务列表; ports: params:in:object, tasks:out:any
 - `task-manager` -> `gateway-workflow/task-manager.md` - 管理任务; ports: task:in:object, result:out:object
-- `view-flow` -> `gateway-workflow/view-flow.md` - 按当前租户查看流程实例的节点时序列表或流程状态图; ports: flowId:in:string, view:out:object
+- `view-flow` -> `gateway-workflow/view-flow.md` - 按当前租户查看流程实例的节点时序列表或流程状态图; ports: input:in:any, view:out:any

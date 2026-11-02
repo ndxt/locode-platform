@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { validatePageStaticDocument, type PageSchema } from '@shenbi/schema';
+import { validateDocument, type PageSchema } from '@shenbi/schema';
 import { splitPageSchemaForDraft, mergeLocodePageDraftToSchema } from '../src/pageDraft.js';
 import { projectApplicationContext } from '../src/contextProjection.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
@@ -21,14 +21,14 @@ test('workspace metadata and onRefresh survive native draft split/readback witho
     dataStructure: JSON.stringify(split.dataStructure),
   });
   assert.deepEqual(read, page);
-  assert.equal(validatePageStaticDocument(read, { checks: ['schema'] }).ok, true);
+  assert.deepEqual(validateDocument({ kind: 'page', content: read }), []);
   const legacy: PageSchema = {
     id: 'legacy',
     name: 'Legacy',
     body: { component: 'Container', children: [] },
   };
   assert.equal(splitPageSchemaForDraft(legacy).pageDefinition.workspace, undefined);
-  assert.equal(validatePageStaticDocument(legacy, { checks: ['schema'] }).ok, true);
+  assert.deepEqual(validateDocument({ kind: 'page', content: legacy }), []);
 });
 
 test('context projection exposes only normalized workspace settings, never the remaining appSetUp', () => {
@@ -108,7 +108,7 @@ test('file reads summarize workspace declarations and nested navigation using th
       return Response.json({ code: 0, data });
     },
   });
-  const result = await service.readFile({ fileId: page.id, fileType: 'page' });
+  const result = await service.readFile({ fileId: page.id, docType: 'page' });
   assert.deepEqual(result.content, page);
   assert.deepEqual(result.workspace, {
     hasRefreshHandler: true,

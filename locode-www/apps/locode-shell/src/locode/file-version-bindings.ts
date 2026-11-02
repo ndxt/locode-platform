@@ -1,6 +1,8 @@
+import { isDocType } from '@shenbi/editor-core';
+import { isMarkdownDocType } from '@shenbi/editor-core';
 import { shellText, shellError } from './i18n';
 import { FILE_VERSION_COMMANDS as IDS } from '@shenbi/editor-plugin-app-settings';
-import type { FileContent, FileType } from '@shenbi/editor-core';
+import type { FileContent, DocType } from '@shenbi/editor-core';
 import {
   normalizeDatabaseDocument,
   serializeDesignDocument,
@@ -11,20 +13,17 @@ import {
   buildGatewaySchemaProps,
   gatewayDocumentToBackendFlow,
   getGatewayRouteUrl,
-  NODE_CONTRACTS,
   type GatewayDocumentSchema,
 } from '@shenbi/editor-plugin-gateway';
 import {
   backendFormatToFlowDocument,
   extractFlowAttrs,
   flowDocumentToBackendFormat,
-  FLOW_NODE_TYPES,
   type FlowDocumentSchema,
 } from '@shenbi/editor-plugin-workflow';
 import {
   assertWorkflowFlowSaveIntent,
   bindWorkflowFlowSaveIntent,
-  validatePageStaticDocument,
   type PageSchema,
 } from '@shenbi/schema';
 import type { LocodeApiClient } from './client';
@@ -37,9 +36,9 @@ type NativeRecord = Record<string, unknown>;
 export type FileVersionKind = 'page' | 'api' | 'flow' | 'document';
 export interface ActiveFileVersionDocument {
   fileId: string;
-  fileType: FileType;
+  docType: DocType;
   fileName: string;
-  docType?: string | undefined;
+
   /** Changes whenever the active tab changes, including A → B → A. */
   activation: number;
   document: FileContent;
@@ -83,33 +82,20 @@ function record(value: unknown): NativeRecord {
 function parseRecord(value: unknown): NativeRecord {
   return record(typeof value === 'string' ? JSON.parse(value) : value);
 }
-function kindForFileType(fileType: FileType): FileVersionKind {
-  if (fileType === 'page' || fileType === 'mobile') return 'page';
-  if (fileType === 'api' || fileType === 'flow') return fileType;
-  if (['md', 'db', 'ontology', 'document'].includes(fileType)) return 'document';
+function kindForDocType(docType: DocType): FileVersionKind {
+  if (docType === 'page' || docType === 'mobile') return 'page';
+  if (docType === 'api' || docType === 'flow') return docType;
+  if (['requirement', 'plan', 'tableDesign', 'ontology', 'ontoCandidate'].includes(docType))
+    return 'document';
   throw shellError(() => shellText('messages.versionManagementIsNotSupportedForThisFileType'));
 }
-function documentFileType(docType: unknown): FileType {
-  if (docType === 'requirement' || docType === 'plan') return 'md';
-  if (docType === 'tableDesign') return 'db';
-  if (docType === 'ontology') return 'ontology';
-  if (typeof docType !== 'string' || !docType.trim())
-    throw shellError(() => shellText('messages.theDocumentHasNoDoctype'));
-  return 'document';
-}
-function defaultDocType(file: Pick<ActiveFileVersionDocument, 'fileType' | 'docType'>): string {
-  const type =
-    file.docType ??
-    (file.fileType === 'md'
-      ? 'requirement'
-      : file.fileType === 'db'
-        ? 'tableDesign'
-        : file.fileType === 'ontology'
-          ? 'ontology'
-          : undefined);
-  if (!type || documentFileType(type) !== file.fileType)
-    throw shellError(() => shellText('messages.theDocumentTypeDoesNotMatchTheCurrentFile'));
-  return type;
+function documentDocType(value: unknown): DocType {
+  if (
+    isDocType(value) &&
+    ['requirement', 'plan', 'tableDesign', 'ontology', 'ontoCandidate'].includes(value)
+  )
+    return value;
+  throw shellError(() => shellText('messages.theDocumentHasNoDoctype'));
 }
 function ontologyDocument(value: unknown): NativeRecord {
   const doc = record(value);
@@ -136,7 +122,6 @@ function ontologyDocument(value: unknown): NativeRecord {
   for (const key of ['objects', 'links', 'actions']) {
     if (!Array.isArray(doc[key]))
       throw shellError(() => shellText('messages.theOntologyJsonIsMissingDefinitionCollections'));
-    graphIds(doc[key] as unknown[], 'id');
   }
   for (const key of ['groups', 'lifecycles']) {
     if (doc[key] !== undefined) {
@@ -148,23 +133,22 @@ function ontologyDocument(value: unknown): NativeRecord {
   return doc;
 }
 
-function nativeDocument(value: NativeRecord, expectedFileType?: FileType): FileContent {
+function nativeDocument(value: NativeRecord, expectedDocType?: DocType): FileContent {
   if (!('docContent' in value))
     throw shellError(() => shellText('messages.theDocumentJsonHasNoDoccontent'));
-  const fileType = documentFileType(value.docType);
-  if (expectedFileType && expectedFileType !== fileType)
+  const docType = documentDocType(value.docType);
+  if (expectedDocType && expectedDocType !== docType)
     throw shellError(() => shellText('messages.theDocumentTypeDoesNotMatchTheCurrentFile'));
-  if (fileType === 'md') {
+  if (isMarkdownDocType(docType)) {
     if (typeof value.docContent !== 'string')
       throw shellError(() => shellText('messages.markdownContentMustBeText'));
     return value.docContent;
   }
   // Git archives already embed the JSON value. A JSON string stays a string.
   const parsed = value.docContent;
-  if (fileType === 'document') return structuredClone(parsed) as FileContent;
   const body = record(parsed);
-  if (fileType === 'ontology') return ontologyDocument(body);
-  if (fileType === 'db') {
+  if (docType === 'ontology') return ontologyDocument(body);
+  if (docType === 'tableDesign') {
     if (
       body.type !== 'database-er-module-table-design' ||
       body.version !== 2 ||
@@ -179,7 +163,7 @@ function nativeDocument(value: NativeRecord, expectedFileType?: FileType): FileC
 /** Only the current database BODY uses a JSON text column; never apply this to Git files. */
 function databaseFileVersionNative(kind: FileVersionKind, value: unknown): NativeRecord {
   const native = record(value);
-  if (kind !== 'document' || documentFileType(native.docType) === 'md') return native;
+  if (kind !== 'document' || isMarkdownDocType(documentDocType(native.docType))) return native;
   if (native.docContent === null) return native;
   if (typeof native.docContent !== 'string')
     throw shellError(() => shellText('messages.theCurrentDocumentContentMustBeStoredAsJsonText'));
@@ -205,89 +189,15 @@ function sameValue(left: unknown, right: unknown): boolean {
   );
 }
 
-function graphIds(values: unknown[], key: string): Set<string> {
-  const ids = new Set<string>();
-  for (const value of values) {
-    const node = record(value);
-    if (
-      typeof node[key] !== 'string' ||
-      !(node[key] as string).trim() ||
-      ids.has(node[key] as string)
-    ) {
-      throw shellError(() => shellText('messages.jsonNodeOrEdgeIdsAreMissingOrDuplicated'));
-    }
-    ids.add(node[key] as string);
-  }
-  return ids;
-}
-function validateGraph(document: NativeRecord, kind: 'api' | 'flow'): NativeRecord {
-  const nodes = document.nodes as unknown[];
-  const edges = document.edges as unknown[];
-  if (!Array.isArray(nodes) || !Array.isArray(edges))
-    throw shellError(() => shellText('messages.theJsonIsMissingNodesOrEdges'));
-  if (kind === 'flow') {
-    for (const key of ['variables', 'stages', 'roles', 'organizes']) {
-      if (document[key] === undefined) continue;
-      if (!Array.isArray(document[key]))
-        throw shellError(() => shellText('messages.invalidWorkflowJsonContextFormat'));
-      for (const row of document[key] as unknown[]) record(row);
-    }
-  }
-  const ids = graphIds(nodes, 'id');
-  if (kind === 'flow' && Array.isArray(document.groups)) {
-    for (const id of graphIds(document.groups, 'id')) {
-      if (ids.has(id)) throw shellError(() => shellText('messages.duplicateJsonNodeOrGroupId'));
-      ids.add(id);
-    }
-  }
-  graphIds(edges, 'id');
-  for (const value of nodes) {
-    const node = record(value);
-    if (kind === 'api') {
-      if (
-        typeof node.kind !== 'string' ||
-        !Object.prototype.hasOwnProperty.call(NODE_CONTRACTS, node.kind) ||
-        typeof node.label !== 'string' ||
-        !node.config ||
-        typeof node.config !== 'object' ||
-        Array.isArray(node.config)
-      ) {
-        throw shellError(() => shellText('messages.invalidApiJsonNodeFormat'));
-      }
-      const position = record(node.position);
-      if (!Number.isFinite(position.x) || !Number.isFinite(position.y))
-        throw shellError(() => shellText('messages.invalidApiJsonNodePosition'));
-    } else if (
-      typeof node.type !== 'string' ||
-      !(FLOW_NODE_TYPES as readonly string[]).includes(node.type) ||
-      !node.properties ||
-      typeof node.properties !== 'object' ||
-      Array.isArray(node.properties) ||
-      !Number.isFinite(node.x) ||
-      !Number.isFinite(node.y)
-    )
-      throw shellError(() => shellText('messages.invalidWorkflowJsonNodeFormat'));
-  }
-  for (const value of edges) {
-    const edge = record(value);
-    const source = edge[kind === 'api' ? 'source' : 'startNodeId'];
-    const target = edge[kind === 'api' ? 'target' : 'endNodeId'];
-    if (typeof source !== 'string' || typeof target !== 'string') {
-      throw shellError(() => shellText('messages.jsonEdgeRequiresEndpointIds'));
-    }
-  }
-  return document;
-}
-
 /** Decode only declared native JSON columns. Script/template strings stay opaque. */
 export function fileVersionToDocument<Kind extends FileVersionKind>(
   kind: Kind,
   value: unknown,
-  fileType?: FileType,
+  docType?: DocType,
 ): Kind extends 'document' ? FileContent : NativeRecord {
   type Result = Kind extends 'document' ? FileContent : NativeRecord;
   const raw = record(value);
-  if (kind === 'document') return nativeDocument(raw, fileType) as Result;
+  if (kind === 'document') return nativeDocument(raw, docType) as Result;
   if (kind === 'page') {
     if (
       'optApiId' in raw ||
@@ -304,8 +214,6 @@ export function fileVersionToDocument<Kind extends FileVersionKind>(
       throw shellError(() => shellText('messages.thePageJsonHasNoBody'));
     }
     const doc = mergeLocodePageDraftToSchema(raw);
-    const validation = validatePageStaticDocument(doc, { checks: ['schema'] });
-    if (!validation.ok) throw shellError(() => shellText('messages.invalidPageJsonStructure'));
     return doc as unknown as Result;
   }
   if (kind === 'api') {
@@ -317,8 +225,6 @@ export function fileVersionToDocument<Kind extends FileVersionKind>(
     const flow = parseRecord(raw.dataOptDescJson);
     if (!Array.isArray(flow.nodes) || !Array.isArray(flow.edges))
       throw shellError(() => shellText('messages.theApiJsonIsMissingNodesOrEdges'));
-    graphIds(flow.nodes, 'id');
-    graphIds(flow.edges, 'id');
     const decoded = {
       ...raw,
       dataOptDescJson: flow,
@@ -327,10 +233,7 @@ export function fileVersionToDocument<Kind extends FileVersionKind>(
         : {}),
       ...('extProps' in raw && raw.extProps != null ? { extProps: parseRecord(raw.extProps) } : {}),
     };
-    return validateGraph(
-      backendDraftToGatewayDocument(decoded) as unknown as NativeRecord,
-      'api',
-    ) as Result;
+    return backendDraftToGatewayDocument(decoded) as unknown as Result;
   }
   if ('pageId' in raw || 'optApiId' in raw || raw.type === 'api-gateway' || 'body' in raw) {
     throw shellError(() => shellText('messages.theJsonObjectTypeDoesNotMatchTheCurrentWorkflow'));
@@ -352,27 +255,7 @@ export function fileVersionToDocument<Kind extends FileVersionKind>(
   if (!Array.isArray(data.nodeList) || !Array.isArray(data.transList)) {
     throw shellError(() => shellText('messages.theWorkflowJsonHasNoNodelistOrTranslist'));
   }
-  graphIds(data.nodeList, 'nodeId');
-  graphIds(data.transList, 'transId');
-  for (const value of data.nodeList) {
-    const node = record(value);
-    if (
-      typeof node.nodeType !== 'string' ||
-      !['A', 'C', 'D', 'S', 'E', 'F', 'R'].includes(node.nodeType)
-    ) {
-      throw shellError(() => shellText('messages.invalidWorkflowJsonNodeType'));
-    }
-  }
-  for (const value of data.transList) {
-    const edge = record(value);
-    if (typeof edge.startNodeId !== 'string' || typeof edge.endNodeId !== 'string') {
-      throw shellError(() => shellText('messages.jsonEdgeRequiresEndpointIds'));
-    }
-  }
-  return validateGraph(
-    backendFormatToFlowDocument(data) as unknown as NativeRecord,
-    'flow',
-  ) as Result;
+  return backendFormatToFlowDocument(data) as unknown as Result;
 }
 
 function documentFields(
@@ -381,16 +264,15 @@ function documentFields(
   native: NativeRecord = {},
 ): NativeRecord {
   if (kind === 'document') {
-    const fileType = documentFileType(native.docType);
+    const docType = documentDocType(native.docType);
     return {
-      docContent:
-        fileType === 'md'
-          ? content
-          : fileType === 'db'
-            ? serializeDesignDocument(normalizeDatabaseDocument(content))
-            : Array.isArray(content)
-              ? content
-              : record(content),
+      docContent: isMarkdownDocType(docType)
+        ? content
+        : docType === 'tableDesign'
+          ? serializeDesignDocument(normalizeDatabaseDocument(content))
+          : Array.isArray(content)
+            ? content
+            : record(content),
     };
   }
   const document = record(content);
@@ -527,9 +409,7 @@ function keepCurrentIdentity(
   native: NativeRecord,
   kind: FileVersionKind,
 ): FileContent {
-  if (kind === 'document' && documentFileType(native.docType) === 'md') return incoming;
-  if (kind === 'document' && documentFileType(native.docType) === 'document')
-    return structuredClone(incoming);
+  if (kind === 'document' && isMarkdownDocType(documentDocType(native.docType))) return incoming;
   const targetDocument = record(current);
   const result = structuredClone(record(incoming));
   for (const key of ['id', 'name', ...PROTECTED_METADATA]) {
@@ -622,20 +502,20 @@ export function projectFileVersionDefinition(kind: FileVersionKind, value: unkno
 }
 
 function exportedContent(kind: FileVersionKind, native: NativeRecord): string {
-  return kind === 'document' && documentFileType(native.docType) === 'md'
+  return kind === 'document' && isMarkdownDocType(documentDocType(native.docType))
     ? String(native.docContent)
     : prettyNativeJson(projectFileVersionDefinition(kind, native));
 }
 
 function parseImport(
-  file: Pick<ActiveFileVersionDocument, 'fileType' | 'docType'>,
+  file: Pick<ActiveFileVersionDocument, 'docType'>,
   kind: FileVersionKind,
   input: NativeRecord,
 ): { native?: NativeRecord; document: FileContent; content: string } {
   if (typeof input.content !== 'string')
     throw shellError(() => shellText('messages.importedContentMustBeText'));
   if (input.format === 'markdown') {
-    if (file.fileType !== 'md')
+    if (!isMarkdownDocType(file.docType))
       throw shellError(() => shellText('messages.markdownImportIsNotSupportedForThisFile'));
     return { document: input.content, content: input.content };
   }
@@ -653,32 +533,34 @@ function parseImport(
   if (!(column in raw))
     throw shellError(() => shellText('messages.selectANativeSingleFileJsonExport'));
   const native = projectFileVersionDefinition(kind, raw);
-  const document = fileVersionToDocument(kind, native, file.fileType);
+  const document = fileVersionToDocument(kind, native, file.docType);
   return { native, document, content: exportedContent(kind, native) };
 }
 
 export function createFileVersionCommandBindings(
   host: FileVersionCommandHost,
 ): Record<string, (payload?: unknown) => Promise<unknown>> {
-  const commit = createFileVersionCommitBinding(host, kindForFileType);
+  const commit = createFileVersionCommitBinding(host, kindForDocType);
   const active = (fileId: unknown): ActiveFileVersionDocument => {
     const doc = host.getActiveDocument();
     if (typeof fileId !== 'string' || !fileId || doc?.fileId !== fileId)
       throw shellError(() => shellText('messages.theCurrentFileChangedSelectTheVersionAgain'));
-    kindForFileType(doc.fileType);
+    kindForDocType(doc.docType);
     return doc;
   };
   const activeFile = (fileId: unknown) => {
     const file = host.getActiveFile();
     if (typeof fileId !== 'string' || !fileId || file?.fileId !== fileId)
       throw shellError(() => shellText('messages.theCurrentFileChangedSelectTheVersionAgain'));
-    kindForFileType(file.fileType);
+    kindForDocType(file.docType);
     return file;
   };
   const load = async (fileId: unknown) => {
     const initial = active(fileId);
-    const kind = kindForFileType(initial.fileType);
+    const kind = kindForDocType(initial.docType);
     const identity = await host.resolveFileIdentity(initial.fileId);
+    if (identity.docType && identity.docType !== initial.docType)
+      throw shellError(() => shellText('messages.theDocumentTypeDoesNotMatchTheCurrentFile'));
     const remoteId = identity.nativeId;
     const sourceId = remoteId ?? initial.fileId;
     const key =
@@ -708,16 +590,11 @@ export function createFileVersionCommandBindings(
         );
       if (native[key] !== sourceId)
         throw shellError(() => shellText('messages.theNativeFileIdentityDoesNotMatch'));
-      if (kind === 'document' && documentFileType(native.docType) !== initial.fileType)
-        throw shellError(() => shellText('messages.theDocumentTypeDoesNotMatchTheCurrentFile'));
-      if (kind === 'document' && identity.docType && native.docType !== identity.docType)
+      if (kind === 'document' && documentDocType(native.docType) !== initial.docType)
         throw shellError(() => shellText('messages.theDocumentTypeDoesNotMatchTheCurrentFile'));
     }
-    const current = {
-      ...active(fileId),
-      ...(identity.docType ? { docType: identity.docType } : {}),
-    };
-    if (current.activation !== initial.activation || current.fileType !== initial.fileType)
+    const current = active(fileId);
+    if (current.activation !== initial.activation || current.docType !== initial.docType)
       throw shellError(() => shellText('messages.theCurrentFileChangedSelectTheVersionAgain'));
     const document = kind === 'document' ? current.document : record(current.document);
     const moduleId =
@@ -731,7 +608,7 @@ export function createFileVersionCommandBindings(
     const documentMetadata =
       kind === 'document'
         ? {
-            docType: native?.docType ?? defaultDocType(current),
+            docType: native?.docType ?? documentDocType(current.docType),
             docName: current.fileName,
           }
         : {};
@@ -760,10 +637,9 @@ export function createFileVersionCommandBindings(
       const loaded = await load(record(payload).fileId);
       return {
         fileId: loaded.current.fileId,
-        fileType: loaded.current.fileType,
+        docType: loaded.current.docType,
         fileName: loaded.current.fileName,
         kind: loaded.kind,
-        ...(loaded.kind === 'document' ? { docType: loaded.native.docType } : {}),
         sourceId: loaded.sourceId,
         content: loaded.content,
         document: loaded.document,
@@ -772,7 +648,7 @@ export function createFileVersionCommandBindings(
     [IDS.history]: async (payload) => {
       const input = record(payload);
       const initial = activeFile(input.fileId);
-      const kind = kindForFileType(initial.fileType);
+      const kind = kindForDocType(initial.docType);
       const { nativeId: sourceId } = await host.resolveFileIdentity(initial.fileId);
       const beforeRequest = activeFile(input.fileId);
       if (beforeRequest.activation !== initial.activation)
@@ -811,7 +687,7 @@ export function createFileVersionCommandBindings(
     [IDS.preview]: async (payload) => {
       const input = record(payload);
       const initial = activeFile(input.fileId);
-      const kind = kindForFileType(initial.fileType);
+      const kind = kindForDocType(initial.docType);
       const parsed = parseImport(initial, kind, input);
       if (input.forReplacement === true) {
         const loaded = await load(input.fileId);

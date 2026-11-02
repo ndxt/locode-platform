@@ -71,7 +71,7 @@ function createWorkspaceFileState(overrides: Record<string, unknown> = {}) {
   return {
     activeFileId: 'page-1',
     activeFileName: 'Page 1',
-    activeFileType: 'page',
+    activeDocType: 'page',
     isDirty: false,
     canUndo: false,
     canRedo: false,
@@ -103,7 +103,7 @@ async function renderNativeReloadHost(
     id: fileId,
     name: 'Native API',
     type: 'file',
-    fileType: 'api',
+    docType: 'api',
     parentId: null,
     path: '/Native API.api.json',
     createdAt: 1,
@@ -181,9 +181,161 @@ async function renderNativeReloadHost(
 }
 
 describe('native single-file reload bridge', () => {
+  it('an explicit conflict choice reuses the inspected CAS and preserves the working copy for backup without a second confirmation', async () => {
+    const host = await renderNativeReloadHost();
+    const preview = {
+      fileId: host.fileId,
+      affectedFileIds: [host.fileId],
+      expectedLocalRevisions: { [host.fileId]: 7 },
+      remoteRevisions: {
+        [host.fileId]: { exists: true, nodeRevision: 'n7', contentRevision: 'r7' },
+      },
+      conflicts: [],
+      unknownOperationIds: [],
+      restore: { allowed: true, reason: 'verified' },
+    };
+    const resolveFileConflict = vi.fn(async () => undefined);
+    Object.assign(host.vfs, {
+      inspectSyncRecovery: vi.fn(async () => preview),
+      resolveFileConflict,
+    });
+    const working = { ...host.oldBody, notes: [{ id: 'unsaved' }] };
+    act(() => {
+      host.editor.sessions!.updateWorkingContent(host.fileId, working, true);
+      host.editor.eventBus.emit('file:saveConflict', { fileId: host.fileId, message: '正文冲突' });
+    });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await act(async () => {
+      await host.result.current.handleResolveFileConflict(
+        host.fileId,
+        'accept-remote',
+        undefined,
+        preview.remoteRevisions,
+        preview,
+      );
+    });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(resolveFileConflict).toHaveBeenCalledExactlyOnceWith(
+      'project-1',
+      host.fileId,
+      'accept-remote',
+      expect.objectContaining({
+        expectedLocalRevisions: preview.expectedLocalRevisions,
+        expectedRemoteRevisions: preview.remoteRevisions,
+        localContents: { [host.fileId]: working },
+      }),
+    );
+  });
+
+  it('queues only confirmed asynchronous version conflicts with an outstanding write and does not reopen dismissed ones', async () => {
+    const details: WorkspaceSyncDetails = {
+      summary: {
+        mode: 'v2',
+        revision: '1',
+        pending: 0,
+        syncing: 0,
+        failed: 0,
+        conflicts: 1,
+        online: true,
+        blocked: {
+          code: 'WORKSPACE_VERSION_CONFLICT',
+          message: '服务器正文变化',
+          operationId: 'operation-1',
+        },
+      },
+      operations: [
+        {
+          id: 'operation-1',
+          aggregateIds: ['native-api-node'],
+          state: 'conflict',
+          attempts: 1,
+          nextAttemptAt: 0,
+          createdAt: 1,
+          updatedAt: 2,
+        },
+      ],
+      conflicts: [
+        {
+          id: 'conflict:operation-1',
+          projectId: 'project-1',
+          fileId: 'native-api-node',
+          operationId: 'operation-1',
+          reason: '服务器正文变化',
+          createdAt: 1,
+        },
+      ],
+    };
+    const getSyncDetails = vi.fn(async (_project: string) => details);
+    const host = await renderNativeReloadHost(getSyncDetails);
+    await waitFor(() => expect(host.result.current.syncRecoveryMode).toBe('save-conflict'));
+    expect(host.result.current.syncRecoveryFileId).toBe(host.fileId);
+    act(() => host.result.current.handleCloseSyncRecovery());
+    await act(async () => {
+      await host.result.current.handleRefreshWorkspaceSync();
+    });
+    expect(host.result.current.syncRecoveryOpen).toBe(false);
+    getSyncDetails.mockImplementation(async (project) =>
+      project === 'project-1'
+        ? details
+        : {
+            ...details,
+            operations: [],
+            conflicts: [],
+            summary: { ...details.summary, conflicts: 0 },
+          },
+    );
+    host.rerender({ options: { ...host.options, activeProjectId: 'new-project' } });
+    expect(host.result.current.syncRecoveryOpen).toBe(false);
+    await act(async () => {
+      await host.result.current.handleRefreshWorkspaceSync();
+    });
+    expect(host.result.current.syncRecoveryOpen).toBe(false);
+    host.unmount();
+
+    const clean = await renderNativeReloadHost(async () => ({ ...details, operations: [] }));
+    await act(async () => {
+      await clean.result.current.handleRefreshWorkspaceSync();
+    });
+    expect(clean.result.current.syncRecoveryOpen).toBe(false);
+    clean.unmount();
+
+    const other = await renderNativeReloadHost(async () => ({
+      ...details,
+      summary: {
+        ...details.summary,
+        blocked: {
+          code: 'WORKSPACE_PATH_CONFLICT',
+          message: '同名文件',
+          operationId: 'operation-1',
+        },
+      },
+    }));
+    await act(async () => {
+      await other.result.current.handleRefreshWorkspaceSync();
+    });
+    expect(other.result.current.syncRecoveryOpen).toBe(false);
+    other.unmount();
+  });
+
+  it('save-conflict events do not cross workspace scope or retain queued files after a project switch', async () => {
+    const host = await renderNativeReloadHost();
+    act(() => {
+      host.editor.eventBus.emit('file:saveConflict', { fileId: host.fileId, message: '正文冲突' });
+      host.editor.eventBus.emit('file:saveConflict', { fileId: 'other-file', message: '正文冲突' });
+    });
+    expect(host.result.current.syncRecoveryOpen).toBe(true);
+    host.rerender({ options: { ...host.options, activeProjectId: 'new-project' } });
+    expect(host.result.current.syncRecoveryOpen).toBe(false);
+    act(() => host.result.current.handleCloseSyncRecovery());
+    expect(host.result.current.syncRecoveryOpen).toBe(false);
+    expect(host.result.current.syncRecoveryFileId).toBeUndefined();
+  });
+
   it('uses the production host and core reload command to update a clean tab without force or save', async () => {
     const host = await renderNativeReloadHost();
-    const beforeRevision = host.editor.sessions!.getSession(host.fileId)!.revision;
+    const beforeContent = structuredClone(
+      host.editor.sessions!.getSession(host.fileId)!.workingContent,
+    );
     let content: unknown;
     await act(async () => {
       content = await host.result.current.filesystemService!.reloadFile!(host.fileId);
@@ -196,8 +348,7 @@ describe('native single-file reload bridge', () => {
       fileId: host.fileId,
       content: host.freshBody,
       source: 'external',
-      expectedSessionRevision: beforeRevision,
-      expectedSessionDirty: false,
+      expectedSessionContent: beforeContent,
     });
     expect(host.editor.sessions!.getSession(host.fileId)?.workingContent).toEqual(host.freshBody);
     expect(host.tabManager.getTab(host.fileId)?.isDirty).toBe(false);
@@ -486,7 +637,7 @@ describe('native single-file reload bridge', () => {
         id: fileIdB,
         name: 'Native B',
         type: 'file',
-        fileType: 'api',
+        docType: 'api',
         parentId: null,
         path: '/Native B.api.json',
         createdAt: 1,
@@ -600,7 +751,7 @@ function renderWorkspaceReload(getSyncDetails = vi.fn(async () => cleanSyncDetai
   tabManager.openTab('page-1', {
     fileName: 'Page 1',
     filePath: '/page-1.page',
-    fileType: 'page',
+    docType: 'page',
     isDirty: false,
   });
   const history = { current: 'saved body', undoStack: ['old body'], redoStack: [] };
@@ -608,7 +759,7 @@ function renderWorkspaceReload(getSyncDetails = vi.fn(async () => cleanSyncDetai
   const sessions = new DocumentSessionManager();
   sessions.ensureSession({
     fileId: 'inactive',
-    fileType: 'md',
+    docType: 'requirement',
     content: 'saved note',
     dirty: false,
   });
@@ -657,17 +808,148 @@ describe('useWorkspaceHost', () => {
     await act(async () => {
       await expect(view.result.current.handleRefreshWorkspaceSync()).rejects.toBe(failure);
     });
-    expect(view.result.current.workspaceSyncError).toBe(getEditorCoreDisplayMessage(failure));
+    expect(view.result.current.workspaceSyncError).toContain(getEditorCoreDisplayMessage(failure));
+    expect(view.result.current.workspaceSyncError).toContain('读取同步状态');
+    expect(view.result.current.workspaceSyncError).toContain('涉及文件：当前工作区');
     const count = details.mock.calls.length;
     const session = view.sessions.getSession('inactive');
     await act(async () => {
       await i18n.changeLanguage('en-US');
     });
-    expect(view.result.current.workspaceSyncError).toBe('File or directory not found: 用户节点');
+    expect(view.result.current.workspaceSyncError).toContain(
+      'File or directory not found: 用户节点',
+    );
+    expect(view.result.current.workspaceSyncError).toContain('Read synchronization status');
     expect(details).toHaveBeenCalledTimes(count);
     expect(view.sessions.getSession('inactive')).toBe(session);
     expect(view.tabManager.getHistorySnapshot('page-1')).toBe(view.history);
     expect(failure.message).toBe('Node not found: 用户节点');
+  });
+
+  it('retains the original synchronization cause when the follow-up status refresh also fails', async () => {
+    const view = renderWorkspaceReload();
+    await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+    const failure = Object.assign(new Error('revision was rejected'), {
+      code: 'WORKSPACE_SYNC_REJECTED',
+      fileId: 'page-1',
+    });
+    Object.assign(view.vfs, {
+      retryWorkspaceSync: vi.fn(async () => {
+        throw failure;
+      }),
+    });
+    view.vfs.getSyncDetails.mockRejectedValueOnce(new Error('status is unavailable'));
+    const before = view.sessions.getSession('inactive');
+    await act(async () => {
+      await expect(view.result.current.handleRetryWorkspaceSync()).rejects.toBe(failure);
+    });
+    expect(view.options.notifications?.error).toHaveBeenCalledWith(
+      expect.stringContaining('revision was rejected'),
+    );
+    expect(view.options.notifications?.error).toHaveBeenCalledWith(
+      expect.stringContaining('/page-1.page'),
+    );
+    expect(view.sessions.getSession('inactive')).toBe(before);
+    expect(view.vfs.writeFile).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('does not report a fulfilled retry with remaining rejected files as complete', async () => {
+    const view = renderWorkspaceReload();
+    await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+    const summary = {
+      ...cleanSyncDetails().summary,
+      failed: 1,
+      blocked: { code: 'FORBIDDEN', message: 'file is not writable', fileIds: ['page-1'] },
+    };
+    Object.assign(view.vfs, { retryWorkspaceSync: vi.fn(async () => summary) });
+    await act(async () => {
+      await expect(view.result.current.handleRetryWorkspaceSync()).rejects.toMatchObject({
+        code: 'WORKSPACE_SYNC_INCOMPLETE',
+        fileIds: ['page-1'],
+      });
+    });
+    expect(view.options.notifications?.error).toHaveBeenCalledWith(
+      expect.stringContaining('file is not writable'),
+    );
+    expect(view.options.notifications?.success).not.toHaveBeenCalled();
+    expect(view.vfs.writeFile).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('uses inspected failed file identities when the retry summary has no blocked list', async () => {
+    const details = cleanSyncDetails();
+    const view = renderWorkspaceReload(vi.fn(async () => details));
+    await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+    details.fileIssues = [
+      {
+        fileId: 'page-1',
+        code: 'REJECTED',
+        message: 'permission denied',
+        localContentAvailable: true,
+        remoteIdentityKnown: true,
+      },
+    ];
+    Object.assign(view.vfs, {
+      retryWorkspaceSync: vi.fn(async () => ({
+        ...details.summary,
+        failed: 1,
+        lastError: 'permission denied',
+      })),
+    });
+    await act(async () => {
+      await expect(view.result.current.handleRetryWorkspaceSync()).rejects.toMatchObject({
+        code: 'WORKSPACE_SYNC_INCOMPLETE',
+        fileIds: ['page-1'],
+      });
+    });
+    expect(view.options.notifications?.error).toHaveBeenCalledWith(
+      expect.stringContaining('/page-1.page'),
+    );
+    expect(view.vfs.writeFile).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('awaits the reviewed server proof before reloading and rechecks edits made while proof was pending', async () => {
+    const view = renderWorkspaceReload();
+    await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+    let finish!: () => void;
+    const proof = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const before = vi.fn(async () => {
+      await proof;
+    });
+    const reload = vi.fn();
+    let task!: Promise<void>;
+    act(() => {
+      task = view.result.current.reloadWorkspace(reload, before);
+    });
+    await waitFor(() => expect(before).toHaveBeenCalledTimes(1));
+    expect(reload).not.toHaveBeenCalled();
+    view.sessions.updateWorkingContent('inactive', 'late local edit', true);
+    await act(async () => {
+      finish();
+      await expect(task).rejects.toThrow('未保存');
+    });
+    expect(reload).not.toHaveBeenCalled();
+    expect(view.sessions.getSession('inactive')?.workingContent).toBe('late local edit');
+    expect(view.result.current.shellGenerationLock).toBe(false);
+  });
+
+  it('does not reload when the asynchronous reviewed server proof fails', async () => {
+    const view = renderWorkspaceReload();
+    await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+    const reload = vi.fn();
+    await act(async () => {
+      await expect(
+        view.result.current.reloadWorkspace(reload, async () => {
+          throw new Error('proof unavailable');
+        }),
+      ).rejects.toThrow('proof unavailable');
+    });
+    expect(reload).not.toHaveBeenCalled();
+    expect(view.result.current.shellGenerationLock).toBe(false);
   });
 
   it('reloads a clean generation-blocked workspace after the version guard without mutating local content', async () => {
@@ -867,7 +1149,7 @@ describe('useWorkspaceHost', () => {
     tabs.openTab('page', {
       fileName: '申请',
       filePath: '/申请.page',
-      fileType: 'page',
+      docType: 'page',
       isDirty: false,
     });
     tabs.openWorkbenchTab('version', {
@@ -878,7 +1160,7 @@ describe('useWorkspaceHost', () => {
     const sessions = new DocumentSessionManager();
     sessions.ensureSession({
       fileId: 'inactive',
-      fileType: 'md',
+      docType: 'requirement',
       content: 'local work',
       dirty: true,
     });
@@ -938,13 +1220,13 @@ describe('useWorkspaceHost', () => {
     for (const fileId of ['flow', 'related']) {
       tabManager.openTab(fileId, {
         filePath: `/${fileId}.flow`,
-        fileType: 'flow',
+        docType: 'flow',
         fileName: fileId,
         isDirty: true,
       });
       sessions.ensureSession({
         fileId,
-        fileType: 'flow',
+        docType: 'flow',
         content: { text: 'unsaved' },
         dirty: true,
       });
@@ -1022,7 +1304,11 @@ describe('useWorkspaceHost', () => {
     );
     expect(execute).toHaveBeenCalledWith(
       'tab.reloadFromVfs',
-      expect.objectContaining({ fileId: 'flow', force: true, expectedSessionDirty: true }),
+      expect.objectContaining({
+        fileId: 'flow',
+        force: true,
+        expectedSessionContent: { text: 'unsaved' },
+      }),
     );
     expect(sessions.getSession('flow')).toMatchObject({
       dirty: false,
@@ -1034,7 +1320,10 @@ describe('useWorkspaceHost', () => {
     await act(async () => {
       notify({ changedFileIds: ['flow'] });
     });
-    await waitFor(() => expect(notifications.warning).toHaveBeenCalledWith('文件有未保存修改'));
+    await waitFor(() => expect(result.current.syncRecoveryFileId).toBe('flow'));
+    expect(result.current.syncRecoveryMode).toBe('save-conflict');
+    expect(result.current.syncRecoveryOpen).toBe(true);
+    expect(notifications.warning).not.toHaveBeenCalled();
   });
 
   it('batch recovery checks host generation locks and reports skipped files after one impact confirmation', async () => {
@@ -1043,7 +1332,7 @@ describe('useWorkspaceHost', () => {
     const tabManager = new TabManager();
     tabManager.openTab('locked', {
       filePath: '/locked.page.json',
-      fileType: 'page',
+      docType: 'page',
       fileName: '生成中页面',
       isGenerating: true,
     });
@@ -1055,6 +1344,7 @@ describe('useWorkspaceHost', () => {
         expectedLocalRevisions: { [id]: 1 },
         conflicts: [],
         unknownOperationIds: [],
+        restore: { allowed: true, reason: 'remote bodies verified' },
       })),
       resolveFileConflict: vi.fn(async () => undefined),
     };
@@ -1129,7 +1419,34 @@ describe('useWorkspaceHost', () => {
     );
     expect(result.current.syncRecoveryOpen).toBe(true);
     expect(result.current.syncRecoveryFileId).toBe('dirty-page');
-    expect(warning).toHaveBeenCalledWith('已保留本地编辑，请比较版本');
+    expect(result.current.syncRecoveryMode).toBe('save-conflict');
+    expect(warning).not.toHaveBeenCalled();
+    act(() => {
+      handlers.get('file:externalConflict')?.({
+        fileId: 'dirty-page',
+        message: '已保留本地编辑，请比较版本',
+      });
+      handlers.get('file:externalConflict')?.({
+        fileId: 'dirty-page',
+        message: '已保留本地编辑，请比较版本',
+      });
+    });
+    expect(warning).not.toHaveBeenCalled();
+    act(() => {
+      handlers.get('file:saveConflict')?.({ fileId: 'dirty-db', message: '表结构文件正文冲突' });
+      handlers.get('file:saveConflict')?.({ fileId: 'dirty-db', message: '表结构文件正文冲突' });
+    });
+    expect(result.current.syncRecoveryFileId).toBe('dirty-page');
+    act(() => result.current.handleCloseSyncRecovery());
+    expect(result.current.syncRecoveryOpen).toBe(true);
+    expect(result.current.syncRecoveryFileId).toBe('dirty-db');
+    act(() => result.current.handleCloseSyncRecovery());
+    expect(result.current.syncRecoveryOpen).toBe(false);
+    act(() =>
+      handlers.get('file:externalConflict')?.({ fileId: 'dirty-page', message: '仍有未处理修改' }),
+    );
+    expect(warning).not.toHaveBeenCalled();
+    expect(result.current.syncRecoveryOpen).toBe(true);
   });
 
   it('increments renderer content version for agent and external file reload saves', async () => {
@@ -1140,7 +1457,7 @@ describe('useWorkspaceHost', () => {
     useFileWorkspaceMock.mockReturnValue(
       createWorkspaceFileState({
         activeFileId: 'db-1',
-        activeFileType: 'db',
+        activeDocType: 'tableDesign',
         activeFileName: 'DB 1',
       }),
     );
@@ -1235,7 +1552,7 @@ describe('useWorkspaceHost', () => {
         id: 'file-1',
         name: '考勤列表',
         type: 'file',
-        fileType: 'page',
+        docType: 'page',
         parentId: 'dir-2',
         path: '/考勤管理/考勤记录/考勤列表.page.json',
         createdAt: 1,
@@ -1299,7 +1616,7 @@ describe('useWorkspaceHost', () => {
     const tabManager = new TabManager();
     tabManager.openTab('page-1', {
       filePath: '/page-1.page.json',
-      fileType: 'page',
+      docType: 'page',
       fileName: 'Page 1',
       isDirty: false,
     });
@@ -1364,7 +1681,7 @@ describe('useWorkspaceHost', () => {
     const tabManager = new TabManager();
     tabManager.openTab('page-1', {
       filePath: '/page-1.page.json',
-      fileType: 'page',
+      docType: 'page',
       fileName: 'Page 1',
       isDirty: false,
     });
@@ -1398,7 +1715,7 @@ describe('useWorkspaceHost', () => {
       },
       activeDocument: {
         fileId: 'page-1',
-        fileType: 'page',
+        docType: 'page',
         state: { isDirty: false, canUndo: false, canRedo: false },
         actions: {
           save: vi.fn(),
@@ -1424,13 +1741,13 @@ describe('useWorkspaceHost', () => {
     const tabManager = new TabManager();
     tabManager.openTab('page-1', {
       filePath: '/page-1.page.json',
-      fileType: 'page',
+      docType: 'page',
       fileName: 'Page 1',
       isDirty: false,
     });
     tabManager.openTab('page-2', {
       filePath: '/page-2.page.json',
-      fileType: 'page',
+      docType: 'page',
       fileName: 'Page 2',
       isDirty: true,
     });
@@ -1464,7 +1781,7 @@ describe('useWorkspaceHost', () => {
       },
       activeDocument: {
         fileId: 'page-1',
-        fileType: 'page',
+        docType: 'page',
         state: { isDirty: false, canUndo: false, canRedo: false },
         actions: {
           save: vi.fn(),
@@ -1494,21 +1811,21 @@ describe('useWorkspaceHost', () => {
       const tabManager = new TabManager();
       tabManager.openTab('page-1', {
         filePath: '/page-1.page.json',
-        fileType: 'page',
+        docType: 'page',
         fileName: 'Page 1',
         isDirty: false,
       });
       tabManager.pinTab('page-1');
       tabManager.openTab('page-2', {
         filePath: '/page-2.page.json',
-        fileType: 'page',
+        docType: 'page',
         fileName: 'Page 2',
         isDirty: true,
       });
       tabManager.pinTab('page-2');
       tabManager.openTab('page-3', {
         filePath: '/page-3.page.json',
-        fileType: 'page',
+        docType: 'page',
         fileName: 'Page 3',
         isDirty: false,
       });
@@ -1543,7 +1860,7 @@ describe('useWorkspaceHost', () => {
         },
         activeDocument: {
           fileId: 'page-1',
-          fileType: 'page',
+          docType: 'page',
           state: { isDirty: false, canUndo: false, canRedo: false },
           actions: {
             save: vi.fn(),
@@ -1588,7 +1905,7 @@ describe('useWorkspaceHost', () => {
     const tabManager = new TabManager();
     tabManager.openTab('page-1', {
       filePath: '/page-1.page.json',
-      fileType: 'page',
+      docType: 'page',
       fileName: 'Page 1',
       isDirty: false,
     });
@@ -1620,7 +1937,7 @@ describe('useWorkspaceHost', () => {
       },
       activeDocument: {
         fileId: 'page-1',
-        fileType: 'page',
+        docType: 'page',
         state: { isDirty: true, canUndo: true, canRedo: false },
         actions: {
           save: vi.fn(),
@@ -1652,7 +1969,7 @@ describe('useWorkspaceHost', () => {
     const tabManager = new TabManager();
     tabManager.openTab('page-1', {
       filePath: '/page-1.page.json',
-      fileType: 'page',
+      docType: 'page',
       fileName: 'Page 1',
       isDirty: true,
     });
@@ -1684,7 +2001,7 @@ describe('useWorkspaceHost', () => {
       },
       activeDocument: {
         fileId: 'page-1',
-        fileType: 'page',
+        docType: 'page',
         state: { isDirty: false, canUndo: false, canRedo: false },
         actions: {
           save: vi.fn(),
@@ -1737,7 +2054,7 @@ describe('useWorkspaceHost', () => {
       },
       activeDocument: {
         fileId: 'page-1',
-        fileType: 'page',
+        docType: 'page',
         state: { isDirty: false, canUndo: false, canRedo: false },
         actions: {
           save: vi.fn(),
@@ -1766,7 +2083,6 @@ describe('useWorkspaceHost', () => {
       id: 'plan',
       name: '研发计划',
       type: 'file',
-      fileType: 'md',
       docType: 'plan',
       parentId: null,
       path: '/研发计划.md',
@@ -1826,7 +2142,7 @@ describe('useWorkspaceHost', () => {
       id: 'page-1',
       name: 'Page 1',
       type: 'file' as const,
-      fileType: 'page' as const,
+      docType: 'page' as const,
       parentId: null,
       path: '/Page 1.page.json',
       createdAt: 1,
@@ -1836,7 +2152,7 @@ describe('useWorkspaceHost', () => {
       id: 'page-2',
       name: 'Page 2',
       type: 'file' as const,
-      fileType: 'page' as const,
+      docType: 'page' as const,
       parentId: null,
       path: '/Page 2.page.json',
       createdAt: 2,
@@ -1902,7 +2218,7 @@ describe('useWorkspaceHost', () => {
         remoteId: 'artifact-page-1',
         name: '普通页面',
         type: 'file',
-        fileType: 'page',
+        docType: 'page',
         parentId: null,
         path: '/普通页面.page.json',
         createdAt: 1,
@@ -1912,7 +2228,7 @@ describe('useWorkspaceHost', () => {
         id: 'mobile-1',
         name: '移动页面',
         type: 'file',
-        fileType: 'mobile',
+        docType: 'mobile',
         parentId: null,
         path: '/移动页面.mobile.json',
         createdAt: 2,
@@ -1922,7 +2238,7 @@ describe('useWorkspaceHost', () => {
         id: 'react-page-1',
         name: '收入试算',
         type: 'file',
-        fileType: 'react-page',
+        docType: 'react-page',
         parentId: null,
         path: '/收入试算.page.tsx',
         createdAt: 3,
@@ -1932,7 +2248,7 @@ describe('useWorkspaceHost', () => {
         id: 'react-page-module-1',
         name: '收入试算辅助模块',
         type: 'file',
-        fileType: 'react-page-module',
+        docType: 'react-page-module',
         parentId: null,
         path: '/收入试算.modules/helper.tsx',
         createdAt: 4,
@@ -1976,7 +2292,7 @@ describe('useWorkspaceHost', () => {
         remoteId: 'artifact-page-1',
         runtimeId: 'artifact-page-1',
         label: '普通页面',
-        fileType: 'page',
+        docType: 'page',
       }),
     ]);
     expect(result.current.filesystemService?.queryFileOptions?.('mobile')).toEqual([
@@ -1987,7 +2303,7 @@ describe('useWorkspaceHost', () => {
         rawValue: 'react-page-1',
         runtimeId: undefined,
         label: '收入试算',
-        fileType: 'react-page',
+        docType: 'react-page',
         category: 'page',
       }),
     ]);
@@ -2337,7 +2653,7 @@ describe('useWorkspaceHost', () => {
       const tabManager = new TabManager();
       tabManager.openTab(
         'old-copy',
-        { filePath: '/old-copy.md', fileType: 'md', fileName: '旧副本', isDirty },
+        { filePath: '/old-copy.md', docType: 'requirement', fileName: '旧副本', isDirty },
         { preview: false },
       );
       const history = { current: '未保存内容', undoStack: ['原始内容'], redoStack: [] };
@@ -2613,7 +2929,7 @@ describe('useWorkspaceHost', () => {
 
     vfs.listTree.mockClear();
     await act(async () => {
-      await result.current.filesystemService!.createFile('__hidden', 'db', {}, undefined, {
+      await result.current.filesystemService!.createFile('__hidden', 'tableDesign', {}, undefined, {
         suppressFileTreeRefresh: true,
       });
       await result.current.filesystemService!.deleteFile('__hidden', {
@@ -2642,7 +2958,7 @@ describe('useWorkspaceHost', () => {
       id: 'agent-session-1',
       name: 'session_1.md',
       type: 'file' as const,
-      fileType: 'db' as const,
+      docType: 'tableDesign' as const,
       parentId: 'agent-plans',
       path: '/.agent-runtime/plans/session_1.md',
       createdAt: 1,
@@ -2687,7 +3003,7 @@ describe('useWorkspaceHost', () => {
     vfs.getNode.mockResolvedValueOnce(agentNode as never);
 
     await act(async () => {
-      await result.current.filesystemService!.createFile('session_1', 'db', {});
+      await result.current.filesystemService!.createFile('session_1', 'tableDesign', {});
       await result.current.filesystemService!.deleteFile('agent-session-1');
     });
     await act(async () => {
@@ -2718,7 +3034,7 @@ describe('useWorkspaceHost', () => {
         id: 'agent-session-1',
         name: 'session_1',
         type: 'file',
-        fileType: 'md',
+        docType: 'requirement',
         parentId: 'agent-root',
         path: '/.agent-runtime/plans/session_1.md',
         createdAt: 1,
@@ -2728,7 +3044,7 @@ describe('useWorkspaceHost', () => {
         id: 'visible-plan',
         name: '空白证管理模块开发计划',
         type: 'file',
-        fileType: 'md',
+        docType: 'requirement',
         parentId: null,
         path: '/空白证管理模块开发计划.md',
         createdAt: 1,
@@ -2786,20 +3102,26 @@ describe('useWorkspaceHost', () => {
       deleteRecycleFiles: vi.fn(async () => undefined),
       clearRecycleBin: vi.fn(async () => undefined),
     };
-    const recycleFiles = ['page', 'api', 'flow', 'md', 'db', 'ontology', 'document'].map(
-      (fileType) => ({
-        id: `${fileType}-1`,
-        name: `Deleted ${fileType}`,
-        fileType,
-        path: `/recycle/${fileType}-1`,
-        moduleId: 'test-module',
-        createdAt: 1,
-        updatedAt: 2,
-      }),
-    );
+    const recycleFiles = [
+      'page',
+      'api',
+      'flow',
+      'requirement',
+      'tableDesign',
+      'ontology',
+      'plan',
+    ].map((docType) => ({
+      id: `${docType}-1`,
+      name: `Deleted ${docType}`,
+      docType,
+      path: `/recycle/${docType}-1`,
+      moduleId: 'test-module',
+      createdAt: 1,
+      updatedAt: 2,
+    }));
     const execute = vi.fn(async (commandId: string) =>
       commandId === 'fs.listRecycleFiles'
-        ? [...recycleFiles, { id: 'unsupported', name: 'Unknown', fileType: 'unknown' }]
+        ? [...recycleFiles, { id: 'unsupported', name: 'Unknown', docType: 'unknown' }]
         : undefined,
     );
 
@@ -2911,17 +3233,17 @@ describe('useWorkspaceHost', () => {
     await waitFor(() => {
       expect(recycleRequestCount).toBe(2);
     });
-    resolveNew([{ id: 'new-page', name: 'New Page', fileType: 'page' }]);
+    resolveNew([{ id: 'new-page', name: 'New Page', docType: 'page' }]);
     await waitFor(() => {
       expect(result.current.recycleBinFiles).toEqual([
-        { id: 'new-page', name: 'New Page', fileType: 'page' },
+        { id: 'new-page', name: 'New Page', docType: 'page' },
       ]);
     });
-    resolveOld([{ id: 'old-page', name: 'Old Page', fileType: 'page' }]);
+    resolveOld([{ id: 'old-page', name: 'Old Page', docType: 'page' }]);
     await oldResponse;
 
     expect(result.current.recycleBinFiles).toEqual([
-      { id: 'new-page', name: 'New Page', fileType: 'page' },
+      { id: 'new-page', name: 'New Page', docType: 'page' },
     ]);
   });
 
@@ -2968,9 +3290,9 @@ describe('useWorkspaceHost', () => {
       },
     });
     const targets = [
-      { id: 'page-1', fileType: 'page' as const },
-      { id: 'db-1', fileType: 'db' as const },
-      { id: 'md-1', fileType: 'md' as const },
+      { id: 'page-1', docType: 'page' as const },
+      { id: 'db-1', docType: 'tableDesign' as const },
+      { id: 'md-1', docType: 'requirement' as const },
     ];
 
     await waitFor(() => {
@@ -2996,7 +3318,7 @@ describe('useWorkspaceHost', () => {
     const sessions = new DocumentSessionManager();
     sessions.ensureSession({
       fileId: 'orphan-session',
-      fileType: 'md',
+      docType: 'requirement',
       content: 'unsaved',
       dirty: true,
     });
@@ -3005,7 +3327,7 @@ describe('useWorkspaceHost', () => {
       {
         fileName: '生成中',
         filePath: '/a.md',
-        fileType: 'md',
+        docType: 'requirement',
         isDirty: false,
         isGenerating: true,
         openedFromFileId: 'tree-node',
@@ -3014,7 +3336,7 @@ describe('useWorkspaceHost', () => {
     );
     tabManager.openTab(
       'active',
-      { fileName: '当前', filePath: '/b.md', fileType: 'md', isDirty: false },
+      { fileName: '当前', filePath: '/b.md', docType: 'requirement', isDirty: false },
       { preview: false },
     );
     let readProtection!: () => Record<string, string>;
@@ -3069,7 +3391,7 @@ describe('useWorkspaceHost', () => {
       id: 'clean-page',
       name: 'Clean Page',
       type: 'file' as const,
-      fileType: 'page' as const,
+      docType: 'page' as const,
       parentId: null,
       path: '/clean-page.page.json',
       createdAt: 1,
@@ -3105,7 +3427,7 @@ describe('useWorkspaceHost', () => {
     ] as const) {
       sessions.ensureSession({
         fileId,
-        fileType: 'page',
+        docType: 'page',
         content: createSchema(fileId),
         dirty: isDirty,
       });
@@ -3113,7 +3435,7 @@ describe('useWorkspaceHost', () => {
         fileId,
         {
           filePath: `/${fileId}.page.json`,
-          fileType: 'page',
+          docType: 'page',
           fileName: fileId,
           isDirty,
         },
@@ -3177,7 +3499,7 @@ describe('useWorkspaceHost', () => {
       expect(execute).toHaveBeenCalledWith('tab.reloadFromVfs', {
         fileId: 'clean-page',
         source: 'external',
-        expectedSessionRevision: 0,
+        expectedSessionContent: createSchema('clean-page'),
       });
       expect(execute).not.toHaveBeenCalledWith(
         'tab.close',
@@ -3289,7 +3611,7 @@ describe('useWorkspaceHost', () => {
       });
 
       act(() => {
-        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', fileType: 'db' });
+        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', docType: 'tableDesign' });
       });
 
       await waitFor(() => {
@@ -3311,7 +3633,7 @@ describe('useWorkspaceHost', () => {
       });
 
       act(() => {
-        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', fileType: 'db' });
+        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', docType: 'tableDesign' });
       });
 
       await waitFor(() => {
@@ -3335,7 +3657,6 @@ describe('useWorkspaceHost', () => {
       act(() => {
         result.current.handleOpenFileFromTree('db-1', {
           fileId: 'db-1',
-          fileType: 'db',
           docType: 'tableDesign',
           remoteId: 'doc-9',
         });
@@ -3363,7 +3684,7 @@ describe('useWorkspaceHost', () => {
       });
 
       act(() => {
-        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', fileType: 'db' });
+        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', docType: 'tableDesign' });
       });
 
       await waitFor(() => {
@@ -3383,13 +3704,13 @@ describe('useWorkspaceHost', () => {
       const { result, executeMock } = renderDbHost();
 
       act(() => {
-        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', fileType: 'db' });
+        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', docType: 'tableDesign' });
       });
 
       await waitFor(() => {
         expect(executeMock).toHaveBeenCalledWith(
           'tab.open',
-          expect.objectContaining({ fileId: 'db-1', fileType: 'db' }),
+          expect.objectContaining({ fileId: 'db-1', docType: 'tableDesign' }),
         );
       });
       expect(executeMock).not.toHaveBeenCalledWith(
@@ -3410,48 +3731,23 @@ describe('useWorkspaceHost', () => {
       });
 
       act(() => {
-        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', fileType: 'db' });
+        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', docType: 'tableDesign' });
       });
 
       await waitFor(() => {
         expect(executeMock).toHaveBeenCalledWith(
           'tab.open',
-          expect.objectContaining({ fileId: 'db-1', fileType: 'db' }),
+          expect.objectContaining({ fileId: 'db-1', docType: 'tableDesign' }),
         );
       });
       expect(notifications.error).toHaveBeenCalledWith('boom');
       expect(executeMock.mock.calls.filter(([id]) => id === 'tab.open')).toHaveLength(1);
     });
 
-    it('routes non-tableDesign db docTypes to the generic tab.open', async () => {
-      const { result, executeMock } = renderDbHost({
-        registryIds: ['locode.database.openTableDesignNode'],
-      });
-
-      act(() => {
-        result.current.handleOpenFileFromTree('db-1', {
-          fileId: 'db-1',
-          fileType: 'db',
-          docType: 'other',
-        });
-      });
-
-      await waitFor(() => {
-        expect(executeMock).toHaveBeenCalledWith(
-          'tab.open',
-          expect.objectContaining({ fileId: 'db-1', fileType: 'db' }),
-        );
-      });
-      expect(executeMock).not.toHaveBeenCalledWith(
-        'locode.database.openTableDesignNode',
-        expect.anything(),
-      );
-    });
-
     it.each([
-      { fileId: 'page-1', fileType: 'page' },
-      { fileId: 'plan-1', fileType: 'md', docType: 'plan' },
-    ])('opens $fileType files generically and forwards document display metadata', async (node) => {
+      { fileId: 'page-1', docType: 'page' },
+      { fileId: 'plan-1', docType: 'plan' },
+    ])('opens $docType files generically and forwards document display metadata', async (node) => {
       const { result, executeMock } = renderDbHost({
         registryIds: ['locode.database.openTableDesignNode'],
       });
@@ -3478,7 +3774,7 @@ describe('useWorkspaceHost', () => {
       });
 
       act(() => {
-        result.current.handleCreateFile(null, '订单库', 'db');
+        result.current.handleCreateFile(null, '订单库', 'tableDesign');
       });
 
       await waitFor(() => {
@@ -3504,7 +3800,7 @@ describe('useWorkspaceHost', () => {
       });
 
       act(() => {
-        result.current.handleCreateFile(null, '订单库', 'db');
+        result.current.handleCreateFile(null, '订单库', 'tableDesign');
       });
 
       await waitFor(() => {
@@ -3525,13 +3821,13 @@ describe('useWorkspaceHost', () => {
       const { result, executeMock } = renderDbHost();
 
       act(() => {
-        result.current.handleCreateFile(null, '订单库', 'db');
+        result.current.handleCreateFile(null, '订单库', 'tableDesign');
       });
 
       await waitFor(() => {
         expect(executeMock).toHaveBeenCalledWith(
           'fs.createFile',
-          expect.objectContaining({ name: '订单库', fileType: 'db' }),
+          expect.objectContaining({ name: '订单库', docType: 'tableDesign' }),
         );
       });
       await waitFor(() => {

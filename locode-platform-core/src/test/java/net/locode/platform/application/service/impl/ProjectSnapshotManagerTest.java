@@ -35,7 +35,7 @@ class ProjectSnapshotManagerTest {
         LoadedProject loaded = mixed(); ApplicationInfo app = loaded.application(); app.setAppStatus("T");
         UserInfo user = new UserInfo(); user.setUserCode("developer");
         ProjectSnapshotRequest request = all(ProjectSnapshotRequest.SnapshotType.DRAFT);
-        Mockito.when(applicationDao.getObjectById("app")).thenReturn(app);
+        Mockito.when(applicationDao.getApplicationForUpdate("app")).thenReturn(app);
         Mockito.when(loader.load(app, request.snapshotType())).thenReturn(loaded);
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             ProjectArchiveIO.validate(manager.capture("app", request, user));
@@ -50,7 +50,7 @@ class ProjectSnapshotManagerTest {
                     .thenThrow(new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Synthetic permission denial"));
             Assertions.assertThrows(ObjectException.class, () -> manager.capture("app", request, user));
             Mockito.verifyNoInteractions(loader);
-            Mockito.when(applicationDao.getObjectById("missing")).thenReturn(null);
+            Mockito.when(applicationDao.getApplicationForUpdate("missing")).thenReturn(null);
             Assertions.assertThrows(ObjectException.class, () -> manager.capture("missing", request, user));
             Mockito.verifyNoInteractions(loader);
         }
@@ -103,7 +103,8 @@ class ProjectSnapshotManagerTest {
         Assertions.assertNotNull(decoded(definitions, "page", "pageId", "page-mobile", "DRAFT", "0").body().getJSONObject("appPageDefinition"));
         Assertions.assertEquals("# 计划\n必须保持普通文字 page-desktop。\n", decoded(definitions, "document", "docId", "plan", "CURRENT", null).body().getString("docContent"));
         Assertions.assertEquals("D1", decoded(definitions, "page", "pageId", "page-desktop", "DRAFT", "0").body().getJSONObject("pageDefinition").getJSONObject("body").getString("text"));
-        Assertions.assertEquals("B0", decoded(definitions, "page", "pageId", "page-desktop", "PUBLISHED", "B0").body().getJSONObject("pageDefinition").getJSONObject("body").getString("text"));
+        Assertions.assertTrue(definitions.stream().filter(value -> Set.of("page", "api", "flow").contains(value.objectKey().getString("kind")))
+                .allMatch(value -> "DRAFT".equals(value.state()) && "0".equals(value.version())));
         Assertions.assertEquals("table-formal", decoded(definitions, "table", "tableId", "table-formal", "FORMAL_BASELINE", null).body().getJSONArray("columns").getJSONObject(0).getString("tableId"));
         Assertions.assertFalse(decoded(definitions, "table", "tableId", "table-formal", "FORMAL_BASELINE", null).body().containsKey("sourceId"));
         Assertions.assertEquals("table-draft", decoded(definitions, "table", "tableId", "table-draft", "DRAFT", "0").body().getString("sourceId"));
@@ -111,11 +112,11 @@ class ProjectSnapshotManagerTest {
         Assertions.assertEquals("api-cycle-a", decoded(definitions, "api", "optApiId", "api-cycle-a", "DRAFT", "0").body().getString("sourceId"));
         Assertions.assertEquals("self", definitions.stream().filter(value -> "role".equals(value.objectKey().getString("kind")) && value.sourceKey().containsKey("optApiId")).findFirst().orElseThrow().body().getString("optScopeCodes"));
         Assertions.assertEquals("annual", decoded(definitions, "catalog", "catalogCode", "catalog", "CURRENT", null).body().getJSONArray("dataDictionaries").getJSONObject(0).getString("dataCode"));
-        JSONObject nativeFlow = decoded(definitions, "flow", "flowCode", "approval", "PUBLISHED", "2").body();
+        JSONObject nativeFlow = decoded(definitions, "flow", "flowCode", "approval", "DRAFT", "0").body();
         Assertions.assertEquals("approval", nativeFlow.getString("sourceId"));
         Assertions.assertEquals("start", nativeFlow.getJSONArray("nodeList").getJSONObject(0).getString("nodeId"));
         Assertions.assertEquals("approval", nativeFlow.getJSONArray("nodeList").getJSONObject(0).getString("flowCode"));
-        Assertions.assertEquals(2, nativeFlow.getJSONArray("nodeList").getJSONObject(0).getIntValue("flowVersion"));
+        Assertions.assertEquals(0, nativeFlow.getJSONArray("nodeList").getJSONObject(0).getIntValue("flowVersion"));
         Assertions.assertEquals("start", nativeFlow.getJSONArray("transList").getJSONObject(0).getString("startNodeId"));
         for (ProjectArchiveIO.DecodedDefinition value : definitions) {
             Assertions.assertEquals(ProjectArchiveSupport.objectKey(value.objectKey().getString("kind"), value.sourceKey()), value.objectKey());
@@ -164,6 +165,75 @@ class ProjectSnapshotManagerTest {
         Assertions.assertEquals("B0", page.getJSONObject("pageDefinition").getJSONObject("body").getString("text"));
         JSONObject databaseWorkspace = loaded.definitions().stream().filter(value -> "workspace-document".equals(value.sourceKey().getString("docId"))).findFirst().orElseThrow().body();
         assertWorkspaceArchiveMatchesDatabase(databaseWorkspace, jsonFile(archive, ".locode/workspace.json"));
+    }
+
+    @Test
+    void exchangeAndGitUseDraftBusinessSourcesButOnlyGitKeepsTableDrafts() {
+        LoadedProject loaded = mixed();
+        loaded.definitions().removeIf(value -> "DRAFT".equals(value.state())
+                && ("page-react".equals(value.sourceKey().getString("pageId")) || "api-cycle-b".equals(value.sourceKey().getString("optApiId"))));
+        for (ProjectSnapshotRequest.SnapshotType type : List.of(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SnapshotType.CURRENT)) {
+            ProjectArchivePackage archive = manager.assemble(loaded, all(type), "developer");
+            ProjectArchiveIO.validate(archive);
+            Assertions.assertEquals("DRAFT", archive.manifest().getString("snapshotType"));
+            Assertions.assertFalse(has(archive, "page", "pageId", "page-react"));
+            Assertions.assertFalse(has(archive, "api", "optApiId", "api-cycle-b"));
+            Assertions.assertEquals(type == ProjectSnapshotRequest.SnapshotType.DRAFT, has(archive, "table", "tableId", "table-draft"));
+            Assertions.assertTrue(ProjectArchiveIO.decodeDefinitions(archive).stream()
+                    .filter(value -> Set.of("page", "api", "flow").contains(value.objectKey().getString("kind")))
+                    .allMatch(value -> "DRAFT".equals(value.state()) && "0".equals(value.version())));
+            Assertions.assertTrue(JSON.parseArray(text(archive, ".locode/workspace-nodes.json")).stream()
+                    .noneMatch(value -> "react-file".equals(((JSONObject) value).getString("id"))));
+            Assertions.assertTrue(jsonFile(archive, ".locode/workspace.json").getJSONObject("docContent").getJSONObject("fileTree")
+                    .getJSONArray("nodes").stream().anyMatch(value -> "react-file".equals(((JSONObject) value).getString("id"))));
+            Assertions.assertFalse(hasDiagnostic(archive, "snapshot.dependency_missing", "ERROR"));
+        }
+    }
+
+    @Test
+    void releaseRoundTripsDraftOnlyFlowWithoutRelabelingOrPermittingOtherDrafts() throws Exception {
+        LoadedProject loaded = mixed();
+        loaded.definitions().removeIf(value -> "flow".equals(value.kind()) && !"0".equals(value.version()));
+        ProjectArchivePackage release = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.RELEASE), "developer");
+        ProjectArchivePackage saved = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(release));
+        Map<String, byte[]> tree = new LinkedHashMap<>(saved.files());
+        tree.put("manifest.json", ProjectArchiveSupport.canonicalBytes(saved.manifest()));
+        ProjectArchivePackage cold = ProjectArchiveIO.readTree(tree);
+        Assertions.assertEquals(saved.manifest(), cold.manifest());
+        JSONObject definition = object(saved, "flow", "flowCode", "approval").getJSONArray("definitions").getJSONObject(0);
+        Assertions.assertEquals("DRAFT", definition.getString("state")); Assertions.assertEquals("0", definition.getString("version"));
+        Assertions.assertEquals(0, decoded(ProjectArchiveIO.decodeDefinitions(saved), "flow", "flowCode", "approval", "DRAFT", "0").body().getIntValue("flowVersion"));
+        Map<String, byte[]> wrongBody = new LinkedHashMap<>(release.files());
+        String path = definition.getJSONArray("locations").getJSONObject(0).getString("path");
+        JSONObject body = JSON.parseObject(wrongBody.get(path)); body.put("flowVersion", 1);
+        wrongBody.put(path, ProjectArchiveSupport.canonicalBytes(body));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(release.manifest(), wrongBody)));
+        for (String kind : List.of("page", "api")) {
+            JSONObject manifest = release.manifest();
+            manifest.getJSONArray("objects").stream().map(value -> (JSONObject) value)
+                    .filter(value -> kind.equals(value.getJSONObject("objectKey").getString("kind"))).findFirst().orElseThrow()
+                    .getJSONArray("definitions").getJSONObject(0).put("state", "DRAFT");
+            Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, release.files())));
+        }
+    }
+
+    @Test
+    void partialExchangeAndFrozenSelectionKeepEveryDatabaseDescriptorIncludingUnusedOnes() {
+        LoadedProject loaded = mixed();
+        for (SnapshotDefinition value : loaded.definitions()) if ("service".equals(value.kind())) value.body().put("serviceType", "D");
+        loaded.definitions().add(def("service", JSONObject.of("serviceId", "unused"), "CURRENT", null, null, "TENANT",
+                JSONObject.of("serviceId", "unused", "serviceName", "Unused database", "serviceType", "D", "dbtype", "H2")));
+        ProjectArchivePackage full = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.CURRENT), "developer");
+        ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.CURRENT,
+                ProjectSnapshotRequest.SelectionMode.SELECTED, List.of(), List.of(key("api", "optApiId", "api-cycle-a")));
+        for (ProjectArchivePackage partial : List.of(manager.assemble(loaded, request, "developer"), manager.selectArchive(full, request, "developer"))) {
+            ProjectArchiveIO.validate(partial);
+            JSONArray databases = net.locode.platform.application.utils.ProjectArchiveDatabases.read(partial);
+            Assertions.assertEquals(2, databases.size());
+            Assertions.assertTrue(databases.stream().anyMatch(value -> "unused".equals(((JSONObject) value).getString("serviceId"))));
+            Assertions.assertFalse(has(partial, "page", "pageId", "page-unrelated"));
+            Assertions.assertEquals("PARTIAL", partial.manifest().getString("packageScope"));
+        }
     }
 
     private static void assertWorkspaceArchiveMatchesDatabase(JSONObject databaseBody, JSONObject archiveBody) {
@@ -236,7 +306,7 @@ class ProjectSnapshotManagerTest {
             if ("ontology".equals(definition.kind())) definition.body().put("definitionJson", ontology.toJSONString());
         }
         SnapshotDefinition designDefinition = def("document", JSONObject.of("docId", "incomplete-design"), "CURRENT", null,
-                "db", "PROJECT", JSONObject.of("docId", "incomplete-design", "docType", ApplicationDocument.DOC_TYPE_TABLE_DESIGN,
+                "tableDesign", "PROJECT", JSONObject.of("docId", "incomplete-design", "docType", ApplicationDocument.DOC_TYPE_TABLE_DESIGN,
                         "docContent", design.toJSONString()));
         loaded.definitions().add(designDefinition);
 
@@ -266,11 +336,11 @@ class ProjectSnapshotManagerTest {
         JSONObject common = loaded.definitions().stream().filter(value -> "app_common".equals(value.sourceKey().getString("moduleId"))).findFirst().orElseThrow().body();
         common.put("preModuleId", "app"); common.put("moduleType", "C");
         JSONObject requirement = JSONObject.of("docId", "requirement", "applicationId", "app", "moduleId", "app", "docType", "requirement", "docName", "需求", "docContent", "# app stays in prose\r\n");
-        JSONObject technical = JSONObject.of("docId", "technical", "applicationId", "app", "moduleId", "app_common", "docType", "ontoCandidate", "docName", "技术", "docContent", "{}");
-        loaded.definitions().add(def("document", JSONObject.of("docId", "requirement"), "CURRENT", null, "md", "PROJECT", requirement));
-        loaded.definitions().add(def("document", JSONObject.of("docId", "technical"), "CURRENT", null, "document", "PROJECT", technical));
-        loaded.workspace().getJSONArray("nodes").add(node("requirement-file", null, "需求", "md", "requirement"));
-        loaded.workspace().getJSONArray("nodes").add(node("technical-file", null, "技术", "document", "technical"));
+        JSONObject technical = JSONObject.of("docId", "technical", "applicationId", "app", "moduleId", "app_common", "docType", "ontology", "docName", "技术", "docContent", "{}");
+        loaded.definitions().add(def("document", JSONObject.of("docId", "requirement"), "CURRENT", null, "requirement", "PROJECT", requirement));
+        loaded.definitions().add(def("document", JSONObject.of("docId", "technical"), "CURRENT", null, "ontology", "PROJECT", technical));
+        loaded.workspace().getJSONArray("nodes").add(node("requirement-file", null, "需求", "requirement", "requirement"));
+        loaded.workspace().getJSONArray("nodes").add(node("technical-file", null, "技术", "ontology", "technical"));
         ProjectArchivePackage archive = manager.assemble(loaded, selectedNodes("requirement-file", "technical-file"), "developer");
         ProjectArchiveIO.validate(archive);
         Assertions.assertEquals("PARTIAL", archive.manifest().getString("packageScope"));
@@ -310,7 +380,7 @@ class ProjectSnapshotManagerTest {
     }
 
     @Test
-    void exactFlowVersionFreezesAvailableDefinitionsAndRecordsMissingVersionsWithoutRejectingTheArchive() {
+    void createFlowReferencesHaveNoExactVersionAndNeverExpandTheSelectedSourceVersion() {
         LoadedProject loaded = mixed();
         JSONObject api = api("api-create", "create-flow", JSONObject.of("flowCode", "approval", "optParams",
                 JSONObject.of("__type__", "list-as-map", "value", JSONArray.of(JSONObject.of("key", "flowVersion", "value", "1")))));
@@ -320,18 +390,20 @@ class ProjectSnapshotManagerTest {
         JSONObject workflow = object(archive, "flow", "flowCode", "approval");
         Set<String> versions = new HashSet<>();
         for (Object value : workflow.getJSONArray("definitions")) versions.add(((JSONObject) value).getString("version"));
-        Assertions.assertEquals(Set.of("0", "1", "2"), versions);
+        Assertions.assertEquals(Set.of("0"), versions);
         Assertions.assertTrue(kinds(archive).containsAll(Set.of("flow-role", "flow-organize", "flow-stage", "flow-variable")));
         api.getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(1).getJSONObject("callParams")
                 .getJSONObject("optParams").getJSONArray("value").getJSONObject(0).put("value", "9");
         ProjectArchivePackage missing = manager.assemble(loaded, selectedObject(key("api", "optApiId", "api-create")), "developer");
-        Assertions.assertTrue(hasDiagnostic(missing, "snapshot.dependency_version_missing", "ERROR"));
+        Assertions.assertFalse(hasDiagnostic(missing, "snapshot.dependency_version_missing", "ERROR"));
+        Assertions.assertTrue(missing.manifest().getJSONArray("dependencies").stream().map(value -> (JSONObject) value)
+                .anyMatch(value -> "flow".equals(value.getJSONObject("toObjectKey").getString("kind")) && value.get("version") == null));
         ProjectArchiveIO.validate(missing);
         Assertions.assertFalse(ProjectArchiveIO.decodeDefinitions(missing).isEmpty());
     }
 
     @Test
-    void ontologyNativeTableAndApiReceiptsRemainEvidenceWithoutSelectingPublicationDigestVersions() {
+    void ontologyNotesKeepNativeReceiptTextWithoutCreatingApplicationDependencies() {
         LoadedProject loaded = mixed();
         String tableReceipt = "0123456789abcdef0123456789abcdef";
         String apiReceipt = "1700000000123";
@@ -345,12 +417,9 @@ class ProjectSnapshotManagerTest {
         ProjectArchiveIO.validate(archive);
         Assertions.assertFalse(hasDiagnostic(archive, "snapshot.dependency_version_missing", "ERROR"));
         JSONArray dependencies = archive.manifest().getJSONArray("dependencies");
-        Assertions.assertTrue(dependencies.stream().anyMatch(value -> tableReceipt.equals(((JSONObject) value).getString("version")) && "table".equals(((JSONObject) value).getJSONObject("toObjectKey").getString("kind"))));
-        Assertions.assertTrue(dependencies.stream().anyMatch(value -> apiReceipt.equals(((JSONObject) value).getString("version")) && "api".equals(((JSONObject) value).getJSONObject("toObjectKey").getString("kind"))));
-        // 列receipt属于其原生column声明证据，仍绑定table对象；不作为table definition.version查历史。
-        Assertions.assertTrue(dependencies.stream().anyMatch(value -> columnReceipt.equals(((JSONObject) value).getString("version"))
-                && ((JSONObject) value).getString("referencePath").contains(".properties[")));
-        Assertions.assertNull(object(archive, "table", "tableId", "table-formal").getJSONArray("definitions").getJSONObject(0).get("version"));
+        Assertions.assertTrue(dependencies.stream().map(value -> (JSONObject) value)
+                .filter(value -> "ontology-draft".equals(value.getJSONObject("fromObjectKey").getString("portableKey")))
+                .allMatch(value -> "$.moduleId".equals(value.getString("referencePath"))));
         JSONObject decoded = JSON.parseObject(decoded(ProjectArchiveIO.decodeDefinitions(archive), "document", "docId", "ontology-draft", "CURRENT", null).body().getString("docContent"));
         Assertions.assertEquals(tableReceipt, decoded.getJSONArray("objects").getJSONObject(0).getJSONObject("key").getJSONObject("source").getString("version"));
         Assertions.assertEquals(columnReceipt, decoded.getJSONArray("objects").getJSONObject(0).getJSONArray("properties").getJSONObject(0).getJSONObject("source").getString("version"));
@@ -397,19 +466,49 @@ class ProjectSnapshotManagerTest {
         // 此fixture是合法的无节点来源；不能同时留下指向已经移除节点的gatewayFileId。
         for (SnapshotDefinition definition : loaded.definitions()) if ("page-desktop".equals(definition.sourceKey().getString("pageId")))
             definition.body().getJSONObject("pageDefinition").remove("actions");
-        loaded.diagnostics().add(JSONObject.of("code", "snapshot.workspace_missing", "severity", "WARN", "message", "Synthetic missing singleton", "sourceId", "app"));
+        JSONObject applicationKey = JSONObject.of("applicationId", "app");
+        loaded.diagnostics().add(JSONObject.of("code", "snapshot.workspace_missing", "severity", "WARN",
+                "message", "Synthetic missing singleton", "objectKey", ProjectArchiveSupport.objectKey("application", applicationKey),
+                "sourceKey", applicationKey, "subject", JSONObject.of("kind", "document",
+                        "key", JSONObject.of("docType", ApplicationDocument.DOC_TYPE_WORKSPACE))));
         ProjectArchivePackage archive = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer");
         ProjectArchiveIO.validate(archive);
         Assertions.assertFalse(archive.files().containsKey(".locode/workspace.json"));
         Assertions.assertTrue(has(archive, "page", "pageId", "page-desktop"));
         Assertions.assertTrue(archive.files().keySet().stream().anyMatch(path -> path.startsWith(".locode/orphans/page/") && path.endsWith(".json")));
         Assertions.assertTrue(hasDiagnostic(archive, "snapshot.workspace_missing", "WARN"));
+        JSONObject orphan = archive.manifest().getJSONObject("coverage").getJSONArray("diagnostics").stream()
+                .map(value -> (JSONObject) value).filter(value -> "snapshot.object_without_node".equals(value.getString("code")))
+                .filter(value -> "page".equals(value.getJSONObject("subject").getString("kind"))).findFirst().orElseThrow();
+        Assertions.assertEquals(JSONObject.of("pageId", "page-desktop"), orphan.getJSONObject("sourceKey"));
+        Assertions.assertEquals(JSONObject.of("pageId", "page-desktop"), orphan.getJSONObject("subject").getJSONObject("key"));
+        Assertions.assertFalse(orphan.containsKey("sourceId"));
         Assertions.assertTrue(ProjectArchiveIO.decodeDefinitions(archive).stream().anyMatch(value -> "page".equals(value.objectKey().getString("kind"))));
     }
 
     @Test
     void selectedWorkspaceSingletonCannotSmuggleFullSourceTreeIntoPartialPackage() {
         Assertions.assertThrows(ObjectException.class, () -> manager.assemble(mixed(), selectedObject(key("document", "docId", "workspace-document")), "developer"));
+    }
+
+    @Test
+    void selectedDiagnosticsFilterByOwningObjectKeyRatherThanMissingSubjectIdentity() {
+        LoadedProject loaded = mixed();
+        for (String pageId : List.of("page-desktop", "page-unrelated")) {
+            JSONObject sourceKey = JSONObject.of("pageId", pageId);
+            loaded.diagnostics().add(JSONObject.of("code", "snapshot.resource_missing", "severity", "ERROR",
+                    "message", "Synthetic missing catalog", "objectKey", ProjectArchiveSupport.objectKey("page", sourceKey),
+                    "sourceKey", sourceKey, "subject", JSONObject.of("kind", "catalog",
+                            "key", JSONObject.of("catalogCode", pageId + "-catalog"))));
+        }
+        ProjectArchivePackage archive = manager.assemble(loaded,
+                selectedObject(key("page", "pageId", "page-desktop")), "developer");
+        List<JSONObject> diagnostics = archive.manifest().getJSONObject("coverage").getJSONArray("diagnostics").stream()
+                .map(value -> (JSONObject) value).filter(value -> "snapshot.resource_missing".equals(value.getString("code"))).toList();
+        Assertions.assertEquals(1, diagnostics.size());
+        Assertions.assertEquals("page-desktop", diagnostics.get(0).getJSONObject("sourceKey").getString("pageId"));
+        Assertions.assertEquals("page-desktop-catalog", diagnostics.get(0).getJSONObject("subject")
+                .getJSONObject("key").getString("catalogCode"));
     }
 
     @Test
@@ -450,7 +549,7 @@ class ProjectSnapshotManagerTest {
     }
 
     @Test
-    void selectingFrozenObjectKeepsExistingHistoricalDefinitionsAndUploadedPartialCanBeSelectedAgain() {
+    void selectingFrozenObjectKeepsItsSourceVersionAndUploadedPartialCanBeSelectedAgain() {
         LoadedProject loaded = mixed();
         JSONObject create = api("api-create", "create-flow", JSONObject.of("flowCode", "approval", "optParams",
                 JSONObject.of("__type__", "list-as-map", "value", JSONArray.of(JSONObject.of("key", "flowVersion", "value", "1")))));
@@ -459,7 +558,7 @@ class ProjectSnapshotManagerTest {
         ProjectArchivePackage selected = manager.selectArchive(source, selectedObject(key("flow", "flowCode", "approval")), "importer");
         Set<String> versions = new HashSet<>();
         for (Object value : object(selected, "flow", "flowCode", "approval").getJSONArray("definitions")) versions.add(((JSONObject) value).getString("version"));
-        Assertions.assertEquals(Set.of("0", "1", "2"), versions);
+        Assertions.assertEquals(Set.of("0"), versions);
         ProjectArchivePackage partial = manager.assemble(mixed(), selectedNodes("category-directory"), "source-author");
         ProjectArchivePackage narrowed = manager.selectArchive(partial, selectedObject(key("api", "optApiId", "api-cycle-a")), "importer");
         Assertions.assertFalse(has(narrowed, "application", "applicationId", "app"));
@@ -514,7 +613,7 @@ class ProjectSnapshotManagerTest {
         definitions.add(def("relation", JSONObject.of("relationId", "relation"), "FORMAL_BASELINE", null, null, "PROJECT", JSONObject.of("relationId", "relation", "parentTableId", "table-formal", "childTableId", "table-other")));
         JSONObject workspaceBody = JSONObject.of("docId", "workspace-document", "applicationId", "app", "docName", "workspace", "docType", "workspace", "creator", "source-author");
         definitions.add(current("document", JSONObject.of("docId", "workspace-document"), workspaceBody));
-        definitions.add(def("document", JSONObject.of("docId", "plan"), "CURRENT", null, "md", "PROJECT", JSONObject.of("docId", "plan", "docType", ApplicationDocument.DOC_TYPE_DEVELOP_PLAN, "docName", "计划", "docContent", "# 计划\n必须保持普通文字 page-desktop。\n")));
+        definitions.add(def("document", JSONObject.of("docId", "plan"), "CURRENT", null, "plan", "PROJECT", JSONObject.of("docId", "plan", "docType", ApplicationDocument.DOC_TYPE_DEVELOP_PLAN, "docName", "计划", "docContent", "# 计划\n必须保持普通文字 page-desktop。\n")));
         definitions.add(def("document", JSONObject.of("docId", "ontology-draft"), "CURRENT", null, "ontology", "PROJECT", JSONObject.of("docId", "ontology-draft", "moduleId", "business", "docType", "ontology", "docName", "本体", "docContent", "{\"objects\":[]}")));
         definitions.add(def("ontology", JSONObject.of("ontologyId", "ontology"), "PUBLISHED", "1", null, "PROJECT", JSONObject.of("ontologyId", "ontology", "moduleId", "business", "sourceDraftId", "ontology-draft", "definitionJson", "{\"objects\":[],\"links\":[]}", "dependencyEvidence", new JSONArray())));
         JSONArray nodes = JSONArray.of(dir("business-directory", null, "业务"), dir("category-directory", "business-directory", "类别"),
@@ -542,8 +641,8 @@ class ProjectSnapshotManagerTest {
                 "flowJsonDesc", JSONObject.of("nodeList", nodes, "transList", transitions));
     }
     private static JSONObject dir(String id, String parent, String name) { return JSONObject.of("id", id, "parentId", parent, "name", name, "type", "directory"); }
-    private static JSONObject node(String id, String parent, String name, String type, String remoteId) { return JSONObject.of("id", id, "parentId", parent, "name", name, "type", "file", "fileType", type, "remoteId", remoteId); }
-    private static SnapshotDefinition def(String kind, JSONObject key, String state, String version, String fileType, String scope, JSONObject body) { return new SnapshotDefinition(kind, key, state, version, fileType, scope, body); }
+    private static JSONObject node(String id, String parent, String name, String type, String remoteId) { return JSONObject.of("id", id, "parentId", parent, "name", name, "type", "file", "docType", type, "remoteId", remoteId); }
+    private static SnapshotDefinition def(String kind, JSONObject key, String state, String version, String docType, String scope, JSONObject body) { return new SnapshotDefinition(kind, key, state, version, docType, scope, body); }
     private static SnapshotDefinition current(String kind, JSONObject key, JSONObject body) { return def(kind, key, "CURRENT", null, null, "PROJECT", body); }
     private static JSONObject key(String kind, String field, String id) { return ProjectArchiveSupport.objectKey(kind, JSONObject.of(field, id)); }
     private static ProjectSnapshotRequest all(ProjectSnapshotRequest.SnapshotType type) { return new ProjectSnapshotRequest(type, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()); }

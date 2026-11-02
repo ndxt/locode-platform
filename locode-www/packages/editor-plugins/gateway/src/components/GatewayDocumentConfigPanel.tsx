@@ -3,12 +3,8 @@ import { gatewayText } from '../i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Settings2 } from 'lucide-react';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
-import type { EditorDiagnostic, PluginContext } from '@shenbi/editor-plugin-api';
-import {
-  getPresentedFileDiagnostics,
-  isDiagnosticPresentationEnabled,
-  useDiagnosticStore,
-} from '@shenbi/editor-ui';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
+import { formatValidationIssue, useDiagnosticStore } from '@shenbi/editor-ui';
 import {
   COMPONENT_CONTRACT_V1_VERSION,
   defineContractProps,
@@ -16,6 +12,7 @@ import {
   type ContractEnumOption,
   type ContractProp,
   type SchemaNode,
+  type ValidationIssue,
 } from '@shenbi/schema';
 import type { GatewayDocumentMeta } from '../types';
 import { getGatewayDefaultMeta } from '../types';
@@ -59,20 +56,20 @@ function enumOption(value: string | number, label: string): ContractEnumOption {
   return { value, label };
 }
 
-function buildMetaFieldErrors(diagnostics: EditorDiagnostic[]): Record<string, string> {
+function buildMetaFieldErrors(diagnostics: ValidationIssue[]): Record<string, string> {
   const next: Record<string, string> = {};
   for (const diagnostic of diagnostics) {
     if (diagnostic.level !== 'error') {
       continue;
     }
-    if (diagnostic.anchors?.nodeId) {
+    if (diagnostic.target?.nodeId) {
       continue;
     }
-    const fieldKey = diagnostic.anchors?.fieldKey;
+    const fieldKey = diagnostic.target?.fieldKey;
     if (!fieldKey || next[fieldKey]) {
       continue;
     }
-    next[fieldKey] = diagnostic.message;
+    next[fieldKey] = formatValidationIssue(diagnostic);
   }
   return next;
 }
@@ -280,16 +277,12 @@ export function GatewayDocumentConfigPanel({
         const rows = Array.isArray(payload) ? payload : (payload as { data?: unknown })?.data;
         if (!Array.isArray(rows)) throw new Error(gatewayText('meta.invalidModules'));
         if (active) {
-          const storageModuleIds = new Set(
-            ['_db', '_files', '_flow'].map((suffix) => backend.applicationId + suffix),
-          );
           const currentModules = rows.filter(
             (row) =>
               row &&
               row.applicationId === backend.applicationId &&
               typeof row.moduleId === 'string' &&
               row.moduleId.trim() &&
-              !storageModuleIds.has(row.moduleId) &&
               typeof row.moduleName === 'string' &&
               row.moduleName.trim(),
           );
@@ -319,7 +312,7 @@ export function GatewayDocumentConfigPanel({
     fileId ? (state.files[fileId]?.updatedAt ?? 0) : 0,
   );
   const diagnostics = useMemo(
-    () => (fileId ? getPresentedFileDiagnostics(fileId, 'api') : []),
+    () => (fileId ? useDiagnosticStore.getState().getFileDiagnostics(fileId) : []),
     [diagnosticsVersion, fileId],
   );
   const fieldErrors = useMemo(() => buildMetaFieldErrors(diagnostics), [diagnostics]);
@@ -356,7 +349,6 @@ export function GatewayDocumentConfigPanel({
           selectedNode={selectedNode}
           contract={contract}
           fieldErrors={fieldErrors}
-          showStaticDiagnostics={isDiagnosticPresentationEnabled('api')}
           onPatchProps={(patch) => onChange(normalizePatchedMeta(normalizedMeta, patch))}
           activeTab="props"
           showLogicSection={false}

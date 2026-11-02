@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateGatewayApiStaticDocument } from '@shenbi/schema';
+import { validateGateway } from '@shenbi/schema';
 import { createLocodeApiWriterSkeleton } from '../src/apiWriterSkeleton.js';
+import { parseLocodeApiWriterWorkOrder } from '../src/apiWriterWorkOrder.js';
 import { createApiWriterPilotWorkOrder } from '../../../test/fixtures/locode-api-writer-pilot.js';
 
 test('API skeleton binds reviewed identity, route and complete canonical contracts while leaving business work pending', () => {
@@ -38,7 +39,7 @@ test('API skeleton binds reviewed identity, route and complete canonical contrac
   );
   assert.deepEqual(result.api.edges, []);
   assert.deepEqual((result.api.nodes[1] as { config: unknown }).config, {});
-  assert.equal(validateGatewayApiStaticDocument(result.api).ok, false);
+  assert.ok(validateGateway(result.api).some((issue) => issue.code === 'gateway.nodeUnreachable'));
 });
 
 test('API skeleton maps all current request methods without inferring execution effect from HTTP method', () => {
@@ -89,7 +90,7 @@ test('API skeleton uses the supported object body root and leaves array or unres
   assert.equal(absent.pendingFields.includes('requestBodyRoot'), false);
 });
 
-test('API skeleton does not mutate the reviewed work order or share descriptor/graph references across calls', () => {
+test('API skeleton does not mutate the authoring input or share descriptor/graph references across calls', () => {
   const order = createApiWriterPilotWorkOrder();
   const original = structuredClone(order);
   const first = createLocodeApiWriterSkeleton(order);
@@ -104,18 +105,24 @@ test('API skeleton does not mutate the reviewed work order or share descriptor/g
   assert.equal(createLocodeApiWriterSkeleton(order).api.nodes.length, 2);
 });
 
-test('API skeleton rejects edit mode and malformed or unselected work orders instead of replacing existing graphs', () => {
-  assert.throws(
-    () => createLocodeApiWriterSkeleton(createApiWriterPilotWorkOrder('edit')),
-    /create mode/,
-  );
+test('reviewed API work orders reject incomplete baselines and malformed route declarations', () => {
   const order = createApiWriterPilotWorkOrder();
   for (const invalid of [
     { ...order, moduleId: '' },
-    { ...order, target: { ...order.target, path: '/../bad.api.json' } },
-    { ...order, nodeKinds: ['start', 'script'] },
+    { ...order, target: { ...order.target, mode: 'edit', base: { exists: true } } },
+    { ...order, generation: 'not-a-revision' },
     { ...order, request: { ...order.request, method: 'PATCH' } },
+    { ...order, request: { ...order.request, path: '/route?value=1' } },
   ]) {
-    assert.throws(() => createLocodeApiWriterSkeleton(invalid));
+    assert.throws(() => parseLocodeApiWriterWorkOrder(invalid));
   }
+});
+
+test('reviewed API work orders reject an ID that native storage cannot save', () => {
+  const order = createApiWriterPilotWorkOrder();
+  order.target.fileId = 'R05_mini_g4_1025_full_paged_merge';
+  assert.throws(() => parseLocodeApiWriterWorkOrder(order), /32/);
+  assert.equal(order.target.fileId.length, 33);
+  order.target.fileId = 'a'.repeat(32);
+  assert.equal(createLocodeApiWriterSkeleton(order).api.id, order.target.fileId);
 });

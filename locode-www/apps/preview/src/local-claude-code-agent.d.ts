@@ -19,7 +19,7 @@ declare module '@local/claude-code-agent-locode-bridge' {
     fileId: string;
     path: string;
     previousPath?: string | undefined;
-    fileType?: import('@shenbi/editor-core').FileType | undefined;
+    docType?: import('@shenbi/editor-core').DocType | undefined;
     content?: import('@shenbi/editor-core').FileContent | undefined;
   }
 

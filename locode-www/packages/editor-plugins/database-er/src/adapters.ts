@@ -19,7 +19,31 @@ import type {
   PhysicalDriftResult,
   PhysicalTableSnapshot,
   SchemaColumnSnapshot,
+  SchemaReadStatus,
 } from './types';
+
+function cloneReadQuality(snapshot: {
+  tableReadStatus?: Record<string, SchemaReadStatus>;
+  tableReadStatusByResource?: Record<string, Record<string, SchemaReadStatus>>;
+  readStatusByResource?: Record<string, SchemaReadStatus>;
+}) {
+  return {
+    ...(snapshot.tableReadStatus ? { tableReadStatus: { ...snapshot.tableReadStatus } } : {}),
+    ...(snapshot.readStatusByResource
+      ? { readStatusByResource: { ...snapshot.readStatusByResource } }
+      : {}),
+    ...(snapshot.tableReadStatusByResource
+      ? {
+          tableReadStatusByResource: Object.fromEntries(
+            Object.entries(snapshot.tableReadStatusByResource).map(([id, status]) => [
+              id,
+              { ...status },
+            ]),
+          ),
+        }
+      : {}),
+  };
+}
 
 function cloneSchemaColumn<T extends Pick<SchemaColumnSnapshot, 'raw' | 'reference'>>(
   column: T,
@@ -32,12 +56,19 @@ function cloneSchemaColumn<T extends Pick<SchemaColumnSnapshot, 'raw' | 'referen
 }
 
 export function cloneSchemaTable<
-  T extends { position: { x: number; y: number }; columns: SchemaColumnSnapshot[] },
+  T extends {
+    position: { x: number; y: number };
+    columns: SchemaColumnSnapshot[];
+    definitionIssues?: DraftTableSnapshot['definitionIssues'];
+  },
 >(table: T): T {
   return {
     ...table,
     position: { ...table.position },
     columns: table.columns.map(cloneSchemaColumn),
+    ...(table.definitionIssues
+      ? { definitionIssues: table.definitionIssues.map((issue) => ({ ...issue })) }
+      : {}),
   };
 }
 
@@ -55,6 +86,7 @@ function clonePhysicalColumnDriftState(column: PhysicalColumnDriftState): Physic
 export function cloneDraftDatabaseSnapshot(snapshot: DraftDatabaseSnapshot): DraftDatabaseSnapshot {
   return {
     ...snapshot,
+    ...cloneReadQuality(snapshot),
     tables: snapshot.tables.map(cloneSchemaTable),
   };
 }
@@ -64,6 +96,7 @@ export function cloneMetadataDatabaseSnapshot(
 ): MetadataDatabaseSnapshot {
   return {
     ...snapshot,
+    ...cloneReadQuality(snapshot),
     tables: snapshot.tables.map(cloneSchemaTable),
     ...(snapshot.relations
       ? { relations: snapshot.relations.map((relation) => cloneMetadataRelation(relation)) }
@@ -83,6 +116,7 @@ export function clonePhysicalDatabaseSnapshot(
 ): PhysicalDatabaseSnapshot {
   return {
     ...snapshot,
+    ...cloneReadQuality(snapshot),
     tables: snapshot.tables.map(cloneSchemaTable),
   };
 }
@@ -90,6 +124,29 @@ export function clonePhysicalDatabaseSnapshot(
 function clonePhysicalDriftResult(drift: PhysicalDriftResult): PhysicalDriftResult {
   return {
     ...drift,
+    ...(drift.physicalTableReadStatus
+      ? { physicalTableReadStatus: { ...drift.physicalTableReadStatus } }
+      : {}),
+    ...(drift.metadataTableReadStatus
+      ? { metadataTableReadStatus: { ...drift.metadataTableReadStatus } }
+      : {}),
+    ...(drift.readStatusByResource
+      ? {
+          readStatusByResource: Object.fromEntries(
+            Object.entries(drift.readStatusByResource).map(([id, status]) => [id, { ...status }]),
+          ),
+        }
+      : {}),
+    ...(drift.tableReadStatusByResource
+      ? {
+          tableReadStatusByResource: Object.fromEntries(
+            Object.entries(drift.tableReadStatusByResource).map(([id, status]) => [
+              id,
+              { physical: { ...status.physical }, metadata: { ...status.metadata } },
+            ]),
+          ),
+        }
+      : {}),
     tables: drift.tables.map((table) => ({
       ...table,
       ...(table.metadataTable
@@ -169,6 +226,10 @@ export function createEmptyPhysicalDatabaseSnapshot(input: {
 
 function createEmptyPhysicalDriftResult(): PhysicalDriftResult {
   return {
+    source: 'unverified',
+    readStatus: 'incomplete',
+    physicalReadStatus: 'incomplete',
+    metadataReadStatus: 'incomplete',
     tables: [],
     matchedCount: 0,
     metadataMissingCount: 0,

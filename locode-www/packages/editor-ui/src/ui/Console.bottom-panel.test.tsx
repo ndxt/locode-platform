@@ -15,7 +15,7 @@ describe('Console plugin tabs', () => {
       maximized: true,
       onMaximizedChange: maximize,
       onClose: close,
-      activeFile: { fileId: 'a', fileType: 'ontology' },
+      activeFile: { fileId: 'a', docType: 'ontology' },
       panelContext: { file: { id: 'a', type: 'ontology' } },
       tabs: [
         { id: 'fields', label: '设计', badgeCount: () => 3, render: () => <div>对象字段内容</div> },
@@ -43,35 +43,35 @@ describe('Console plugin tabs', () => {
     ['api', ['问题', '日志与状态', '调试', '文件资源', '版本管理']],
     ['flow', ['问题', '文件资源', '版本管理']],
     ['ontology', ['设计', '校验与发布', '文件资源', '版本管理']],
-    ['db', ['问题', '设计', '文件资源', '版本管理']],
-    ['md', ['文件资源', '版本管理']],
+    ['tableDesign', ['问题', '设计', '文件资源', '版本管理']],
+    ['requirement', ['文件资源', '版本管理']],
     ['document', ['文件资源', '版本管理']],
-  ])('shows the requested console tabs in order for %s files', (fileType, labels) => {
+  ])('shows the requested console tabs in order for %s files', (docType, labels) => {
     useExecutionStore.setState({ isRunning: false, lastResult: null });
     render(
       <Console
-        activeFile={{ fileId: 'a', fileType: fileType as string }}
+        activeFile={{ fileId: 'a', docType: docType as string }}
         tabs={[
           { id: 'file-version', label: '版本管理', order: 100, render: () => null },
           {
             id: 'database-design',
             label: '设计',
             order: 10,
-            fileTypes: ['db'],
+            docTypes: ['tableDesign'],
             render: () => null,
           },
           {
             id: 'ontology-review',
             label: '校验与发布',
             order: 20,
-            fileTypes: ['ontology'],
+            docTypes: ['ontology'],
             render: () => null,
           },
           {
             id: 'ontology-fields',
             label: '设计',
             order: 10,
-            fileTypes: ['ontology'],
+            docTypes: ['ontology'],
             render: () => null,
           },
         ]}
@@ -86,11 +86,11 @@ describe('Console plugin tabs', () => {
     useExecutionStore.setState({ isRunning: false, lastResult: null });
     const select = vi.fn();
     const { rerender } = render(
-      <Console activeFile={{ fileId: 'a', fileType: 'api' }} selectedTab="output" />,
+      <Console activeFile={{ fileId: 'a', docType: 'api' }} selectedTab="output" />,
     );
     rerender(
       <Console
-        activeFile={{ fileId: 'b', fileType: 'md' }}
+        activeFile={{ fileId: 'b', docType: 'requirement' }}
         selectedTab="output"
         onSelectTab={select}
         debugFocusTick={1}
@@ -108,7 +108,7 @@ describe('Console plugin tabs', () => {
     const select = vi.fn();
     render(
       <Console
-        activeFile={{ fileId: 'a', fileType: 'ontology' }}
+        activeFile={{ fileId: 'a', docType: 'ontology' }}
         selectedTab="problems"
         problemFocusTick={1}
         onSelectTab={select}
@@ -116,7 +116,7 @@ describe('Console plugin tabs', () => {
           {
             id: 'ontology-fields',
             label: '设计',
-            fileTypes: ['ontology'],
+            docTypes: ['ontology'],
             render: () => <div>对象字段内容</div>,
           },
         ]}
@@ -165,7 +165,7 @@ describe('Console plugin tabs', () => {
     const nextSelect = vi.fn();
     const { rerender } = render(
       <Console
-        activeFile={{ fileId: 'a', fileType: 'page' }}
+        activeFile={{ fileId: 'a', docType: 'page' }}
         onSelectTab={firstSelect}
         problemFocusTick={1}
         debugFocusTick={1}
@@ -174,7 +174,7 @@ describe('Console plugin tabs', () => {
     act(() => useExecutionStore.setState({ isRunning: true }));
     rerender(
       <Console
-        activeFile={{ fileId: 'b', fileType: 'page' }}
+        activeFile={{ fileId: 'b', docType: 'page' }}
         onSelectTab={nextSelect}
         selectedTab="resources"
         problemFocusTick={1}

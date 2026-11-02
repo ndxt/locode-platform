@@ -10,7 +10,7 @@ import type {
   AgentSubagentSquadSnapshot,
 } from './chatPanelTypes.js';
 
-const CONFIGURABLE_ROLES: AgentSubagentRole[] = ['explore', 'review', 'test', 'writer'];
+const CONFIGURABLE_ROLES: AgentSubagentRole[] = ['analyze', 'implement', 'verify'];
 const WAITING_STATES = new Set<AgentSubagentRunState>([
   'queued',
   'waiting_rate_limit',
@@ -204,6 +204,16 @@ export function AgentSquadDetails({
                     </label>
                   ))}
                 </div>
+                {snapshot.previousRoleModels &&
+                  Object.keys(snapshot.previousRoleModels).length > 0 && (
+                    <div className="agent-squad-activity">
+                      {t('subagent.squad.previousRoleModels', {
+                        choices: Object.entries(snapshot.previousRoleModels)
+                          .map(([role, model]) => `${role}: ${model}`)
+                          .join('; '),
+                      })}
+                    </div>
+                  )}
               </div>
             )}
             {runs.length === 0 ? (
@@ -510,12 +520,9 @@ function initials(name: string): string {
 
 function roleLabel(role: string, t: (key: string) => string): string {
   if (
-    role === 'explore' ||
-    role === 'review' ||
-    role === 'test' ||
-    role === 'writer' ||
-    role === 'plan' ||
-    role === 'general-purpose' ||
+    role === 'analyze' ||
+    role === 'implement' ||
+    role === 'verify' ||
     role === 'locode-page-writer'
   ) {
     return t(`subagent.roles.${role}`);

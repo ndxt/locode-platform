@@ -78,6 +78,5 @@ export function reconcileBatchDependencies(batch: BatchProgress, selected = batc
     item.verification = undefined;
     item.reviewed = false;
     if (item.status !== 'blocked' && item.status !== 'pending') item.status = 'in_progress';
-    batch.settled = false;
   }
 }

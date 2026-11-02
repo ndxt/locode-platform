@@ -4,7 +4,6 @@ import {
   MODEL_MALFORMED_TOOL_CALL_CODE,
   MODEL_PROVIDER_FAILED_CODE,
   MODEL_STREAM_INCOMPLETE_CODE,
-  TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   createClaudeCodeAgentRuntime,
   createMemoryStorageAdapter,
   createStructuredModelError,
@@ -522,15 +521,13 @@ test('Pi recovers once from malformed tool JSON before history or execution', as
     }
     if (model.requests.length === 2) {
       const recovery = request.messages.find(
-        (message) => message.metadata?.runtime === 'tool_input_recovery',
+        (message) => message.metadata?.runtime === 'tool_input_rejected',
       );
       assert.ok(recovery);
       assert.doesNotMatch(recovery.content, new RegExp(rawSentinel));
-      assert.deepEqual(
-        request.tools.map((tool) => tool.name),
-        ['Write'],
-      );
-      assert.equal(request.toolChoice, 'required');
+      assert.ok(request.tools.some((tool) => tool.name === 'Write'));
+      assert.ok(request.tools.some((tool) => tool.name === 'ContinueToolResult'));
+      assert.equal(request.toolChoice, undefined);
       return browserStreamEvents([
         { type: 'message_start', messageId: 'corrected-tool-input' },
         {
@@ -571,187 +568,6 @@ test('Pi recovers once from malformed tool JSON before history or execution', as
   await runtime.dispose();
 });
 
-test('Pi directs an oversized malformed tool payload to split the work', async () => {
-  const workspace = createMemoryWorkspaceAdapter();
-  const oversizedPayload = `{"value":"${'x'.repeat(17_000)}`;
-  let executions = 0;
-  const model = new ScriptedBrowserModel(async (request) => {
-    if (model.requests.length === 1) {
-      return browserStreamEvents([
-        { type: 'message_start', messageId: 'oversized-malformed' },
-        {
-          type: 'tool_use_delta',
-          index: 0,
-          toolUseId: 'oversized-malformed-call',
-          name: 'Write',
-          inputDelta: oversizedPayload,
-        },
-        { type: 'message_stop', stopReason: 'tool_calls' },
-      ]);
-    }
-    if (model.requests.length === 2) {
-      const recovery = request.messages.find(
-        (message) => message.metadata?.runtime === 'tool_input_recovery',
-      );
-      assert.ok(recovery);
-      assert.match(recovery.content, /split the work into several smaller tool calls/);
-      assert.match(recovery.content, new RegExp(`${oversizedPayload.length} characters`));
-      assert.equal(request.toolChoice, 'required');
-      return browserStreamEvents([
-        { type: 'message_start', messageId: 'oversized-corrected' },
-        {
-          type: 'tool_use_delta',
-          index: 0,
-          toolUseId: 'oversized-corrected-call',
-          name: 'Write',
-          inputDelta: '{"value":"small"}',
-        },
-        { type: 'message_stop', stopReason: 'tool_calls' },
-      ]);
-    }
-    return browserStreamEvents([
-      { type: 'message_start', messageId: 'oversized-done' },
-      { type: 'text_delta', text: 'done' },
-      { type: 'message_stop', stopReason: 'stop' },
-    ]);
-  });
-  const runtime = await createPiAgentRuntime({
-    toolRegistry: recordToolRegistry(() => {
-      executions += 1;
-    }),
-    adapters: {
-      model,
-      workspace,
-      permissions: browserAutoPermission(),
-      storage: createMemoryStorageAdapter(),
-    },
-  });
-  const session = await runtime.createSession({ cwd: workspace.cwd() });
-  const events = await collectBrowserEvents(session.send('record oversized input'));
-
-  assert.equal(executions, 1);
-  assert.equal(model.requests.length, 3);
-  assert.equal(events.filter((event) => event.type === 'tool_use_start').length, 1);
-  await runtime.dispose();
-});
-
-test('Pi grants a second directed recovery after repeated malformed tool JSON', async () => {
-  const workspace = createMemoryWorkspaceAdapter();
-  let executions = 0;
-  const model = new ScriptedBrowserModel(async (request) => {
-    if (model.requests.length <= 2) {
-      const recoveryCount = request.messages.filter(
-        (message) => message.metadata?.runtime === 'tool_input_recovery',
-      ).length;
-      if (model.requests.length === 2) {
-        assert.equal(recoveryCount, 1);
-        assert.match(
-          request.messages.filter(
-            (message) => message.metadata?.runtime === 'tool_input_recovery',
-          )[0].content,
-          /Directed retry 1\/2/,
-        );
-      }
-      return browserStreamEvents([
-        { type: 'message_start', messageId: `repeat-malformed-${model.requests.length}` },
-        {
-          type: 'tool_use_delta',
-          index: 0,
-          toolUseId: `repeat-malformed-call-${model.requests.length}`,
-          name: 'Write',
-          inputDelta: '{"value":',
-        },
-        { type: 'message_stop', stopReason: 'tool_calls' },
-      ]);
-    }
-    if (model.requests.length === 3) {
-      const recoveryMessages = request.messages.filter(
-        (message) => message.metadata?.runtime === 'tool_input_recovery',
-      );
-      assert.equal(recoveryMessages.length, 2);
-      assert.match(recoveryMessages[1].content, /Directed retry 2\/2/);
-      return browserStreamEvents([
-        { type: 'message_start', messageId: 'repeat-corrected' },
-        {
-          type: 'tool_use_delta',
-          index: 0,
-          toolUseId: 'repeat-corrected-call',
-          name: 'Write',
-          inputDelta: '{"value":"accepted"}',
-        },
-        { type: 'message_stop', stopReason: 'tool_calls' },
-      ]);
-    }
-    return browserStreamEvents([
-      { type: 'message_start', messageId: 'repeat-done' },
-      { type: 'text_delta', text: 'done' },
-      { type: 'message_stop', stopReason: 'stop' },
-    ]);
-  });
-  const runtime = await createPiAgentRuntime({
-    toolRegistry: recordToolRegistry(() => {
-      executions += 1;
-    }),
-    adapters: {
-      model,
-      workspace,
-      permissions: browserAutoPermission(),
-      storage: createMemoryStorageAdapter(),
-    },
-  });
-  const session = await runtime.createSession({ cwd: workspace.cwd() });
-  const events = await collectBrowserEvents(session.send('record repeated malformed input'));
-
-  assert.equal(executions, 1);
-  assert.equal(model.requests.length, 4);
-  assert.equal(events.filter((event) => event.type === 'tool_use_start').length, 1);
-  assert.equal(
-    events.some((event) => event.type === 'runtime_error'),
-    false,
-  );
-  await runtime.dispose();
-});
-
-test('Pi still stops after the second malformed recovery fails', async () => {
-  const workspace = createMemoryWorkspaceAdapter();
-  let executions = 0;
-  const model = new ScriptedBrowserModel(async () =>
-    browserStreamEvents([
-      { type: 'message_start', messageId: `exhaust-malformed-${model.requests.length}` },
-      {
-        type: 'tool_use_delta',
-        index: 0,
-        toolUseId: `exhaust-malformed-call-${model.requests.length}`,
-        name: 'Write',
-        inputDelta: '{"value":',
-      },
-      { type: 'message_stop', stopReason: 'tool_calls' },
-    ]),
-  );
-  const runtime = await createPiAgentRuntime({
-    toolRegistry: recordToolRegistry(() => {
-      executions += 1;
-    }),
-    adapters: {
-      model,
-      workspace,
-      permissions: browserAutoPermission(),
-      storage: createMemoryStorageAdapter(),
-    },
-  });
-  const session = await runtime.createSession({ cwd: workspace.cwd() });
-  const events = await collectBrowserEvents(session.send('record always malformed'));
-  const runtimeError = events.find((event) => event.type === 'runtime_error');
-
-  assert.equal(executions, 0);
-  assert.equal(model.requests.length, 3);
-  assert.equal(
-    runtimeError?.type === 'runtime_error' ? runtimeError.code : undefined,
-    TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
-  );
-  await runtime.dispose();
-});
-
 test('Pi recovers once from an adapter-level malformed tool error', async () => {
   const workspace = createMemoryWorkspaceAdapter();
   let executions = 0;
@@ -771,13 +587,11 @@ test('Pi recovers once from an adapter-level malformed tool error', async () => 
     }
     if (model.requests.length === 2) {
       assert.ok(
-        request.messages.some((message) => message.metadata?.runtime === 'tool_input_recovery'),
+        request.messages.some((message) => message.metadata?.runtime === 'tool_input_rejected'),
       );
-      assert.deepEqual(
-        request.tools.map((tool) => tool.name),
-        ['Write'],
-      );
-      assert.equal(request.toolChoice, 'required');
+      assert.ok(request.tools.some((tool) => tool.name === 'Write'));
+      assert.ok(request.tools.some((tool) => tool.name === 'ContinueToolResult'));
+      assert.equal(request.toolChoice, undefined);
       return browserStreamEvents([
         { type: 'message_start', messageId: 'adapter-malformed-corrected' },
         {
@@ -813,99 +627,6 @@ test('Pi recovers once from an adapter-level malformed tool error', async () => 
   assert.equal(executions, 1);
   assert.equal(model.requests.length, 3);
   assert.equal(events.filter((event) => event.type === 'tool_use_start').length, 1);
-  await runtime.dispose();
-});
-
-test('Pi does not guess a recovery tool for an adapter error without stable identity', async () => {
-  const workspace = createMemoryWorkspaceAdapter();
-  let executions = 0;
-  const model = new ScriptedBrowserModel(async () => {
-    const error = createStructuredModelError({
-      code: MODEL_MALFORMED_TOOL_CALL_CODE,
-      message: 'Provider rejected malformed tool arguments without identifying the tool.',
-      source: 'protocol',
-      retryable: true,
-    });
-    return browserStreamEvents([
-      { type: 'message_start', messageId: 'adapter-malformed-tool-without-identity' },
-      { type: 'error', error },
-    ]);
-  });
-  const runtime = await createPiAgentRuntime({
-    toolRegistry: recordToolRegistry(() => {
-      executions += 1;
-    }),
-    adapters: {
-      model,
-      workspace,
-      permissions: browserAutoPermission(),
-      storage: createMemoryStorageAdapter(),
-    },
-  });
-  const session = await runtime.createSession({ cwd: workspace.cwd() });
-  const events = await collectBrowserEvents(session.send('do not guess a tool'));
-
-  assert.equal(model.requests.length, 1);
-  assert.equal(executions, 0);
-  assert.equal(
-    events.some(
-      (event) => event.type === 'runtime_error' && event.code === MODEL_MALFORMED_TOOL_CALL_CODE,
-    ),
-    true,
-  );
-  assert.equal(
-    (await session.getMessages()).some(
-      (message) => message.metadata?.runtime === 'tool_input_recovery',
-    ),
-    false,
-  );
-  await runtime.dispose();
-});
-
-test('Pi stops after a second schema-invalid _raw tool call without executing it', async () => {
-  const workspace = createMemoryWorkspaceAdapter();
-  const rawSentinel = 'SCHEMA_RAW_PAYLOAD_MUST_NOT_PERSIST';
-  let executions = 0;
-  const model = new ScriptedBrowserModel(async () =>
-    browserStreamEvents([
-      { type: 'message_start', messageId: `raw-tool-${model.requests.length}` },
-      {
-        type: 'tool_use_delta',
-        index: 0,
-        toolUseId: `record-raw-${model.requests.length}`,
-        name: 'Write',
-        inputDelta: JSON.stringify({ _raw: rawSentinel }),
-      },
-      { type: 'message_stop', stopReason: 'tool_calls' },
-    ]),
-  );
-  const runtime = await createPiAgentRuntime({
-    toolRegistry: recordToolRegistry(() => {
-      executions += 1;
-    }),
-    adapters: {
-      model,
-      workspace,
-      permissions: browserAutoPermission(),
-      storage: createMemoryStorageAdapter(),
-    },
-  });
-  const session = await runtime.createSession({ cwd: workspace.cwd() });
-  const events = await collectBrowserEvents(session.send('record invalid input'));
-  const runtimeError = events.find((event) => event.type === 'runtime_error');
-
-  assert.equal(executions, 0);
-  assert.equal(model.requests.length, 2);
-  assert.equal(
-    runtimeError?.type === 'runtime_error' ? runtimeError.code : undefined,
-    TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
-  );
-  assert.equal(
-    events.some((event) => event.type === 'tool_use_start'),
-    false,
-  );
-  assert.doesNotMatch(JSON.stringify(events), new RegExp(rawSentinel));
-  assert.doesNotMatch(JSON.stringify(await session.getMessages()), new RegExp(rawSentinel));
   await runtime.dispose();
 });
 
@@ -1122,7 +843,7 @@ test('Pi returns a trusted schema error to the normal loop after a directed JSON
   let executions = 0;
   const model = new ScriptedBrowserModel(async (request) => {
     const turn = model.requests.length;
-    if (turn === 2) assert.equal(request.toolChoice, 'required');
+    if (turn === 2) assert.equal(request.toolChoice, undefined);
     if (turn === 3) {
       assert.notEqual(request.toolChoice, 'required');
       assert.ok(
@@ -1339,7 +1060,7 @@ test('Pi preserves a completed write and updates the existing ER after rejecting
     );
     assert.equal(
       (await session.getMessages()).some(
-        (message) => message.metadata?.runtime === 'tool_input_recovery',
+        (message) => message.metadata?.runtime === 'tool_input_rejected',
       ),
       false,
     );
@@ -1384,94 +1105,13 @@ test('Pi uses the existing loop guard when ordinary schema errors never make pro
     );
     assert.equal(
       (await session.getMessages()).some(
-        (message) => message.metadata?.runtime === 'tool_input_recovery',
+        (message) => message.metadata?.runtime === 'tool_input_rejected',
       ),
       false,
     );
   } finally {
     await runtime.dispose();
   }
-});
-
-test('Pi gives a later independent invalid call its own directed recovery attempt', async () => {
-  const workspace = createMemoryWorkspaceAdapter();
-  const rawSentinel = 'INTERLEAVED_RAW_PAYLOAD_MUST_NOT_PERSIST';
-  let executions = 0;
-  const model = new ScriptedBrowserModel(async (request) => {
-    if (model.requests.length === 1 || model.requests.length === 3) {
-      return browserStreamEvents([
-        { type: 'message_start', messageId: `invalid-write-${model.requests.length}` },
-        {
-          type: 'tool_use_delta',
-          index: 0,
-          toolUseId: `invalid-write-call-${model.requests.length}`,
-          name: 'Write',
-          inputDelta: JSON.stringify({ _raw: rawSentinel }),
-        },
-        { type: 'message_stop', stopReason: 'tool_calls' },
-      ]);
-    }
-    if (model.requests.length === 2 || model.requests.length === 4) {
-      const recoveryMessages = request.messages.filter(
-        (message) => message.metadata?.runtime === 'tool_input_recovery',
-      );
-      assert.equal(recoveryMessages.length, model.requests.length === 2 ? 1 : 2);
-      assert.deepEqual(
-        request.tools.map((tool) => tool.name),
-        ['Write'],
-      );
-      assert.equal(request.toolChoice, 'required');
-      if (recoveryMessages.length === 2) {
-        assert.notEqual(
-          recoveryMessages[0]?.metadata?.recoveryGroupId,
-          recoveryMessages[1]?.metadata?.recoveryGroupId,
-        );
-      }
-      return browserStreamEvents([
-        { type: 'message_start', messageId: `valid-write-${model.requests.length}` },
-        {
-          type: 'tool_use_delta',
-          index: 0,
-          toolUseId: `valid-write-call-${model.requests.length}`,
-          name: 'Write',
-          inputDelta: JSON.stringify({ value: `accepted-${model.requests.length}` }),
-        },
-        { type: 'message_stop', stopReason: 'tool_calls' },
-      ]);
-    }
-    return browserStreamEvents([
-      { type: 'message_start', messageId: 'independent-recoveries-done' },
-      { type: 'text_delta', text: 'done' },
-      { type: 'message_stop', stopReason: 'stop' },
-    ]);
-  });
-  const runtime = await createPiAgentRuntime({
-    toolRegistry: recordToolRegistry(() => {
-      executions += 1;
-    }),
-    adapters: {
-      model,
-      workspace,
-      permissions: browserAutoPermission(),
-      storage: createMemoryStorageAdapter(),
-    },
-  });
-  const session = await runtime.createSession({ cwd: workspace.cwd() });
-  const events = await collectBrowserEvents(session.send('interleave invalid and valid tools'));
-
-  assert.equal(model.requests.length, 5);
-  assert.equal(executions, 2);
-  assert.equal(
-    events.some((event) => event.type === 'runtime_error'),
-    false,
-  );
-  assert.deepEqual(
-    events.filter((event) => event.type === 'tool_use_start').map((event) => event.toolName),
-    ['Write', 'Write'],
-  );
-  assert.doesNotMatch(JSON.stringify(events), new RegExp(rawSentinel));
-  assert.doesNotMatch(JSON.stringify(await session.getMessages()), new RegExp(rawSentinel));
-  await runtime.dispose();
 });
 
 test('Pi retries a length-truncated tool turn without exposing a tool card', async () => {
@@ -1594,7 +1234,7 @@ test('Pi keeps output-token recovery independent from tool-input recovery', asyn
       ]);
     }
     if (model.requests.length === 2) {
-      assert.equal(request.toolChoice, 'required');
+      assert.equal(request.toolChoice, undefined);
       return browserStreamEvents([
         { type: 'message_start', messageId: 'independent-valid-tool' },
         {
@@ -1793,56 +1433,6 @@ test('Pi executes a delta plus terminal snapshot tool call exactly once', async 
   assert.equal(executions, 1);
   assert.equal(events.filter((event) => event.type === 'tool_use_start').length, 1);
   assert.equal(model.requests.length, 2);
-  await runtime.dispose();
-});
-
-test('Pi does not retry a malformed tool stream whose tool identity is missing', async () => {
-  const workspace = createMemoryWorkspaceAdapter();
-  const model = new ScriptedBrowserModel(async () =>
-    browserStreamEvents([
-      { type: 'message_start', messageId: 'malformed-tool-stream' },
-      {
-        type: 'tool_use_delta',
-        index: 0,
-        toolUseId: 'missing-tool-name',
-        inputDelta: '{"pattern":"**/*.page.json"}',
-      },
-      { type: 'message_stop', stopReason: 'tool_calls' },
-    ]),
-  );
-  const runtime = await createPiAgentRuntime({
-    adapters: {
-      model,
-      workspace,
-      permissions: browserAutoPermission(),
-      storage: createMemoryStorageAdapter(),
-    },
-  });
-  const session = await runtime.createSession({
-    cwd: workspace.cwd(),
-    sessionId: 'pi_malformed_tool_stream',
-  });
-  const events = await collectBrowserEvents(session.send('list files'));
-
-  assert.equal(model.requests.length, 1);
-  assert.equal(
-    events.some((event) => event.type === 'tool_use_start'),
-    false,
-  );
-  assert.equal(
-    events.some((event) => event.type === 'tool_result'),
-    false,
-  );
-  assert.equal(
-    events.some(
-      (event) => event.type === 'runtime_error' && event.code === 'PI_MALFORMED_TOOL_CALL',
-    ),
-    true,
-  );
-  assert.equal(
-    events.some((event) => event.type === 'result' && event.isError),
-    true,
-  );
   await runtime.dispose();
 });
 
@@ -2089,10 +1679,8 @@ test('Pi loads the real schema and retries an exact registered tool called befor
       ]);
     }
     if (model.requests.length === 2) {
-      assert.deepEqual(
-        request.tools.map((tool) => tool.name),
-        [hiddenTool.name],
-      );
+      assert.ok(request.tools.some((tool) => tool.name === hiddenTool.name));
+      assert.ok(request.tools.some((tool) => tool.name === 'ToolSearch'));
       return browserStreamEvents([
         { type: 'message_start', messageId: 'recovered-hidden-call' },
         {
@@ -3183,7 +2771,7 @@ test('Pi runs a typed sub-agent with isolated context and exposes session contro
       assert.equal(request.messages.length, 1);
       assert.equal(request.metadata.priority, 'subagent');
       assert.equal(request.model, 'main-model');
-      assert.match(request.system, /read-only exploration sub-agent/);
+      assert.match(request.system, /analysis sub-agent/);
       const contextPack = JSON.parse(request.messages[0]!.content) as {
         referencedPaths?: string[];
         contextSummary?: string;
@@ -3213,7 +2801,7 @@ test('Pi runs a typed sub-agent with isolated context and exposes session contro
           toolUseId: 'pi-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'explore',
+            subagent_type: 'analyze',
             description: 'inspect value',
             prompt: 'Inspect src/value.ts and report the exported value.',
             model: 'unknown-cross-provider-model',
@@ -3280,140 +2868,6 @@ test('Pi runs a typed sub-agent with isolated context and exposes session contro
   await runtime.dispose();
 });
 
-test('Pi stops a Locode page writer before turn 6 while rereading repeated resources', async () => {
-  const workspace = createMemoryWorkspaceAdapter();
-  let foregroundTurns = 0;
-  let childTurns = 0;
-  let resourceLoads = 0;
-  const model = new ScriptedBrowserModel(async (request) => {
-    if (request.metadata?.subagent === true) {
-      childTurns += 1;
-      return browserStreamEvents([
-        { type: 'message_start', messageId: `pi-page-child-${childTurns}` },
-        {
-          type: 'tool_use_delta',
-          index: 0,
-          toolUseId: `pi-page-resource-${childTurns}`,
-          name: 'ReadSkillResource',
-          inputDelta: '{"uri":"skill://locode/page"}',
-        },
-        {
-          type: 'message_stop',
-          stopReason: 'tool_calls',
-          usage: { input_tokens: 10, cache_read_input_tokens: 4, output_tokens: 1 },
-        },
-      ]);
-    }
-    foregroundTurns += 1;
-    if (foregroundTurns === 1) {
-      return browserStreamEvents([
-        { type: 'message_start', messageId: 'pi-page-parent-delegate' },
-        {
-          type: 'tool_use_delta',
-          index: 0,
-          toolUseId: 'pi-page-agent',
-          name: 'Agent',
-          inputDelta: JSON.stringify({
-            subagent_type: 'locode-page-writer',
-            description: 'generate page',
-            prompt: 'Generate pages/dashboard.page.json.',
-            access: 'write',
-            write_scopes: ['pages/dashboard.page.json'],
-          }),
-        },
-        { type: 'message_stop', stopReason: 'tool_calls' },
-      ]);
-    }
-    return browserStreamEvents([
-      { type: 'message_start', messageId: 'pi-page-parent-done' },
-      { type: 'text_delta', text: 'page writer stopped safely' },
-      { type: 'message_stop', stopReason: 'stop' },
-    ]);
-  });
-  const runtime = await createPiAgentRuntime({
-    subagents: { enabled: true },
-    skillResources: {
-      async listResources() {
-        return [{ uri: 'skill://locode/page' }];
-      },
-      async readResource(uri) {
-        resourceLoads += 1;
-        return { uri, resource: 'compact page guidance' };
-      },
-    },
-    adapters: {
-      model,
-      workspace,
-      permissions: browserAutoPermission(),
-      storage: createMemoryStorageAdapter(),
-      agents: {
-        async listAgents() {
-          return [
-            {
-              name: 'locode-page-writer',
-              description: 'Generate one Locode page.',
-              prompt: 'Write one page, then validate and diff it.',
-              tools: ['ReadSkillResource', 'Write'],
-              source: 'managed',
-              access: 'write',
-              maxTurns: 10,
-              maxRunMs: 360_000,
-              resourceReadLimit: 8,
-              firstWriteReminderTurn: 4,
-              stallWithoutWriteTurn: 6,
-            },
-          ];
-        },
-      },
-    },
-  });
-  const session = await runtime.createSession({ cwd: workspace.cwd() });
-  const events = await collectBrowserEvents(session.send('delegate a page'));
-  const [run] = session.listSubagents();
-
-  assert.equal(childTurns, 5, JSON.stringify({ run, events }, null, 2));
-  assert.equal(resourceLoads, 5);
-  assert.equal(run?.state, 'incomplete');
-  assert.equal(run?.result?.errorCode, 'AGENT_STALLED_BEFORE_WRITE');
-  assert.deepEqual(run?.result?.metrics, {
-    turns: 6,
-    modelRequests: 5,
-    modelDurationMs: run?.result?.metrics?.modelDurationMs,
-    resourceReads: 5,
-    uniqueResourceReads: 1,
-    duplicateResourceReads: 4,
-    contextPackResources: 0,
-    contextLoads: 0,
-    writeCalls: 0,
-    editCalls: 0,
-    submitAttempts: 0,
-    submitRejected: 0,
-    submitSucceeded: 0,
-    schemaIssueCount: 0,
-    validateCalls: 0,
-    validateSucceeded: 0,
-    diffCalls: 0,
-    diffSucceeded: 0,
-    permissionWaitCount: 0,
-    permissionWaitMs: 0,
-    phase: 'loading_context',
-  });
-  assert.equal(run?.result?.usage?.inputTokens, 50);
-  assert.equal(run?.result?.usage?.inputCacheTokens, 20);
-  assert.equal(run?.result?.usage?.outputTokens, 5);
-  assert.match(run?.result?.summary ?? '', /未发生文件写入/);
-  assert.equal(
-    events.some(
-      (event) =>
-        event.type === 'subagent_result' &&
-        event.isError === false &&
-        event.result.includes('未发生文件写入'),
-    ),
-    true,
-  );
-  await runtime.dispose();
-});
-
 for (const scenario of [
   {
     name: 'retries a failed resource read successfully',
@@ -3424,7 +2878,7 @@ for (const scenario of [
     versions: ['version A', 'version B', 'version A'],
   },
 ]) {
-  test(`Pi ${scenario.name} while enforcing the distinct-resource budget`, async () => {
+  test(`Pi ${scenario.name} without an arbitrary distinct-resource quota`, async () => {
     const workspace = createMemoryWorkspaceAdapter();
     const uri = 'skill://sample/references/rules.md';
     const otherUri = 'skill://sample/references/other.md';
@@ -3434,7 +2888,7 @@ for (const scenario of [
       ...scenario.versions.map((value) =>
         value instanceof Error ? `Skill resource read failed: ${value.message}` : value,
       ),
-      'Resource read budget exhausted (1 distinct resources). Write the target file now.',
+      lastBody,
       lastBody,
     ];
     let foregroundTurns = 0;
@@ -3449,8 +2903,7 @@ for (const scenario of [
           assert.equal(previous?.content, expectedBodies[childTurns - 2]);
           assert.equal(
             previous?.metadata?.isError,
-            previous?.content.startsWith('Resource read budget') ||
-              previous?.content.startsWith('Skill resource read failed'),
+            previous?.content.startsWith('Skill resource read failed'),
           );
         }
         if (childTurns <= readUris.length) {
@@ -3519,7 +2972,6 @@ for (const scenario of [
                 access: 'read',
                 source: 'managed',
                 maxTurns: 10,
-                resourceReadLimit: 1,
               },
             ];
           },
@@ -3531,10 +2983,10 @@ for (const scenario of [
       await collectBrowserEvents(session.send('delegate reference reads'));
       const [run] = session.listSubagents();
       assert.equal(run?.state, 'completed', JSON.stringify(run?.result));
-      assert.deepEqual(providerUris, Array(scenario.versions.length + 1).fill(uri));
+      assert.deepEqual(providerUris, readUris);
       assert.equal(run?.result?.metrics?.resourceReads, readUris.length);
-      assert.equal(run?.result?.metrics?.uniqueResourceReads, 1);
-      assert.equal(run?.result?.metrics?.duplicateResourceReads, scenario.versions.length);
+      assert.equal(run?.result?.metrics?.uniqueResourceReads, 2);
+      assert.equal(run?.result?.metrics?.duplicateResourceReads, readUris.length - 2);
       const transcript = await session.readSubagentTranscript(run!.agentId);
       assert.deepEqual(
         transcript
@@ -3600,7 +3052,7 @@ test('Pi checkpoints a child assistant and tool batch before the next model turn
           toolUseId: 'checkpoint-parent-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'explore',
+            subagent_type: 'analyze',
             description: 'checkpoint child progress',
             prompt: 'Read src/value.ts, then continue inspecting until canceled.',
             access: 'read',
@@ -3688,7 +3140,7 @@ test('Pi child checkpoint storage failures are traced without failing the parent
           toolUseId: 'checkpoint-failure-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'explore',
+            subagent_type: 'analyze',
             description: 'survive checkpoint failure',
             prompt: 'Return a concise result.',
             access: 'read',
@@ -3765,7 +3217,7 @@ test('Pi falls back when a configured role model is outside the provider model a
           toolUseId: 'pi-role-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'explore',
+            subagent_type: 'analyze',
             description: 'test role fallback',
             prompt: 'Inspect with the configured role model.',
             access: 'read',
@@ -3784,7 +3236,7 @@ test('Pi falls back when a configured role model is outside the provider model a
     subagents: {
       enabled: true,
       availableModels: ['main-model'],
-      roleModels: { explore: 'unavailable-role-model' },
+      roleModels: { analyze: 'unavailable-role-model' },
     },
     adapters: {
       model,
@@ -3844,7 +3296,7 @@ test('Claude runs the same typed sub-agent protocol and session controls', async
           toolUseId: 'claude-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'explore',
+            subagent_type: 'analyze',
             description: 'inspect value',
             prompt: 'Inspect src/value.ts and report the exported value.',
             access: 'read',
@@ -3930,7 +3382,7 @@ test('Pi cancels only the failed root background child and rejects its permissio
           toolUseId: 'pi-orphan-parent-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'writer',
+            subagent_type: 'implement',
             description: 'wait for scoped write',
             prompt: 'Write src/orphan.txt after permission.',
             access: 'write',
@@ -4050,7 +3502,7 @@ test('Claude cancels a failed root background child and clears its permission wa
           toolUseId: 'claude-orphan-parent-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'writer',
+            subagent_type: 'implement',
             description: 'wait for scoped write',
             prompt: 'Write src/orphan.txt after permission.',
             access: 'write',
@@ -4198,7 +3650,7 @@ test('Pi child file-state cache is isolated from the parent read-before-write ca
           toolUseId: 'parent-writer-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'writer',
+            subagent_type: 'implement',
             description: 'attempt scoped edit',
             prompt: 'Change value to 2 without reading the file first.',
             access: 'write',
@@ -4271,7 +3723,7 @@ test('Pi completion barrier cancels a timed-out background child and injects one
           toolUseId: 'background-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'explore',
+            subagent_type: 'analyze',
             description: 'slow background inspection',
             prompt: 'Inspect slowly.',
             access: 'read',
@@ -4376,7 +3828,7 @@ test('Claude hides a preliminary background answer and only presents the synthes
           toolUseId: 'claude-background-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'explore',
+            subagent_type: 'analyze',
             description: 'background inspection',
             prompt: 'Inspect in the background.',
             access: 'read',
@@ -4629,7 +4081,7 @@ for (const engine of ['pi', 'claude'] as const) {
             toolUseId: `${engine}-conflict-agent`,
             name: 'Agent',
             inputDelta: JSON.stringify({
-              subagent_type: 'writer',
+              subagent_type: 'implement',
               description: 'attempt conflicting write',
               prompt: 'Create src/conflict.ts once.',
               access: 'write',
@@ -4733,7 +4185,7 @@ for (const engine of ['pi', 'claude'] as const) {
             toolUseId: `${engine}-failed-child-agent`,
             name: 'Agent',
             inputDelta: JSON.stringify({
-              subagent_type: 'explore',
+              subagent_type: 'analyze',
               description: 'observe provider failure',
               prompt: 'Report after the provider responds.',
               access: 'read',
@@ -4820,7 +4272,7 @@ test('Claude iterator return cancels the current root background child before cl
         toolUseId: 'claude-return-parent-agent',
         name: 'Agent',
         inputDelta: JSON.stringify({
-          subagent_type: 'explore',
+          subagent_type: 'analyze',
           description: 'wait until consumer closes',
           prompt: 'Wait until canceled.',
           access: 'read',
@@ -4911,7 +4363,7 @@ test('Pi writer detects a file created while permission is pending and never ove
           toolUseId: 'permission-race-agent',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'writer',
+            subagent_type: 'implement',
             description: 'permission race write',
             prompt: 'Create src/race.ts once.',
             access: 'write',
@@ -4978,7 +4430,7 @@ test('Pi child role prompt, todo state, and plan permission mode are isolated fr
   const model = new ScriptedBrowserModel(async (request) => {
     if (request.metadata?.subagent === true) {
       childTurns += 1;
-      assert.match(request.system, /read-only general research and debugging sub-agent/);
+      assert.match(request.system, /analysis sub-agent/);
       if (childTurns === 1) {
         assert.doesNotMatch(request.system, /Plan mode is active/);
         return browserStreamEvents([
@@ -5025,7 +4477,7 @@ test('Pi child role prompt, todo state, and plan permission mode are isolated fr
           toolUseId: 'isolated-state-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'general-purpose',
+            subagent_type: 'analyze',
             description: 'mutate isolated child state',
             prompt: 'Set a todo and enter plan mode, then finish.',
             access: 'read',
@@ -5127,7 +4579,7 @@ test('Pi classifies a child permission lease timeout as incomplete in its termin
           toolUseId: 'pi-permission-timeout-agent',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'writer',
+            subagent_type: 'implement',
             description: 'wait for write permission',
             prompt: 'Write pending.txt.',
             access: 'write',

@@ -1,10 +1,10 @@
 # 本体定义、存储与发布
 
-所属领域：ontology。状态：当前实现与契约。更新日期：2026-10-23。
+所属领域：ontology。状态：当前实现与契约。更新日期：2026-10-28。
 
 ## 1. 总览
 
-设计目标（2026-09-29 用户确认）：本体存储以 AI/Agent 消费为第一目标。表结构与服务能力围绕 Agent 上下文、生成与影响评估设计，人工界面其次；无消费者的派生存储一律不保留。
+本体仅是 ShenBi Agent 的结构化需求输入和辅助记账。模型正文的角色、策略、敏感标记、字段类型及实现关联不成为应用访问控制或工件生成约束；不完整、未评审不阻断保存、Agent 输入及内容交换。真实资源身份、权限、JSON 语法和并发保护仍执行。
 
 | 存储对象           | 载体                                           | 生命周期                                                 |
 | ------------------ | ---------------------------------------------- | -------------------------------------------------------- |
@@ -26,24 +26,24 @@
 - OntologyDraftStore 为存储/评审合并当前应用、模块下未删除的 ontology 文档；正文规则在共享 TypeScript 模块中先检查各源再合并检查跨组引用。分组不是候选隔离机制。
 - 合并以默认文件为基底，按分组 key 排序追加 objects/links/actions/policies/lifecycles/functions/projections。策略可在当前分组文件创建，重复 ID 报错，不覆盖；groups/valueTypes 仍由默认文件维护。策略没有 group 字段，归属从 workspace 文档索引和 x-ontology-group 读取。
 - 分组 policies 参与合并，已声明的 policies.object 仍校验引用；同一策略可关联不同对象的动作，产生待复核警告，不授予执行权限。
-- ontoCandidate 独立保存 candidateId、revision、内容 hash、来源、评审及历史，只有经确认后才用于模型或生成。列表在数据库限定应用/模块/类型和删除状态，按 DOC_NAME、DOC_ID 稳定分页，只读取当前页正文并返回摘要字段。
-- 文件保存走 workspace 内容修订检查；领域 API 走 OntologyDocumentStore，按 workspace、模块、文档的顺序加锁。正文与 workspace 同一事务更新，修改正文会推进修订并使过期批准失效。内部 workspace 提交继承同事务项目门禁已验证的原 generation（包括 `0`），无有效 scope 时拒绝；不得重新读取当前代数填充旧任务。
+- ontoCandidate 独立保存 candidateId、revision、内容 hash、来源、评审及历史，候选可作为未确认的辅助需求输入；显式接受写入模型仍执行真实文件身份、用户权限和修订 CAS，不把 inferred 自动升级为 verified。列表在数据库限定应用/模块/类型和删除状态，按 DOC_NAME、DOC_ID 稳定分页，只读取当前页正文并返回摘要字段。
+- 文件保存走 workspace 内容修订检查；领域 API 走 OntologyDocumentStore，按 workspace、模块、文档的顺序加锁。正文与 workspace 同一事务更新，baseVersion 与当前修订不符仍拒绝；技术修订和状态由服务端维护，其余 JSON（含辅助评审、历史、未知字段和空值）保留。内部提交继承原 generation（包括 `0`），不得为旧任务读取新代数。正文 scope 不为文档补造或改变原生应用/模块身份。
 - 来源和需求引用使用真实工件 ID 与版本/hash；正文、workspace、发布快照不代替 Git 实际提交。
 
-workspace snapshot、changes 与写入回执复用原清单元数据，将 `F_APPLICATION_DOCUMENT.MODULE_ID` 投影为 `remoteModuleId`，不为模块归属加载所有正文。字符串（含空串）表示已观察到的原生归属，字段缺省表示尚未取得该信息；分组正文可以不重复声明 scope。编辑器与 ShenBi 据此限定同模块来源，不能根据目录或未知 scope 混入其他模块。该字段不授予权限，后端仍以原生文档身份和 scope 核对权限，忽略客户端伪造的归属值。
+workspace snapshot、changes 与写入回执将真实 `F_APPLICATION_DOCUMENT.MODULE_ID` 投影为 `remoteModuleId`。编辑器据此选择同模块源文件，正文 scope 不参与授权或替代缺失的原生身份；未登记文件可单独检查，但不能据此提交模块管理写入。权限始终根据真实文档、应用、模块和当前用户检查。
 
 ## 3. 发布快照
 
 F_ONTOLOGY_DEFINE 的主键为 ONTOLOGY_ID、VERSION。存储 ID 由租户、应用、模块、语义 slug 使用 SHA-256 派生，规则见 OntologyIdentity；JSON 内 ontologyId 保留模块内的语义 slug。
 
-发布前界面要求当前共享正文报告无 error；后端独立核对原生存储范围、权限、草稿修订与有效评审/hash，不重复执行正文规则。快照及依赖写入同一事务，版本通过作用域锁串行分配，失败不留下部分结果。最新版本在数据库选取最大 published 版本，历史查询才读取全部指定版本。
+专用本体发布不要求先技术检查或设计评审。它仍要求已保存内容、原生应用/模块开发权限、正确用户、项目 generation 和真实存储身份；语义 ontologyId 用于该专用快照的身份派生，缺失可继续保存和交给 Agent，需发布该快照时再明确填写。快照与辅助依赖索引同事务写入，版本通过作用域锁串行分配，失败不留下部分结果。
 
 准确 DDL 维护在 [p10_create_f_ontology.sql](../../../locode-background-apis/deploy/sql/p10_create_f_ontology.sql)，并同步完整建库与后端测试 schema；本文不复制一套容易过期的建表语句。
 
 发布触发与历史版本（2026-09-29 核实，同日接入前端）：
 
-- 发布入口：编辑器设计评审后调用 `POST /app/ontology/publish/{applicationId}/{moduleId}`。门禁链为 stage → approve → publish；stage 以 expectedDefinition 对比本次检查正文，评审回执绑定真实内容 hash 与完整分组修订。前端 error 阻止设计提交，warning 供复核；后台只负责可信存储、权限和版本一致性，不把 inferred 自动升错。MCP 发布工具仍为下一步待办。
-- 历史版本目前无生产读取者：`listVersions` 仅 REST 暴露，编辑器插件与 MCP 工具均未调用；Agent 上下文、影响分析作用域取最新 published。历史行保存发布人、时间、来源草稿、依赖 hash 与设计回执用于审计；重新发布总是从草稿进行。
+- 发布入口：`POST /app/ontology/publish/{applicationId}/{moduleId}`，读取当前已保存草稿追加辅助快照。stage/approve 是独立可选评审；其真实回执仍绑定内容 hash 与完整分组修订，但不是发布或 Agent 输入的前置条件。它不发布页面、接口、流程，也不授予业务运行权限。
+- `GET /app/ontology/draft/generation-context/{applicationId}/{moduleId}` 返回开发权限内当前草稿输入，kind 为 `ontology-design-generation-context`，runnable=false；顶层 scope 来自原生应用/模块，definition 是合并辅助视图，sourceDocuments 按真实分组保留完整原 JSON，draftRevisions 与 contentHash 用于来源一致性，不是业务批准证明。读取前后修订变化仍拒绝。已发布 summary/full/neighborhood 和影响分析继续以最新快照为源；正文角色、敏感和 inferred 标记不裁剪已授权需求。
 - 若历史版本要服务 AI/Agent（如两次发布间的演进对比上下文），需先设计对应消费端；不为此预建能力。
 
 ## 4. 依赖索引
@@ -63,9 +63,9 @@ F_ONTOLOGY_DEPENDENCY 保存 object/property/link/action/lifecycle/projection �
 
 ## 5. 版本仓库文件布局
 
-模型路径完全来自 workspace，扩展名为 .ontology.json；与页面、API、流程共用离线导入导出、来源映射、引用重写和 Git 文件身份机制。application.json、workspace 等应用配置仍位于应用根目录。
+模型路径完全来自 workspace，扩展名为 .ontology.json；与页面、API、流程共用内容交换及 Git 文件身份机制；本体 JSON 整体保留，不从中抽取业务依赖闭包或重写语义引用。application.json、workspace 等应用配置仍位于应用根目录。
 
-不再使用 modules/{moduleId}/documents 旧目录，也不按文件名恢复模型身份。跨环境导入由现有工件映射处理声明的引用字段，正文语义分组与目录分离。
+不再使用 modules/{moduleId}/documents 旧目录，也不按文件名恢复模型身份。跨应用导入仅处理原生文件、应用和模块身份，正文中的 scope、版本、角色及辅助关联原值保留；正文语义分组与目录分离。
 
 ## 6. 运行能力边界
 

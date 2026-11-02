@@ -41,7 +41,7 @@ describe('concurrent React module saves', () => {
         id: 'page',
         remoteId: 'remote-page',
         type: 'file',
-        fileType: 'react-page',
+        docType: 'react-page',
         name: '页面',
         parentId: null,
         createdAt: 1,
@@ -99,7 +99,7 @@ describe('concurrent React module saves', () => {
               {
                 nodeId: 'page',
                 remoteId: 'remote-page',
-                fileType: 'react-page',
+                docType: 'react-page',
                 status: 'ok',
                 nodeRevision: String(revision),
                 contentRevision: String(revision),
@@ -147,8 +147,8 @@ describe('concurrent React module saves', () => {
       const second = separateAdapters ? await createAdapter() : first;
       await first.readFile(projectId, 'page');
       const tree = await base.listTree(projectId);
-      const a = tree.find((node) => node.fileType === 'react-page-module' && node.name === 'A')!;
-      const b = tree.find((node) => node.fileType === 'react-page-module' && node.name === 'B')!;
+      const a = tree.find((node) => node.docType === 'react-page-module' && node.name === 'A')!;
+      const b = tree.find((node) => node.docType === 'react-page-module' && node.name === 'B')!;
       expect(a).toBeDefined();
       expect(b).toBeDefined();
 

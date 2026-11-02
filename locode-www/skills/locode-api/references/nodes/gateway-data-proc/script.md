@@ -6,7 +6,7 @@ Source: `packages/schema/contracts/gateway`
 - kind: `script`
 - nodeType: `script`
 - category: `gateway-data-proc`
-- description: 仅开发者明确要求使用或修改脚本时选用；默认使用原生算子，能力不足先说明缺口。使用 Graal JavaScript 或 Python 执行 runOpt(bizModel)，读取真实 Java 数据集并返回当前节点结果
+- description: 优先使用合适的原生算子；需要自定义逻辑时可使用脚本。使用 Graal JavaScript 或 Python 执行 runOpt(bizModel)，读取真实 Java 数据集并返回当前节点结果
 
 Before generating with this contract, read [Usage rules](skill://locode-api/references/usage/gateway-data-proc/script.md).
 

@@ -12,6 +12,12 @@ import {
   resolveReactPageClickTarget,
 } from './ReactPageEditor';
 import { createReactPageTemplate } from './react-page-template';
+import { ReactPageModuleEditor } from './ReactPageModuleEditor';
+import { RendererDocumentProvider } from '../../../editor-core/src/renderer-document-provider';
+
+const monacoChanges = vi.hoisted(() => ({
+  onChange: undefined as ((value: string) => void) | undefined,
+}));
 
 const externalDepsMock = vi.hoisted(() => ({
   loadReactPageExternalDependency: vi.fn(),
@@ -56,15 +62,18 @@ vi.mock('@shenbi/monaco-tools', () => ({
     readOnly?: boolean;
     modelUri?: string;
     onChange?: (value: string) => void;
-  }) => (
-    <textarea
-      aria-label="React page source"
-      data-model-uri={modelUri}
-      readOnly={readOnly}
-      value={value ?? ''}
-      onChange={(event) => onChange?.(event.currentTarget.value)}
-    />
-  ),
+  }) => {
+    monacoChanges.onChange = onChange;
+    return (
+      <textarea
+        aria-label="React page source"
+        data-model-uri={modelUri}
+        readOnly={readOnly}
+        value={value ?? ''}
+        onChange={(event) => onChange?.(event.currentTarget.value)}
+      />
+    );
+  },
 }));
 
 afterEach(async () => {
@@ -97,6 +106,54 @@ function createDocumentContext(): CanvasRendererDocumentContext & {
 }
 
 describe('ReactPageEditor', () => {
+  it.each([
+    ['react-page', ReactPageEditor],
+    ['react-page-module', ReactPageModuleEditor],
+  ] as const)(
+    'does not treat a %s working-content echo as a successful save',
+    (docType, Editor) => {
+      const initial = createReactPageTemplate('Echo');
+      const provider = new RendererDocumentProvider({
+        fileId: 'echo',
+        docType,
+        initialContent: initial,
+      });
+      const props = {
+        file: { id: 'echo', name: 'Echo', type: docType },
+        surface: { readOnly: false },
+        environment: {},
+        canvasHost: { selection: {}, editing: {}, overlay: {}, interaction: {} },
+        document: provider,
+      };
+      const { rerender } = render(<Editor {...props} content={initial} />);
+      const edited = `${initial}\nconst edited = 1;`;
+      fireEvent.change(screen.getByLabelText('React page source'), { target: { value: edited } });
+      rerender(<Editor {...props} content={provider.getDocument()} />);
+      expect(provider.getState().isDirty).toBe(true);
+      act(() => monacoChanges.onChange?.(edited));
+      expect(provider.getState().isDirty).toBe(true);
+
+      // A host-side import is an unsaved replacement too. Monaco setValue emits
+      // the accepted prop value, but that callback is not a persistence receipt.
+      const imported = `${initial}\nconst imported = 2;`;
+      act(() => {
+        provider.replaceDocument(imported);
+        provider.markDirty(true);
+      });
+      rerender(<Editor {...props} content={imported} />);
+      act(() => monacoChanges.onChange?.(imported));
+      expect(provider.getState().isDirty).toBe(true);
+      expect(provider.getDocument()).toBe(imported);
+
+      act(() => provider.notifySaved(imported));
+      expect(provider.getState().isDirty).toBe(false);
+      fireEvent.change(screen.getByLabelText('React page source'), {
+        target: { value: `${imported}\n// next` },
+      });
+      expect(provider.getState().isDirty).toBe(true);
+    },
+  );
+
   it('updates bilingual editor chrome while keeping unsaved TSX and the document subscriptions', async () => {
     await changeLanguage('zh-CN');
     const source = createReactPageTemplate('我的页面');
@@ -241,7 +298,7 @@ export default function Page() {
               id: 'react-page-module:page-1:.%2Fdemo.tsx',
               name: 'demo',
               type: 'file',
-              fileType: 'react-page-module',
+              docType: 'react-page-module',
               path: '/React Page 示例/Demo.modules/demo.tsx',
             },
           ]),
@@ -256,6 +313,57 @@ export default function Page() {
     await waitFor(() => {
       expect(screen.getByText('来自模块')).toBeTruthy();
     });
+  });
+
+  it('retains readable modules and unsaved source when another module fails, then retries it', async () => {
+    const document = createDocumentContext();
+    let failing = true;
+    const readFile = vi.fn(async (id: string) => {
+      if (id.endsWith('broken.tsx')) {
+        if (failing) throw new Error('Broken module body is unavailable');
+        return 'export const fixed = true;';
+      }
+      return 'export default function Good() { return <strong>保留的可用模块</strong>; }';
+    });
+    render(
+      <ReactPageEditor
+        file={{ id: 'module-errors', name: 'Demo', type: 'react-page', path: '/Demo.page.tsx' }}
+        content={"import Good from './good'; export default Good;"}
+        surface={{ readOnly: false }}
+        environment={{}}
+        canvasHost={{ selection: {}, editing: {}, overlay: {}, interaction: {} }}
+        filesystem={{
+          listTree: vi.fn(async () => [
+            {
+              id: 'react-page-module-dir:module-errors:root',
+              name: 'Demo.modules',
+              type: 'directory',
+              path: '/Demo.modules',
+            },
+            ...['good', 'broken'].map((name) => ({
+              id: `react-page-module:module-errors:./${name}.tsx`,
+              name,
+              type: 'file' as const,
+              docType: 'react-page-module',
+              path: `/Demo.modules/${name}.tsx`,
+            })),
+          ]),
+          readFile,
+        }}
+        document={document}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText('保留的可用模块')).toBeTruthy());
+    expect(screen.getByRole('alert').textContent).toContain('Broken module body is unavailable');
+    const edited = "import Good from './good'; export default Good; // unsaved";
+    fireEvent.change(screen.getByLabelText('React page source'), { target: { value: edited } });
+    failing = false;
+    fireEvent.click(screen.getByRole('button', { name: '重试读取模块' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect((screen.getByLabelText('React page source') as HTMLTextAreaElement).value).toBe(edited);
+    await waitFor(() => expect(screen.getByText('保留的可用模块')).toBeTruthy());
+    expect(readFile.mock.calls.filter(([id]) => id.endsWith('broken.tsx'))).toHaveLength(2);
+    expect(document.markDirty).toHaveBeenLastCalledWith(true);
   });
 
   it('collects sidecar module files when the active file path is unavailable', async () => {
@@ -296,7 +404,7 @@ export default function Page() {
               id: 'module-demo-random-id',
               name: 'demo',
               type: 'file',
-              fileType: 'react-page-module',
+              docType: 'react-page-module',
               path: '/React Page 示例/Demo.modules/demo.tsx',
             },
           ]),
@@ -427,31 +535,50 @@ export default function Page() {
     expect(document.markDirty).toHaveBeenCalledWith(true);
   });
 
-  it('marks the renderer document clean after host save notification', () => {
-    const document = createDocumentContext();
+  it.each([
+    ['react-page', ReactPageEditor],
+    ['react-page-module', ReactPageModuleEditor],
+  ] as const)(
+    'keeps %s edits dirty until persistence and accepts the chosen conflict body without echoing old source',
+    (_docType, Editor) => {
+      const document = createDocumentContext();
+      const source = createReactPageTemplate('Demo');
+      const props = {
+        file: { id: 'page-1', name: 'Demo', type: _docType },
+        surface: { readOnly: false },
+        environment: {},
+        canvasHost: { selection: {}, editing: {}, overlay: {}, interaction: {} },
+        document,
+      };
+      const { rerender } = render(<Editor {...props} content={source} />);
+      const edited = `${source}\nconst localEdit = 1;`;
+      fireEvent.change(screen.getByLabelText('React page source'), {
+        target: { value: edited },
+      });
+      expect(document.replaceDocument).toHaveBeenLastCalledWith(edited);
+      expect(document.markDirty).toHaveBeenLastCalledWith(true);
 
-    render(
-      <ReactPageEditor
-        file={{ id: 'page-1', name: 'Demo', type: 'react-page' }}
-        content={createReactPageTemplate('Demo')}
-        surface={{ readOnly: false }}
-        environment={{}}
-        canvasHost={{
-          selection: {},
-          editing: {},
-          overlay: {},
-          interaction: {},
-        }}
-        document={document}
-      />,
-    );
+      // The host requests a flush before the VFS write; a rejected save must
+      // leave the local edit dirty and available to the shared conflict dialog.
+      for (const callback of document.saveCallbacks) callback();
+      expect(document.markDirty).not.toHaveBeenCalledWith(false);
 
-    for (const callback of document.saveCallbacks) {
-      callback();
-    }
+      const chosen = `${source}\nconst serverValue = 2;`;
+      vi.mocked(document.replaceDocument).mockClear();
+      rerender(<Editor {...props} content={chosen} />);
+      expect((screen.getByLabelText('React page source') as HTMLTextAreaElement).value).toBe(
+        chosen,
+      );
+      expect(document.replaceDocument).not.toHaveBeenCalled();
 
-    expect(document.markDirty).toHaveBeenCalledWith(false);
-  });
+      const nextEdit = `${chosen}\nconst nextEdit = 3;`;
+      fireEvent.change(screen.getByLabelText('React page source'), {
+        target: { value: nextEdit },
+      });
+      expect(document.replaceDocument).toHaveBeenLastCalledWith(nextEdit);
+      expect(document.markDirty).toHaveBeenLastCalledWith(true);
+    },
+  );
 
   it('loads static external imports before reporting the preview as compiled', async () => {
     externalDepsMock.loadReactPageExternalModules.mockResolvedValue({

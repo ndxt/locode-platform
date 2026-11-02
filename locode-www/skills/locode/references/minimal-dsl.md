@@ -1,65 +1,24 @@
 # Minimal Locode DSL
 
-Use this as the first reference for ordinary Locode generation. It defines the smallest cross-file
-rules needed before routing to specialized skills and small recipes.
+Use this reference when cross-file roles or field naming are unclear; it is not required before
+every generation task.
 
-## Business Set
+## Choose the needed artifacts
 
-A Locode business set is a group of JSON definition files for custom business capabilities.
+This is a catalog, not a mandatory file set. Reuse existing artifacts and choose only what the
+requested behavior needs: database metadata, API, page/mobile/React page, workflow or menu. A single
+API edit does not require a page, DB design, ontology, directory or menu. PageSchema is a useful
+page default; supported TSX needs no reason token. Add approval/batch/navigation only when needed.
 
-- `.db.json`: business metadata tables and table node ids.
-- Menu entries: in live Locode backend mode, sync through `menu_list` and `menu_validate`, `menu_stage`, and confirmed `menu_commit`; in offline/file-only mode, use one application-level `菜单.menu.json` document for visible navigation entries and permission keys.
-- `.page.json`: list, form, detail, todo, or approval handling pages.
-- `.page.tsx`: optional React Page code drafts, only when the user explicitly asks for TSX/code
-  pages or the requested UI is impractical to express as PageSchema JSON.
-- `.api.json`: Gateway APIs called by pages.
-- `.flow.json`: workflow topology, only for explicit approval processes.
+Use the project's existing folders and descriptive naming. Grouping a capability together can help,
+but technical folders, English names and a flat small project are valid choices. Do not create or
+rename folders merely to enforce a template. Live menus use native ModuleInfo tools; offline menu
+files are needed only for requested file-based navigation.
 
-Use one folder per custom business capability. Do not split a normal capability into separate `pages/` and `apis/` folders unless the user asks for that layout.
-
-For a full business system, first identify the custom business capabilities, then create one folder for each capability. Example capability folders for an attendance system are `考勤申请/`, `考勤审批/`, `考勤记录/`, and `考勤设置/`.
-
-Do not create default folders or files for built-in employees/personnel/users, organizations/units, roles, or permissions. Use reference fields such as applicant, approver, user code, employee name, organization code, or role code when business data needs them.
-
-Do not create root technical-layer folders such as `api/`, `pages/`, `flow/`, `menu/`, or `db/` for generated deliverables. Those names describe file types, not business ownership. Put a capability's pages, APIs, metadata, and flow files together under the same business folder. In live backend mode, sync menus to backend ModuleInfo; in offline mode, put the single application menu document at the workspace root as `菜单.menu.json`.
-
-## Ids
-
-Use [artifact identity](artifact-identity.md) for allocation inputs, document/graph/metadata
-namespaces and retry-safe key-to-ID maps. Preserve existing real `fileId` and only write a
-top-level `id` when the domain schema defines it (page/API/flow). Ordinary document storage and
-ontology's semantic identity are separate; follow the host allocation/transport rule there.
-Component, node and edge IDs remain local to their document.
-
-## Ordinary CRUD Shape
-
-For a normal stored business entity, generate these files unless the user narrows the scope:
-
-```text
-  <业务能力>/
-  <业务能力>元数据.db.json
-  <业务能力>列表.page.json
-  <业务能力>表单.page.json
-  <业务能力>详情.page.json
-  <业务能力>查询.api.json
-  <业务能力>详情.api.json
-  <业务能力>保存.api.json
-  <业务能力>删除.api.json
-菜单.menu.json  # offline only; live backend mode syncs ModuleInfo instead
-```
-
-Only add `<业务能力>流程.flow.json`, `<业务能力>待办.page.json`, and `<业务能力>审批处理.page.json` when the user explicitly asks for approval.
-
-For multi-capability systems, repeat this shape per business folder instead of collecting all `.api.json` files under one `api/` folder and all `.page.json` files under one `pages/` folder.
-
-For menus, do not repeat the shape per business folder. In live backend mode, sync all visible business entries to backend ModuleInfo. In offline mode, maintain one root `菜单.menu.json` that contains all visible business entries.
-
-For Chinese business output, use these Chinese business-description file names by default. Do not
-default to English slugs such as `user-list.page.json` or `user-query.api.json` just because the
-physical table, route path, or runtime field keys are English.
-
-React Page code drafts use the same Chinese business-description naming with `.page.tsx`, such as
-`报销单.page.tsx`, but they remain opt-in exceptions to the default JSON page flow.
+Use `artifact-identity.md` for document-specific identity rules. Preserve real file IDs and only
+write a root `id` when the schema defines it. Allocate identities before referencing the new
+artifacts, not an entire future application's ID map before work can begin. Local node/component
+IDs remain local to their document.
 
 ## Cross-File References
 
@@ -87,7 +46,8 @@ React Page code drafts use the same Chinese business-description naming with `.p
 - Form page owns edit loading, form submit, validation state, and save API calls.
 - Query and submit forms collect values through named `Form.Item` fields. Search Forms pass `Form.events.onFinish` `event` values into `handleSearch`; submit Forms pass them into `handleSubmit`.
 - Detail page owns read-only loading and display.
-- New page JSON must include `viewport`: list/table pages use fixed `1200 × 800`; form/detail pages use content mode with fill width so editor chrome displays `100% × auto`.
+- Choose a useful viewport for the actual page. Fixed `1200 × 800` is one list/table example;
+  content/fill dimensions can suit form/detail pages. Do not override project layout to satisfy a template.
 - Form/detail module pages are opened by a list page through `Modal` or `Drawer` with a nested
   `Model` by default. When the user asks for page route jumps, list actions use `navigate` instead
   and the list page does not need `dialogs`.
@@ -109,6 +69,6 @@ React Page code drafts use the same Chinese business-description naming with `.p
 
 - Multi-file ownership or built-in capability boundaries: `references/file-relationships.md`.
 - File names, method names, API path names, or manual id checks: `references/naming.md`.
-- Standard backend CRUD pages: use `locode-page/scripts/generate-page-template.mjs` first.
+- Standard backend CRUD pages: `locode-page/scripts/generate-page-template.mjs` is an optional starting point.
 - API query/save/delete behavior: use `locode-api` recipes, not full historical examples.
 - Final review and validation: `references/checklist.md` and `references/validation-rules.md`.

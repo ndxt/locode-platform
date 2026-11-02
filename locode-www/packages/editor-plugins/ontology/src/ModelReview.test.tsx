@@ -84,7 +84,19 @@ function setup(
     readOnly: options.readOnly ?? false,
     backend,
     validation,
-    filesystem: { listTree: vi.fn(async () => []), readFile: vi.fn(async () => ({})) } as never,
+    filesystem: {
+      listTree: vi.fn(async () => [
+        {
+          id: 'file',
+          type: 'file',
+          docType: 'ontology',
+          path: '/model.ontology.json',
+          name: 'Model',
+          remoteModuleId: 'sales',
+        },
+      ]),
+      readFile: vi.fn(async () => ({})),
+    } as never,
     onBusy: vi.fn(),
     onRefresh: options.onRefresh,
     onReveal: options.onReveal,
@@ -289,7 +301,7 @@ describe('shared model report and review', () => {
     expect(screen.getByText('结果已过期，请重新检查')).toBeTruthy();
   });
   it.each([true, false])(
-    'keeps blockers visible and does not approve with readonly=%s',
+    'keeps advisory diagnostics visible and respects readonly=%s',
     async (readOnly) => {
       setup({
         readOnly,
@@ -307,7 +319,8 @@ describe('shared model report and review', () => {
       });
       check();
       await screen.findByText(/内部引用不存在/);
-      expect(submitButton().matches(':disabled')).toBe(true);
+      await fillReview();
+      expect(submitButton().matches(':disabled')).toBe(readOnly);
     },
   );
   it('permits read-only diagnosis without authorizing design confirmation', async () => {
@@ -474,4 +487,28 @@ describe('shared model report and review', () => {
     });
     expect(refresh).toHaveBeenCalledTimes(2);
   });
+  it('can publish the saved native module without a semantic check or approval', async () => {
+    const app = setup({ content: { scope: { moduleId: 'untrusted', applicationId: 'other' } } });
+    fireEvent.click(screen.getByRole('button', { name: /问题与评审/ }));
+    const publish = screen.getByRole('button', { name: '发布新版本' });
+    await waitFor(() => expect(publish.matches(':disabled')).toBe(false));
+    fireEvent.click(publish);
+    await screen.findByText(/已发布 orders v3/);
+    expect(app.request).toHaveBeenCalledExactlyOnceWith('/app/ontology/publish/app/sales', {
+      method: 'POST',
+      headers: { 'X-Project-Generation': '7' },
+    });
+    expect(app.validation.getSnapshot().report).toBeUndefined();
+  });
+  it.each([{ readOnly: true }, { isDirty: true }])(
+    'keeps native publication write protection %j',
+    async (options) => {
+      const app = setup(options);
+      fireEvent.click(screen.getByRole('button', { name: /问题与评审/ }));
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: '发布新版本' }).matches(':disabled')).toBe(true),
+      );
+      expect(app.request).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -6,8 +6,13 @@ import { InstanceNodeView } from '../instance/InstanceNode';
 import { createFlowCanvasNode } from '../flow-document';
 import type { FlowCanvasNode, FlowNodeType } from '../types';
 import { buildFlowMinimapModel } from './flow-minimap';
+import { useDiagnosticStore } from '@shenbi/editor-ui';
+import { FlowCanvasProvider } from './FlowCanvasContext';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  useDiagnosticStore.getState().clearAllDiagnostics();
+});
 
 function nodeProps(type: FlowNodeType): NodeProps<FlowCanvasNode> {
   const node = createFlowCanvasNode({ id: 'node', type, position: { x: 0, y: 0 } });
@@ -65,10 +70,26 @@ describe('flow node route rendering', () => {
 
   it('keeps validation badges on route nodes', () => {
     const props = nodeProps('converge');
-    props.data.properties.convergeType = '';
+    useDiagnosticStore.getState().replaceFileDiagnostics('route-file', {
+      document: [
+        {
+          code: 'FLOW_REQUIRED_PROPERTY',
+          level: 'error',
+          messageKey: 'validation.workflow.required',
+          params: { field: 'convergeType' },
+          target: {
+            path: '/nodes/0/properties/convergeType',
+            nodeId: 'node',
+            fieldKey: 'convergeType',
+          },
+        },
+      ],
+    });
     const { container } = render(
       <ReactFlowProvider>
-        <FlowNodeView {...props} />
+        <FlowCanvasProvider value={{ fileId: 'route-file' }}>
+          <FlowNodeView {...props} />
+        </FlowCanvasProvider>
       </ReactFlowProvider>,
     );
     expect(container.querySelector('.flow-node--route.flow-node--error')).not.toBeNull();

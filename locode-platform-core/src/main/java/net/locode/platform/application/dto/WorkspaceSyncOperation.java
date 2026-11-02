@@ -22,8 +22,8 @@ public class WorkspaceSyncOperation implements Serializable {
     @Schema(title = "远端草稿ID")
     private String remoteId;
 
-    @Schema(title = "文件类型")
-    private String fileType;
+    @Schema(title = "文档类型", description = "唯一语义类型，例如 tableDesign、ontology、requirement、plan、page、api、flow")
+    private String docType;
 
     @Schema(title = "预期节点版本")
     private String expectedNodeRevision;
@@ -47,11 +47,11 @@ public class WorkspaceSyncOperation implements Serializable {
     @Schema(title = "保存后是否发布")
     private Boolean publish;
 
-    public static WorkspaceSyncOperation artifact(String kind, String fileType, String remoteId,
+    public static WorkspaceSyncOperation artifact(String kind, String docType, String remoteId,
             String name, Object draft) {
         WorkspaceSyncOperation operation = new WorkspaceSyncOperation();
         operation.setKind(kind);
-        operation.setFileType(fileType);
+        operation.setDocType(docType);
         operation.setRemoteId(remoteId);
         operation.setNode(new JSONObject());
         if (name != null) operation.getNode().put("name", name);
@@ -60,13 +60,8 @@ public class WorkspaceSyncOperation implements Serializable {
     }
 
     public static WorkspaceSyncOperation document(String kind, ApplicationDocument document, String parentId) {
-        String fileType = switch (document.getDocType()) {
-            case ApplicationDocument.DOC_TYPE_REQUIREMENT, ApplicationDocument.DOC_TYPE_DEVELOP_PLAN -> "md";
-            case ApplicationDocument.DOC_TYPE_TABLE_DESIGN -> "db";
-            case ApplicationDocument.DOC_TYPE_ONTOLOGY -> "ontology";
-            default -> "document";
-        };
-        WorkspaceSyncOperation operation = artifact(kind, fileType, document.getDocId(), document.getDocName(),
+        String docType = document.getDocType();
+        WorkspaceSyncOperation operation = artifact(kind, docType, document.getDocId(), document.getDocName(),
                 "create".equals(kind) || "update".equals(kind) ? document : null);
         operation.getNode().put("docType", document.getDocType());
         operation.getNode().put("parentId", parentId);

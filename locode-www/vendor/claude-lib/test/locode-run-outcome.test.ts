@@ -327,6 +327,94 @@ describe('Real current root-run outcome presentation', () => {
     expect(html).toContain('运行完成');
     expect(html).not.toContain('timeline-retry-button');
   });
+  it.each(['completed', 'error', 'running'] as const)(
+    'restores the owner outcome after an overlapping tab was refused (%s)',
+    async (status) => {
+      const owner = {
+        ...run,
+        status,
+        ...(status === 'running' ? { endedAt: undefined } : {}),
+      };
+      const refused = {
+        ...run,
+        id: 'refused:refused',
+        traceId: 'refused',
+        runId: 'refused',
+        rootRunId: 'refused',
+        status: 'error' as const,
+        startedAt: '2026-10-15T03:00:02Z',
+        endedAt: '2026-10-15T03:00:05Z',
+      };
+      const recorder = {
+        listRuns: vi.fn(async () => [refused, owner]),
+        listEvents: vi.fn(async ({ runId }: { runId: string }) =>
+          runId === owner.runId
+            ? [terminal({ event: status === 'error' ? 'agent.run.failed' : 'agent.run.completed' })]
+            : [
+                terminal({
+                  source: 'locode.bridge',
+                  event: 'locode.run.preflight_failed',
+                  traceId: refused.traceId,
+                  runId: refused.runId,
+                  rootRunId: refused.runId,
+                  sessionId: 'session',
+                  rootSessionId: 'session',
+                  timestamp: refused.endedAt,
+                  data: {
+                    data: {
+                      phase: 'preflight',
+                      stopReason: 'error',
+                      errors: ['Session is running'],
+                    },
+                  },
+                }),
+              ],
+        ),
+      };
+      const outcome = await readLocodeRunOutcome(recorder as never, 'session', 'project', [
+        { id: 'user', role: 'user', content: 'Continue', createdAt: Date.parse(run.startedAt) },
+      ]);
+      if (status === 'running') {
+        expect(outcome).toBeUndefined();
+        expect(recorder.listEvents).not.toHaveBeenCalled();
+      } else {
+        expect(outcome).toMatchObject({ runId: owner.runId, isError: status === 'error' });
+      }
+    },
+  );
+  it('still restores a genuinely later failure after the previous run finished', async () => {
+    const failed = {
+      ...run,
+      id: 'later:later',
+      traceId: 'later',
+      runId: 'later',
+      rootRunId: 'later',
+      status: 'error' as const,
+      startedAt: '2026-10-15T03:02:00Z',
+      endedAt: '2026-10-15T03:02:01Z',
+    };
+    const recorder = {
+      listRuns: vi.fn(async () => [failed, run]),
+      listEvents: vi.fn(async () => [
+        terminal({
+          source: 'locode.bridge',
+          event: 'locode.run.preflight_failed',
+          traceId: failed.traceId,
+          runId: failed.runId,
+          rootRunId: failed.runId,
+          sessionId: 'session',
+          rootSessionId: 'session',
+          timestamp: failed.endedAt,
+          data: { data: { phase: 'preflight', stopReason: 'error', errors: ['Prepare failed'] } },
+        }),
+      ]),
+    };
+    expect(
+      await readLocodeRunOutcome(recorder as never, 'session', 'project', [
+        { id: 'user', role: 'user', content: 'Continue', createdAt: Date.parse(run.startedAt) },
+      ]),
+    ).toMatchObject({ runId: failed.runId, isError: true, errors: ['Prepare failed'] });
+  });
   it('does not replace real failures with a positive result caption', () => {
     const item = {
       ...locodeRunOutcome(run, [terminal()])!,

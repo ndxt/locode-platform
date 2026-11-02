@@ -1,5 +1,6 @@
 {
-  "save.externalConflict": "This file was updated in another tab or editor. Your unsaved changes are retained. Compare versions in Sync Recovery before continuing.",
+  "save.concurrentUpdate": "The file kept changing while saving. This save did not write. Please retry.",
+  "save.externalConflict": "Save conflict for “{{file}}”: your local edits differ from the latest saved content. Your unsaved changes are retained. Compare and choose the local or server content; closing the dialog does not discard local edits.",
   "save.currentFileRequired": "Open a file or use Save As before saving the current content.",
   "save.saveAsUnsupported": "The current file adapter does not support Save As.",
   "fs.deleteUnsupported": "The current file adapter does not support deletion.",
@@ -46,5 +47,7 @@
   "alias.tasksRemain": "The local copy still has synchronization tasks. Resolve them first.",
   "alias.conflictsRemain": "The local copy still has other conflicts. Resolve them first.",
   "alias.stateChanged": "The local copy synchronization state changed. Refresh and try again.",
-  "alias.archiveMismatch": "The local copy has a different archive record. Refresh and try again."
+  "alias.archiveMismatch": "The local copy has a different archive record. Refresh and try again.",
+  "maintenance.lockWaitTimeout": "Workspace lock wait exceeded 30 seconds. Review the task holding the lock and retry; this write has not started.",
+  "maintenance.lockWaitCancelled": "Cancelled the workspace lock wait before the task started."
 }

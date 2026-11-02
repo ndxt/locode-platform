@@ -17,29 +17,6 @@ import {
 import { createPiAgentRuntime } from '../src/index.ts';
 
 const document = { id: 'stable-id', description: 'required value', revision: 1 };
-test('Pi refuses incomplete scope checkpoints before model execution and preserves saved data', async () => {
-  const storage = createMemoryStorageAdapter();
-  const saved = {
-    version: 1,
-    batch: {
-      id: 'old',
-      objective: 'Keep all work',
-      items: [{ path: 'a.json', status: 'pending', checks: [] }],
-    },
-  };
-  await storage.writeAgentMetadata('batch-progress-pi-batch', saved, 'pi-batch');
-  const model = new ScriptedBrowserModel(async () => {
-    throw new Error('Must not invoke model');
-  });
-  const workspace = createMemoryWorkspaceAdapter();
-  const runtime = await createPiAgentRuntime({ adapters: { storage, model, workspace } });
-  await assert.rejects(
-    runtime.createSession({ sessionId: 'pi-batch', cwd: workspace.cwd(), resume: true }),
-    /Invalid batch checkpoint/,
-  );
-  assert.equal(model.requests.length, 0);
-  assert.deepEqual(await storage.readAgentMetadata('batch-progress-pi-batch'), saved);
-});
 const check = { pointer: '/description', contains: 'required' };
 const scope = {
   id: 'full-scope',
@@ -110,8 +87,6 @@ async function fixture(
     description: 'Stage target',
     inputSchema: { type: 'object' },
     effects: { workspace: 'write' },
-    taskEffect: 'prepare',
-    taskTargets: (input) => [(input as { path: string }).path],
     async *execute(input) {
       yield* [];
       const { path, revision } = input as { path: string; revision: number };
@@ -132,8 +107,6 @@ async function fixture(
           description: 'Save with a lost response',
           inputSchema: { type: 'object' },
           effects: { external: 'write' },
-          taskEffect: 'save',
-          taskTargets: (input) => [(input as { path: string }).path],
           async *execute(input) {
             yield* [];
             const { path } = input as { path: string };
@@ -169,41 +142,6 @@ async function fixture(
   };
 }
 
-test('Pi preserves complete scope, verifies every target and continues after a premature answer', async () => {
-  const f = await fixture([
-    () => call({ batch: scope, updates: [verify('a.json')] }),
-    done,
-    () =>
-      call({
-        batch: { ...scope, id: 'later-phase', targets: ['b.json'] },
-        updates: [verify('b.json')],
-      }),
-    done,
-  ]);
-  try {
-    const events = await collectBrowserEvents(f.session.send('Complete both artifacts'));
-    assert.equal(result(events)?.stopReason, 'task_verified');
-    assert.equal((await f.ledger())?.items.length, 2);
-    assert.deepEqual(
-      (await f.ledger())?.items.map((item) => item.status),
-      ['completed', 'completed'],
-    );
-    assert.match(f.model.requests[2]!.system, /"total":2/);
-    assert.match(f.model.requests[2]!.messages.at(-1)!.content, /NOT complete/);
-    const toolResult = events.find((event) => event.type === 'tool_result');
-    assert.equal(
-      (
-        toolResult?.result as {
-          batchProgress: { requestedVerification: Array<{ status: string }> };
-        }
-      ).batchProgress.requestedVerification[0]!.status,
-      'completed',
-    );
-  } finally {
-    await f.runtime.dispose();
-  }
-});
-
 test('Pi checkpoints survive compaction and a new runtime without replaying writes', async () => {
   const first = await fixture([() => call({ batch: scope, updates: [verify('a.json')] }), fail]);
   try {
@@ -217,7 +155,7 @@ test('Pi checkpoints survive compaction and a new runtime without replaying writ
     try {
       assert.equal(
         result(await collectBrowserEvents(second.session.send('Continue')))!.stopReason,
-        'task_verified',
+        'stop',
       );
       assert.doesNotMatch(second.model.requests[0]!.system, /full-scope/);
       assert.match(second.model.requests[1]!.system, /full-scope/);
@@ -232,23 +170,6 @@ test('Pi checkpoints survive compaction and a new runtime without replaying writ
     }
   } finally {
     await first.runtime.dispose();
-  }
-});
-
-test('Pi bounds repeated premature stops and retains an explicitly unfinished checkpoint', async () => {
-  const f = await fixture([() => call({ batch: scope }), done]);
-  try {
-    const events = await collectBrowserEvents(f.session.send('Complete both'));
-    assert.equal(result(events)?.isError, true);
-    assert.equal(result(events)?.stopReason, 'task_stalled');
-    assert.ok(f.model.requests.length <= 6);
-    assert.equal((await f.ledger())?.settled, false);
-    assert.deepEqual(
-      (await f.ledger())?.items.map((item) => item.status),
-      ['pending', 'pending'],
-    );
-  } finally {
-    await f.runtime.dispose();
   }
 });
 
@@ -271,13 +192,13 @@ test('Pi resolves a user decision in a later send and freshly verifies the prese
   try {
     assert.equal(
       result(await collectBrowserEvents(f.session.send('Review both targets')))?.stopReason,
-      'needs_decision',
+      'stop',
     );
     const reads = f.reads.length;
     assert.equal(
       result(await collectBrowserEvents(f.session.send('Use the implemented rule; verify it.')))
         ?.stopReason,
-      'task_verified',
+      'stop',
     );
     assert(f.reads.length > reads);
     const saved = (await f.ledger())!;
@@ -303,7 +224,7 @@ test('Pi retains waiting dependents and reports the upstream decision without st
   ]);
   try {
     const events = await collectBrowserEvents(f.session.send('Complete the full scope'));
-    assert.equal(result(events)?.stopReason, 'needs_decision');
+    assert.equal(result(events)?.stopReason, 'stop');
     const batch = (await f.ledger())!;
     assert.deepEqual(
       batch.items.map((item) => item.status),
@@ -330,11 +251,11 @@ test('Pi reports unsupported targets and explicit blockers while verifying indep
   ]);
   try {
     const events = await collectBrowserEvents(f.session.send('Complete the agreed scope'));
-    assert.equal(result(events)?.stopReason, 'needs_decision');
+    assert.equal(result(events)?.stopReason, 'stop');
     assert.match(result(events)!.text, /3 targets, 1 completed, 2 unfinished/);
     assert.deepEqual(
       (await f.ledger())!.items.map((item) => item.status),
-      ['completed', 'blocked', 'blocked'],
+      ['completed', 'pending', 'blocked'],
     );
     assert.ok(f.reads.every((path) => path === 'a.json'));
   } finally {
@@ -355,7 +276,7 @@ for (const allowed of [true, false])
           allowed ? 'Verify' : { text: 'Verify', executionPolicy: { allowedTools: ['TodoWrite'] } },
         ),
       );
-      assert.equal(result(events)?.stopReason, allowed ? 'task_verified' : 'needs_decision');
+      assert.equal(result(events)?.stopReason, 'stop');
       assert.equal(
         f.model.requests[0]!.tools.some((tool) => tool.name === 'SavedArtifactReader'),
         false,
@@ -365,59 +286,6 @@ for (const allowed of [true, false])
       await f.runtime.dispose();
     }
   });
-
-test('Pi prepare freezes only the requested fourth target before interruption', async () => {
-  const f = await fixture([
-    () =>
-      call({
-        batch: { ...scope, targets: ['a.json', 'b.json', 'c.json', 'd.json'] },
-        updates: [{ path: 'd.json', status: 'in_progress' }],
-      }),
-    () => call({ path: 'd.json', revision: 2 }, 'Write'),
-    fail,
-  ]);
-  try {
-    await collectBrowserEvents(f.session.send('Stage fourth target'));
-    const saved = (await f.ledger())!;
-    assert.deepEqual(saved.items[3]!.expected, { ...document, revision: 2 });
-    assert.equal(saved.items[3]!.verification?.readback, 'mismatch');
-    assert.ok(
-      saved.items
-        .slice(0, 3)
-        .every((item) => item.expected === undefined && item.status === 'pending'),
-    );
-  } finally {
-    await f.runtime.dispose();
-  }
-});
-
-test('Pi independently rereads a lost save response before the next model request without replay', async () => {
-  const f = await fixture([
-    () =>
-      call({
-        batch: { ...scope, targets: ['a.json'] },
-        updates: [{ path: 'a.json', status: 'in_progress', checks: [check] }],
-      }),
-    () => call({ path: 'a.json', revision: 2 }, 'Write'),
-    () => call({ path: 'a.json' }, 'Edit'),
-    () => call({ updates: [verify('a.json')] }),
-    done,
-  ]);
-  try {
-    const events = await collectBrowserEvents(f.session.send('Save and verify'));
-    assert.equal(result(events)?.stopReason, 'task_verified');
-    assert.deepEqual(f.saves, ['a.json']);
-    assert.match(f.model.requests[3]!.system, /"readback":"matched"/);
-    assert.deepEqual((await f.ledger())!.items[0]!.expected, { ...document, revision: 2 });
-    assert.ok(
-      events.some(
-        (event) => event.type === 'tool_result' && event.toolName === 'Edit' && event.isError,
-      ),
-    );
-  } finally {
-    await f.runtime.dispose();
-  }
-});
 
 test('Pi changed content cannot retain earlier completion and a failed read does not freeze other targets', async () => {
   const f = await fixture([
@@ -434,7 +302,7 @@ test('Pi changed content cannot retain earlier completion and a failed read does
     const saved = (await f.ledger())!;
     assert.equal(saved.items[0]!.status, 'in_progress');
     assert.equal(saved.items[0]!.verification?.readback, 'unknown');
-    assert.deepEqual(saved.items[0]!.expected, { ...document, revision: 2 });
+    assert.deepEqual(saved.items[0]!.expected, document);
     assert.ok(saved.items[0]!.lastSuccessfulVerification);
     assert.equal(saved.items[1]!.status, 'completed');
     assert.equal(f.reads.filter((path) => path === 'a.json').length, 2);
@@ -477,10 +345,7 @@ test('Pi design mode does not run verifiers and an unrelated send does not reviv
     );
     assert.deepEqual(f.reads, []);
     await f.session.setMode('assistant');
-    assert.equal(
-      result(await collectBrowserEvents(f.session.send('Execute')))?.stopReason,
-      'task_verified',
-    );
+    assert.equal(result(await collectBrowserEvents(f.session.send('Execute')))?.stopReason, 'stop');
     const reads = f.reads.length;
     assert.equal(
       result(await collectBrowserEvents(f.session.send('Unrelated question')))?.stopReason,

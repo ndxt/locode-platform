@@ -3,6 +3,7 @@ package net.locode.platform.resource.service;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.po.ApplicationDocument;
@@ -21,7 +22,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.*;
 
-/** Read-only source checks shared by explicit previews and every ordinary workspace document save. */
+/** Read-only source refresh shared by explicit previews and ordinary workspace document saves. */
 @Component
 public class TableDesignDocumentWriteGuard implements ApplicationDocumentWriteGuard {
     @Autowired private ApplicationDocumentDao documents;
@@ -36,9 +37,10 @@ public class TableDesignDocumentWriteGuard implements ApplicationDocumentWriteGu
     }
 
     @Override public String beforeWrite(ApplicationDocument current, String content, String userCode) {
-        validate(current, content, userCode);
-        // Validation must not reserialize, drop extensions or create/update/publish a shared table.
-        return content;
+        JSONObject result = validate(current, content, userCode);
+        JSONObject normalized = result.getJSONObject("normalizedContent");
+        // A design stores source snapshots, never a write instruction for a shared table.
+        return normalized == null ? content : normalized.toJSONString(JSONWriter.Feature.WriteMapNullValue);
     }
 
     @Override public void beforeDelete(ApplicationDocument current) {
@@ -55,7 +57,16 @@ public class TableDesignDocumentWriteGuard implements ApplicationDocumentWriteGu
         return validate(target, content, userCode, creating);
     }
 
+    /** Import may move an owned design to another real module in the same application. */
+    public JSONObject previewImport(ApplicationDocument target, String content, String userCode, boolean creating) {
+        return validate(target, content, userCode, creating, true);
+    }
+
     private JSONObject validate(ApplicationDocument target, String content, String userCode, Boolean creating) {
+        return validate(target, content, userCode, creating, false);
+    }
+
+    private JSONObject validate(ApplicationDocument target, String content, String userCode, Boolean creating, boolean importing) {
         if (target == null || !supports(target.getDocType())
                 || StringUtils.isBlank(target.getApplicationId())
                 || (!Boolean.TRUE.equals(creating) && StringUtils.isBlank(target.getDocId())))
@@ -67,11 +78,12 @@ public class TableDesignDocumentWriteGuard implements ApplicationDocumentWriteGu
         if (Boolean.TRUE.equals(creating) && previous != null
                 || Boolean.FALSE.equals(creating) && previous == null) throw invalid("identity");
         if (previous != null && (!Objects.equals(previous.getApplicationId(), target.getApplicationId())
-                || !Objects.equals(previous.getModuleId(), target.getModuleId())
+                || !importing && !Objects.equals(previous.getModuleId(), target.getModuleId())
                 || !Objects.equals(previous.getDocType(), target.getDocType())
                 || Boolean.TRUE.equals(previous.isDeleted()))) throw invalid("identity");
         // A read-only update preview must enforce the same current stored module scope as a save.
-        scopes.assertCreationScope(target.getApplicationId(), target.getApplicationId(), target.getModuleId());
+        if (!importing || !Objects.equals(target.getApplicationId(), target.getModuleId()))
+            scopes.assertCreationScope(target.getApplicationId(), target.getApplicationId(), target.getModuleId());
         JSONObject proposed = parse(content);
         JSONObject baseline = previous == null ? null : parseStored(previous.getDocContent());
         Map<String, JSONObject> before = baseline == null ? Map.of() : tables(baseline);
@@ -90,6 +102,7 @@ public class TableDesignDocumentWriteGuard implements ApplicationDocumentWriteGu
             if (!declared.add(id) || !bound.contains(id) && !previousResources.contains(resource)) throw invalid("resource");
         }
         JSONArray reviewedDrafts = new JSONArray();
+        boolean sourcesUpdated = false;
         for (var entry : after.entrySet()) {
             JSONObject table = entry.getValue();
             String resourceId = text(table.get("resourceId"));
@@ -120,11 +133,14 @@ public class TableDesignDocumentWriteGuard implements ApplicationDocumentWriteGu
                     if (draft == null || !Objects.equals(sourceId, draft.getTableId())
                             || !Objects.equals(resourceId, draft.getServiceId())
                             || !Objects.equals(identifier(tableName), identifier(draft.getTableName()))) throw invalid("source");
-                    String fingerprint = text(source.get("draftFingerprint"));
-                    if (!Objects.equals(fingerprint, draft.getDraftFingerprint())) throw invalid("stale");
+                    String fingerprint = draft.getDraftFingerprint();
                     JSONObject definition = draft.getMetadataJson();
-                    if (definition == null) throw invalid("columns");
-                    compareColumns(array(source.get("columns")), array(definition.get("columns")), "draft");
+                    if (definition == null) throw invalid("source_columns");
+                    sourcesUpdated |= refreshColumns(source, definition.get("columns"), "draft");
+                    if (!Objects.equals(source.get("draftFingerprint"), fingerprint)) {
+                        source.put("draftFingerprint", fingerprint);
+                        sourcesUpdated = true;
+                    }
                     reviewedDrafts.add(JSONObject.of("resourceId", resourceId, "tableId", sourceId,
                             "tableName", tableName, "draftFingerprint", fingerprint));
                 } else if ("metadata".equals(layer)) {
@@ -135,21 +151,39 @@ public class TableDesignDocumentWriteGuard implements ApplicationDocumentWriteGu
                             || nativeTable.getColumns() == null) throw invalid("source");
                     // Reuse the exact public /res/meta/columns response projection, including native
                     // Date/nullable serialization; do not compare bean objects against JSON wire values.
-                    JSONObject wire = JSONObject.parseObject(PageQueryResult.createResult(nativeTable.getColumns(), null).toResponseData().toJSONString());
+                    JSONObject wire = JSONObject.parseObject(JSON.toJSONString(
+                            PageQueryResult.createResult(nativeTable.getColumns(), null).toResponseData(),
+                            JSONWriter.Feature.WriteMapNullValue));
                     JSONArray nativeColumns = array(object(wire.get("data")).get("objList"));
-                    compareColumns(array(source.get("columns")), nativeColumns, "metadata");
+                    sourcesUpdated |= refreshColumns(source, nativeColumns, "metadata");
                 } else {
                     JSONObject physical = metadata.getRealTableDetails(resourceId, source.containsKey("tableName") ? text(source.get("tableName")) : tableName);
                     if (physical == null || !Objects.equals(identifier(tableName), identifier(physical.get("tableName")))
                             || !Objects.equals(sourceId, resourceId + ":" + physical.getString("tableName"))) throw invalid("source");
-                    compareColumns(array(source.get("columns")), array(physical.get("columns")), "physical");
+                    sourcesUpdated |= refreshColumns(source, physical.get("columns"), "physical");
                 }
             }
             if (!hasSource && (original == null || !Objects.equals(table, original))) throw invalid("source");
         }
-        return JSONObject.of("ok", true, "applicationId", target.getApplicationId(), "docId", target.getDocId(),
+        JSONObject result = JSONObject.of("ok", true, "applicationId", target.getApplicationId(), "docId", target.getDocId(),
                 "docType", target.getDocType(), "operation", previous == null ? "create" : "update",
                 "reviewedDrafts", reviewedDrafts, "persisted", false);
+        if (sourcesUpdated) {
+            // Native reads can be incomplete or malformed too; never persist invalid projected columns.
+            tables(proposed);
+            result.put("normalizedContent", proposed);
+            result.put("sourcesUpdated", true);
+        }
+        return result;
+    }
+
+    private static boolean refreshColumns(JSONObject source, Object nativeColumns, String layer) {
+        if (!(nativeColumns instanceof JSONArray columns)) throw invalid("source_columns");
+        JSONArray before = source.containsKey("columns") ? array(source.get("columns")) : null;
+        JSONArray projected = TableDesignSourceProjection.columns(columns, layer, before);
+        if (Objects.equals(before, projected)) return false;
+        source.put("columns", projected);
+        return true;
     }
 
     /** Only the existing stored value can supply a V1 baseline; every submitted write stays V2. */
@@ -179,7 +213,7 @@ public class TableDesignDocumentWriteGuard implements ApplicationDocumentWriteGu
         for (Object value : members) object(value).put("resourceId", resourceId);
         stored.put("format", "unified"); stored.put("version", 2); stored.put("resources", declared);
         // This copy is a comparison baseline only. Neither the persisted body nor sources are written.
-        return parse(stored.toJSONString());
+        return parse(stored.toJSONString(JSONWriter.Feature.WriteMapNullValue));
     }
 
     private static JSONObject parse(String content) {
@@ -234,7 +268,8 @@ public class TableDesignDocumentWriteGuard implements ApplicationDocumentWriteGu
                         if (column.containsKey(misplaced)) throw invalid("columns");
                     for (String flag : List.of("isPrimaryKey", "isForeignKey", "notNull", "autoIncrement"))
                         if (column.containsKey(flag) && !(column.get(flag) instanceof Boolean)) throw invalid("columns");
-                    for (String field : List.of("label", "comment", "fieldType", "propertyName", "defaultValue"))
+                    for (String field : List.of("label", "comment", "fieldType", "propertyName", "defaultValue",
+                            "autoCreateRule", "autoCreateCondition", "autoCreateParam", "referenceData", "referenceType"))
                         if (column.containsKey(field) && !(column.get(field) instanceof String)) throw invalid("columns");
                     for (String field : List.of("length", "scale")) {
                         if (!column.containsKey(field)) continue;
@@ -247,131 +282,13 @@ public class TableDesignDocumentWriteGuard implements ApplicationDocumentWriteGu
                                 || amount.doubleValue() != amount.longValue()) throw invalid("columns");
                     }
                     if (column.containsKey("raw")) object(column.get("raw"));
+                    if (column.containsKey("reference")) object(column.get("reference"));
                 }
             }
             if (!nodes.add(id) || result.put(resource + "\u0000" + name.toUpperCase(java.util.Locale.ROOT), table) != null) throw invalid("structure");
             if (table.containsKey("columns")) throw invalid("columns");
         }
         return result;
-    }
-
-    private static void compareColumns(JSONArray actual, JSONArray nativeColumns, String layer) {
-        boolean draft = "draft".equals(layer);
-        if (actual.size() != nativeColumns.size()) throw invalid("columns");
-        Set<String> names = new HashSet<>();
-        for (int index = 0; index < nativeColumns.size(); index++) {
-            JSONObject raw = object(nativeColumns.get(index));
-            JSONObject column = object(actual.get(index));
-            String name = text(raw.get("columnName"));
-            String type = draft ? text(raw.get("fieldType")) : displayType(raw);
-            if (!names.add(name.toUpperCase(java.util.Locale.ROOT)) || !Objects.equals(identifier(column.get("name")), identifier(name))
-                    || !Objects.equals(column.get("type"), type)) throw invalid("columns");
-            compareValue(column, raw, "label", "fieldLabelName", true);
-            compareValue(column, raw, "comment", "columnComment", true);
-            if (column.containsKey("fieldType")) compareValue(column, raw, "fieldType", "fieldType", true);
-            compareValue(column, raw, "propertyName", "propertyName", true);
-            compareValue(column, raw, "defaultValue", "defaultValue", false);
-            String lengthField = draft || raw.containsKey("maxLength") ? "maxLength" : "columnLength";
-            if ("metadata".equals(layer) && java.util.Set.of("DECIMAL", "NUMERIC", "NUMBER").contains(type)
-                    && raw.get(lengthField) instanceof Number length && length.doubleValue() == 0) {
-                if (column.containsKey("length")) throw invalid("columns");
-            } else compareValue(column, raw, "length", lengthField, false);
-            compareValue(column, raw, "scale", "scale", false);
-            compareBoolean(column, raw, "isPrimaryKey", "primaryKey");
-            compareBoolean(column, raw, "notNull", "mandatory");
-            compareBoolean(column, raw, "isForeignKey", "foreignKey");
-            Object autoIncrement = raw.get("autoIncrement");
-            if (Boolean.TRUE.equals(autoIncrement) != Boolean.TRUE.equals(column.get("autoIncrement")))
-                throw invalid("columns");
-            compareProjectedBehavior(column, raw);
-            if (column.containsKey("raw")) compareRawColumn(object(column.get("raw")), raw);
-            for (String misplaced : List.of("columnName", "fieldLabelName", "maxLength", "primaryKey", "mandatory"))
-                if (column.containsKey(misplaced)) throw invalid("columns");
-        }
-    }
-
-    private static void compareRawColumn(JSONObject actual, JSONObject nativeColumn) {
-        // Native JSON serialization may omit null bean/map fields. All non-null fields,
-        // nested values and unknown input fields remain exact; this is not a second source format.
-        for (String key : actual.keySet())
-            if (!nativeColumn.containsKey(key) || !Objects.equals(actual.get(key), nativeColumn.get(key)))
-                throw invalid("columns");
-        for (String key : nativeColumn.keySet())
-            if (nativeColumn.get(key) != null && !actual.containsKey(key)) throw invalid("columns");
-    }
-
-    private static void compareProjectedBehavior(JSONObject column, JSONObject nativeColumn) {
-        for (String field : List.of("autoCreateRule", "autoCreateCondition", "autoCreateParam", "referenceData")) {
-            if (!column.containsKey(field)) continue;
-            compareValue(column, nativeColumn, field, field, true);
-        }
-        String type = nativeColumn.getString("referenceType");
-        type = type != null && java.util.Set.of("0", "1", "2", "3", "4").contains(type.trim()) ? type.trim() : "0";
-        if (column.containsKey("referenceType") && !Objects.equals(column.get("referenceType"), type)) throw invalid("columns");
-        if (!column.containsKey("reference")) return;
-        String data = nativeColumn.get("referenceData") instanceof String text && !text.isBlank() ? text.trim() : null;
-        boolean jsonData = false;
-        if (data != null && (data.startsWith("{") || data.startsWith("["))) {
-            try { JSON.parse(data); jsonData = true; } catch (RuntimeException ignored) { /* Literal catalog code. */ }
-        }
-        String kind = switch (type) {
-            case "1" -> jsonData ? "json" : "userCode".equals(data) ? "user" : "unitCode".equals(data) ? "unit" : data == null ? "none" : "dictionary";
-            case "2" -> "json";
-            case "3" -> "sql";
-            case "4" -> data == null ? "none" : "compound-dictionary";
-            default -> "none";
-        };
-        JSONObject expected = JSONObject.of("kind", kind, "type", type);
-        boolean catalog = data != null && !jsonData && ("1".equals(type) || "4".equals(type));
-        if (catalog) expected.put("catalogCode", data);
-        boolean display = java.util.Set.of("dictionary", "user", "unit", "sql").contains(kind) || "2".equals(type) || "4".equals(type) && catalog;
-        String property = nativeColumn.get("propertyName") instanceof String text && !text.isBlank() ? text.trim() : null;
-        if (property == null) {
-            String name = text(nativeColumn.get("columnName"));
-            if (name.matches("[a-z$][a-zA-Z0-9$]*")) property = name;
-            else {
-                String[] parts = name.split("[^a-zA-Z0-9]+");
-                StringBuilder code = new StringBuilder();
-                for (String part : parts) {
-                    if (part.isEmpty()) continue;
-                    String word = part.toLowerCase(java.util.Locale.ROOT);
-                    code.append(code.isEmpty() ? word : Character.toUpperCase(word.charAt(0)) + word.substring(1));
-                }
-                property = code.toString();
-            }
-        }
-        if (display && !property.isEmpty()) expected.put("displayPropertyName", property + "Desc");
-        if (!Objects.equals(object(column.get("reference")), expected)) throw invalid("columns");
-    }
-
-    private static String displayType(JSONObject raw) {
-        Object candidate = raw.get("columnType");
-        if (candidate == null) candidate = raw.get("fieldType");
-        String type = text(candidate).replaceFirst("\\(.*\\)$", "").trim().toUpperCase(java.util.Locale.ROOT);
-        return switch (type) {
-            case "STRING", "VARCHAR2" -> "VARCHAR";
-            case "INTEGER" -> "INT";
-            case "LONG" -> "BIGINT";
-            case "BOOL" -> "BOOLEAN";
-            case "CLOB" -> "TEXT";
-            default -> type;
-        };
-    }
-
-    private static void compareValue(JSONObject column, JSONObject raw, String target, String source, boolean omitBlank) {
-        Object expected = raw.get(source);
-        if (omitBlank && expected instanceof String text) expected = text.isBlank() ? null : text.trim();
-        Object actual = column.get(target);
-        if (expected instanceof Number left && actual instanceof Number right) {
-            if (new java.math.BigDecimal(left.toString()).compareTo(new java.math.BigDecimal(right.toString())) == 0) return;
-        }
-        if (!Objects.equals(expected, actual)) throw invalid("columns");
-    }
-
-    private static void compareBoolean(JSONObject column, JSONObject raw, String target, String source) {
-        Object actual = column.get(target);
-        if (actual != null && !(actual instanceof Boolean)) throw invalid("columns");
-        if (Boolean.TRUE.equals(raw.get(source)) != Boolean.TRUE.equals(actual)) throw invalid("columns");
     }
 
     private static JSONObject object(Object value) {

@@ -130,6 +130,13 @@
   ],
   "edges": [
     {
+      "id": "edge-start-payload",
+      "source": "node_start",
+      "sourceHandle": "request",
+      "target": "save_payload",
+      "targetHandle": "input"
+    },
+    {
       "id": "edge-payload-max",
       "source": "save_payload",
       "sourceHandle": "output",

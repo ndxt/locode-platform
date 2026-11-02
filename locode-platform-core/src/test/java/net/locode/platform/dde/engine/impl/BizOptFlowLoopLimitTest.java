@@ -138,6 +138,21 @@ class BizOptFlowLoopLimitTest {
     }
 
     @Test
+    void rangeReadsTypedBeginEndAndStepFromPriorDatasetWithExclusiveEnd() throws Exception {
+        input = JSONObject.of("begin", 1, "end", 6, "step", 2);
+        JSONObject config = range(0, 0, 1, 3);
+        config.put("rangeBegin", JSONObject.of("__type__", "variable", "value", "seed.begin"));
+        config.put("rangeEnd", JSONObject.of("__type__", "template", "value", "=seed.end"));
+        config.put("rangeStep", JSONObject.of("__type__", "variable", "value", "seed.step"));
+        assertSuccess(config, List.of(1, 3, 5));
+    }
+
+    @Test
+    void descendingRangeWithPositiveStepNormalizesToMinusOne() throws Exception {
+        assertSuccess(range(3, 0, 2, 3), List.of(3, 2, 1));
+    }
+
+    @Test
     void depthFirstTreeAtExactLimitPreservesOrder() throws Exception {
         input = tree();
         assertSuccess(treeConfig("depthFirst", 4), List.of("root", "first", "grandchild", "second"));
@@ -207,8 +222,8 @@ class BizOptFlowLoopLimitTest {
         DataOptResult result = engine.run(flow(forEach(2), null), context);
         Assertions.assertFalse(result.hasErrors());
         Assertions.assertEquals(List.of("first"), visited);
-        // Preserve the existing debug loop-exit behavior while stopping later body iterations.
-        Assertions.assertEquals(1, afterCount.get());
+        // A real breakpoint must not enqueue the loop continuation after the snapshot.
+        Assertions.assertEquals(0, afterCount.get());
     }
 
     private void assertSuccess(JSONObject config, List<?> expected) throws Exception {

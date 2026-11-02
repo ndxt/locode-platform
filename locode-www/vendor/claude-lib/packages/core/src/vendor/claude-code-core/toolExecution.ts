@@ -1,10 +1,10 @@
+import { restoreBatch } from '../../runtime/batchProgress.js';
 import type { AgentStreamEvent } from '../../protocol/events.js';
 import type { PermissionDecision, ToolPermissionRequest } from '../../protocol/permissions.js';
 import type { SkillEffort } from '../../protocol/skills.js';
 import type { RuntimeToolCall } from '../../protocol/tools.js';
 import type { RuntimeContainer } from '../../runtime/RuntimeContainer.js';
 import { createRuntimeSkillProvider } from '../../runtime/skills.js';
-import { batchFileIntent, persistBatch } from '../../runtime/batchProgress.js';
 import type {
   RuntimeTool,
   ToolExecutionContext,
@@ -85,6 +85,7 @@ export async function* executeToolCall(input: {
   const tool = tools.find((candidate) => candidate.name === toolCall.name);
   if (!tool) {
     const result = toolError(`Tool is not available: ${toolCall.name}`);
+    input.loopGuard?.recordUnavailable(toolCall, result);
     if (trace) {
       emitAgentTrace(container.adapters.trace, {
         source: 'core.runtime',
@@ -113,6 +114,7 @@ export async function* executeToolCall(input: {
     toolUseId: toolCall.id,
     agentId,
     rootRunId: trace?.rootRunId,
+    toolResultMaxChars: container.context?.toolResultBudget?.maxModelChars,
     trace,
     traceSink: container.adapters.trace,
     hasSkillInstructions: input.hasSkillInstructions,
@@ -177,6 +179,20 @@ export async function* executeToolCall(input: {
     if (
       !deferred &&
       tool.effects?.workspace === 'write' &&
+      tool.effects.observationOnly?.(toolCall.input) !== true
+    ) {
+      context.services.abortSignal.throwIfAborted();
+      await resolveWorkspaceWriterScopes(
+        tool,
+        toolCall.input,
+        context.services,
+        input.writerScopes,
+      );
+      context.services.abortSignal.throwIfAborted();
+    }
+    if (
+      !deferred &&
+      tool.effects?.workspace === 'write' &&
       tool.effects.workspaceLease !== 'manual'
     ) {
       releaseWriter = await context.acquireWorkspaceWriter?.();
@@ -184,7 +200,9 @@ export async function* executeToolCall(input: {
     if (deferred) result = deferred.result;
     else {
       executed = true;
-      result = yield* drainTool(tool.execute(toolCall.input, context));
+      result = yield* drainTool(tool.execute(toolCall.input, context), (event) =>
+        input.loopGuard?.recordWorkspaceEvent(event),
+      );
     }
   } catch (error) {
     executionError = error;
@@ -193,7 +211,8 @@ export async function* executeToolCall(input: {
     releaseWriter?.();
   }
   if (input.finalizeResult && !result.isError) result = await input.finalizeResult(result);
-  const guarded = deferred ?? input.loopGuard?.after(toolCall, result, tool);
+  const guarded =
+    deferred ?? input.loopGuard?.after(toolCall, result, tool, { toolInvoked: executed });
   if (guarded) result = guarded.result;
   if (trace && guarded?.diagnostic) {
     emitAgentTrace(container.adapters.trace, {
@@ -202,7 +221,11 @@ export async function* executeToolCall(input: {
       category: 'tool',
       name: `tool.loop.${guarded.diagnostic.action}`,
       context: trace,
-      data: { toolName: toolCall.name, ...guarded.diagnostic },
+      data: {
+        toolName: toolCall.name,
+        ...guarded.diagnostic,
+        observations: input.loopGuard?.getObservations(),
+      },
     });
   }
   const modelContent = applyToolResultBudget(result, container.context?.toolResultBudget);
@@ -259,10 +282,8 @@ function safeToolTraceData(value: unknown): Record<string, unknown> {
     'pageHash',
     'pageBytes',
     'submission',
-    'repairsRemaining',
     'contextChars',
     'contextResourceCount',
-    'omittedOptionalResources',
     'cached',
   ];
   return Object.fromEntries(
@@ -312,11 +333,13 @@ function applyToolResultBudget(
 
 async function* drainTool(
   generator: AsyncGenerator<AgentStreamEvent, ToolExecutionResult>,
+  observe?: (event: AgentStreamEvent) => void,
 ): AsyncGenerator<AgentStreamEvent, ToolExecutionResult> {
   try {
     while (true) {
       const step = await generator.next();
       if (step.done === true) return step.value;
+      observe?.(step.value);
       yield step.value;
     }
   } finally {
@@ -344,6 +367,9 @@ function createToolServices(
     webFetch: container.webFetch,
     webFetchClient: container.webFetchClient,
     skillsProvider,
+    readBatchProgress: trace?.agentId
+      ? undefined
+      : () => restoreBatch(container.adapters.storage, container.sessionId),
     readBatchResource: async (path) => {
       const verifier = tools.find(
         (tool) =>
@@ -355,24 +381,6 @@ function createToolServices(
         currentDirectory: container.currentDirectory,
         abortSignal: container.abortController.signal,
       });
-    },
-    checkpointFileIntent: async (path, content) => {
-      const batch = container.appState.get().batchProgress;
-      if (!batch || batch.settled) return;
-      for (const item of batch.items) {
-        const resolved = await container.adapters.workspace.resolvePath(
-          item.path,
-          container.currentDirectory,
-        );
-        if (resolved !== path) continue;
-        item.expected = batchFileIntent(tools, item.path, content);
-        item.status = 'in_progress';
-        item.reviewed = false;
-        if (item.verification?.unavailable) item.blocker = undefined;
-        item.verification = undefined;
-        await persistBatch(container.adapters.storage, container.sessionId, batch);
-        break;
-      }
     },
     activateSkillsForPaths: async (paths) => {
       await skillsProvider?.activateForPaths?.(paths, {

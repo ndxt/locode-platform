@@ -5,10 +5,8 @@ import {
   persistBatch,
   restoreBatch,
   selectBatchTargets,
-  settleCompletedBatch,
   updateBatchTargets,
   verifyBatchTargets,
-  type BatchProgress,
 } from '../packages/core/src/runtime/batchProgress.js';
 import { createTodoWriteTool } from '../packages/core/src/tools/todo/createTodoWriteTool.js';
 import { admitRuntimeToolCall } from '../packages/core/src/tools/toolInputAdmission.js';
@@ -118,6 +116,7 @@ it.each([false, true])(
           return { expected: { value: true }, actual: { value: true }, valid: true, details: [] };
         },
       },
+      // eslint-disable-next-line require-yield -- RuntimeTool returns one final result through its generator contract.
       async *execute() {
         return { content: 'Read only' };
       },
@@ -141,13 +140,6 @@ it.each([false, true])(
     expect(selected.scopes).toEqual([batch.scopes[1]]);
     expect(selected.items).toHaveLength(1);
     expect(selectBatchTargets(batch, new Set())).toBeUndefined();
-    // An unfinished historical target cannot become globally settled through a current view.
-    batch.items[1]!.status = 'pending' as never;
-    settleCompletedBatch(batch, new Set([current.path]));
-    expect(batch.settled).toBe(false);
-    batch.items[1]!.status = 'completed' as never;
-    settleCompletedBatch(batch, new Set([current.path]));
-    expect(batch.settled).toBe(false);
     await persistBatch(storage, 'owned', batch);
     const restored = await restoreBatch(storage, 'owned');
     expect((restored as unknown as typeof batch).requirements).toEqual(retained.requirements);
@@ -204,6 +196,7 @@ it.each(['claude', 'pi'] as const)(
           details: [],
         }),
       },
+      // eslint-disable-next-line require-yield -- RuntimeTool returns one final result through its generator contract.
       async *execute() {
         return { content: 'Read only' };
       },
@@ -223,7 +216,7 @@ it.each(['claude', 'pi'] as const)(
       );
       expect(events.findLast((event) => event.type === 'result')).toMatchObject({
         isError: false,
-        stopReason: 'task_verified',
+        stopReason: 'stop',
       });
       expect(model.requests).toHaveLength(5);
       const messages = await session.getMessages();

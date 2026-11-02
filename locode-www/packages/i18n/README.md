@@ -8,6 +8,11 @@ The package root includes the Web Ant Design adapter. `@shenbi/i18n/core` expose
 the same instance, resources and React language hooks without importing Ant Design
 or React DOM, for React Native and framework-independent consumers.
 
+The shared instance initializes once. During hot reload, only the public resource
+bundles are replaced (including removed keys); plugin namespaces, the current
+language and resource-store subscriptions are preserved. Updates continue through
+the host's normal module refresh without resetting the instance.
+
 `useCurrentLocale` subscribes to the shared language store. `useAntdLocale` uses a
 synchronous locale mapping so a language change cannot be overwritten by a late
 dynamic import. Existing workspace language preferences remain owned by the host.

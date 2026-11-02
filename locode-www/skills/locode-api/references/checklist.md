@@ -43,8 +43,8 @@ Use this checklist before finalizing Gateway API JSON.
 
 - Except for `branch`, no node has more than one outgoing edge; normal multi-step logic is
   connected serially.
-- No two edges connect into the same `target + targetHandle`; data is merged upstream before a
-  single downstream input edge.
+- Distinct paths may share one target input; no identical connection is repeated. Node data
+  sources remain explicit.
 - Current session fields use `__session_user` / `__session_login` directly; no legacy
   `__session.*` references remain.
 - APIs that write backend-owned operator/creator fields do not trust frontend body values. They
@@ -107,7 +107,7 @@ Use this checklist before finalizing Gateway API JSON.
 - SQL query result references match backend shape: default arrays use `node_sql.size` and
   `${node_sql[0].fieldName}`; `firstRowAsObject: true` may use `node_sql.fieldName`; page-info results
   use `node_sql.objList`.
-- Paged SQL query nodes include `queryParams.pageNo` and `queryParams.pageSize`.
+- Paged SQL query nodes use one intended paging source; see [SQL query base](recipes/sql-query-base.md).
 - SQL run nodes were checked against `sql-run-base.md` and the smallest matching SQL run recipe.
 - Each SQL run node has exactly one SQL statement or one stored procedure/function call. Multiple
   DML statements are split into multiple connected `sql-run` nodes.
@@ -127,8 +127,8 @@ Use this checklist before finalizing Gateway API JSON.
   `order`; each expression is boolean true/false, uses backend expression functions when needed,
   outgoing edges use `sourceHandle` equal to the condition id or `else`, and editor JSON edges do
   not contain `expression`.
-- New or changed Script logic has an explicit developer request; unsupported native logic alone
-  does not authorize Script. Preserve existing Script nodes during unrelated edits.
+- Prefer clear native composition; supported Script can express unsuitable native cases. Preserve
+  existing Script nodes during unrelated edits and verify actual runtime/dataset access.
 - Requested Script nodes have non-empty `config.scriptText` containing `runOpt(bizModel)`; they do not use
   legacy `config.code` or `config.variableName`.
 - Check nodes use `checkRules[].checkField`, `checkRules[].ruleId`, and `checkRules[].params`; no

@@ -15,8 +15,8 @@ Before generating with this contract, read [Usage rules](skill://locode-api/refe
 - `data`: object; required; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template|variable-template - 数据集名.变量名
 - `optType`: enum; default=blank; enum=blank | append | template | jxls; setter=enum - 导出方式
 - `fileName`: string; required; setter=typedValue, valueKinds=constant|template; dependsOn={"field":"optType","op":"ne","value":"append"} - excel文件名
-- `templateFile`: object; required; default={"__type__":"fileId","value":""}; setter=file, valueKinds=filePath|fileId|variable; dependsOn={"any":[{"field":"optType","value":"template"},{"field":"optType","value":"jxls"}]} - 模版文件
-- `excelFile`: object; required; default={"__type__":"fileId","value":""}; setter=file, valueKinds=filePath|fileId|variable; dependsOn={"field":"optType","value":"append"} - 现有excel文件
+- `templateFile`: object; required; default={"__type__":"filePath","value":""}; setter=file, valueKinds=filePath|fileId|variable; dependsOn={"any":[{"field":"optType","value":"template"},{"field":"optType","value":"jxls"}]} - 模版文件
+- `excelFile`: object; required; default={"__type__":"filePath","value":""}; setter=file, valueKinds=filePath|fileId|variable; dependsOn={"field":"optType","value":"append"} - 现有excel文件
 - `mergeCellColumnRange`: string; dependsOn={"field":"optType","op":"ne","value":"append"} - 合并单元格列范围 2,3, AA-AC 支持枚举和范围设置， 0 和 空表示没有合并的列
 - `sheetName`: string; required; default=Sheet1; setter=typedValue, valueKinds=constant|variable; dependsOn={"any":[{"field":"optType","value":"template"},{"field":"optType","value":"append"}]} - sheetName （文字）或者 sheetIndex（数字）
 - `asTemplate`: boolean; default=false; dependsOn={"field":"optType","value":"append"} - 是否作为模版

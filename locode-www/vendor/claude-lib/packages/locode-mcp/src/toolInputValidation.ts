@@ -17,7 +17,7 @@ const definitions = new Map(
 
 export interface LocodeArtifactInputDiagnostic {
   artifactIndex: number;
-  fileType: string | null;
+  docType: string | null;
   contentPresent: boolean;
   contentType: string;
   contentBytes: number | null;
@@ -29,8 +29,6 @@ export interface LocodeLocalFileInputDiagnostic {
   localFileIndex: number;
   pathPresent: boolean;
   pathType: string;
-  codePageUseCasePresent: boolean;
-  codePageUseCaseType: string;
 }
 
 export interface LocodeToolInputDiagnostic {
@@ -71,15 +69,15 @@ export class LocodeToolInputValidationError extends Error {
   readonly inputSummary: LocodeToolInputSummary;
 
   constructor(toolName: string, issues: string[], input: unknown) {
-    const safeIssues = issues.slice(0, 4).map(sanitizeLocodeMcpMessage);
+    const safeIssues = issues.map(sanitizeLocodeMcpMessage);
     super(
-      `${LOCODE_TOOL_INPUT_INVALID_CODE}: ${resolveLocodeToolWireName(toolName)} input was rejected before Locode validation, progress reporting, activity reporting, or backend access. ${safeIssues.join('; ')}${issues.length > safeIssues.length ? `; showing ${safeIssues.length} of ${issues.length} schema issues` : ''}`,
+      `${LOCODE_TOOL_INPUT_INVALID_CODE}: ${resolveLocodeToolWireName(toolName)} input was rejected before Locode validation, progress reporting, activity reporting, or backend access. ${safeIssues.join('; ')}`,
     );
     this.name = 'LocodeToolInputValidationError';
     this.toolName = resolveLocodeToolWireName(toolName);
     this.issues = safeIssues;
     this.issueCount = issues.length;
-    this.issuesTruncated = issues.length > safeIssues.length;
+    this.issuesTruncated = false;
     this.inputSummary = summarizeLocodeToolInput(input);
   }
 
@@ -169,9 +167,9 @@ function summarizeArtifactInput(
   if (canHash && contentBytes !== null) hashBudget.remaining -= contentBytes;
   return {
     artifactIndex,
-    fileType:
-      typeof record?.fileType === 'string'
-        ? sanitizeLocodeMcpMessage(record.fileType).slice(0, 64)
+    docType:
+      typeof record?.docType === 'string'
+        ? sanitizeLocodeMcpMessage(record.docType).slice(0, 64)
         : null,
     contentPresent,
     contentType: contentPresent ? describeValueType(content) : 'missing',
@@ -187,17 +185,10 @@ function summarizeLocalFileInput(
 ): LocodeLocalFileInputDiagnostic {
   const record = isRecord(reference) ? reference : undefined;
   const pathPresent = Boolean(record && Object.prototype.hasOwnProperty.call(record, 'path'));
-  const codePageUseCasePresent = Boolean(
-    record && Object.prototype.hasOwnProperty.call(record, 'codePageUseCase'),
-  );
   return {
     localFileIndex,
     pathPresent,
     pathType: pathPresent ? describeValueType(record?.path) : 'missing',
-    codePageUseCasePresent,
-    codePageUseCaseType: codePageUseCasePresent
-      ? describeValueType(record?.codePageUseCase)
-      : 'missing',
   };
 }
 

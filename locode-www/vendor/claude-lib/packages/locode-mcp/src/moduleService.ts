@@ -1,5 +1,5 @@
 import { LocodeBackendError, type LocodeBackendClient } from './client.js';
-import { isRecord } from './utils.js';
+import { isRecord, normalizeString } from './utils.js';
 import { validateProjectGeneration } from './projectGeneration.js';
 
 export interface LocodeModuleCreateInput {
@@ -18,15 +18,19 @@ export async function createBusinessModule(
   expectedGeneration: string,
 ) {
   validateProjectGeneration(expectedGeneration);
-  if (!/^[A-Za-z0-9_-]{22}$/.test(input.moduleId) || !input.moduleName.trim())
-    throw new Error('A stable 22-character moduleId and non-blank moduleName are required.');
-  if (input.preModuleId === input.moduleId) throw new Error('A module cannot be its own parent.');
+  const moduleId = normalizeString(input.moduleId);
+  const preModuleId = normalizeString(input.preModuleId);
+  if (!moduleId || !input.moduleName.trim())
+    throw new Error('moduleId and moduleName are required.');
+  if (moduleId.length > 32 || (preModuleId !== undefined && preModuleId.length > 32))
+    throw new Error('Module identities must be at most 32 characters after trimming.');
+  if (preModuleId === moduleId) throw new Error('A module cannot be its own parent.');
   const intent = {
     applicationId,
-    moduleId: input.moduleId,
+    moduleId,
     moduleName: input.moduleName.trim(),
     moduleType: 'O',
-    preModuleId: input.preModuleId ?? '',
+    preModuleId: preModuleId ?? '',
     moduleDesc: input.moduleDesc ?? '',
     isInToolbar: 'F',
   };
@@ -51,13 +55,13 @@ export async function createBusinessModule(
       const value = row[key] ?? '';
       if (value !== intent[key])
         throw new Error(
-          `MODULE_ID_CONFLICT: existing ${input.moduleId} differs at ${key}; read and resolve it without changing identity or overwriting the module.`,
+          `MODULE_ID_CONFLICT: existing ${moduleId} differs at ${key}; read and resolve it without changing identity or overwriting the module.`,
         );
     }
     return intent;
   };
   const before = await list();
-  const existing = before.find((row) => row.moduleId === input.moduleId);
+  const existing = before.find((row) => row.moduleId === moduleId);
   if (existing)
     return {
       ok: true,
@@ -66,10 +70,7 @@ export async function createBusinessModule(
       readback: true,
       module: verify(existing),
     };
-  if (
-    input.preModuleId &&
-    !before.some((row) => row.moduleId === input.preModuleId && row.moduleType === 'O')
-  )
+  if (preModuleId && !before.some((row) => row.moduleId === preModuleId && row.moduleType === 'O'))
     throw new Error('Parent must be an existing ordinary business module in this application.');
   if (input.confirmWrite !== true)
     return {
@@ -93,7 +94,7 @@ export async function createBusinessModule(
       isRecord(response) && typeof response.moduleId === 'string' ? response.moduleId : undefined;
     if (
       !isRecord(response) ||
-      response.moduleId !== input.moduleId ||
+      response.moduleId !== moduleId ||
       response.applicationId !== applicationId
     )
       throw new Error('Module creation receipt has a different identity.');
@@ -103,11 +104,11 @@ export async function createBusinessModule(
     writeError = error;
   }
   const after = await list().catch(() => undefined);
-  const saved = after?.find((row) => row.moduleId === input.moduleId);
+  const saved = after?.find((row) => row.moduleId === moduleId);
   if (!saved) {
     if (writeError instanceof LocodeBackendError) throw writeError;
     throw new Error(
-      `MODULE_CREATE_UNCONFIRMED: read module ${input.moduleId}${receiptModuleId ? ` and receipt ID ${receiptModuleId}` : ''} before retrying with the same identity; do not allocate another ID.`,
+      `MODULE_CREATE_UNCONFIRMED: read module ${moduleId}${receiptModuleId ? ` and receipt ID ${receiptModuleId}` : ''} before retrying with the same identity; do not allocate another ID.`,
     );
   }
   return {

@@ -28,13 +28,13 @@ localStorage.setItem(
   JSON.stringify({ activePrimaryPanelId: 'files', sidebarSize: 240, showInspector: false }),
 );
 const initialTree: FSTreeNode[] = [
-  { id: 'page', name: '订单列表', type: 'file', fileType: 'page', path: '/orders.page.json' },
-  { id: 'other', name: '订单详情', type: 'file', fileType: 'page', path: '/detail.page.json' },
+  { id: 'page', name: '订单列表', type: 'file', docType: 'page', path: '/orders.page.json' },
+  { id: 'other', name: '订单详情', type: 'file', docType: 'page', path: '/detail.page.json' },
   ...(['G', 'P', 'U', 'D'] as const).map((method) => ({
     id: method,
     name: `接口 ${method}`,
     type: 'file' as const,
-    fileType: 'api' as const,
+    docType: 'api' as const,
     apiTaskType: method,
     path: `/${method}.api.json`,
   })),
@@ -98,7 +98,7 @@ const plugins = [
       canvasRenderers: [
         {
           id: 'fixture.document',
-          fileTypes: ['page', 'api'],
+          docTypes: ['page', 'api'],
           render: ({ file }) => (
             <div
               data-testid="loaded-document"

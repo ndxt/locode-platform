@@ -114,10 +114,31 @@ public class PageDefineManagerImpl implements PageDefineManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.page.publication_state_changed"));
         }
-        PagePublicationDigest.validate(pageDraft);
+        for (JSONObject definition : new JSONObject[]{pageDraft.getPageDefinition(), pageDraft.getAppPageDefinition()}) {
+            Object configValue = definition == null ? null : definition.get("config");
+            if (configValue instanceof JSONObject config && "react-page".equals(config.getString("type"))
+                    && StringUtils.isBlank(config.getString("source"))) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("error.page.publication_missing_source"));
+            }
+        }
         String draftDigest = PagePublicationDigest.digest(pageDraft);
         if (expectedDraftDigest != null && !draftDigest.equals(expectedDraftDigest)) {
             throw new ObjectException(409, I18nSupport.getMessage("error.page.publication_draft_changed"));
+        }
+
+        ApplicationInfo application = applicationInfoDao.getObjectExcludeLazyById(applicationId);
+        if (application == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        if (StringUtils.isBlank(application.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.tenant_info_required"));
+        }
+        if (!Objects.equals(application.getTopUnit(), pageDraft.getTopUnit())) {
+            pageDraft.setTopUnit(application.getTopUnit());
+            pageDraftDao.updateObject(new String[]{"topUnit"}, pageDraft);
         }
 
         // 检查是否已存在发布的页面
@@ -185,8 +206,8 @@ public class PageDefineManagerImpl implements PageDefineManager {
                     boolean published = PagePublicationDigest.hasDefinition(definition);
                     String publishedDigest = published ? PagePublicationDigest.digest(definition) : null;
                     return new PagePublicationStatus(draft.getPageId(), draft.getPageName(),
-                        node == null || StringUtils.isBlank(node.getString("fileType"))
-                            ? PagePublicationDigest.fileType(draft) : node.getString("fileType"), !published ? "unpublished"
+                        node == null || StringUtils.isBlank(node.getString("docType"))
+                            ? PagePublicationDigest.docType(draft) : node.getString("docType"), !published ? "unpublished"
                             : draftDigest.equals(publishedDigest) ? "published" : "modified",
                         published, draftDigest, publishedDigest,
                         published ? definition.getPublishTime() : null, revision, null);

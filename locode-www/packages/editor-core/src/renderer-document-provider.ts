@@ -6,8 +6,9 @@
 // Also implements the standard DocumentProvider interface for host-side use.
 // ---------------------------------------------------------------------------
 
-import type { FileContent, FileType } from './adapters/file-storage';
+import type { FileContent, DocType } from './adapters/file-storage';
 import type { DocumentProvider, DocumentProviderState } from './document-provider';
+import { sameFileContent } from './file-save';
 
 type StateListener = (state: DocumentProviderState) => void;
 type SaveCallback = () => void | Promise<void>;
@@ -24,7 +25,7 @@ type SaveCallback = () => void | Promise<void>;
  */
 export class RendererDocumentProvider implements DocumentProvider {
   readonly fileId: string;
-  readonly fileType: FileType;
+  readonly docType: DocType;
 
   private isDirty = false;
   private canUndoFlag = false;
@@ -34,15 +35,16 @@ export class RendererDocumentProvider implements DocumentProvider {
 
   // Callback registries for host-initiated actions
   private readonly saveCallbacks = new Set<SaveCallback>();
+  private readonly savedCallbacks = new Set<(content: FileContent) => void>();
   private readonly undoCallbacks = new Set<() => void>();
   private readonly redoCallbacks = new Set<() => void>();
   private workingDocumentHandlers:
     | { get: () => FileContent; replace: (content: FileContent) => void }
     | undefined;
 
-  constructor(args: { fileId: string; fileType: FileType; initialContent?: FileContent }) {
+  constructor(args: { fileId: string; docType: DocType; initialContent?: FileContent }) {
     this.fileId = args.fileId;
-    this.fileType = args.fileType;
+    this.docType = args.docType;
     this.document = args.initialContent;
   }
 
@@ -51,7 +53,7 @@ export class RendererDocumentProvider implements DocumentProvider {
   getState(): DocumentProviderState {
     return {
       fileId: this.fileId,
-      fileType: this.fileType,
+      docType: this.docType,
       isDirty: this.isDirty,
       canUndo: this.canUndoFlag,
       canRedo: this.canRedoFlag,
@@ -93,6 +95,12 @@ export class RendererDocumentProvider implements DocumentProvider {
     await Promise.all(Array.from(this.saveCallbacks, (callback) => callback()));
   }
 
+  /** Acknowledge only persisted content; flushing a renderer is not a successful save. */
+  notifySaved(content: FileContent): void {
+    if (this.document !== undefined && sameFileContent(this.document, content)) this.markClean();
+    for (const callback of this.savedCallbacks) callback(content);
+  }
+
   undo(): void {
     for (const cb of this.undoCallbacks) cb();
   }
@@ -103,6 +111,7 @@ export class RendererDocumentProvider implements DocumentProvider {
 
   dispose(): void {
     this.saveCallbacks.clear();
+    this.savedCallbacks.clear();
     this.undoCallbacks.clear();
     this.redoCallbacks.clear();
     this.workingDocumentHandlers = undefined;
@@ -154,6 +163,11 @@ export class RendererDocumentProvider implements DocumentProvider {
     return () => {
       this.saveCallbacks.delete(callback);
     };
+  }
+
+  onDidSave(callback: (content: FileContent) => void): () => void {
+    this.savedCallbacks.add(callback);
+    return () => this.savedCallbacks.delete(callback);
   }
 
   /** Register callback for host-initiated undo. Returns unsubscribe. */

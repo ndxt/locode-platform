@@ -1,5 +1,5 @@
 import { projectWriteHeaders } from '@shenbi/editor-plugin-api';
-import type { FileType } from '@shenbi/editor-core';
+import type { DocType, WorkspaceSyncedDocType } from '@shenbi/editor-core';
 import type { FileVersionCommandHost, FileVersionKind } from './file-version-bindings';
 import { saveAndSyncResourceDraft } from './resource-publication';
 import { shellError, shellText } from './i18n';
@@ -16,7 +16,7 @@ type PendingCommit = {
 /** Keep the original operation across console remounts and browser reloads, including lost responses. */
 export function createFileVersionCommitBinding(
   host: FileVersionCommandHost,
-  kindForFileType: (type: FileType) => FileVersionKind,
+  kindForDocType: (type: DocType) => FileVersionKind,
 ) {
   const git = `/app/git/${encodeURIComponent(host.applicationId)}`;
   const version = `/app/version/${encodeURIComponent(host.applicationId)}`;
@@ -132,7 +132,7 @@ export function createFileVersionCommitBinding(
         throw shellError(() => shellText('messages.theCurrentFileChangedSelectTheVersionAgain'));
       if (initial.readOnlyReason) throw new Error(initial.readOnlyReason);
       if (running) throw shellError(() => shellText('messages.fileVersionCommitInProgress'));
-      const kind = kindForFileType(initial.fileType);
+      const kind = kindForDocType(initial.docType);
       running = true;
       try {
         const existing = pending(fileId);
@@ -187,15 +187,7 @@ export function createFileVersionCommitBinding(
           fileId,
           resourceId: fileId,
           name: initial.fileName,
-          fileType: initial.fileType as
-            | 'page'
-            | 'mobile'
-            | 'api'
-            | 'flow'
-            | 'md'
-            | 'db'
-            | 'ontology'
-            | 'document',
+          docType: initial.docType as WorkspaceSyncedDocType,
           relatedFileIds: [fileId],
         });
         assertUnchanged();

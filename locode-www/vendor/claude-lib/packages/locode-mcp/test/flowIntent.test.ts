@@ -29,7 +29,7 @@ test('actual service preparation rejects name conflicts before any native write'
   const author = source();
   const content = { ...author, attrs: { ...author.attrs, flowName: 'Other' } };
   const result = await service.stageArtifacts([
-    { fileType: 'flow', fileId: 'flow', moduleId: 'module', content },
+    { docType: 'flow', fileId: 'flow', moduleId: 'module', content },
   ]);
   assert.equal(result.ok, false);
   assert.ok(
@@ -54,7 +54,7 @@ test('host prepare uses authored projection and independent native mutation rema
     applicationId: 'app',
     observedProjectGeneration: () => '7',
     readFile: async () => ({
-      ref: { fileId: 'flow', fileType: 'flow', moduleId: 'module' },
+      ref: { fileId: 'flow', docType: 'flow', moduleId: 'module' },
       content: actual,
     }),
     validateArtifactsWithContext: async () => ({ ok: true, issues: [] }),

@@ -181,6 +181,18 @@ class ProjectArchiveIOTest {
     }
 
     @Test
+    void workspaceMetadataRequiresTheCurrentDocTypeContractWithoutRewritingArchiveBytes() throws Exception {
+        ProjectArchivePackage source = fixture("full-package");
+        byte[] original = source.files().get(".locode/workspace-nodes.json");
+        Map<String, byte[]> files = new LinkedHashMap<>(source.files());
+        JSONArray nodes = JSONArray.parseArray(new String(original, StandardCharsets.UTF_8));
+        nodes.getJSONObject(0).put("fileType", "db");
+        files.put(".locode/workspace-nodes.json", nodes.toJSONString().getBytes(StandardCharsets.UTF_8));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files)));
+        Assertions.assertArrayEquals(original, source.files().get(".locode/workspace-nodes.json"));
+    }
+
+    @Test
     void structuredDocumentContentIsAnEmbeddedJsonValueAndDecodesToDatabaseText() throws Exception {
         ProjectArchivePackage source = fixture("full-package");
         JSONObject workspace = JSONObject.parseObject(new String(source.files().get(ProjectArchiveIO.WORKSPACE_PATH), StandardCharsets.UTF_8));
@@ -271,7 +283,7 @@ class ProjectArchiveIOTest {
         Assertions.assertDoesNotThrow(() -> ProjectArchiveIO.prepare(mutate(source, m -> {
             m.getJSONArray("dependencies").add(JSONObject.of("fromObjectKey", JSONObject.of("kind", "api", "portableKey", "api-query"),
                 "toObjectKey", JSONObject.of("kind", "flow", "portableKey", "flow-main"), "referencePath", "/normalizedBindings/flow",
-                "dependencyType", "PROJECT", "required", true, "version", "99"));
+                "dependencyType", "PROJECT", "required", true));
         })));
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(mutate(source, m -> m.getJSONArray("objects").add(m.getJSONArray("objects").getJSONObject(0)))));
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(mutate(source, m -> {
@@ -280,22 +292,16 @@ class ProjectArchiveIOTest {
     }
 
     @Test
-    void nativeReceiptVersionsArePreservedWithoutPretendingTheyAreArtifactVersions() throws Exception {
+    void dependencyVersionsAreNotPartOfTheIdentityOnlyTransportContract() throws Exception {
         ProjectArchivePackage source = fixture("full-package");
-        ProjectArchivePackage frozen = ProjectArchiveIO.prepare(mutate(source, m -> {
-            JSONObject owner = JSONObject.of("kind", "ontology", "portableKey", "ontology-project");
-            for (String kind : java.util.List.of("table", "api", "flow")) {
+        for (String kind : java.util.List.of("table", "api", "flow")) {
+            Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(mutate(source, m -> {
                 String id = "table".equals(kind) ? "table-category" : "api".equals(kind) ? "api-query" : "flow-main";
-                String version = "table".equals(kind) ? "a".repeat(32) : "api".equals(kind) ? "1700000000000" : "1";
-                m.getJSONArray("dependencies").add(JSONObject.of("fromObjectKey", owner, "toObjectKey", JSONObject.of("kind", kind, "portableKey", id),
-                    "referencePath", "/normalizedBindings/" + kind, "dependencyType", "PROJECT", "required", true, "version", version));
-            }
-        }));
-        ProjectArchivePackage read = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(frozen));
-        Assertions.assertEquals(frozen.manifest().getJSONArray("dependencies"), read.manifest().getJSONArray("dependencies"));
-        Assertions.assertTrue(read.manifest().getJSONArray("dependencies").stream().anyMatch(value -> "1700000000000".equals(((JSONObject) value).getString("version"))));
-        Assertions.assertTrue(read.manifest().getJSONArray("dependencies").stream().anyMatch(value -> "a".repeat(32).equals(((JSONObject) value).getString("version"))));
-        Assertions.assertEquals(frozen.manifest().getString("contentDigest"), read.manifest().getString("contentDigest"));
+                m.getJSONArray("dependencies").add(JSONObject.of("fromObjectKey", JSONObject.of("kind", "ontology", "portableKey", "ontology-project"),
+                        "toObjectKey", JSONObject.of("kind", kind, "portableKey", id), "referencePath", "/notes/" + kind,
+                        "dependencyType", "PROJECT", "required", true, "version", "1"));
+            })));
+        }
     }
 
     @Test
@@ -360,8 +366,8 @@ class ProjectArchiveIOTest {
 
     @Test
     void workspaceUsesTypedIdsAndAllowsUnknownDocumentTypes() {
-        JSONArray nodes = JSONArray.of(JSONObject.of("id", "p", "type", "file", "fileType", "page", "name", "Page", "remoteId", "same"),
-                JSONObject.of("id", "a", "type", "file", "fileType", "api", "name", "Api", "remoteId", "same"));
+        JSONArray nodes = JSONArray.of(JSONObject.of("id", "p", "type", "file", "docType", "page", "name", "Page", "remoteId", "same"),
+                JSONObject.of("id", "a", "type", "file", "docType", "api", "name", "Api", "remoteId", "same"));
         Assertions.assertEquals(2, WorkspaceFilePaths.paths(nodes).size());
     }
 
@@ -389,7 +395,7 @@ class ProjectArchiveIOTest {
         ProjectArchivePackage archive = fixture("full-package");
         Path real = Files.createDirectories(temporary.resolve("real-root"));
         Path link = temporary.resolve("link-root");
-        Files.createSymbolicLink(link, real);
+        createSymbolicLinkOrSkip(link, real);
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.writeDirectory(link, archive));
     }
 
@@ -398,4 +404,18 @@ class ProjectArchiveIOTest {
         for (int index = 0; index <= bytes.length - 4; index++) if (buffer.getInt(index) == value) return index;
         throw new AssertionError("ZIP signature missing");
     }
+    private void createSymbolicLinkOrSkip(Path link, Path target) throws java.io.IOException {
+        try {
+            Files.createSymbolicLink(link, target);
+        } catch (java.nio.file.FileSystemException failure) {
+            String reason = failure.getReason();
+            boolean privilegeMissing = "客户端没有所需的特权。".equals(reason)
+                    || "A required privilege is not held by the client.".equals(reason);
+            if (!System.getProperty("os.name", "").startsWith("Windows") || !privilegeMissing) throw failure;
+            org.junit.jupiter.api.Assumptions.abort("Windows symbolic-link privilege missing at " + link + ": " + failure.getReason());
+        } catch (UnsupportedOperationException failure) {
+            org.junit.jupiter.api.Assumptions.abort("Test filesystem does not support symbolic links");
+        }
+    }
+
 }

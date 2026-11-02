@@ -13,7 +13,7 @@ export const zipProps: ContractProps = [
     'fileData',
     fileProp('待解压或者压缩的文件(S)， optType = zip 时，可能是多个文件', {
       required: true,
-      setter: { type: 'file', valueKinds: ['fileId', 'filePath', 'variable'] },
+      setter: { type: 'file', valueKinds: ['filePath', 'fileId', 'variable'] },
     }),
   ),
   propEntry(

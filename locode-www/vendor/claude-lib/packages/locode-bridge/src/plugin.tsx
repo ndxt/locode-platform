@@ -22,7 +22,6 @@ export interface LocodeAgentActiveFile {
   fileId?: string | undefined;
   fileName?: string | undefined;
   filePath?: string | undefined;
-  fileType?: string | undefined;
   docType?: string | undefined;
   isDirty?: boolean | undefined;
 }

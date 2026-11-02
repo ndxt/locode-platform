@@ -49,7 +49,7 @@ public interface ProjectRestoreApplyManager {
                     "objectKey", key(value.objectKey()), "decision", value.decision().name(), "expectedTargetDigest", value.expectedTargetDigest())));
             bindings.stream().sorted(Comparator.comparing(value -> token(value.source()))).forEach(value -> bindingRows.add(JSONObject.of(
                     "source", key(value.source()), "target", key(value.target()), "mode", value.mode(), "requiredAccess", value.requiredAccess(),
-                    "expectedTargetDigest", value.expectedTargetDigest(), "exactVersions", value.exactVersions())));
+                    "expectedTargetDigest", value.expectedTargetDigest())));
             return JSONObject.of("expectedProjectIdentity", expectedProjectIdentity, "expectedProjectRevision", expectedProjectRevision.toString(),
                     "expectedGeneration", expectedGeneration.toString(), "sourceContentDigest", sourceArchive.manifest().getString("contentDigest"),
                     "protectionContentDigest", protectionArchive.manifest().getString("contentDigest"), "changes", changeRows, "bindings", bindingRows);
@@ -68,10 +68,9 @@ public interface ProjectRestoreApplyManager {
                 }
                 List<Binding> bindings = new ArrayList<>();
                 for (Object value : facts.getJSONArray("bindings")) {
-                    JSONObject row = (JSONObject) value; Map<String, String> versions = new LinkedHashMap<>();
-                    if (!row.keySet().equals(Set.of("source", "target", "mode", "requiredAccess", "expectedTargetDigest", "exactVersions"))) throw invalid();
-                    for (Map.Entry<String, Object> version : row.getJSONObject("exactVersions").entrySet()) versions.put(version.getKey(), (String) version.getValue());
-                    bindings.add(new Binding(readKey(row.getJSONObject("source")), readKey(row.getJSONObject("target")), row.getString("mode"), row.getString("requiredAccess"), row.getString("expectedTargetDigest"), versions));
+                    JSONObject row = (JSONObject) value;
+                    if (!row.keySet().equals(Set.of("source", "target", "mode", "requiredAccess", "expectedTargetDigest"))) throw invalid();
+                    bindings.add(new Binding(readKey(row.getJSONObject("source")), readKey(row.getJSONObject("target")), row.getString("mode"), row.getString("requiredAccess"), row.getString("expectedTargetDigest")));
                 }
                 FrozenPlan result = new FrozenPlan(null, facts.getString("expectedProjectIdentity"), revision(facts.get("expectedProjectRevision")), revision(facts.get("expectedGeneration")), source, protection, changes, bindings);
                 if (!result.digest().equals(facts.getString("restorePlanDigest"))) throw invalid(); return result;

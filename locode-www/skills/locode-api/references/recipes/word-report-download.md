@@ -51,7 +51,7 @@ The edge example connects an object-producing `sql-query` directly to
 `node_report.data`. When using `sql-query`, set `firstRowAsObject: true` for single-record report
 headers and bind `report.data` to that actual node ID. For assembled text, detail arrays, totals or
 mixed main/detail data, use native SQL or `map` / `define-data` / `assignment` and its real ports.
-Report an unexpressible capability first; Script requires an explicit developer request.
+Use supported Script when native assembly is unsuitable; verify its actual runtime contract.
 
 ## Template Data
 

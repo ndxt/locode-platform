@@ -1,6 +1,19 @@
+import {
+  flowModuleContextReadSchema,
+  flowModuleContextUpdateSchema,
+  flowAssignmentContextReadSchema,
+  flowOrganizationDictionaryUpdateSchema,
+} from './flowModuleContextSchema.js';
+import {
+  LOCODE_API_PARAMETER_DESCRIPTOR_SCHEMA,
+  LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA,
+} from './apiDocumentation.js';
 import { approvalReadbackInputSchema } from './approvalReadbackSchema.js';
-import { LOCODE_API_WRITER_WORK_ORDER_SCHEMA } from './apiWriterWorkOrder.js';
-import { DATABASE_DRAFT_INDEXES_SCHEMA, DATABASE_FIELD_TYPES } from '@shenbi/schema';
+import {
+  DATABASE_DRAFT_INDEXES_SCHEMA,
+  DATABASE_FIELD_TYPES,
+  WORKFLOW_APPROVAL_MODES,
+} from '@shenbi/schema';
 import {
   researchExtractSchema,
   researchFetchSchema,
@@ -59,7 +72,6 @@ export const LOCODE_DICTIONARY_UPDATE_TOOL_NAME = 'mcp__locode_dictionary__updat
 export const LOCODE_FILE_READ_TOOL_NAME = 'mcp__locode_file__read';
 export const LOCODE_FILE_SEARCH_TOOL_NAME = 'mcp__locode_file__search';
 export const LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME = 'mcp__locode_api__read_contract_context';
-export const LOCODE_API_SKELETON_TOOL_NAME = 'mcp__locode_api__skeleton';
 export const LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME =
   'mcp__locode_api__save_contract_metadata';
 export const LOCODE_ARTIFACT_DIFF_TOOL_NAME = 'mcp__locode_artifact__diff';
@@ -69,11 +81,20 @@ export const LOCODE_ARTIFACT_COMMIT_TOOL_NAME = 'mcp__locode_artifact__commit';
 export const LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME =
   'mcp__locode_artifact__resolve_uncertain';
 export const LOCODE_GATEWAY_RUN_TOOL_NAME = 'mcp__locode_gateway__run';
+export const LOCODE_FLOW_READ_MODULE_CONTEXT_TOOL_NAME = 'mcp__locode_flow__read_module_context';
+export const LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME =
+  'mcp__locode_flow__update_module_context';
+export const LOCODE_FLOW_READ_ASSIGNMENT_CONTEXT_TOOL_NAME =
+  'mcp__locode_flow__read_assignment_context';
+export const LOCODE_FLOW_UPDATE_ORGANIZATION_DICTIONARY_TOOL_NAME =
+  'mcp__locode_flow__update_organization_dictionary';
 export const LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME = 'mcp__locode_flow__list_instances';
 export const LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME = 'mcp__locode_flow__get_instance_graph';
 export const LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME = 'mcp__locode_flow__verify_approval';
 export const LOCODE_FLOW_LIST_LOGS_TOOL_NAME = 'mcp__locode_flow__list_logs';
 export const LOCODE_FLOW_LAYOUT_TOOL_NAME = 'mcp__locode_flow__layout';
+export const LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME =
+  'mcp__locode_flow__build_approval_fragment';
 export const LOCODE_MENU_LIST_TOOL_NAME = 'mcp__locode_menu__list';
 export const LOCODE_MENU_VALIDATE_TOOL_NAME = 'mcp__locode_menu__validate';
 export const LOCODE_MENU_STAGE_TOOL_NAME = 'mcp__locode_menu__stage';
@@ -130,6 +151,35 @@ const LOCODE_BASE_TOOLS: Array<{
     description:
       'Read a bounded page from a frozen material or web source in the current authenticated application/tenant/session scope. Preserve sourceId/hash/cursor; a cursor cannot switch source or content. Continue while hasMore. Sources are currently session-memory snapshots; after process restart re-import the original citation and compare its hash.',
     inputSchema: researchReadSchema,
+  },
+  {
+    name: LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME,
+    description:
+      'Build an ordinary workflow approval fragment using the same constructor as the editor approval macro. Supply the actual approval mode and unique nodeCode. Optional properties preserve page, participant, organization, stage and approval configuration; param and reject override only their corresponding approval settings. Returns canonical nodes/edges and result-variable/branch information. Connect the entry and business pass/reject destinations in the owning workflow, placing passCondition/rejectCondition in each outgoing edge.properties.transCondition. Pure construction: no application lookup, assignee selection, save or publication.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        mode: {
+          type: 'string',
+          enum: WORKFLOW_APPROVAL_MODES,
+          description:
+            'S: all agree; O: any agrees; W: vote threshold; L: sequential; F: free chain.',
+        },
+        nodeCode: { type: 'string', minLength: 1 },
+        param: { type: 'string' },
+        reject: { type: 'string' },
+        approveProperties: { type: 'object', additionalProperties: true },
+        expansionProperties: { type: 'object', additionalProperties: true },
+        position: {
+          type: 'object',
+          properties: { x: { type: 'number' }, y: { type: 'number' } },
+          required: ['x', 'y'],
+          additionalProperties: false,
+        },
+      },
+      required: ['mode', 'nodeCode'],
+      additionalProperties: false,
+    },
   },
   {
     name: LOCODE_FLOW_LAYOUT_TOOL_NAME,
@@ -268,8 +318,8 @@ const LOCODE_BASE_TOOLS: Array<{
       type: 'object',
       properties: {
         value: { type: 'string' },
-        length: { type: 'number', minimum: 1, maximum: 64, default: 22 },
-        count: { type: 'number', minimum: 1, maximum: 100, default: 1 },
+        length: { type: 'integer', minimum: 1, maximum: 64, default: 22 },
+        count: { type: 'integer', minimum: 1, default: 1 },
       },
       required: ['value'],
       additionalProperties: false,
@@ -293,11 +343,11 @@ const LOCODE_BASE_TOOLS: Array<{
       type: 'object',
       properties: {
         fileId: { type: 'string', minLength: 1 },
-        fileType: { type: 'string', enum: ['api', 'page', 'mobile', 'flow'] },
+        docType: { type: 'string', enum: ['api', 'page', 'mobile', 'flow'] },
         confirmPublish: { type: 'boolean', default: false },
         expectedDraftDigest: { type: 'string', minLength: 1 },
       },
-      required: ['fileId', 'fileType'],
+      required: ['fileId', 'docType'],
       additionalProperties: false,
       allOf: [
         {
@@ -325,11 +375,16 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_MODULE_CREATE_TOOL_NAME,
     description:
-      'Preview or create one ordinary business module in the current application. Allocate a stable 22-character moduleId first; default is read-only preview, confirmWrite:true creates and independently reads back. Retries reuse the same ID and never overwrite an existing different module. A workspace directory is not a module. Does not create menus, users or permission grants. Use the returned moduleId for ontology/API/flow ownership.',
+      'Preview or create one ordinary business module in the current application. Supply moduleId; surrounding whitespace is trimmed before checking its 32-character capacity and resolving the parent. Default is read-only preview, confirmWrite:true creates and independently reads back. Retries reuse the returned canonical ID and never overwrite an existing different module. A workspace directory is not a module. Does not create menus, users or permission grants. Use the returned moduleId for ontology/API/flow ownership.',
     inputSchema: {
       type: 'object',
       properties: {
-        moduleId: { type: 'string', pattern: '^[A-Za-z0-9_-]{22}$' },
+        moduleId: {
+          type: 'string',
+          minLength: 1,
+          description:
+            'Required target identity; trimmed before the native 32-character capacity check.',
+        },
         moduleName: { type: 'string', minLength: 1 },
         moduleDesc: { type: 'string' },
         preModuleId: { type: 'string', minLength: 1 },
@@ -380,7 +435,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME,
     description:
-      'Generate a conditional DDE state-write fragment from the current approved design and explicitly selected accepted candidates. Developer access required. Binding must come from verified table metadata; storedKeyExpression must reference a previously loaded record. Returns review evidence and blockers. Does not save, publish, execute, approve, authorize an actor, or bind a workflow task; runnable is always false.',
+      'Generate a conditional DDE state-write fragment from the current auxiliary design and explicitly selected candidates. Developer access required. Binding must come from verified table metadata; storedKeyExpression must reference a previously loaded record. Returns frozen input evidence and business-confirmation reminders. Does not save, publish, execute, approve, authorize an actor, or bind a workflow task; runnable is always false.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -400,7 +455,6 @@ const LOCODE_BASE_TOOLS: Array<{
         storedKeyExpression: { type: 'string', minLength: 1, maxLength: 1024 },
         candidateIds: {
           type: 'array',
-          maxItems: 20,
           uniqueItems: true,
           items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' },
         },
@@ -412,7 +466,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME,
     description:
-      'Generate a bounded owner-only SQL query fragment from the approved object model. Action and lifecycle candidates do not affect queries; omit candidateIds. Requires explicit output fields, owner/time properties and storage binding. Uses session identity and validatedQuery time bounds, never request parameter passthrough. First page only. Does not read business data, save, publish or execute. Enclosing API still needs field permissions, session/time validation and database verification.',
+      'Generate a bounded owner-only SQL query fragment from the auxiliary object model. Action and lifecycle candidates do not affect queries; omit candidateIds. Requires explicit output fields, owner/time properties and storage binding. Uses session identity and validatedQuery time bounds, never request parameter passthrough. First page only. Does not read business data, save, publish or execute. Enclosing API still needs field permissions, session/time validation and database verification.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -423,7 +477,7 @@ const LOCODE_BASE_TOOLS: Array<{
             objectId: { type: 'string', minLength: 1 },
             ownerProperty: { type: 'string', minLength: 1 },
             timeProperty: { type: 'string', minLength: 1 },
-            pageSize: { type: 'integer', minimum: 1, maximum: 200 },
+            pageSize: { type: 'integer', minimum: 1 },
             api: {
               type: 'object',
               description:
@@ -439,7 +493,6 @@ const LOCODE_BASE_TOOLS: Array<{
             properties: {
               type: 'array',
               minItems: 1,
-              maxItems: 100,
               uniqueItems: true,
               items: { type: 'string', minLength: 1 },
             },
@@ -472,14 +525,13 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME,
     description:
-      'Generate a complete approval/writeback DDE draft for a reviewed single-reviewer terminal workflow. Loads approved design and explicit accepted candidates, checks revisions again, binds persisted record to workflow, uses session identity, rejects self-review and reconciles completed decisions on retry. Only supports state effects. Workflow binding and reviewer must be explicitly reviewed. Does not save, publish or execute; runtime permissions and cross-resource recovery require real acceptance.',
+      'Generate a complete approval/writeback DDE draft for a reviewed single-reviewer terminal workflow. Loads auxiliary design and explicitly selected candidates, checks revisions again, binds persisted record to workflow, uses session identity, rejects self-review and reconciles completed decisions on retry. Only supports state effects. Workflow binding and reviewer must be explicitly reviewed. Does not save, publish or execute; runtime permissions and cross-resource recovery require real acceptance.',
     inputSchema: {
       type: 'object',
       properties: {
         moduleId: { type: 'string', minLength: 1 },
         candidateIds: {
           type: 'array',
-          maxItems: 20,
           uniqueItems: true,
           items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' },
         },
@@ -743,7 +795,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
     description:
-      'Preview or update metadata-column generation/reference behavior for one selected table. It reads and merges each current column before PUT, validates dictionary references, and writes only with confirmWrite:true. Requires locode and locode-db Skills before confirmed writes.',
+      'Preview or update metadata-column generation/reference behavior for one selected table. It reads and merges each current column before PUT, validates dictionary references, and writes only with confirmWrite:true.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -754,7 +806,6 @@ const LOCODE_BASE_TOOLS: Array<{
         updates: {
           type: 'array',
           minItems: 1,
-          maxItems: 100,
           items: {
             type: 'object',
             properties: {
@@ -977,7 +1028,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_REVERT_TABLE_TOOL_NAME,
     description:
-      'Preview or restore a draft from metadata and the complete formal baseline. Never executes DDL. Requires the reviewed fingerprint and confirmWrite:true; draft-only tables are skipped.',
+      'Preview or restore a draft from formal metadata and complete current physical index/view details. Never executes DDL or requires a stored historical baseline. Requires the reviewed fingerprint and confirmWrite:true; draft-only tables and missing or unreadable physical tables are skipped.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -994,7 +1045,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_SYNC_METADATA_TOOL_NAME,
     description:
-      'Reverse-engineer physical tables into metadata and formal baselines without creating or overwriting drafts through /res/meta/syncTables. Requires confirmWrite:true to write metadata.',
+      'Reverse-engineer physical tables into formal metadata through /res/meta/syncTables. Preserves draft bodies and recalculates their publication status. Requires confirmWrite:true to write metadata.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1049,9 +1100,20 @@ const LOCODE_BASE_TOOLS: Array<{
       properties: {
         fileId: { type: 'string' },
         path: { type: 'string' },
-        fileType: {
+        docType: {
           type: 'string',
-          enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'ontology', 'document'],
+          enum: [
+            'page',
+            'mobile',
+            'api',
+            'flow',
+            'react-page',
+            'requirement',
+            'plan',
+            'tableDesign',
+            'ontoCandidate',
+            'ontology',
+          ],
         },
       },
       additionalProperties: false,
@@ -1060,7 +1122,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_FILE_SEARCH_TOOL_NAME,
     description:
-      'Search the complete workspace artifact catalog by id, name, path, route, module id or file type. Optional moduleId is an exact filter combined with query and fileType by AND; without it, search the current application catalog. Returns compact references without draft bodies; file_read retrieves content. Default 50, max 100; follow nextOffset while hasMore with the same filters. Stable ID order; restart if this live catalog changes. A partial page is not a complete task denominator.',
+      'Search the complete workspace artifact catalog by id, name, path, route, module id or file type. Optional moduleId is an exact filter combined with query and docType by AND; without it, search the current application catalog. Returns compact references without draft bodies; file_read retrieves content. Default 50, max 100; follow nextOffset while hasMore with the same filters. Stable ID order; restart if this live catalog changes. A partial page is not a complete task denominator.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1071,24 +1133,24 @@ const LOCODE_BASE_TOOLS: Array<{
           pattern: '\\S',
           description: 'Exact native module ID; use context_get to select it. Not a module name.',
         },
-        fileType: {
+        docType: {
           type: 'string',
-          enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'ontology', 'document'],
+          enum: [
+            'page',
+            'mobile',
+            'api',
+            'flow',
+            'react-page',
+            'requirement',
+            'plan',
+            'tableDesign',
+            'ontoCandidate',
+            'ontology',
+          ],
         },
         limit: { type: 'integer', minimum: 1, maximum: 100 },
         offset: { type: 'integer', minimum: 0 },
       },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_API_SKELETON_TOOL_NAME,
-    description:
-      'Build a deterministic authoring-only Gateway API skeleton from one reviewed create work_order. Read locode and locode-api Skills first. Fresh authenticated native reads check application generation, actual module, target absence and reviewed dependency versions. Returns fixed reviewed identity/request metadata with start/end nodes and pending business logic; no business edges, native save, publication or runtime acceptance. Edit work orders are rejected.',
-    inputSchema: {
-      type: 'object',
-      properties: { work_order: LOCODE_API_WRITER_WORK_ORDER_SCHEMA },
-      required: ['work_order'],
       additionalProperties: false,
     },
   },
@@ -1121,15 +1183,7 @@ const LOCODE_BASE_TOOLS: Array<{
               type: 'array',
               description:
                 'Reviewed non-body parameter descriptors, not debug defaults. paramIn permits only query/path/cookie/header. JSON body fields belong in requestBody.schema, never params. Each item uses paramName, type, required, description, etc.',
-              items: {
-                type: 'object',
-                properties: {
-                  paramName: { type: 'string', minLength: 1 },
-                  paramIn: { type: 'string', enum: ['query', 'path', 'cookie', 'header'] },
-                },
-                required: ['paramName'],
-                additionalProperties: true,
-              },
+              items: LOCODE_API_PARAMETER_DESCRIPTOR_SCHEMA,
             },
             requestBody: {
               type: ['object', 'null'],
@@ -1141,12 +1195,7 @@ const LOCODE_BASE_TOOLS: Array<{
               type: 'array',
               description:
                 'Reviewed canonical response descriptors with string statusCode and optional contentType, schema, example, description.',
-              items: {
-                type: 'object',
-                properties: { statusCode: { type: 'string', minLength: 1 } },
-                required: ['statusCode'],
-                additionalProperties: true,
-              },
+              items: LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA,
             },
             optDesc: { type: 'string' },
             fakeData: {
@@ -1190,13 +1239,13 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
     description:
-      'Validate Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text), database tableDesign JSON (fileType: db, docType: tableDesign), or explicitly confirmed react-page TSX without writing drafts. Returns supported structural issues plus contractAudit for applicable API/page/flow inputs; Live tableDesign validation checks canonical V2 columns and uses a native read-only gate for new/changed source identity, resource authorization and draft fingerprints. Exact unchanged source snapshots are preserved, not fresh proof. Offline ER proposals must not claim live source IDs; this does not create shared drafts or execute DDL. Use actual graph/metadata/page evidence to amend artifacts, then validate and diff again. For PageSchema file fields, prefer FileUpload.',
+      'Validate Locode page/api/flow JSON, Markdown requirements/plans (docType: requirement or plan, source text), database tableDesign or ontology candidate JSON (docType: tableDesign or ontoCandidate, content object), or react-page TSX without writing drafts. Returns supported structural issues plus contractAudit for applicable API/page/flow inputs; live tableDesign validation checks canonical V2 structure, native source identity and resource authorization, then refreshes changed source snapshots and draft fingerprints from their authoritative tables. Corrections are returned in normalizedContents and staging adopts them before freezing the candidate. Exact unchanged source snapshots are preserved, not fresh proof. Offline ER proposals must not claim live source IDs; this does not create shared drafts or execute DDL. Use diagnostics and actual graph/metadata/page evidence when reviewing or amending artifacts. For PageSchema file fields, prefer FileUpload.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_STAGE_TOOL_NAME,
     description:
-      'Stage generated Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text, docType: plan or requirement), database tableDesign JSON (fileType: db, docType: tableDesign), or explicitly confirmed react-page TSX for review. Preserve existing fileId and docType when updating. This validates and stores a frozen review record and workspace revision, but does not write backend drafts. Known historical same-application internal module aliases are repaired to verified business ownership with a warning; new flows require a business module. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
+      'Stage generated Locode page/api/flow JSON, Markdown requirements/plans (docType: requirement or plan, source text), database tableDesign or ontology candidate JSON (docType: tableDesign or ontoCandidate, content object), or react-page TSX for review. Preserve existing fileId and docType when updating. This validates and stores a frozen review record and workspace revision, but does not write backend drafts. Module IDs must identify real modules in the current application; new flows require a business module. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
@@ -1229,33 +1278,58 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_GATEWAY_RUN_TOOL_NAME,
     description:
-      "Run a Locode Gateway API for representative validation. Default published calls /dde/run/{fileId}; draft calls /dde/runDraft/{fileId} without publishing and requires development permission. Both can mutate data and ask for confirmation. Body methods first read that version's canonical contract and check root type/required body; this is not full schema or business validation. executionAttempted/failurePhase distinguish preflight from execution. status is actual HTTP status or null without a response; businessCode/failureKind are separate. data is the original response body, not an invented success envelope. Never replay an uncertain mutation blindly. Draft tests do not prove published permissions.",
+      'Run a saved Locode Gateway API for development validation. Default draft calls /dde/runDraft/{fileId}; select published explicitly for /dde/run/{fileId}. Omit method to derive it from the selected native taskType. An explicit method executes directly under native rules without an extra definition-read permission. Both modes may change business data and use existing confirmation. Failures never switch versions or replay execution. Native components validate business input. executionAttempted/failurePhase distinguish target reads and input checks from execution. status is the actual execution HTTP status or null without a response; businessCode/failureKind are separate, and data is the original execution response body. Draft success does not prove published permissions.',
     inputSchema: {
       type: 'object',
       properties: {
         fileId: { type: 'string' },
-        method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
+        method: {
+          type: 'string',
+          enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+          description:
+            'Normally omit: derive from the selected native taskType. An explicit method preserves the requested native HTTP call, including native method-mismatch errors.',
+        },
         mode: {
           type: 'string',
           enum: ['published', 'draft'],
           description:
-            'Default published. Use draft after committing an unpublished API; draft supports GET, POST, PUT and DELETE.',
+            'Default draft. Select published only to execute the published version. A missing or failed selected version never falls back to the other version.',
         },
         query: { type: 'object' },
-        requestValidation: {
-          type: 'string',
-          enum: ['contract', 'negative-test'],
-          description:
-            'Default contract rejects a declared root body type mismatch before execution. Use negative-test only for an intentional invalid-input probe; diagnostics remain failed and authorization still applies. Missing declarations remain not-declared, never a passed check.',
-        },
         body: {
+          type: 'object',
+          additionalProperties: true,
           description:
-            'Raw JSON request value, serialized exactly once. For an object payload pass an object, not JSON text in a string. Strings are sent as JSON strings and are never automatically parsed. Check the submitted body type before changing the API when required fields appear missing.',
+            'Optional JSON object request body. Example: {"body":{"value":1,"rows":[{"id":1}]}}. Pass the object directly; omit body when unused. Arrays may be nested in object fields. Top-level arrays, strings, numbers, booleans and null are unsupported. Native components validate business fields.',
         },
       },
       required: ['fileId'],
       additionalProperties: false,
     },
+  },
+  {
+    name: LOCODE_FLOW_READ_MODULE_CONTEXT_TOOL_NAME,
+    description:
+      'Read native workflow module variables, stages, BJ business roles and organizations, including common-module definitions with their source moduleId and an opaque content fingerprint. Read this before designing flow assignments; .flow draft display fields do not set module definitions.',
+    inputSchema: flowModuleContextReadSchema,
+  },
+  {
+    name: LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME,
+    description:
+      'Preview or upsert selected native workflow module definitions. Requires the fingerprint from read_module_context; omitted rows and fields remain intact, and common-module rows cannot be overwritten via another module. New variables require varDesc/varType; stages require stageName. kind:role defines an implicit BJ participant role using roleCode/roleName, without roleType. kind:organize defines a workflow organization role using roleCode/roleName, not an actual Unit or unitCode/unitName. Actual users/units are bound when creating or updating the workflow instance. Review diff, then confirmWrite with the same entries/fingerprint. Native project generation and CAS are checked, followed by independent readback. No delete or .flow display-field workaround.',
+    inputSchema: flowModuleContextUpdateSchema,
+  },
+  {
+    name: LOCODE_FLOW_READ_ASSIGNMENT_CONTEXT_TOOL_NAME,
+    description:
+      'Read native role types, current-tenant administrative-rank XZ (RT) and station GW (ST) codes, organization expressions, units and actual appointment candidates in an explicitly selected unit. A catalog entry is not an appointment. With no unitCode, no candidates are selected; multiple candidates remain unresolved. Results are appointment evidence, not final runtime formula/delegation approval.',
+    inputSchema: flowAssignmentContextReadSchema,
+  },
+  {
+    name: LOCODE_FLOW_UPDATE_ORGANIZATION_DICTIONARY_TOOL_NAME,
+    description:
+      'Preview or upsert selected user entries in the current application tenant fixed rank RT or station ST catalog. Supply its fingerprint from read_assignment_context and review diff before confirmWrite. Preserves all omitted entries and catalog metadata; protected framework/system entries, other tenants, arbitrary F/S catalogs, catalog creation/deletion and personnel appointments cannot be modified. Native resource-admin permission, project generation, catalog CAS and independent readback apply.',
+    inputSchema: flowOrganizationDictionaryUpdateSchema,
   },
   {
     name: LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
@@ -1279,7 +1353,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
     description:
-      'Read and verify one completed approval against the exact reviewed workflow version, node instance, independent reviewer/applicant and native business primary-key record. Uses authenticated native GET routes only; current application resource binding, published node mapping and metadata are reread before/after. Supports a single primitive metadata primary key, normal completion C and immediate rejection F with published approve.reject:end; routed/return rejection remains unverified. Missing, ambiguous, stale or denied reads remain unverified. Public inputs contain expectations and IDs, never proof/readback.',
+      'Read and verify one completed approval against the exact reviewed workflow version, node instance, expected reviewer/applicant identities and native business primary-key record. Actor separation follows the workflow business rules; the verifier compares actual native actors. Uses authenticated native GET routes only; current application resource binding, published node mapping and metadata are reread before/after. Supports a single primitive metadata primary key, normal completion C and immediate rejection F with published approve.reject:end; routed/return rejection remains unverified. Missing, ambiguous, stale or denied reads remain unverified. Public inputs contain expectations and IDs, never proof/readback.',
     inputSchema: approvalReadbackInputSchema,
   },
   {
@@ -1324,7 +1398,6 @@ const LOCODE_BASE_TOOLS: Array<{
         changes: {
           type: 'array',
           minItems: 1,
-          maxItems: 100,
           items: {
             type: 'object',
             properties: {
@@ -1438,6 +1511,7 @@ const LOCODE_BASE_TOOLS: Array<{
 }>;
 
 const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
+  LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME,
   LOCODE_FLOW_LAYOUT_TOOL_NAME,
   LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME,
   LOCODE_APPLICATION_LIST_TOOL_NAME,
@@ -1450,8 +1524,8 @@ const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
 // integration. Keep their complete MCP identifiers instead of applying the
 // historical short-wire-name compatibility transform.
 const EXACT_PUBLIC_TOOL_NAMES = new Set<string>([
+  LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME,
   LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME,
-  LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
   LOCODE_MODULE_CREATE_TOOL_NAME,
   LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,
@@ -1615,16 +1689,25 @@ function artifactBatchInputSchema(): ToolInputSchema {
         items: {
           type: 'object',
           properties: {
-            fileType: {
+            docType: {
               type: 'string',
-              enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db'],
+              enum: [
+                'page',
+                'mobile',
+                'api',
+                'flow',
+                'react-page',
+                'requirement',
+                'plan',
+                'tableDesign',
+                'ontoCandidate',
+              ],
             },
             fileId: { type: 'string' },
             expectedNodeRevision: { type: 'string', pattern: '^(0|[1-9][0-9]*)$' },
             expectedContentRevision: { type: 'string', pattern: '^(0|[1-9][0-9]*)$' },
             name: { type: 'string' },
             moduleId: { type: 'string' },
-            docType: { type: 'string' },
             path: { type: 'string' },
             content: {
               type: 'object',
@@ -1633,47 +1716,50 @@ function artifactBatchInputSchema(): ToolInputSchema {
             },
             source: { type: 'string' },
             modules: { type: 'object', additionalProperties: { type: 'string' } },
-            codePageUseCase: {
-              type: 'string',
-              enum: ['explicit-user-confirmed', 'json-impractical'],
-            },
             deviationReason: { type: 'string' },
           },
-          required: ['fileType'],
+          required: ['docType'],
           additionalProperties: false,
           allOf: [
             {
               if: {
                 properties: {
-                  fileType: { type: 'string', enum: ['page', 'mobile', 'api', 'flow'] },
+                  content: {
+                    type: 'object',
+                    properties: { type: { const: 'database-er-module-table-design' } },
+                    required: ['type'],
+                  },
                 },
-                required: ['fileType'],
+                required: ['content'],
+              },
+              then: { properties: { docType: { const: 'tableDesign' } } },
+            },
+            {
+              if: {
+                properties: {
+                  docType: { type: 'string', enum: ['page', 'mobile', 'api', 'flow'] },
+                },
+                required: ['docType'],
               },
               then: { required: ['content'] },
             },
             {
               if: {
-                properties: { fileType: { type: 'string', enum: ['react-page', 'md'] } },
-                required: ['fileType'],
+                properties: {
+                  docType: { type: 'string', enum: ['react-page', 'requirement', 'plan'] },
+                },
+                required: ['docType'],
               },
               then: { required: ['source'] },
             },
             {
               if: {
-                properties: { fileType: { type: 'string', enum: ['db'] } },
-                required: ['fileType'],
-              },
-              then: {
-                required: ['content', 'docType'],
-                properties: { docType: { type: 'string', const: 'tableDesign' } },
-              },
-            },
-            {
-              if: {
-                properties: { docType: { type: 'string', const: 'tableDesign' } },
+                properties: { docType: { type: 'string', enum: ['tableDesign', 'ontoCandidate'] } },
                 required: ['docType'],
               },
-              then: { properties: { fileType: { type: 'string', const: 'db' } } },
+              then: {
+                required: ['content'],
+              },
             },
           ],
         },
@@ -1700,18 +1786,12 @@ function withExternalLocalFiles(schema: ToolInputSchema): ToolInputSchema {
       localFiles: {
         type: 'array',
         minItems: 1,
-        maxItems: 20,
         description:
           'Local Locode files below LOCODE_MCP_LOCAL_ARTIFACT_ROOT. Use this instead of artifacts when a client cannot reliably transmit a large JSON tool argument.',
         items: {
           type: 'object',
           properties: {
             path: { type: 'string', minLength: 1 },
-            codePageUseCase: {
-              type: 'string',
-              enum: ['explicit-user-confirmed', 'json-impractical'],
-              description: 'Required for .page.tsx files.',
-            },
           },
           required: ['path'],
           additionalProperties: false,
@@ -1763,7 +1843,6 @@ function menuBatchInputSchema(): ToolInputSchema {
       operations: {
         type: 'array',
         minItems: 1,
-        maxItems: 100,
         items: {
           type: 'object',
           properties: {

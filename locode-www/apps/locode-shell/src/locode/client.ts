@@ -567,6 +567,11 @@ export class LocodeApiClient {
     private readonly unauthorizedMode: 'emit' | 'throw' = 'emit',
   ) {}
 
+  getApiScope(): string {
+    const url = new URL(this.apiPrefix, window.location.origin);
+    return `${url.origin}${url.pathname.replace(/\/$/, '')}`;
+  }
+
   private resolvePath(path: string): string {
     if (/^https?:\/\//.test(path)) {
       return path;

@@ -34,8 +34,8 @@ describe('role menu utils', () => {
       createMenu('business', '空白证管理', true, [
         createMenu('business-list', '空白证入库查询', true),
       ]),
-      createMenu('internal-flow', '内部流程模块（勿删）', false, [
-        createMenu('internal-flow-child', '内部流程子项', true),
+      createMenu('hidden-support', '隐藏辅助模块', false, [
+        createMenu('hidden-support-child', '隐藏辅助子项', true),
       ]),
       createMenu('hidden-normal', '隐藏菜单', false),
     ];

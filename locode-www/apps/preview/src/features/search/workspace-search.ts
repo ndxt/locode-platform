@@ -4,7 +4,7 @@ import {
   fileContentToSearchText,
   isFileTabState,
   isFileTabUnavailable,
-  isPageSchemaFileType,
+  isPageSchemaDocType,
   type FileContent,
   type FSTreeNode,
   type TabState,
@@ -42,7 +42,7 @@ export function getPreviewSearchWorkingContent(
   if (
     isFileTabState(tab) &&
     tab.fileId === fileId &&
-    isPageSchemaFileType(tab.fileType) &&
+    isPageSchemaDocType(tab.docType) &&
     pageFileId === fileId
   ) {
     return getPageSchema();
@@ -128,7 +128,8 @@ export async function searchPreviewWorkspaceContent(
       complete: true,
     };
   }
-  if (!vfs.searchWorkspace) throw createDisplayError(() => previewText('thisWorkspaceDoesNotProvideFullTextSearch'));
+  if (!vfs.searchWorkspace)
+    throw createDisplayError(() => previewText('thisWorkspaceDoesNotProvideFullTextSearch'));
 
   const workingContents: Record<string, FileContent> = Object.create(null);
   for (const fileId of fileIds) {

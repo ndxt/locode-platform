@@ -3,7 +3,6 @@ import {
   verifyBatchTargets,
   persistBatch,
   restoreBatch,
-  batchDisposition,
   type BatchProgress,
 } from '../packages/core/src/runtime/batchProgress.js';
 import { createMemoryStorageAdapter } from '../packages/core/src/adapters/memoryStorage.js';
@@ -109,7 +108,6 @@ it('a blocked or unresolved upstream keeps dependent work pending but preserves 
   expect(f.calls).toEqual([paths[3]]);
   expect(f.batch.items[0]!.status).toBe('in_progress');
   expect(f.batch.scopes[0]!.targets).toEqual(paths);
-  expect(batchDisposition(f.batch)).toBe('needs_decision');
 });
 
 it('semantic uncertainty invalidates affected completion and cannot be treated as ready work', async () => {
@@ -120,7 +118,6 @@ it('semantic uncertainty invalidates affected completion and cannot be treated a
   await verifyBatchTargets(f.batch, f.tools, f.services);
   expect(f.calls).toEqual([paths[2], paths[3]]);
   expect(f.batch.items[0]!.status).toBe('in_progress');
-  expect(batchDisposition(f.batch)).toBe('needs_decision');
 });
 
 it('incremental verification does not spend its three slots on waiting dependents', async () => {
@@ -133,7 +130,6 @@ it('incremental verification does not spend its three slots on waiting dependent
   f.calls.length = 0;
   await verifyBatchTargets(f.batch, f.tools, f.services, { finalSweep: false });
   expect(f.calls).toEqual([paths[0]]);
-  expect(batchDisposition(f.batch)).toBe('task_verified');
 });
 
 it('persists dependency identities and their exact evidence across session recovery', async () => {

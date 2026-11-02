@@ -65,13 +65,7 @@ export interface ChatSnapshot {
   agentDebug?: AgentDebugSnapshot;
 }
 
-export type AgentSubagentRole =
-  | 'explore'
-  | 'review'
-  | 'test'
-  | 'writer'
-  | 'plan'
-  | 'general-purpose';
+export type AgentSubagentRole = 'analyze' | 'implement' | 'verify';
 
 export type AgentSubagentRunState =
   | 'queued'
@@ -171,6 +165,7 @@ export interface AgentSubagentSquadSnapshot {
   availableModels: string[];
   primaryModel: string;
   roleModels: Partial<Record<AgentSubagentRole, string>>;
+  previousRoleModels?: Record<string, string>;
   thread?: AgentSubagentThreadView;
 }
 

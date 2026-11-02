@@ -122,7 +122,11 @@ public class TableBatchManagerImpl implements TableBatchManager {
         DataService resource = metaDataCache.getDataService(resourceId);
         try (Connection connection = AbstractDBConnectPools.getDbcpConnect(resource)) {
             String schema = schemaOf(resource);
-            for (MetaTable table : missing) TableBaselineReader.assertTableAbsent(connection, schema, table.getTableName());
+            for (MetaTable table : missing) {
+                if (JdbcTableVerification.tableExists(connection, schema, table.getTableName()))
+                    throw new SQLException("Table exists: " + table.getTableName());
+                TableBaselineReader.assertTableAbsent(connection, schema, table.getTableName());
+            }
         } catch (SQLException error) {
             throw new ObjectException(I18nSupport.getMessage("error.metadata.baseline_capture", error.getMessage()));
         }
@@ -155,23 +159,26 @@ public class TableBatchManagerImpl implements TableBatchManager {
     /** 复用待发布 DDL 判据对比草稿与元数据及真实结构；表不存在或证据不可读时保守计为 W，不阻塞草稿编辑。 */
     @Override
     public String status(TableStruct draft) {
+        draft.setPublishStatusCheckError(null);
         MetaTable meta = metaTableDao.getMetaTableByName(draft.getServiceId(), draft.getTableName());
         if (meta == null) return "N";
         try {
             return status(draft, metaTableDao.getObjectWithReferences(meta.getTableId()));
         } catch (ObjectException | UnsupportedOperationException error) {
+            draft.setPublishStatusCheckError(I18nSupport.getMessage("error.metadata.status_unverified",
+                    draft.getTableName(), error.getMessage()));
             return "W";
         }
     }
 
     private String status(TableStruct draft, MetaTable meta) {
         if (!tableExists(draft.getServiceId(), draft.getTableName())) {
-            // 物理表已被删除：经反向工程标记待重建（元数据 tableState=W）后按新建发布即可重建。
+            // 反向工程标记后的缺表保留 N 进度；未标记的缺表保留 W，不影响实时核验后重建。
             return "W".equals(meta.getTableState()) ? "N" : "W";
         }
         DataService database = metaDataCache.getDataService(draft.getServiceId());
         MetaTable pending = draft.toTableInfo(database.getDBType());
-        boolean noPendingDdl = makeAlterTableSqlList(database, draft, pending).isEmpty();
+        boolean noPendingDdl = makeAlterTableSqlList(database, draft, pending, true).isEmpty();
         // DDL 看不见的回写面（展示属性、ORM 配置）单独比对元数据；关联由独立入口发布。
         boolean sameMetadata = TableStructureState.hash(TableStructureState.canonical(pending, null, database.getDBType(), false))
                 .equals(TableStructureState.hash(TableStructureState.canonical(meta, null, database.getDBType(), true)));
@@ -181,18 +188,38 @@ public class TableBatchManagerImpl implements TableBatchManager {
     /** 待发布 DDL 清单：列与默认值差异、索引规划与现存视图定义对比；空 = 无待发布变更。 */
     @Override
     public List<String> makeAlterTableSqlList(DataService databaseInfo, TableStruct struct, MetaTable pendingMetaTable) {
+        return makeAlterTableSqlList(databaseInfo, struct, pendingMetaTable, null);
+    }
+
+    @Override
+    public List<String> makeAlterTableSqlList(DataService databaseInfo, TableStruct struct, MetaTable pendingMetaTable,
+                                             Boolean physicalExists) {
+        return makeAlterTableSqlList(databaseInfo, struct, pendingMetaTable, physicalExists, null);
+    }
+
+    @Override
+    public List<String> makeAlterTableSqlList(DataService databaseInfo, TableStruct struct, MetaTable pendingMetaTable,
+                                             Boolean physicalExists, JSONObject physicalSupplement) {
         MetaTable metaTable = metaTableDao.getMetaTableByName(struct.getServiceId(), pendingMetaTable.getTableName());
         if (metaTable != null) {
             metaTable = metaTableDao.fetchObjectReferences(metaTable);
         }
-        // 物理表被删且元数据已标记待重建（tableState=W）：等同新建，字段与表属性全部取自待发布定义。
+        // 已确认物理表被删：等同新建，字段与表属性全部取自待发布定义，不依赖 W/N 进度标记。
         // 物理表实际存在时（如上次发布建表成功但收尾中断，tableState 未能清除），不得生成
         // create table 撞表，按已存在表正常比对差异。
-        boolean rebuild = metaTable != null && "W".equals(metaTable.getTableState())
-                && !tableExists(struct.getServiceId(), pendingMetaTable.getTableName());
+        boolean rebuild = metaTable != null && !(physicalExists != null ? physicalExists
+                : tableExists(struct.getServiceId(), pendingMetaTable.getTableName()));
+        if (rebuild) confirmMissing(struct.getServiceId(), List.of(metaTable));
         DBType dbType = databaseInfo.getDBType();
         MetaTable pendingDdl = TableStructureState.ddlProjection(pendingMetaTable, dbType);
         MetaTable existingDdl = TableStructureState.ddlProjection(metaTable, dbType);
+        if (!rebuild && existingDdl != null && existingDdl.getColumns().stream().filter(MetaColumn::isPrimaryKey).count() > 1) {
+            JSONObject evidence = physicalSupplement == null
+                    ? captureTable(struct.getServiceId(), struct.getTableName()) : physicalSupplement;
+            if (evidence == null) throw invalid("physical_changed");
+            TableStructureState.applyPrimaryKeyOrder(existingDdl, evidence.getJSONArray("primaryKeys"), false);
+            TableStructureState.applyPrimaryKeyOrder(pendingDdl, evidence.getJSONArray("primaryKeys"), true);
+        }
         DDLOperations ddlOpt = TableDdlDefaults.wrap(GeneralDDLOperations.createDDLOperations(dbType), dbType);
         List<String> sqlList;
         if (VIEW.equals(struct.getTableType())) {
@@ -247,7 +274,7 @@ public class TableBatchManagerImpl implements TableBatchManager {
     private boolean tableExists(String resourceId, String tableName) {
         DataService resource = metaDataCache.getDataService(resourceId);
         try (Connection connection = AbstractDBConnectPools.getDbcpConnect(resource)) {
-            return TableBaselineReader.tableType(connection, schemaOf(resource), tableName) != null;
+            return JdbcTableVerification.tableExists(connection, schemaOf(resource), tableName);
         } catch (SQLException e) {
             throw new ObjectException(I18nSupport.getMessage("error.metadata.baseline_capture", e.getMessage()), e);
         }

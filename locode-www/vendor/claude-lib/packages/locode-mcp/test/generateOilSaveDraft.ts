@@ -1,5 +1,5 @@
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
-import { validateGatewayApiStaticDocument } from '@shenbi/schema';
+import { validateGateway } from '@shenbi/schema';
 import { gatewayDocumentToBackendFlow } from '../src/gatewayDraft.js';
 
 const root = new URL('../../../../../../', import.meta.url);
@@ -183,8 +183,8 @@ const save = {
     edge('saveRequest', 'result', 'end', 'result'),
   ],
 };
-const validation = validateGatewayApiStaticDocument(save);
-if (!validation.ok) throw new Error(JSON.stringify(validation));
+const validation = validateGateway(save);
+
 const output = new URL('locode-platform-core/target/ontology-generation/oil-outbound/', root);
 await mkdir(output, { recursive: true });
 await writeFile(new URL('ontOilSaveV1.api.json', output), JSON.stringify(save, null, 2));

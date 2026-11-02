@@ -43,7 +43,13 @@ export const submitFlowProps: ContractProps = [
     expressionStringProp('业务名称，用于显示在待办列表中，非必填', { default: '=' }),
   ),
   propEntry('unitCode', expressionStringProp('业务所属机构、单位，非必填', { default: '=' })),
-  propEntry('userCode', expressionStringProp('创建人员，必填', { default: '=', required: true })),
+  propEntry(
+    'userCode',
+    expressionStringProp('本次提交的实际办理人员，必填；取自合法办理上下文，不是固定的流程创建人', {
+      default: '=',
+      required: true,
+    }),
+  ),
   propEntry('grantorUser', expressionStringProp('授权用户 userCode，非必填', { default: '=' })),
   propEntry('variables', mapTableProp('流程变量', '变量名', '变量值')),
   propEntry('globalVariables', mapTableProp('流程全局变量', '变量名', '变量值')),
@@ -63,7 +69,21 @@ export const submitFlowContract: GatewayNodeContract = {
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: submitFlowProps,
   ports: {
-    inputs: [{ id: 'flowId', label: '流程 ID', dataType: 'string' }],
-    outputs: [{ id: 'result', label: '结果', dataType: 'object' }],
+    inputs: [
+      {
+        id: 'input',
+        label: '执行输入',
+        dataType: 'any',
+        description: '确定执行先后；nodeInstId 等业务参数从 config 读取',
+      },
+    ],
+    outputs: [
+      {
+        id: 'nextNodeInstIds',
+        label: '下一节点实例 ID 列表',
+        dataType: 'array',
+        description: '正常提交的数据集直接为下一节点实例 ID 的 List<String>；端口不增加包装字段',
+      },
+    ],
   },
 };

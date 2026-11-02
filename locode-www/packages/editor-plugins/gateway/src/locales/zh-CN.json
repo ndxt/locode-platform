@@ -16,7 +16,7 @@
     "run": "运行此步骤",
     "more": "更多操作",
     "unknown": "未知节点",
-    "errors": "{{count}} 个错误",
+    "issues": "{{count}} 个问题",
     "else": "否则"
   },
   "common": {
@@ -178,7 +178,6 @@
     "selfLoop": "{{label}} 存在非法自环",
     "edgePortMissing": "连线 {{edgeId}} 使用了不存在的端口",
     "edgeTypeMismatch": "{{source}} 到 {{target}} 的连线端口类型不兼容",
-    "multipleInputEdges": "{{label}} 的输入端口只能连接一条上游边",
     "inputTypeMismatch": "{{label}} 的 {{field}} 类型不正确：{{reason}}",
     "incompatibleType": "类型不兼容",
     "row": "第 {{index}} 行{{key}}",

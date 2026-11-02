@@ -5,6 +5,7 @@ import {
   createEditorCoreDisplayError,
   getEditorCoreDisplayMessage,
   resolveFileIdentity,
+  sameFileContent,
   cloneSchema,
   EDITOR_UNSAVED_TAB_REASON,
   EDITOR_UNSAVED_SESSION_REASON,
@@ -13,7 +14,7 @@ import {
   type DeleteNodesResult,
   type EditorEventMap,
   type EditorStateSnapshot,
-  type FileType,
+  type DocType,
   type FileContent,
   type FSNodeMetadata,
   type FSTreeNode,
@@ -30,6 +31,8 @@ import {
   type VirtualFileSystemAdapter,
   type WorkspaceSyncDetails,
   type WorkspaceSyncRecoveryOptions,
+  type WorkspaceSyncRecoveryPreview,
+  type WorkspaceSyncRecoveryBackup,
   type WorkspaceConflictResolutionOptions,
 } from '@shenbi/editor-core';
 import type {
@@ -50,6 +53,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { useTabManager } from './useTabManager';
 import {
   recoverWorkspaceFile,
@@ -75,7 +79,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function getErrorMessage(error: unknown): string {
   const displayMessage = getEditorCoreDisplayMessage(error);
   if (displayMessage !== undefined) return displayMessage;
-  return error instanceof Error && error.message
+  return isRecord(error) && typeof error.message === 'string' && error.message
     ? error.message
     : i18n.t('workspaceHost.unknownError', { ns: 'editorUi' });
 }
@@ -125,15 +129,18 @@ function formatSharedFileTreeSyncSuccessMessage(
   });
 }
 
-function isRecycleFileType(value: unknown): value is RecycleFileMetadata['fileType'] {
+function isRecycleDocType(value: unknown): value is RecycleFileMetadata['docType'] {
   return (
     value === 'page' ||
+    value === 'mobile' ||
+    value === 'react-page' ||
     value === 'api' ||
     value === 'flow' ||
-    value === 'md' ||
-    value === 'db' ||
+    value === 'requirement' ||
+    value === 'tableDesign' ||
     value === 'ontology' ||
-    value === 'document'
+    value === 'ontoCandidate' ||
+    value === 'plan'
   );
 }
 
@@ -146,7 +153,7 @@ function normalizeRecycleFiles(value: unknown): RecycleFileMetadata[] {
       !isRecord(item) ||
       typeof item.id !== 'string' ||
       typeof item.name !== 'string' ||
-      !isRecycleFileType(item.fileType)
+      !isRecycleDocType(item.docType)
     ) {
       return [];
     }
@@ -154,7 +161,7 @@ function normalizeRecycleFiles(value: unknown): RecycleFileMetadata[] {
       {
         id: item.id,
         name: item.name,
-        fileType: item.fileType,
+        docType: item.docType,
         ...(typeof item.path === 'string' ? { path: item.path } : {}),
         ...(typeof item.moduleId === 'string' ? { moduleId: item.moduleId } : {}),
         ...(typeof item.createdAt === 'number' ? { createdAt: item.createdAt } : {}),
@@ -191,7 +198,6 @@ function flattenFsTree(nodes: FSTreeNode[], parentId: string | null = null): FSN
       id: node.id,
       name: node.name,
       type: node.type,
-      ...(node.fileType ? { fileType: node.fileType } : {}),
       ...(node.docType ? { docType: node.docType } : {}),
       parentId,
       path: node.path,
@@ -282,7 +288,6 @@ export interface WorkspaceTreeNodeOpenInfo {
   fileId: string;
   fileName?: string | undefined;
   filePath?: string | undefined;
-  fileType?: string | undefined;
   docType?: string | undefined;
   remoteId?: string | undefined;
 }
@@ -425,8 +430,16 @@ export interface WorkspaceHostState {
   shellGenerationLock: boolean;
   shellGenerationReason: string;
   notifyGenerationLock: () => boolean;
-  withProjectReplacement: (generation: string, action: () => Promise<unknown>) => Promise<unknown>;
-  reloadWorkspace: (reload: () => void, beforeReload?: () => void) => Promise<void>;
+  withProjectReplacement: (
+    generation: string,
+    action: () => Promise<unknown>,
+    options?: { signal?: AbortSignal | undefined },
+  ) => Promise<unknown>;
+  reloadWorkspace: (reload: () => void, beforeReload?: () => void | Promise<void>) => Promise<void>;
+  reloadRecoveredWorkspace: (
+    backup: WorkspaceSyncRecoveryBackup,
+    reload: () => void,
+  ) => Promise<void>;
   filesystemService?: PluginFileSystemService | undefined;
   handleSaveGuarded: () => Promise<void>;
   handleUndoGuarded: () => void;
@@ -450,9 +463,8 @@ export interface WorkspaceHostState {
   handleCreateFile: (
     parentId: string | null,
     name: string,
-    fileType: string,
+    docType: string,
     content?: Record<string, unknown>,
-    docType?: string,
   ) => void;
   handleCreateDirectory: (parentId: string | null, name: string) => void;
   handleDeleteNode: (nodeId: string) => Promise<void>;
@@ -489,6 +501,7 @@ export interface WorkspaceHostState {
   handleRetryWorkspaceSync: () => Promise<void>;
   syncRecoveryOpen: boolean;
   syncRecoveryFileId: string | undefined;
+  syncRecoveryMode: 'recovery' | 'save-conflict';
   handleOpenSyncRecovery: (fileId?: string) => void;
   handleCloseSyncRecovery: () => void;
   handleResolveFileConflict: (
@@ -496,10 +509,12 @@ export interface WorkspaceHostState {
     resolution: 'keep-local' | 'accept-remote' | 'accept-deletion',
     localContent?: FileContent | ((content: FileContent) => FileContent),
     expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'],
+    preview?: WorkspaceSyncRecoveryPreview,
   ) => Promise<boolean>;
   handleResolveFileConflicts: (
     fileIds: string[],
     resolution: 'keep-local' | 'accept-remote' | 'accept-deletion',
+    previews?: WorkspaceSyncRecoveryPreview[],
   ) => Promise<WorkspaceRecoveryBatchResult>;
   handleDiscardSyncOperation: (operationId: string) => Promise<void>;
   handleResolveWorkspaceConflict: (
@@ -560,7 +575,7 @@ export interface UseWorkspaceHostOptions {
   activeDocument?:
     | {
         fileId: string;
-        fileType: FileType;
+        docType: DocType;
         state: {
           isDirty: boolean;
           canUndo: boolean;
@@ -594,12 +609,45 @@ export function useWorkspaceHost({
   useCurrentLocale();
   const [syncRecoveryOpen, setSyncRecoveryOpen] = useState(false);
   const [syncRecoveryFileId, setSyncRecoveryFileId] = useState<string>();
+  const [syncRecoveryMode, setSyncRecoveryMode] = useState<'recovery' | 'save-conflict'>(
+    'recovery',
+  );
+  const pendingSaveConflicts = useRef<string[]>([]);
+  const seenSyncConflicts = useRef(new Set<string>());
+  const openSyncRecoveryRef = useRef<
+    { fileId?: string; mode: 'recovery' | 'save-conflict' } | undefined
+  >(undefined);
   const handleOpenSyncRecovery = useCallback((fileId?: string) => {
+    openSyncRecoveryRef.current = { ...(fileId ? { fileId } : {}), mode: 'recovery' };
+    setSyncRecoveryMode('recovery');
     setSyncRecoveryFileId(fileId);
     setSyncRecoveryOpen(true);
   }, []);
-  const handleCloseSyncRecovery = useCallback(() => setSyncRecoveryOpen(false), []);
+  const openSaveConflict = useCallback((fileId: string) => {
+    if (
+      openSyncRecoveryRef.current?.fileId === fileId ||
+      pendingSaveConflicts.current.includes(fileId)
+    )
+      return;
+    if (openSyncRecoveryRef.current) {
+      pendingSaveConflicts.current.push(fileId);
+      return;
+    }
+    openSyncRecoveryRef.current = { fileId, mode: 'save-conflict' };
+    setSyncRecoveryMode('save-conflict');
+    setSyncRecoveryFileId(fileId);
+    setSyncRecoveryOpen(true);
+  }, []);
+  const handleCloseSyncRecovery = useCallback(() => {
+    openSyncRecoveryRef.current = undefined;
+    setSyncRecoveryOpen(false);
+    const next = pendingSaveConflicts.current.shift();
+    if (next) openSaveConflict(next);
+  }, [openSaveConflict]);
   useEffect(() => {
+    pendingSaveConflicts.current = [];
+    seenSyncConflicts.current.clear();
+    openSyncRecoveryRef.current = undefined;
     setSyncRecoveryOpen(false);
     setSyncRecoveryFileId(undefined);
   }, [activeProjectId, vfs]);
@@ -668,6 +716,44 @@ export function useWorkspaceHost({
   const [vfsInitializationFailed, setVfsInitializationFailed] = useState(false);
   const [fsTree, setFsTree] = useState<FSTreeNode[]>([]);
   const fsTreeRef = useRef<FSTreeNode[]>([]);
+  const workspaceFailureMessage = useCallback(
+    (cause: unknown, stepKey: string, ids: readonly string[] = [], nextKey = 'syncFailureNext') => {
+      const metadata = isRecord(cause) ? cause : undefined;
+      const affected = [
+        ...new Set([
+          ...ids,
+          ...(typeof metadata?.fileId === 'string' ? [metadata.fileId] : []),
+          ...(Array.isArray(metadata?.fileIds)
+            ? metadata.fileIds.filter((id): id is string => typeof id === 'string')
+            : []),
+        ]),
+      ];
+      const nodes = flattenFsTree(fsTreeRef.current);
+      const files = affected.length
+        ? affected
+            .map((id) => {
+              const node = nodes.find((item) => item.id === id);
+              const tab = tabManager.getTab(id);
+              return (
+                node?.path ??
+                (tab?.kind === 'file' ? tab.filePath : undefined) ??
+                node?.name ??
+                tab?.fileName ??
+                id
+              );
+            })
+            .join(i18n.t('workspaceHost.separator', { ns: 'editorUi' }))
+        : i18n.t('workspaceHost.currentWorkspace', { ns: 'editorUi' });
+      return i18n.t('workspaceHost.operationFailure', {
+        ns: 'editorUi',
+        files,
+        step: i18n.t(`workspaceHost.${stepKey}`, { ns: 'editorUi' }),
+        reason: getErrorMessage(cause),
+        next: i18n.t(`workspaceHost.${nextKey}`, { ns: 'editorUi' }),
+      });
+    },
+    [tabManager],
+  );
   const [sharedFileTreeInspection, setSharedFileTreeInspection] = useState<
     SharedFileTreeInspectionResult | undefined
   >();
@@ -683,6 +769,9 @@ export function useWorkspaceHost({
     { message: () => string } | undefined
   >();
   const workspaceSyncGenerationRef = useRef(0);
+  const workspaceSyncDetailsScope = useRef<{ projectId: string; vfs: typeof vfs } | undefined>(
+    undefined,
+  );
   const workspaceSyncInFlightRef = useRef<Promise<WorkspaceSyncDetails | undefined> | undefined>(
     undefined,
   );
@@ -801,12 +890,7 @@ export function useWorkspaceHost({
       .catch((error) => {
         if (vfsInitializationGenerationRef.current === generation) {
           setVfsInitializationFailed(true);
-          notificationsRef.current.error(
-            i18n.t('workspaceHost.syncInitFailed', {
-              ns: 'editorUi',
-              value1: getErrorMessage(error),
-            }),
-          );
+          notificationsRef.current.error(workspaceFailureMessage(error, 'syncInitStep'));
         }
       });
     return () => {
@@ -814,7 +898,7 @@ export function useWorkspaceHost({
         vfsInitializationGenerationRef.current += 1;
       }
     };
-  }, [activeProjectId, vfs]);
+  }, [activeProjectId, vfs, workspaceFailureMessage]);
 
   const recycleBinSupported = Boolean(vfs.listRecycleFiles);
   const fsTreeRefreshInFlightRef = useRef(false);
@@ -1007,13 +1091,14 @@ export function useWorkspaceHost({
       .getSyncDetails(activeProjectId)
       .then((details) => {
         if (workspaceSyncGenerationRef.current === generation) {
+          workspaceSyncDetailsScope.current = { projectId: activeProjectId, vfs };
           setWorkspaceSyncDetails(details);
         }
         return details;
       })
       .catch((error) => {
         if (workspaceSyncGenerationRef.current === generation) {
-          setWorkspaceSyncError({ message: () => getErrorMessage(error) });
+          setWorkspaceSyncError({ message: () => workspaceFailureMessage(error, 'readSyncStep') });
         }
         throw error;
       })
@@ -1031,7 +1116,7 @@ export function useWorkspaceHost({
       });
     workspaceSyncInFlightRef.current = pending;
     return await pending;
-  }, [activeProjectId, vfs, vfsInitialized]);
+  }, [activeProjectId, vfs, vfsInitialized, workspaceFailureMessage]);
   refreshWorkspaceSyncRef.current = handleRefreshWorkspaceSync;
 
   const refreshChangedOpenTabs = useCallback(
@@ -1055,7 +1140,7 @@ export function useWorkspaceHost({
             await fileEditor.commands.execute('tab.reloadFromVfs', { fileId, source: 'external' });
             return;
           }
-          const expectedSessionRevision = session?.revision;
+          const expectedSessionContent = structuredClone(session?.workingContent);
           const node = unavailable.has(fileId)
             ? undefined
             : await vfs.getNode(activeProjectId, fileId);
@@ -1075,7 +1160,7 @@ export function useWorkspaceHost({
           await fileEditor.commands.execute('tab.reloadFromVfs', {
             fileId,
             ...(node ? { source: 'external' } : {}),
-            ...(expectedSessionRevision !== undefined ? { expectedSessionRevision } : {}),
+            ...(expectedSessionContent !== undefined ? { expectedSessionContent } : {}),
           });
         }),
       );
@@ -1177,13 +1262,54 @@ export function useWorkspaceHost({
   }, [appMode, fileEditor.eventBus, setFsTreeSnapshot]);
 
   useEffect(() => {
-    return fileEditor.eventBus?.on?.('file:externalConflict', (conflict) => {
-      const { fileId, message } = conflict;
-      if (recoveryScopeRef.current.recoveringFileIds.has(fileId)) return;
-      notificationsRef.current.warning(getEditorCoreDisplayMessage(conflict) ?? message);
-      handleOpenSyncRecovery(fileId);
-    });
-  }, [fileEditor.eventBus, handleOpenSyncRecovery]);
+    const scope = recoveryScopeRef.current;
+    const onConflict = ({ fileId }: { fileId: string }) => {
+      if (recoveryScopeRef.current !== scope || scope.recoveringFileIds.has(fileId)) return;
+      openSaveConflict(fileId);
+    };
+    const external = fileEditor.eventBus?.on?.('file:externalConflict', onConflict);
+    const save = fileEditor.eventBus?.on?.('file:saveConflict', onConflict);
+    return () => {
+      external?.();
+      save?.();
+    };
+  }, [activeProjectId, vfs, fileEditor.eventBus, openSaveConflict]);
+
+  useEffect(() => {
+    if (
+      !workspaceSyncDetails ||
+      workspaceSyncDetailsScope.current?.projectId !== activeProjectId ||
+      workspaceSyncDetailsScope.current.vfs !== vfs
+    )
+      return;
+    const current = new Set<string>();
+    for (const conflict of workspaceSyncDetails.conflicts) {
+      // Path/identity issues need the full recovery tools. Only a competing
+      // version of this file belongs in the two-choice content dialog.
+      if (
+        conflict.observation?.kind === 'path' ||
+        (conflict.remoteFileId && conflict.remoteFileId !== conflict.fileId)
+      )
+        continue;
+      const pending = workspaceSyncDetails.operations.some((operation) =>
+        operation.aggregateIds.includes(conflict.fileId),
+      );
+      const blocked = workspaceSyncDetails.summary.blocked;
+      const versionConflict =
+        conflict.observation?.kind === 'version' ||
+        (blocked?.code === 'WORKSPACE_VERSION_CONFLICT' &&
+          blocked.operationId === conflict.operationId);
+      if (!pending || !versionConflict) continue;
+      const key = `${conflict.id}:${conflict.remoteContentRevision ?? ''}`;
+      current.add(key);
+      if (
+        !seenSyncConflicts.current.has(key) &&
+        !recoveryScopeRef.current.recoveringFileIds.has(conflict.fileId)
+      )
+        openSaveConflict(conflict.fileId);
+    }
+    seenSyncConflicts.current = current;
+  }, [workspaceSyncDetails, activeProjectId, vfs, openSaveConflict]);
 
   useEffect(() => {
     const unsubscribe = fileEditor.eventBus?.on?.(
@@ -1222,14 +1348,20 @@ export function useWorkspaceHost({
     snapshot: {
       currentFileId:
         appMode === 'shell' ? shellSnapshot.currentFileId : activeScenarioSnapshot.currentFileId,
-      activeFileType:
+      activeDocType:
         appMode === 'shell'
           ? tabSnapshot.tabs.find(
               (tab): tab is Extract<(typeof tabSnapshot.tabs)[number], { kind: 'file' }> =>
                 tab.fileId === tabSnapshot.activeTabId && tab.kind === 'file',
-            )?.fileType
+            )?.docType
           : undefined,
       schemaName: (appMode === 'shell' ? shellSnapshot.schema : activeScenarioSnapshot.schema).name,
+      fileName:
+        appMode === 'shell'
+          ? tabSnapshot.tabs.find(
+              (tab) => tab.fileId === tabSnapshot.activeTabId && tab.kind === 'file',
+            )?.fileName
+          : undefined,
       isDirty: appMode === 'shell' ? shellSnapshot.isDirty : activeScenarioSnapshot.isDirty,
       canUndo: appMode === 'shell' ? shellSnapshot.canUndo : activeScenarioSnapshot.canUndo,
       canRedo: appMode === 'shell' ? shellSnapshot.canRedo : activeScenarioSnapshot.canRedo,
@@ -1379,7 +1511,7 @@ export function useWorkspaceHost({
     const createdNode = (await fileEditor.commands.execute('fs.createFile', {
       parentId: null,
       name: schema.name?.trim() || messages.toolbarUntitled,
-      fileType: 'page',
+      docType: 'page',
       content: schema,
     })) as { id?: string } | undefined;
     if (!createdNode?.id) {
@@ -1458,7 +1590,7 @@ export function useWorkspaceHost({
       },
       createFile: async (
         name: string,
-        fileType: string,
+        docType: string,
         content: Record<string, unknown> | string,
         parentId?: string,
         options?: { id?: string | undefined; suppressFileTreeRefresh?: boolean | undefined },
@@ -1467,7 +1599,7 @@ export function useWorkspaceHost({
           activeProjectId,
           parentId ?? null,
           name,
-          fileType as FileType,
+          docType as DocType,
           content,
           options?.id ? { id: options.id } : undefined,
         );
@@ -1512,9 +1644,9 @@ export function useWorkspaceHost({
               }
               const scope = recoveryScopeRef.current;
               const initialSession = fileEditor.sessions?.getSession(nodeId);
-              const expectedSessionRevision = initialSession?.revision;
+              const expectedSessionContent = structuredClone(initialSession?.workingContent);
               const initiallyOpen = tabManager.getTab(nodeId);
-              const assertSafe = (checkCapturedRevision = true) => {
+              const assertSafe = (checkCapturedContent = true) => {
                 assertScope();
                 const tab = tabManager.getTab(nodeId);
                 const session = fileEditor.sessions?.getSession(nodeId);
@@ -1527,7 +1659,8 @@ export function useWorkspaceHost({
                   tab?.isGenerating ||
                   (tab?.kind === 'file' && tab.loadState === 'loading') ||
                   session !== initialSession ||
-                  (checkCapturedRevision && session?.revision !== expectedSessionRevision) ||
+                  (checkCapturedContent &&
+                    !sameFileContent(session?.workingContent, expectedSessionContent)) ||
                   session?.dirty ||
                   (state.currentFileId === nodeId && state.shellDirty) ||
                   (state.documentFileId === nodeId && state.documentDirty)
@@ -1554,8 +1687,7 @@ export function useWorkspaceHost({
                       fileId: nodeId,
                       content,
                       source: 'external',
-                      ...(expectedSessionRevision !== undefined ? { expectedSessionRevision } : {}),
-                      expectedSessionDirty: false,
+                      ...(expectedSessionContent !== undefined ? { expectedSessionContent } : {}),
                     });
                     if (!isRecord(result) || result.reloaded !== true)
                       throw createEditorCoreDisplayError(
@@ -1564,7 +1696,7 @@ export function useWorkspaceHost({
                         { fileId: nodeId },
                       );
                   }
-                  // Core adoption advances the captured session revision itself.
+                  // Core adoption replaces the captured working content itself.
                   // Scope and dirty checks still apply until all readers receive it.
                   assertSafe(false);
                   return content as Record<string, unknown> | string;
@@ -1713,7 +1845,7 @@ export function useWorkspaceHost({
               traverse(node.children);
             } else if (
               node.type === 'file' &&
-              (node.fileType === type ||
+              (node.docType === type ||
                 node.name.endsWith(`.${type}.json`) ||
                 node.id?.endsWith(`.${type}.json`) ||
                 node.path?.endsWith(`.${type}.json`))
@@ -1723,7 +1855,7 @@ export function useWorkspaceHost({
                 path: `${type === 'api' ? 'gateway' : type}.${node.id}`,
                 filePath: node.path,
                 fileName: node.name,
-                fileType: node.fileType ?? type,
+                docType: node.docType ?? type,
                 rawValue: node.id,
                 remoteId: node.remoteId,
                 runtimeId:
@@ -1897,15 +2029,13 @@ export function useWorkspaceHost({
 
   const handleOpenFileFromTree = useCallback(
     (fileId: string, node?: WorkspaceTreeNodeOpenInfo, options?: { activate?: boolean }) => {
-      const isTableDesignNode =
-        node?.fileType === 'db' && (node.docType === undefined || node.docType === 'tableDesign');
+      const isTableDesignNode = node?.docType === 'tableDesign';
       return fileEditor.commands
         .execute('tab.open', {
           fileId,
           ...(options?.activate !== undefined ? { activate: options.activate } : {}),
           ...(node?.fileName ? { fileName: node.fileName } : {}),
           ...(node?.filePath ? { filePath: node.filePath } : {}),
-          ...(node?.fileType ? { fileType: node.fileType } : {}),
           ...(node?.docType ? { docType: node.docType } : {}),
           ...(isTableDesignNode && hasHostCommand('locode.database.openTableDesignNode')
             ? {
@@ -1939,22 +2069,15 @@ export function useWorkspaceHost({
   );
 
   const handleCreateFile = useCallback(
-    (
-      parentId: string | null,
-      name: string,
-      fileType: string,
-      content?: Record<string, unknown>,
-      docType?: string,
-    ) => {
-      if (fileType === 'db') {
+    (parentId: string | null, name: string, docType: string, content?: Record<string, unknown>) => {
+      if (docType === 'tableDesign') {
         const createPlainDbFile = () => {
           void fileEditor.commands
             .execute('fs.createFile', {
               parentId,
               name,
-              fileType,
+              docType,
               ...(content ? { content } : {}),
-              ...(docType ? { docType } : {}),
             })
             .then((result: unknown) => {
               if (isRecord(result) && typeof result.id === 'string') {
@@ -2017,9 +2140,8 @@ export function useWorkspaceHost({
         .execute('fs.createFile', {
           parentId,
           name,
-          fileType,
+          docType,
           ...(content ? { content } : {}),
-          ...(docType ? { docType } : {}),
         })
         .then((result: unknown) => {
           if (isRecord(result) && typeof result.id === 'string') {
@@ -2292,16 +2414,18 @@ export function useWorkspaceHost({
         } else
           notificationsRef.current.success(formatSharedFileTreeSyncSuccessMessage(mode, result));
       } catch (error) {
-        notificationsRef.current.error(
-          i18n.t('workspaceHost.manifestSyncFailed', {
-            ns: 'editorUi',
-            value1: getErrorMessage(error),
-          }),
-        );
+        notificationsRef.current.error(workspaceFailureMessage(error, 'manifestSyncStep'));
         throw error;
       }
     },
-    [fileEditor.commands, handleInspectSharedFileTree, refreshFsTree, refreshRecycleBin, vfs],
+    [
+      fileEditor.commands,
+      handleInspectSharedFileTree,
+      refreshFsTree,
+      refreshRecycleBin,
+      vfs,
+      workspaceFailureMessage,
+    ],
   );
 
   const handleRetryWorkspaceSync = useCallback(async () => {
@@ -2309,12 +2433,66 @@ export function useWorkspaceHost({
       throw createDisplayError(() =>
         i18n.t('workspaceHost.reconnectUnsupported', { ns: 'editorUi' }),
       );
+    let failure: unknown;
+    let failed = false;
+    let step = 'retrySyncStep';
+    let affected: string[] = [];
     try {
-      await vfs.retryWorkspaceSync(activeProjectId);
-    } finally {
-      await handleRefreshWorkspaceSync();
+      const summary = await vfs.retryWorkspaceSync(activeProjectId);
+      if (summary.failed || summary.conflicts || summary.recoveryRequired || summary.blocked) {
+        failed = true;
+        failure = Object.assign(
+          createDisplayError(() =>
+            i18n.t('workspaceHost.retryIncomplete', {
+              ns: 'editorUi',
+              failed: summary.failed,
+              conflicts: summary.conflicts,
+              recovery: summary.recoveryRequired ?? 0,
+              reason:
+                summary.blocked?.message ??
+                summary.lastError ??
+                i18n.t('workspaceHost.syncDetailsHint', { ns: 'editorUi' }),
+            }),
+          ),
+          {
+            code: 'WORKSPACE_SYNC_INCOMPLETE',
+            fileIds: summary.blocked?.fileIds ?? [],
+          },
+        );
+      }
+    } catch (cause) {
+      failed = true;
+      failure = cause;
     }
-  }, [activeProjectId, vfs, handleRefreshWorkspaceSync]);
+    try {
+      const details = await handleRefreshWorkspaceSync();
+      affected = [
+        ...new Set([
+          ...(details?.summary.blocked?.fileIds ?? []),
+          ...(details?.fileIssues?.map((item) => item.fileId) ?? []),
+          ...(details?.conflicts.map((item) => item.fileId) ?? []),
+          ...(details?.operations.flatMap((item) => item.aggregateIds) ?? []),
+        ]),
+      ];
+    } catch (cause) {
+      // A failed status refresh cannot replace the original synchronization cause.
+      if (!failed) {
+        failed = true;
+        failure = cause;
+        step = 'readSyncStep';
+      }
+    }
+    if (failed) {
+      if (
+        isRecord(failure) &&
+        failure.code === 'WORKSPACE_SYNC_INCOMPLETE' &&
+        (!Array.isArray(failure.fileIds) || !failure.fileIds.length)
+      )
+        failure.fileIds = affected;
+      notificationsRef.current.error(workspaceFailureMessage(failure, step, affected));
+      throw failure;
+    }
+  }, [activeProjectId, vfs, handleRefreshWorkspaceSync, workspaceFailureMessage]);
 
   const beginRecovery = useCallback((fileIds: string[]) => {
     const { recoveringFileIds } = recoveryScopeRef.current;
@@ -2330,6 +2508,7 @@ export function useWorkspaceHost({
       resolution: 'keep-local' | 'accept-remote' | 'accept-deletion',
       localContent?: FileContent | ((content: FileContent) => FileContent),
       expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'],
+      preview?: WorkspaceSyncRecoveryPreview,
     ): Promise<boolean> => {
       const scope = recoveryScopeRef.current;
       if (scope.projectId !== activeProjectId || scope.vfs !== vfs)
@@ -2343,6 +2522,7 @@ export function useWorkspaceHost({
         editor: fileEditor,
         localContent,
         expectedRemoteRevisions,
+        ...(preview ? { preview } : {}),
         assertSafe: (ids) => {
           if (
             ids.some((id) => savingFileIdsRef.current.has(id)) ||
@@ -2370,7 +2550,10 @@ export function useWorkspaceHost({
             );
         },
         confirm: async (message) =>
-          (await dialogs?.confirmClose?.(message)) ?? window.confirm(message),
+          (openSyncRecoveryRef.current?.mode === 'save-conflict' &&
+            openSyncRecoveryRef.current.fileId === fileId &&
+            !!preview) ||
+          ((await dialogs?.confirmClose?.(message)) ?? window.confirm(message)),
       });
       refreshFsTree();
       await handleRefreshWorkspaceSync();
@@ -2389,7 +2572,11 @@ export function useWorkspaceHost({
   );
 
   const handleResolveFileConflicts = useCallback(
-    async (fileIds: string[], resolution: 'keep-local' | 'accept-remote' | 'accept-deletion') => {
+    async (
+      fileIds: string[],
+      resolution: 'keep-local' | 'accept-remote' | 'accept-deletion',
+      previews?: WorkspaceSyncRecoveryPreview[],
+    ) => {
       const scope = recoveryScopeRef.current;
       const assertScope = () => {
         if (
@@ -2408,6 +2595,7 @@ export function useWorkspaceHost({
           projectId: activeProjectId,
           fileIds,
           resolution,
+          ...(previews ? { previews } : {}),
           editor: fileEditor,
           assertScope,
           confirm: async (message) =>
@@ -2459,20 +2647,29 @@ export function useWorkspaceHost({
         throw createDisplayError(() =>
           i18n.t('workspace.errors.retryUnsupported', { ns: 'editorUi' }),
         );
+      let step = 'retrySyncStep';
       try {
         await vfs.retrySyncOperation(activeProjectId, operationId);
+        step = 'readSyncStep';
         await handleRefreshWorkspaceSync();
       } catch (error) {
         notificationsRef.current.error(
-          i18n.t('workspaceHost.retrySyncFailed', {
-            ns: 'editorUi',
-            value1: getErrorMessage(error),
-          }),
+          workspaceFailureMessage(
+            error,
+            step,
+            workspaceSyncDetails?.operations.find((item) => item.id === operationId)?.aggregateIds,
+          ),
         );
         throw error;
       }
     },
-    [activeProjectId, handleRefreshWorkspaceSync, vfs],
+    [
+      activeProjectId,
+      handleRefreshWorkspaceSync,
+      vfs,
+      workspaceFailureMessage,
+      workspaceSyncDetails,
+    ],
   );
 
   const handleDiscardSyncOperation = useCallback(
@@ -2481,20 +2678,29 @@ export function useWorkspaceHost({
         throw createDisplayError(() =>
           i18n.t('workspace.errors.discardUnsupported', { ns: 'editorUi' }),
         );
+      let step = 'discardSyncStep';
       try {
         await vfs.discardSyncOperation(activeProjectId, operationId);
+        step = 'readSyncStep';
         await handleRefreshWorkspaceSync();
       } catch (error) {
         notificationsRef.current.error(
-          i18n.t('workspaceHost.discardSyncFailed', {
-            ns: 'editorUi',
-            value1: getErrorMessage(error),
-          }),
+          workspaceFailureMessage(
+            error,
+            step,
+            workspaceSyncDetails?.operations.find((item) => item.id === operationId)?.aggregateIds,
+          ),
         );
         throw error;
       }
     },
-    [activeProjectId, handleRefreshWorkspaceSync, vfs],
+    [
+      activeProjectId,
+      handleRefreshWorkspaceSync,
+      vfs,
+      workspaceFailureMessage,
+      workspaceSyncDetails,
+    ],
   );
 
   const handleResolveWorkspaceConflict = useCallback(
@@ -2507,6 +2713,7 @@ export function useWorkspaceHost({
         throw createDisplayError(() =>
           i18n.t('workspace.errors.conflictUnsupported', { ns: 'editorUi' }),
         );
+      let step = 'readSyncStep';
       try {
         const scope = recoveryScopeRef.current;
         const assertScope = () => {
@@ -2523,6 +2730,7 @@ export function useWorkspaceHost({
         const details = await vfs.getSyncDetails?.(activeProjectId);
         assertScope();
         const targetConflict = details?.conflicts.find((item) => item.id === conflictId);
+        step = 'resolveConflictStep';
         if (options) {
           if (!targetConflict)
             throw Object.assign(
@@ -2580,6 +2788,7 @@ export function useWorkspaceHost({
           });
           assertScope();
           refreshFsTree();
+          step = 'readSyncStep';
           await handleRefreshWorkspaceSync();
           return;
         }
@@ -2626,13 +2835,18 @@ export function useWorkspaceHost({
         }
         await vfs.resolveConflict(activeProjectId, conflictId, resolution);
         refreshFsTree();
+        step = 'readSyncStep';
         await handleRefreshWorkspaceSync();
       } catch (error) {
         notificationsRef.current.error(
-          i18n.t('workspaceHost.conflictFailed', {
-            ns: 'editorUi',
-            value1: getErrorMessage(error),
-          }),
+          workspaceFailureMessage(
+            error,
+            step,
+            workspaceSyncDetails?.conflicts
+              .filter((item) => item.id === conflictId)
+              .map((item) => item.fileId),
+            'recoveryFailureNext',
+          ),
         );
         throw error;
       }
@@ -2647,6 +2861,8 @@ export function useWorkspaceHost({
       refreshFsTree,
       tabManager,
       vfs,
+      workspaceFailureMessage,
+      workspaceSyncDetails,
     ],
   );
 
@@ -2724,7 +2940,7 @@ export function useWorkspaceHost({
   }, []);
 
   const reloadWorkspace = useCallback(
-    async (reload: () => void, beforeReload?: () => void): Promise<void> => {
+    async (reload: () => void, beforeReload?: () => void | Promise<void>): Promise<void> => {
       if (appMode !== 'shell' || !vfsInitialized || vfsInitializationFailed || !vfs.getSyncDetails)
         throw createDisplayError(() =>
           i18n.t('workspaceHost.waitForWorkspace', { ns: 'editorUi' }),
@@ -2753,7 +2969,27 @@ export function useWorkspaceHost({
           workspaceReloadStateRef.current.documentDirty
         )
           throw createDisplayError(() =>
-            i18n.t('workspaceHost.finishBeforeReload', { ns: 'editorUi' }),
+            i18n.t('workspaceHost.finishBeforeReload', {
+              ns: 'editorUi',
+              details: [
+                ...new Set([
+                  ...tabManager
+                    .getTabs()
+                    .filter(
+                      (tab) =>
+                        tab.isDirty ||
+                        tab.isGenerating ||
+                        (tab.kind === 'file' && tab.loadState === 'loading'),
+                    )
+                    .map((tab) => (tab.kind === 'file' ? tab.filePath : tab.fileName)),
+                  ...(fileEditor.sessions?.getDirtyFileIds?.() ?? []).map(
+                    (id) => tabManager.getTab(id)?.fileName ?? id,
+                  ),
+                  ...savingFileIdsRef.current,
+                  ...scope.recoveringFileIds,
+                ]),
+              ].join('; '),
+            }),
           );
       };
       assertClean();
@@ -2775,11 +3011,28 @@ export function useWorkspaceHost({
           summary.recoveryRequired
         )
           throw createDisplayError(() =>
-            i18n.t('workspaceHost.resolveBeforeReload', { ns: 'editorUi' }),
+            i18n.t('workspaceHost.resolveBeforeReload', {
+              ns: 'editorUi',
+              pending: summary.pending,
+              syncing: summary.syncing,
+              failed: summary.failed,
+              conflicts: summary.conflicts,
+              recovery: summary.recoveryRequired ?? 0,
+              details: [
+                ...new Set([
+                  ...details.operations.flatMap((operation) => operation.aggregateIds),
+                  ...details.conflicts.map((conflict) => conflict.fileId),
+                  ...(details.fileIssues ?? []).map((issue) => issue.fileId),
+                ]),
+              ]
+                .map((id) => tabManager.getTab(id)?.fileName ?? id)
+                .join('; '),
+            }),
           );
         // A clean editor may be blocked on an obsolete or missing generation.
         // Reopening establishes a new editor; never relabel its old requests.
-        beforeReload?.();
+        await beforeReload?.();
+        assertClean();
         reload();
       } finally {
         projectReplacementBusyRef.current = false;
@@ -2798,8 +3051,96 @@ export function useWorkspaceHost({
     ],
   );
 
+  const reloadRecoveredWorkspace = useCallback(
+    async (backup: WorkspaceSyncRecoveryBackup, reload: () => void): Promise<void> => {
+      const scope = recoveryScopeRef.current;
+      const changed = () =>
+        createDisplayError(() => i18n.t('workspaceHost.sessionsChanged', { ns: 'editorUi' }));
+      if (scope.projectId !== activeProjectId || scope.vfs !== vfs) throw changed();
+      if (projectReplacementBusyRef.current)
+        throw createDisplayError(() => i18n.t('workspaceHost.workspaceBusy', { ns: 'editorUi' }));
+      const archived = new Map(backup.files.map((file) => [file.fileId, file.working]));
+      const expected = new Map<string, FileContent>();
+      const assertArchived = (capture = false) => {
+        if (
+          scope !== recoveryScopeRef.current ||
+          savingFileIdsRef.current.size ||
+          scope.recoveringFileIds.size
+        )
+          throw changed();
+        const tabs = tabManager.getTabs();
+        const dirty = new Set([
+          ...tabs.filter((tab) => tab.isDirty).map((tab) => tab.fileId),
+          ...(fileEditor.sessions?.getDirtyFileIds?.() ?? []),
+        ]);
+        const current = workspaceReloadStateRef.current;
+        for (const [isDirty, fileId] of [
+          [current.shellDirty, current.currentFileId],
+          [current.documentDirty, current.documentFileId],
+        ] as const) {
+          if (!isDirty) continue;
+          if (!fileId) throw changed();
+          if (
+            capture ||
+            !expected.has(fileId) ||
+            fileEditor.sessions?.getSession(fileId) ||
+            tabManager.getTab(fileId)
+          )
+            dirty.add(fileId);
+        }
+        for (const id of dirty) {
+          const session = fileEditor.sessions?.getSession(id);
+          if (
+            !session ||
+            archived.get(id) === undefined ||
+            !sameFileContent(session.workingContent, archived.get(id)) ||
+            (!capture && !sameFileContent(expected.get(id), session.workingContent))
+          )
+            throw changed();
+          if (capture) expected.set(id, structuredClone(session.workingContent));
+        }
+      };
+      // Never clear an editor buffer just because rebuilding the persisted cache succeeded.
+      assertArchived(true);
+      projectReplacementBusyRef.current = true;
+      setProjectReplacementBusy(true);
+      try {
+        const activeId = tabManager.getActiveTabId();
+        const ids = [...expected.keys()].sort(
+          (left, right) => Number(left === activeId) - Number(right === activeId),
+        );
+        for (const fileId of ids) {
+          assertArchived();
+          const closed = await fileEditor.commands.execute('tab.close', {
+            fileId,
+            expectedSessionContent: expected.get(fileId),
+          });
+          if (isRecord(closed) && closed.closed === false) throw changed();
+        }
+        assertArchived();
+        if (tabManager.getActiveTab()?.kind !== 'file')
+          await fileEditor.commands.execute('editor.restoreSnapshot', {
+            snapshot: { schema: createEmptySchema(), isDirty: false },
+          });
+        // Commit the clean source state and its effect cleanup before navigation.
+        // Independent unload guards (for example unsaved table data) remain installed.
+        flushSync(() => setProjectReplacementBusy(false));
+        assertArchived();
+        reload();
+      } finally {
+        projectReplacementBusyRef.current = false;
+        setProjectReplacementBusy(false);
+      }
+    },
+    [activeProjectId, createEmptySchema, fileEditor.commands, fileEditor.sessions, tabManager, vfs],
+  );
+
   const withProjectReplacement = useCallback(
-    async (generation: string, action: () => Promise<unknown>): Promise<unknown> => {
+    async (
+      generation: string,
+      action: () => Promise<unknown>,
+      options?: { signal?: AbortSignal | undefined },
+    ): Promise<unknown> => {
       if (!vfsInitialized || vfsInitializationFailed || !vfs.withProjectReplacement)
         throw createDisplayError(() =>
           i18n.t('workspaceHost.freezeUnsupported', { ns: 'editorUi' }),
@@ -2819,35 +3160,60 @@ export function useWorkspaceHost({
         (appMode === 'shell' && shellSnapshot.isDirty)
       )
         throw createDisplayError(() =>
-          i18n.t('workspaceHost.finishBeforeImport', { ns: 'editorUi' }),
+          i18n.t('workspaceHost.finishBeforeImport', {
+            ns: 'editorUi',
+            details: [
+              ...new Set([
+                ...tabs
+                  .filter(
+                    (tab) =>
+                      tab.isDirty ||
+                      tab.isGenerating ||
+                      (tab.kind === 'file' && tab.loadState === 'loading'),
+                  )
+                  .map((tab) => (tab.kind === 'file' ? tab.filePath : tab.fileName)),
+                ...(fileEditor.sessions?.getDirtyFileIds?.() ?? []).map(
+                  (id) => tabManager.getTab(id)?.fileName ?? id,
+                ),
+                ...savingFileIdsRef.current,
+              ]),
+            ].join('; '),
+          }),
         );
       projectReplacementBusyRef.current = true;
       setProjectReplacementBusy(true);
       try {
-        return await vfs.withProjectReplacement(activeProjectId, generation, action, async () => {
-          // Keep the version workbench and its receipt visible; clean resource
-          // tabs are closed because every cached body/history belongs to the old epoch.
-          const openFiles = tabManager.getTabs().filter((tab) => tab.kind === 'file');
-          const activeId = tabManager.getActiveTabId();
-          openFiles.sort(
-            (left, right) => Number(left.fileId === activeId) - Number(right.fileId === activeId),
-          );
-          for (const tab of openFiles) {
-            const closed = await fileEditor.commands.execute('tab.close', {
-              fileId: tab.fileId,
-              expectedSessionDirty: false,
+        return await vfs.withProjectReplacement(
+          activeProjectId,
+          generation,
+          action,
+          async () => {
+            // Keep the version workbench and its receipt visible; clean resource
+            // tabs are closed because every cached body/history belongs to the old epoch.
+            const openFiles = tabManager.getTabs().filter((tab) => tab.kind === 'file');
+            const activeId = tabManager.getActiveTabId();
+            openFiles.sort(
+              (left, right) => Number(left.fileId === activeId) - Number(right.fileId === activeId),
+            );
+            for (const tab of openFiles) {
+              const closed = await fileEditor.commands.execute('tab.close', {
+                fileId: tab.fileId,
+                expectedSessionContent: fileEditor.sessions?.getSession(tab.fileId)
+                  ?.persistedContent,
+              });
+              if (isRecord(closed) && closed.closed === false)
+                throw createDisplayError(() =>
+                  i18n.t('workspaceHost.sessionsChanged', { ns: 'editorUi' }),
+                );
+            }
+            await fileEditor.commands.execute('editor.restoreSnapshot', {
+              snapshot: { schema: createEmptySchema(), isDirty: false },
             });
-            if (isRecord(closed) && closed.closed === false)
-              throw createDisplayError(() =>
-                i18n.t('workspaceHost.sessionsChanged', { ns: 'editorUi' }),
-              );
-          }
-          await fileEditor.commands.execute('editor.restoreSnapshot', {
-            snapshot: { schema: createEmptySchema(), isDirty: false },
-          });
-          setRendererContentVersion((value) => value + 1);
-          refreshFsTree();
-        });
+            setRendererContentVersion((value) => value + 1);
+            refreshFsTree();
+          },
+          options,
+        );
       } finally {
         projectReplacementBusyRef.current = false;
         setProjectReplacementBusy(false);
@@ -2899,6 +3265,7 @@ export function useWorkspaceHost({
     notifyGenerationLock,
     withProjectReplacement,
     reloadWorkspace,
+    reloadRecoveredWorkspace,
     filesystemService,
     handleSaveGuarded,
     handleUndoGuarded,
@@ -2945,6 +3312,7 @@ export function useWorkspaceHost({
     handleRetryWorkspaceSync,
     syncRecoveryOpen,
     syncRecoveryFileId,
+    syncRecoveryMode,
     handleOpenSyncRecovery,
     handleCloseSyncRecovery,
     handleResolveFileConflict,

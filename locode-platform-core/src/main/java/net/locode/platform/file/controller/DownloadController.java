@@ -1,7 +1,6 @@
 package net.locode.platform.file.controller;
 
 import com.centit.support.algorithm.BooleanBaseOpt;
-import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.algorithm.ZipCompressor;
 import com.centit.support.common.ObjectException;
@@ -19,6 +18,7 @@ import net.locode.platform.file.service.FileLibraryManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.AbstractOfficeToPdf;
+import net.locode.platform.file.utils.DirectoryZipArchive;
 import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.common.I18nSupport;
@@ -41,11 +41,12 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import java.io.*;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.List;
 
 /**
  * 下周文件，预览文件接口
@@ -65,6 +66,7 @@ public class DownloadController extends BaseController {
 
     @Autowired
     protected FileStore fileStore;
+
 
     private static void writeDownloadFileLog(FileManager fileManager, FileLibraryManager fileLibraryManager,
                                              FileInfo fileInfo, UserInfo userInfo, HttpServletRequest request) {
@@ -120,7 +122,8 @@ public class DownloadController extends BaseController {
 
     public static void viewFileInBrowser(FileManager fileManager, FileLibraryManager fileLibraryManager,
                                          FileStore fileStore,  FileInfo fileInfo,
-                                         HttpServletRequest request, HttpServletResponse response){
+                                         HttpServletRequest request, HttpServletResponse response,
+                                         boolean pathResource){
         UserInfo userInfo = SessionDataUtils.getSessionUser(request);
         boolean writeLog = fileLibraryManager.checkWebAccessFilePower(userInfo, fileInfo);
         try {
@@ -151,7 +154,12 @@ public class DownloadController extends BaseController {
             }
 
             if(fileStoreInfo.getFileSize() == 0){
-                UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]) , fileName, response);
+                if (pathResource) {
+                    UploadDownloadUtils.downloadStoredFile(request, response,
+                            new ByteArrayInputStream(new byte[0]), 0, fileName, "inline", null);
+                } else {
+                    UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]), fileName, response);
+                }
                 return ;
             }
             String fileType = FileType.getFileExtName(fileName);
@@ -184,7 +192,7 @@ public class DownloadController extends BaseController {
                 }
             }
             try(InputStream is = fileStore.loadFileStream(fileStoreInfo)) {
-                UploadDownloadUtils.downFileRange(request, response, is,
+                UploadDownloadUtils.downloadStoredFile(request, response, is,
                         fileStoreInfo.getFileSize(), fileName, "inline", charset);
             }
             if(writeLog && userInfo!=null) {
@@ -206,7 +214,7 @@ public class DownloadController extends BaseController {
             throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
         DownloadController.viewFileInBrowser(fileManager, fileLibraryManager, fileStore,
-                fileInfo, request, response);
+                fileInfo, request, response, false);
     }
 
     @RequestMapping(value = "/preview/{folderId}/{fileName}", method = RequestMethod.GET)
@@ -222,7 +230,7 @@ public class DownloadController extends BaseController {
             throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
         DownloadController.viewFileInBrowser(fileManager, fileLibraryManager, fileStore,
-                fileInfo, request, response);
+                fileInfo, request, response, false);
     }
 
     /**
@@ -302,8 +310,9 @@ public class DownloadController extends BaseController {
     }
 
     @RequestMapping(value = "/folder/{folderId}", method = RequestMethod.GET)
-    @Operation(summary = "下载文件夹中所有的文件，返回压缩文件")
+    @Operation(summary = "递归下载文件夹，默认每个同名文件仅包含最新上传记录")
     public void downloadFolderAsZip(@PathVariable("folderId") String folderId, String fileName,
+                                  @RequestParam(value = "latestOnly", defaultValue = "true") boolean latestOnly,
                                   HttpServletRequest request,
                                   HttpServletResponse response) throws IOException {
         FileFolderInfo folderInfo = fileLibraryManager.getFileFolderInfoById(folderId);
@@ -315,28 +324,18 @@ public class DownloadController extends BaseController {
         }
 
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        if(!fileLibraryManager.checkWebAccessFolderPower(userInfo, folderInfo, "R")){
-            JsonResultUtils.writeErrorMessageJson(ResponseData.ERROR_FORBIDDEN,
-                    I18nSupport.getMessage("error.403.file_download_folder_denied"),
-                    response);
-            return;
-        }
         if(StringUtils.isBlank(fileName)){
             fileName = folderInfo.getFolderName() + ".zip";
         }
-        String tempFilePath = SystemTempFileUtils.getTempFilePath(folderInfo.getFolderId(),
-                Integer.parseInt(DatetimeOpt.convertDateToString(DatetimeOpt.currentUtilDate(), "yyMMdd")));
-        File file = new File(tempFilePath);
-        if (!file.exists()) {  // 用于断点续传 ，同一天内多次下载可能会 下载不到最新的文件，现在过程夸日可能会报错。
-            compressFolderFiles(tempFilePath, folderInfo);
+        DirectoryZipArchive archive = new DirectoryZipArchive(folderInfo, fileLibraryManager,
+                fileManager, fileStore, userInfo, latestOnly);
+        Path file = archive.materialize();
+        UploadDownloadUtils.revalidate(response, archive.entityTag());
+        if (UploadDownloadUtils.notModified(request, response, archive.entityTag())) return;
+        try (InputStream inputStream = Files.newInputStream(file)) {
+            UploadDownloadUtils.downloadStoredFile(request, response, inputStream, Files.size(file), fileName,
+                    request.getParameter("downloadType"), null);
         }
-        long fileSize = file.length();
-        try (InputStream inputStream = Files.newInputStream(file.toPath())) {
-            UploadDownloadUtils.downFileRange(request, response,
-                    inputStream,
-                    fileSize, fileName, request.getParameter("downloadType"), null);
-        }
-        //FileSystemOpt.deleteFile(file);
     }
 
     private void compressFile(FileInfo fileInfo, ZipArchiveOutputStream out, String basedir, String[] fileNames, int len) {
@@ -358,37 +357,6 @@ public class DownloadController extends BaseController {
             } catch (Exception e) {
                 logger.info(I18nSupport.getMessage("error.500.file_compress_error"));
             }
-        }
-    }
-
-    /* 压缩一个目录 */
-    private void compressFolder(FileFolderInfo folderInfo, ZipArchiveOutputStream out, String basedir) {
-        List<FileInfo> files = fileLibraryManager.listFilesByFolderId(folderInfo.getFolderId());
-        if(files !=null && !files.isEmpty()) {
-            String [] fileNames = new String[files.size()+1];
-            int len=0;
-            for (FileInfo fileInfo : files) {
-                compressFile(fileInfo, out, basedir, fileNames, len);
-                len++;
-            }
-        }
-        List<FileFolderInfo> folders = fileLibraryManager.listSubFoldersByFolderId(folderInfo.getFolderId());
-        if(folders != null && !folders.isEmpty()) {
-            for (FileFolderInfo folder : folders) {
-                compressFolder(folder, out, basedir + folder.getFolderName()+"/");
-            }
-        }
-    }
-    private void compressFolderFiles(String zipFilePathName, FileFolderInfo folderInfo) {
-        try {
-            File zipFile = new File(zipFilePathName);
-            try (FileOutputStream fileOutputStream = new FileOutputStream(zipFile);
-                 ZipArchiveOutputStream out = ZipCompressor.convertToZipOutputStream(fileOutputStream)) {
-                String basedir = "";
-                compressFolder(folderInfo, out, basedir);
-            }
-        } catch (Exception e) {
-            throw new ObjectException(e);
         }
     }
 

@@ -18,6 +18,7 @@ import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 
 /** Native selection and ZIP freeze are real; DAO and fixed-release lookup are read-only seams. */
@@ -44,6 +45,33 @@ class ProjectExchangeManagerTest {
     }
 
     @Test
+    void rolePreviewExposesOnlyRealRoleNamesAndDoesNotInferNamesFromCodesOrGrants() {
+        LoadedProject source = ProjectSnapshotManagerTest.mixed();
+        List<SnapshotDefinition> definitions = new ArrayList<>(source.definitions());
+        SnapshotDefinition role = definitions.stream().filter(value -> "role".equals(value.kind())
+                && value.sourceKey().keySet().equals(java.util.Set.of("roleCode"))).findFirst().orElseThrow();
+        role.body().put("roleName", "Application reviewers");
+        SnapshotDefinition grant = definitions.stream().filter(value -> "role".equals(value.kind())
+                && value.sourceKey().containsKey("optApiId")).findFirst().orElseThrow();
+        grant.body().put("roleName", "This grant must never supply a role name");
+        definitions.add(new SnapshotDefinition("role", JSONObject.of("roleCode", "unnamed"), "CURRENT", null, null, "PROJECT",
+                JSONObject.of("roleCode", "unnamed", "roleType", "S", "applicationId", "app")));
+        ProjectArchivePackage archive = snapshots.assemble(new LoadedProject(source.application(), source.workspace(), definitions, source.diagnostics()),
+                new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "source");
+        JSONObject manifestBefore = archive.manifest();
+        JSONObject preview = ProjectExchangeManagerImpl.preview(archive);
+        List<JSONObject> rows = preview.getJSONArray("objects").stream().map(JSONObject.class::cast)
+                .filter(value -> "role".equals(value.getJSONObject("objectKey").getString("kind"))).toList();
+        JSONObject named = rows.stream().filter(value -> value.getJSONObject("sourceKey").equals(role.sourceKey())).findFirst().orElseThrow();
+        JSONObject unnamed = rows.stream().filter(value -> "unnamed".equals(value.getJSONObject("sourceKey").getString("roleCode"))).findFirst().orElseThrow();
+        JSONObject power = rows.stream().filter(value -> value.getJSONObject("sourceKey").containsKey("optApiId")).findFirst().orElseThrow();
+        Assertions.assertEquals("Application reviewers", named.getString("roleName"));
+        Assertions.assertFalse(unnamed.containsKey("roleName"));
+        Assertions.assertFalse(power.containsKey("roleName"));
+        Assertions.assertEquals(manifestBefore, archive.manifest(), "Preview metadata must not mutate the frozen package");
+    }
+
+    @Test
     void databaseMappingPreviewShowsFrozenIdentityWithoutConnectionPropertiesOrChangingArchive() throws Exception {
         LoadedProject source = ProjectSnapshotManagerTest.mixed();
         SnapshotDefinition service = source.definitions().stream().filter(value -> "service".equals(value.kind())).findFirst().orElseThrow();
@@ -61,6 +89,10 @@ class ProjectExchangeManagerTest {
             Assertions.assertFalse(row.containsKey("serviceProperties"));
             Assertions.assertFalse(row.containsKey("password"));
             Assertions.assertFalse(row.toJSONString().contains("not-for-preview"));
+            Assertions.assertEquals(1, uploaded.getIntValue("databaseCount"));
+            Assertions.assertEquals(1, uploaded.getJSONObject("counts").getIntValue("databases"));
+            Assertions.assertEquals("service", uploaded.getJSONArray("databases").getJSONObject(0).getString("serviceId"));
+            Assertions.assertFalse(uploaded.getJSONArray("databases").toJSONString().contains("not-for-preview"));
             Assertions.assertEquals(archive.manifest(), manager.uploadedArchive("app", uploaded.getString("uploadId"), user).manifest());
         }
     }
@@ -97,6 +129,9 @@ class ProjectExchangeManagerTest {
             Assertions.assertEquals(plan.getString("contentDigest"), downloaded.manifest().getString("contentDigest"));
             Assertions.assertEquals("3", downloaded.manifest().getString("captureRevision"));
             Assertions.assertTrue(new String(downloaded.files().get("业务/类别/类别.page.json"), java.nio.charset.StandardCharsets.UTF_8).contains("\n"));
+            Assertions.assertFalse(ProjectArchiveIO.decodeDefinitions(downloaded).stream()
+                    .anyMatch(value -> "table".equals(value.objectKey().getString("kind")) && "DRAFT".equals(value.state())));
+            Mockito.verify(snapshots).capture(Mockito.eq("app"), Mockito.argThat(request -> request.snapshotType() == ProjectSnapshotRequest.SnapshotType.CURRENT), Mockito.same(user));
             Mockito.verifyNoInteractions(releases);
         }
     }

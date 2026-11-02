@@ -8,7 +8,7 @@ import ontologySchema from './ontology-schema-v1.json';
 /** A projection of the existing, authorized workspace index; never a second manifest. */
 export interface OntologyArtifactFile {
   fileId: string;
-  fileType: string;
+  docType: string;
   name: string;
   remoteModuleId?: string | undefined;
   remoteId?: string | undefined;
@@ -170,7 +170,7 @@ export async function validateOntologyArtifacts(
       );
     const resolve = async (id: string, types: string[], path: string) => {
       const matches = options.files.filter(
-        (file) => types.includes(file.fileType) && (file.runtimeId === id || file.remoteId === id),
+        (file) => types.includes(file.docType) && (file.runtimeId === id || file.remoteId === id),
       );
       if (matches.length !== 1) {
         unavailable(
@@ -309,7 +309,7 @@ export async function validateOntologyArtifacts(
           subFlowCode &&
           !options.files.some(
             (file) =>
-              file.fileType === 'flow' &&
+              file.docType === 'flow' &&
               (file.remoteId === subFlowCode || file.runtimeId === subFlowCode),
           )
         )

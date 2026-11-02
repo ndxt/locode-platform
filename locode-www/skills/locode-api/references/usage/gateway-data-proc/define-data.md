@@ -53,13 +53,17 @@ There is no need to copy the whole session user object into a business record.
   the intended output fields; explicit projection as above makes the resulting save format clear.
 - In a loop, unqualified names first look in the current row. Use `__.datasetName.field` when
   the expression must read a named root dataset rather than a row field.
-- The backend can produce an object, array or scalar according to the template; the editor's
-  declared output port is `object`. Use the output shape expected by the actual downstream node.
+- The template can produce an object, array or scalar; the `output` port is therefore `any`.
+  Choose the actual shape required by downstream config. An array may feed `forEach` with
+  `loopObject` referring to this node; an object may provide query parameters, and a scalar may
+  initialize a value used by later assignment. Port compatibility does not convert these shapes.
 
 Read [expression templates](../../expression-templates.md) only when these advanced shapes are
-needed. This node has no input port: do not invent an incoming handle. It reads the available
-context by name and writes the newly assembled dataset under its own id; it does not assign the
-new fields back to the source datasets.
+needed. Connect `start.request` or the required prior node's output to this node's `input`;
+the edge schedules execution, while `jsonValue` reads available context by name. For an initializer,
+use `start → define-data → query/loop/body → end`. An isolated node does not execute, and a named
+dataset reference does not schedule its producer. The assembled dataset is stored under this
+node's own id; the node does not assign new fields back to the source datasets.
 
 For a later change to that existing dataset, use `assignment` with `targetData` pointing to
 `save_payload` or one of its fields, and keep the dependent execution path in order. Downstream

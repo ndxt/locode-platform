@@ -90,6 +90,11 @@ const domainReferences = {
     'references/nodes/index.md',
     'references/recipes/index.md',
     'references/recipes/crud-api-set.md',
+    'references/recipes/workflow-business-integration.md',
+    'references/recipes/metadata-governance.md',
+    'references/recipes/sql-lineage.md',
+    'references/recipes/quality-job.md',
+    'references/recipes/data-integration.md',
     'references/recipes/page-callgateway-map.md',
     'references/recipes/expression-functions.md',
     'references/checklist.md',
@@ -195,7 +200,8 @@ test('ontology guidance keeps native publication distinct from reviewed-draft ge
   assert.ok(publication.includes('mcp__locode_artifact__publish'));
   assert.ok(publication.includes('Model Review panel'));
   assert.ok(generation.includes('not an ontology publication receipt'));
-  assert.ok(generation.includes('actual plan dependencies'));
+  assert.ok(generation.includes('review status is not a generation prerequisite'));
+  assert.ok(publication.includes('optional assistance, not publication or generation gates'));
 });
 
 test('bundled ontology editing and review routes match the supported tools and actual UI labels', () => {
@@ -211,8 +217,7 @@ test('bundled ontology editing and review routes match the supported tools and a
     'locode-ontology',
     'references/validation-security.md',
   );
-  const root = assertReadableResource(bundle, 'locode', 'SKILL.md');
-  for (const content of [entry, editing, root]) {
+  for (const content of [entry, editing]) {
     assert.ok(content.includes('mcp__locode_file__read'));
     assert.ok(content.includes('Read') && content.includes('Edit'));
     assert.match(
@@ -251,7 +256,7 @@ test('bundled ontology editing and review routes match the supported tools and a
     assert.ok(content.includes('Ctrl+J'));
   }
   assert.ok(review.includes(more));
-  assert.match(review, /Edits invalidate/);
+  assert.match(review, /edits require fresh source evidence/);
   assert.match(
     review,
     /Neither Browser nor stdio currently exposes a native ontology publication tool/,

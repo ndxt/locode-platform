@@ -1,5 +1,6 @@
 {
-  "save.externalConflict": "此文件已被其他标签页或编辑器更新，未保存修改已保留。请在同步恢复中比较版本后处理。",
+  "save.concurrentUpdate": "文件在保存期间持续更新，本次未写入。请稍后重试。",
+  "save.externalConflict": "文件「{{file}}」保存冲突：本地编辑与最新已保存内容不同。未保存修改已保留，请比较后选择本地或服务器内容；关闭对话框不会丢弃本地编辑。",
   "save.currentFileRequired": "请先打开文件或另存为，再保存当前内容。",
   "save.saveAsUnsupported": "当前文件适配器不支持另存为。",
   "fs.deleteUnsupported": "当前文件适配器不支持删除。",
@@ -46,5 +47,7 @@
   "alias.tasksRemain": "本地副本仍有同步任务，请先处理同步任务。",
   "alias.conflictsRemain": "本地副本仍有其他冲突，请先处理相关冲突。",
   "alias.stateChanged": "本地副本同步状态已变化，请刷新后重试。",
-  "alias.archiveMismatch": "本地副本已存在不同的归档记录，请刷新后重试。"
+  "alias.archiveMismatch": "本地副本已存在不同的归档记录，请刷新后重试。",
+  "maintenance.lockWaitTimeout": "等待工作区锁超过30秒，请核对占用任务后重试；本次写入尚未开始",
+  "maintenance.lockWaitCancelled": "已取消尚未开始的工作区锁等待"
 }

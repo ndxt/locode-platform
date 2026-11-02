@@ -252,6 +252,14 @@ describe('database compare helpers', () => {
     ["'1.00'", '1', 'generic', 'DECIMAL(32, 2)', true],
     ['100000000000000000000.00', '1e20', 'generic', 'DECIMAL(32, 2)', true],
     ["'now()'", '(now())', 'mysql', 'VARCHAR(32)', false],
+    ['null', 'NULL', 'h2', 'TIMESTAMP', true],
+    [' NuLl ', 'NULL', 'h2', 'VARCHAR(32)', true],
+    ["'null'", "'NULL'", 'h2', 'VARCHAR(32)', false],
+    ["'null'", 'NULL', 'h2', 'VARCHAR(32)', false],
+    [undefined, 'NULL', 'h2', 'TIMESTAMP', false],
+    ["'NULL'", 'NULL', 'mysql', 'VARCHAR(32)', true],
+    ["'null'", 'NULL', 'mysql', 'VARCHAR(32)', false],
+    ['sysdate', 'CURRENT_TIMESTAMP', 'h2', 'TIMESTAMP', false],
   ] as const)(
     'compares SQL default kinds with dialect evidence: %s vs %s (%s)',
     (draftValue, metadataValue, databaseType, type, matches) => {
@@ -545,7 +553,7 @@ describe('database compare helpers', () => {
     expect(compareResult.pushPreview.some((line) => line.includes('AI_LOG'))).toBe(false);
   });
 
-  it('marks existing physical-only canvas nodes as unsynced without adding comparison or metadata identities', () => {
+  it('diagnoses existing physical-only references without creating metadata identities', () => {
     const syncedNode = createCompareFixtureDocument().nodes[0]!;
     const physicalOnlyNode = {
       id: 'canvas-apply-userinfo',
@@ -610,12 +618,7 @@ describe('database compare helpers', () => {
     expect(physicalOnlyDisplay.data.isRemoteProjection).toBeUndefined();
     expect(physicalOnlyDisplay.data.columns[0]?.isProjected).toBeUndefined();
     expect(physicalOnlyDisplay.data).not.toHaveProperty('tableId');
-    expect(
-      canSyncMetadata(
-        physicalOnlyDisplay.data.compareKind,
-        physicalOnlyDisplay.data.physicalDriftStatus,
-      ),
-    ).toBe(true);
+    expect(canSyncMetadata(physicalOnlyDisplay.data.physicalDriftStatus)).toBe(true);
     expect(canPublishTable(physicalOnlyDisplay.data.compareKind, 'N')).toBe(false);
     expect(displayNodes.find((node) => node.id === syncedNode.id)?.data).toMatchObject({
       schemaStatus: 'synced',
@@ -623,7 +626,15 @@ describe('database compare helpers', () => {
       compareKind: 'synced',
       statusOrigin: 'both',
     });
-    expect(compareResult.tables.map((table) => table.tableName)).toEqual(['SYNCED_TABLE']);
+    expect(compareResult.tables.map((table) => table.tableName)).toEqual([
+      'SYNCED_TABLE',
+      'APPLY_USERINFO',
+    ]);
+    expect(compareResult.tables[1]).toMatchObject({
+      structureStatus: 'physical_only',
+      hasDraftTable: false,
+    });
+    expect(compareResult.tables[1]?.metadataTableId).toBeUndefined();
     expect(compareResult).toEqual(originalComparison);
     expect(document).toEqual(originalDocument);
   });
@@ -639,11 +650,12 @@ describe('database compare helpers', () => {
         displayStatus: 'synced',
         compareKind: 'synced',
       });
-      expect(node.data.physicalDriftStatus).toBeUndefined();
+      expect(node.data.structureStatus).toBe('unverified');
+      expect(node.data.physicalDriftStatus).toBe('unknown');
     }
   });
 
-  it('keeps physical column drift out of main table status and publish preview', () => {
+  it('preserves draft comparison and preview while exposing physical drift as the main structure status', () => {
     const document = {
       ...createEmptyDatabaseDocument('demo'),
       nodes: [
@@ -723,6 +735,7 @@ describe('database compare helpers', () => {
 
     expect(physicalDrift.driftedColumnCount).toBeGreaterThan(0);
     expect(usersTable?.status).toBe('synced');
+    expect(usersTable?.structureStatus).toBe('db_meta_different');
     expect(usersTable?.columns.map((column) => `${column.columnName}:${column.status}`)).toEqual([
       'id:synced',
       'login_name:synced',
@@ -811,7 +824,8 @@ describe('database compare helpers', () => {
     expect(usersTable).toMatchObject({
       status: 'different',
     });
-    expect(usersTable?.physicalDriftStatus).toBeUndefined();
+    expect(usersTable?.physicalDriftStatus).toBe('different');
+    expect(usersTable?.structureStatus).toBe('db_meta_different');
     expect(usersTable?.columns[0]).toMatchObject({
       columnName: 'STATUS',
       status: 'different',
@@ -896,6 +910,51 @@ describe('database compare helpers', () => {
     expect(typesByName.get('CREATED_AT')).toBe('DATETIME');
     expect(typesByName.get('AMOUNT')).toBe('DECIMAL(18,2)');
   });
+
+  it.each([
+    ['h2', 'NUMBER', 0, -127, 24, 0, 'synced'],
+    ['h2', 'decimal', 0, -127, 24, 0, 'synced'],
+    ['h2', 'DECIMAL(24,0)', undefined, undefined, 24, 0, 'synced'],
+    ['h2', 'DECIMAL(24,-2)', undefined, undefined, 24, 0, 'synced'],
+    ['h2', 'decimal', 24, 2, 24, 0, 'different'],
+    ['oracle', 'NUMBER', 24, -2, 24, 0, 'different'],
+    ['oracle', 'decimal', 24, -2, 24, -2, 'synced'],
+    ['postgresql', 'decimal', 24, -2, 24, 0, 'different'],
+  ] as const)(
+    'compares %s numeric type %s(%s,%s) using target DDL semantics',
+    (databaseType, type, length, scale, targetLength, targetScale, status) => {
+      const column = { name: 'AMOUNT', type, length, scale, fieldType: 'decimal' };
+      const table = {
+        id: 'draft',
+        tableName: 'NUMERIC_TABLE',
+        position: { x: 0, y: 0 },
+        columns: [column],
+      };
+      const document = {
+        ...createEmptyDatabaseDocument('numeric-comparison'),
+        databaseType,
+        nodes: [{ id: 'table', type: 'table' as const, position: table.position, data: table }],
+      };
+      const metadata = {
+        id: 'metadata',
+        name: 'metadata',
+        databaseType,
+        tables: [
+          {
+            ...table,
+            id: 'meta',
+            columns: [{ ...column, type: 'DECIMAL', length: targetLength, scale: targetScale }],
+          },
+        ],
+      };
+      const result = compareDatabaseSchemas(document, metadata, {
+        draftSnapshot: { id: 'draft', name: 'draft', databaseType, tables: [table] },
+        physicalDrift: computePhysicalDrift(metadata, metadata),
+      });
+      expect(result.tables[0]?.columns[0]?.status).toBe(status);
+      expect(column.scale).toBe(scale);
+    },
+  );
 
   it('does not mark draft metadata columns different only because metadata decimal precision is missing', () => {
     const document = {
@@ -1357,12 +1416,14 @@ describe('database compare helpers', () => {
       status: 'synced',
       compareKind: 'synced',
     });
-    expect(tableState?.physicalDriftStatus).toBeUndefined();
+    expect(tableState?.physicalDriftStatus).toBe('metadata_missing_in_physical');
+    expect(tableState?.structureStatus).toBe('db_missing');
     expect(displayNode?.data).toMatchObject({
       schemaStatus: 'synced',
       tableLabelName: '新的table',
     });
-    expect(displayNode?.data.physicalDriftStatus).toBeUndefined();
+    expect(displayNode?.data.physicalDriftStatus).toBe('metadata_missing_in_physical');
+    expect(displayNode?.data.structureStatus).toBe('db_missing');
     expect(displayNode?.data.columns[0]).toMatchObject({
       name: 'COLUMN1',
       type: 'VARCHAR',
@@ -1528,7 +1589,7 @@ describe('database compare helpers', () => {
     expect(deletedColumn).toMatchObject({
       type: 'VARCHAR',
       schemaStatus: 'metadata_only',
-      displayStatus: 'out_of_sync',
+      displayStatus: 'deleted_intent',
     });
   });
 

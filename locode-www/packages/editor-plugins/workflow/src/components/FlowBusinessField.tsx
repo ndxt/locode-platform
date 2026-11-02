@@ -133,14 +133,6 @@ export function FlowBusinessField({
   );
   const options = queryBusinessOptions(pluginContext, source, currentFlowId, currentFlowDocumentId);
   const businessOptions = buildBusinessOptions(options, value, source);
-  // 发布诊断（P2-5）：当前值不在工作区文件列表中——页面/接口/流程可能已被删除，
-  // 警告但不阻断（外部 ID 也可能是合法的跨应用引用）
-  const currentValue = typeof value === 'string' ? value.trim() : '';
-  const isDangling =
-    Boolean(currentValue) &&
-    currentValue !== 'NO' &&
-    options.length > 0 &&
-    !options.some((option) => option.value === currentValue);
 
   return (
     <>
@@ -150,13 +142,7 @@ export function FlowBusinessField({
         disabled={disabled}
         options={businessOptions}
         required={required}
-        error={
-          isDangling
-            ? workflowText(
-                'flowBusinessField.FlowBusinessField.error.thisReferenceIsMissingFromTheApplicationS',
-              )
-            : error
-        }
+        error={error}
         onChange={onChange}
       />
       {source === 'page' ? (

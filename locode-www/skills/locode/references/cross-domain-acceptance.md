@@ -73,7 +73,7 @@ For cross-artifact values, use `{pointer, equalsFrom: {target, pointer, source}}
 Declare the upstream path in the
 destination's `dependencies`; `source` defaults to `actual` (saved document), while `identity`
 selects native identity fields returned by the host. Locode artifact identities expose `fileId`,
-`fileType` and available `moduleId`; DB identities expose `resourceId`, `tableId` and `layer`.
+`docType` and available `moduleId`; DB identities expose `resourceId`, `tableId` and `layer`.
 Compare a page's API reference to upstream `identity` `/fileId`, or null/default/state fields to
 upstream `actual` pointers. Do not copy a display name or invent an ID. Reference checks cannot
 mix with literal predicates. Missing values, absent dependencies or failed fresh reads cannot pass;

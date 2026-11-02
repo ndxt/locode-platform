@@ -26,18 +26,24 @@ describe('createShadowDocsViewerPlugin', () => {
     const plugin = createShadowDocsViewerPlugin();
     const renderer = plugin.contributes?.canvasRenderers?.[0];
 
-    expect(renderer?.fileTypes).toEqual(['db']);
-    expect(resolveShadowDocKind({ name: 'opportunity.page.json.txt', type: 'db' })).toBe('page');
-    expect(resolveShadowDocKind({ path: '/shadow/customer.api.json.txt', type: 'db' })).toBe('api');
-    expect(resolveShadowDocKind({ name: 'customer.model.json.txt', type: 'db' })).toBe('model');
-    expect(resolveShadowDocKind({ name: 'plain.txt', type: 'db' })).toBeNull();
+    expect(renderer?.docTypes).toEqual(['tableDesign']);
+    expect(resolveShadowDocKind({ name: 'opportunity.page.json.txt', type: 'tableDesign' })).toBe(
+      'page',
+    );
+    expect(
+      resolveShadowDocKind({ path: '/shadow/customer.api.json.txt', type: 'tableDesign' }),
+    ).toBe('api');
+    expect(resolveShadowDocKind({ name: 'customer.model.json.txt', type: 'tableDesign' })).toBe(
+      'model',
+    );
+    expect(resolveShadowDocKind({ name: 'plain.txt', type: 'tableDesign' })).toBeNull();
     expect(
       isShadowDocMatch({
         file: {
           id: 'db-1',
           name: 'opportunityList.page.json.txt',
           path: '/shadow/opportunityList.page.json.txt',
-          type: 'db',
+          type: 'tableDesign',
         },
         content: { route: '/opportunity/list' },
       }),
@@ -47,7 +53,7 @@ describe('createShadowDocsViewerPlugin', () => {
         file: {
           id: 'db-2',
           name: 'notes.txt',
-          type: 'db',
+          type: 'tableDesign',
         },
       }),
     ).toBe(false);
@@ -66,7 +72,7 @@ describe('createShadowDocsViewerPlugin', () => {
             id: 'db-1',
             name: 'opportunityList.page.json.txt',
             path: '/shadow/opportunityList.page.json.txt',
-            type: 'db',
+            type: 'tableDesign',
           },
           content: {
             route: '/opportunity/list',
@@ -97,7 +103,7 @@ it('refreshes fixed shadow-document chrome while leaving the user JSON and rende
     <>
       {renderer.render({
         ...createCanvasRenderContext(),
-        file: { id: 'shadow', name: '业务.page.json.txt', type: 'db' },
+        file: { id: 'shadow', name: '业务.page.json.txt', type: 'tableDesign' },
         content,
       })}
     </>,

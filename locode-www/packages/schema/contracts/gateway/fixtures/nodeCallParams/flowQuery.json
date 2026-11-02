@@ -3,7 +3,7 @@
   "callParams": {
     "queryType": "flow | node | definition",
     "queryParams": {
-      "__description": "查询过滤条件。topUnit 由运行上下文强制提供；常用条件包括 beginTime、endTime、applicationId、moduleId、flowCode、flowOptId、flowOptName、flowOptTag、instState/flowState、nodeCode、nodeName、nodeState、unitCode、userCode；definition: flowCode 必填，flowVersion 可选（0/省略为最新），moduleId 可选精确匹配，应用/租户范围来自当前接口，默认返回可启动正式版本摘要。可选 includeDefinition=true 在记录的 definition 返回同一版本的原生 firstNodeId、nodeList、transList、flowCode、flowVersion、applicationId、topUnit、moduleId；nodeList 的 optParam 直接为标准 PageBinding。发起必须固定读取的正版本和首节点ID，若并发发布使该版本过期则拒绝并重新读取重试。",
+      "__description": "查询过滤条件。topUnit 由运行上下文强制提供；常用条件包括 beginTime、endTime、applicationId、moduleId、flowCode、flowOptId、flowOptName、flowOptTag、instState/flowState、nodeCode、nodeName、nodeState、unitCode、userCode；definition: flowCode 必填，flowVersion 可选（0/省略为最新），moduleId 可选精确匹配，应用/租户范围来自当前接口，默认返回可启动正式版本摘要。可选 includeDefinition=true 在记录的 definition 返回同一版本的原生 firstNodeId、nodeList、transList、flowCode、flowVersion、applicationId、topUnit、moduleId；nodeList 的 optParam 直接为标准 PageBinding。查询版本只用于读取；create-flow 省略 optParams.flowVersion 或设为 null 时使用最新正式版本，显式正数则启动指定版本，不自动固定查询版本或混用不同版本的节点ID。",
       "__type__": "list-as-map",
       "value": [
         {

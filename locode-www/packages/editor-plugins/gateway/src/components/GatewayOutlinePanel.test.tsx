@@ -2,6 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { i18n } from '@shenbi/i18n';
+import { useDiagnosticStore } from '@shenbi/editor-ui';
 import { GatewayOutlinePanel } from './GatewayOutlinePanel';
 import { clearGatewaySidebarState, setGatewaySidebarState } from './gateway-sidebar-state';
 import { NODE_CONTRACTS, type GatewayNode, type GatewayNodeKind } from '../types';
@@ -17,6 +18,27 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   clearGatewaySidebarState();
+  useDiagnosticStore.getState().clearAllDiagnostics();
+});
+
+it('shows every visible problem level in the node badge', () => {
+  const fileId = 'mixed-level-api';
+  setGatewaySidebarState({ fileId, nodes: [node('query', 'query', 'Query')], edges: [] });
+  useDiagnosticStore.getState().replaceFileDiagnostics(fileId, {
+    document: (['error', 'warning', 'info'] as const).map((level) => ({
+      code: `test.${level}`,
+      level,
+      messageKey: 'validation.reportText',
+      params: { text: `${level} detail` },
+      target: { path: '/nodes/0/config/tableId', nodeId: 'query' },
+    })),
+  });
+  render(<GatewayOutlinePanel />);
+
+  const row = screen.getByText('Query').closest('button') as HTMLButtonElement;
+  expect(within(row).getByText('3')).toBeInTheDocument();
+  expect(row).toHaveAttribute('title', 'error detail');
+  expect(useDiagnosticStore.getState().getFileDiagnostics(fileId)).toHaveLength(3);
 });
 
 it('counts actual nodes once and groups all nodes by their contract type and color', async () => {

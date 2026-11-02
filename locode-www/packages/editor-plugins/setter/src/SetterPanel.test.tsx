@@ -1774,7 +1774,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.queryByRole('option', { name: '加载选项中...' })).not.toBeInTheDocument();
   });
 
-  it('commandEnum 属性在隐藏静态诊断时仍显示命令失败', async () => {
+  it('commandEnum 属性在加载选项失败时显示真实失败', async () => {
     const pluginContext = {
       commands: {
         execute: vi.fn(async () => {
@@ -1804,7 +1804,6 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(
       <SetterPanel
-        showStaticDiagnostics={false}
         selectedNode={selectedNode}
         contract={contract}
         pluginContext={pluginContext as any}
@@ -1856,113 +1855,6 @@ describe('SetterPanel/Props contract-driven controls', () => {
     await waitFor(() => {
       expect(screen.getByRole('option', { name: '暂无可选项' })).toBeInTheDocument();
     });
-  });
-
-  it('必填 commandEnum 在没有可选项时显示错误态', async () => {
-    const pluginContext = {
-      commands: {
-        execute: vi.fn(async () => ({ options: [] })),
-      },
-    };
-    const contract: ComponentContract = {
-      componentType: 'Gateway.Query',
-      version: '1.0.0',
-      props: defineContractProps({
-        tableId: {
-          type: 'string',
-          default: '',
-          required: true,
-          setter: {
-            type: 'commandEnum',
-            commandId: 'locode.database.listMetadataTableOptions',
-          },
-        },
-      }),
-    };
-    const selectedNode: SchemaNode = {
-      id: 'query-command-enum-required-empty',
-      component: 'Gateway.Query',
-      props: { tableId: '' },
-    };
-
-    render(
-      <SetterPanel
-        selectedNode={selectedNode}
-        contract={contract}
-        pluginContext={pluginContext as any}
-        activeTab="props"
-      />,
-    );
-
-    await waitFor(() => {
-      expect(
-        screen.getByText('当前没有可用的元数据表，请先确认后台是否已同步数据'),
-      ).toBeInTheDocument();
-    });
-    expect(screen.getByRole('combobox', { name: 'tableId' })).toHaveClass('border-red-400/70');
-  });
-
-  it('commandEnum 属性会保留后端已存但当前选项列表里不存在的值，并显示错误态', async () => {
-    const pluginContext = {
-      commands: {
-        execute: vi.fn(async () => ({
-          options: [
-            {
-              value: 'meta-1',
-              label: '客户 (CUSTOMER)',
-            },
-          ],
-        })),
-      },
-    };
-    const contract: ComponentContract = {
-      componentType: 'Gateway.Query',
-      version: '1.0.0',
-      props: defineContractProps({
-        tableId: {
-          type: 'string',
-          default: '',
-          setter: {
-            type: 'commandEnum',
-            commandId: 'locode.database.listMetadataTableOptions',
-          },
-        },
-      }),
-    };
-    const selectedNode: SchemaNode = {
-      id: 'query-command-enum-3',
-      component: 'Gateway.Query',
-      props: { tableId: 'legacy-table' },
-    };
-
-    const { rerender } = render(
-      <SetterPanel
-        selectedNode={selectedNode}
-        contract={contract}
-        pluginContext={pluginContext as any}
-        activeTab="props"
-      />,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByRole('option', { name: 'legacy-table' })).toBeInTheDocument();
-    });
-    expect(screen.getByText('当前选择的数据不存在或无可用数据，请重新选择')).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'tableId' })).toHaveClass('border-red-400/70');
-    rerender(
-      <SetterPanel
-        selectedNode={selectedNode}
-        contract={contract}
-        pluginContext={pluginContext as any}
-        activeTab="props"
-        showStaticDiagnostics={false}
-      />,
-    );
-    expect(screen.getByRole('option', { name: 'legacy-table' })).toBeInTheDocument();
-    expect(
-      screen.queryByText('当前选择的数据不存在或无可用数据，请重新选择'),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'tableId' })).not.toHaveClass('border-red-400/70');
   });
 
   it('必填字段显示星号，外部字段错误会显示红框和错误文案', () => {
@@ -4665,113 +4557,22 @@ describe('SetterPanel/Props contract-driven controls', () => {
     });
   });
 
-  it('file setter 支持通过 filePath 解析应用文件并下载预览', async () => {
+  it.each([
+    'static/templates/空白证书申领表.docx',
+    'P5r46zx8:static/templates/空白证书申领表.docx',
+  ])('file setter 通过路径命令下载预览 %s', async (filePath) => {
     const onPatchProps = vi.fn();
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
-    const execute = vi.fn(async (commandId: string, payload?: unknown) => {
-      if (commandId === 'locode.projectFiles.loadLibrary') {
-        return { libraryId: 'P5r46zx8', folderId: 'P5r46zx8' };
-      }
-      if (commandId === 'locode.projectFiles.listFolder') {
-        const folderId = (payload as { folderId?: string }).folderId;
-        if (folderId === 'P5r46zx8') {
-          return [{ folderId: 'folder-blank', folderName: 'blank-cert' }];
-        }
-        if (folderId === 'folder-blank') {
-          return [{ folderId: 'folder-templates', folderName: 'templates' }];
-        }
-        if (folderId === 'folder-templates') {
-          return [{ fileId: 'file-001', fileName: '空白证书申领表.docx' }];
-        }
-      }
-      if (commandId === 'locode.projectFiles.downloadUrl') {
-        return 'http://localhost/file/download/file-001';
-      }
-      if (commandId === 'locode.projectFiles.previewUrl') {
-        return 'http://localhost/file/preview/file-001';
-      }
-      return undefined;
+    const downloadedNames: string[] = [];
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+      downloadedNames.push(this.download);
     });
-    const contract: ComponentContract = {
-      componentType: 'Gateway.Report',
-      version: '1.0.0',
-      props: defineContractProps({
-        templateFile: {
-          type: 'object',
-          default: { __type__: 'filePath', value: '' },
-          setter: {
-            type: 'file',
-            valueKinds: ['filePath', 'fileId', 'variable'],
-            accept: '.docx',
-            defaultFolderPath: 'blank-cert/templates',
-            resourceLabel: 'Word 模板文件',
-          },
-        },
-      }),
-    };
-    const selectedNode: SchemaNode = {
-      id: 'gateway-report-1',
-      component: 'Gateway.Report',
-      props: {
-        templateFile: {
-          __type__: 'filePath',
-          value: 'P5r46zx8:blank-cert/templates/空白证书申领表.docx',
-        },
-      },
-    };
-    const pluginContext: PluginContext = { commands: { execute } };
-
-    render(
-      <SetterPanel
-        selectedNode={selectedNode}
-        contract={contract}
-        onPatchProps={onPatchProps}
-        activeTab="props"
-        pluginContext={pluginContext}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: '下载' }));
-
-    await waitFor(() => {
-      expect(execute).toHaveBeenCalledWith(
-        'locode.projectFiles.downloadUrl',
-        expect.objectContaining({ fileId: 'file-001' }),
-      );
-      expect(openSpy).toHaveBeenCalledWith(
-        'http://localhost/file/download/file-001',
-        '_blank',
-        'noopener,noreferrer',
-      );
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: '预览' }));
-
-    await waitFor(() => {
-      expect(execute).toHaveBeenCalledWith(
-        'locode.projectFiles.previewUrl',
-        expect.objectContaining({ fileId: 'file-001' }),
-      );
-    });
-
-    openSpy.mockRestore();
-  });
-
-  it('file setter 上传文件后回写应用逻辑路径', async () => {
-    const onPatchProps = vi.fn();
     const execute = vi.fn(async (commandId: string) => {
-      if (commandId === 'locode.projectFiles.loadLibrary') {
-        return { libraryId: 'P5r46zx8', folderId: 'P5r46zx8' };
-      }
-      if (commandId === 'locode.projectFiles.upload') {
-        return {
-          fileId: 'file-002',
-          fileName: '新模板.docx',
-          libraryId: 'P5r46zx8',
-          folderPath: 'blank-cert/templates',
-        };
-      }
-      return undefined;
+      if (commandId === 'locode.projectFiles.downloadUrl')
+        return 'http://localhost/file/browse/download';
+      if (commandId === 'locode.projectFiles.previewUrl')
+        return 'http://localhost/file/browse/preview';
+      throw new Error('Path reads must not query a directory or resolve a historical file ID');
     });
     const contract: ComponentContract = {
       componentType: 'Gateway.Report',
@@ -4780,27 +4581,18 @@ describe('SetterPanel/Props contract-driven controls', () => {
         templateFile: {
           type: 'object',
           default: { __type__: 'filePath', value: '' },
-          setter: {
-            type: 'file',
-            valueKinds: ['filePath', 'fileId', 'variable'],
-            accept: '.docx',
-            defaultFolderPath: 'blank-cert/templates',
-            resourceLabel: 'Word 模板文件',
-          },
+          setter: { type: 'file', valueKinds: ['filePath', 'fileId', 'variable'] },
         },
       }),
-    };
-    const selectedNode: SchemaNode = {
-      id: 'gateway-report-2',
-      component: 'Gateway.Report',
-      props: {
-        templateFile: { __type__: 'filePath', value: '' },
-      },
     };
 
     render(
       <SetterPanel
-        selectedNode={selectedNode}
+        selectedNode={{
+          id: 'gateway-report-path',
+          component: 'Gateway.Report',
+          props: { templateFile: { __type__: 'filePath', value: filePath } },
+        }}
         contract={contract}
         onPatchProps={onPatchProps}
         activeTab="props"
@@ -4808,31 +4600,196 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const file = new File(['template'], '新模板.docx', {
-      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    });
-    fireEvent.change(screen.getByLabelText('上传 templateFile'), {
-      target: { files: [file] },
-    });
-
+    expect(screen.getByText('空白证书申领表.docx')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '下载' }));
     await waitFor(() => {
-      expect(execute).toHaveBeenCalledWith(
-        'locode.projectFiles.upload',
-        expect.objectContaining({
+      expect(execute).toHaveBeenCalledWith('locode.projectFiles.downloadUrl', { filePath });
+      expect(downloadedNames).toEqual(['空白证书申领表.docx']);
+    });
+    fireEvent.click(screen.getByRole('button', { name: '预览' }));
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledWith('locode.projectFiles.previewUrl', { filePath });
+      expect(openSpy).toHaveBeenCalledWith(
+        'http://localhost/file/browse/preview',
+        '_blank',
+        'noopener,noreferrer',
+      );
+    });
+    clickSpy.mockRestore();
+    openSpy.mockRestore();
+  });
+
+  it.each([
+    {
+      defaultFolderPath: 'blank-cert/templates',
+      currentValue: '',
+      folderPath: 'static/blank-cert/templates',
+    },
+    { defaultFolderPath: 'static/templates', currentValue: '', folderPath: 'static/templates' },
+    { defaultFolderPath: undefined, currentValue: '', folderPath: 'static' },
+    {
+      defaultFolderPath: 'templates',
+      currentValue: 'static/custom/old.docx',
+      folderPath: 'static/custom',
+    },
+    {
+      defaultFolderPath: 'templates',
+      currentValue: 'other:static/foreign/old.docx',
+      folderPath: 'static/templates',
+    },
+    {
+      defaultFolderPath: 'templates',
+      currentValue: 'P5r46zx8:outside/old.docx',
+      folderPath: 'static/templates',
+    },
+  ])(
+    'file setter 上传到当前项目 $folderPath 并原样回写完整 path',
+    async ({ defaultFolderPath, currentValue, folderPath }) => {
+      const onPatchProps = vi.fn();
+      const returnedPath = `${folderPath}/返回改名.docx`;
+      const execute = vi.fn(async (commandId: string) => {
+        if (commandId === 'locode.projectFiles.loadLibrary') {
+          return { libraryId: 'P5r46zx8', folderId: 'P5r46zx8' };
+        }
+        if (commandId === 'locode.projectFiles.upload') {
+          return {
+            fileId: 'file-002',
+            fileName: '返回改名.docx',
+            libraryId: 'P5r46zx8',
+            folderPath,
+            path: returnedPath,
+          };
+        }
+        return undefined;
+      });
+      const contract: ComponentContract = {
+        componentType: 'Gateway.Report',
+        version: '1.0.0',
+        props: defineContractProps({
+          templateFile: {
+            type: 'object',
+            default: { __type__: 'filePath', value: '' },
+            setter: {
+              type: 'file',
+              valueKinds: ['filePath', 'fileId', 'variable'],
+              accept: '.docx',
+              ...(defaultFolderPath ? { defaultFolderPath } : {}),
+              resourceLabel: 'Word 模板文件',
+            },
+          },
+        }),
+      };
+      render(
+        <SetterPanel
+          selectedNode={{
+            id: 'gateway-report-upload',
+            component: 'Gateway.Report',
+            props: { templateFile: { __type__: 'filePath', value: currentValue } },
+          }}
+          contract={contract}
+          onPatchProps={onPatchProps}
+          activeTab="props"
+          pluginContext={{ commands: { execute } }}
+        />,
+      );
+      expect(screen.getByLabelText('上传 templateFile')).toHaveAttribute('accept', '.docx');
+      const file = new File(['template'], '新模板.docx');
+      fireEvent.change(screen.getByLabelText('上传 templateFile'), { target: { files: [file] } });
+      await waitFor(() => {
+        expect(execute).toHaveBeenCalledWith('locode.projectFiles.upload', {
           file,
           libraryId: 'P5r46zx8',
-          folderPath: 'blank-cert/templates',
+          applicationId: 'P5r46zx8',
+          folderPath,
           fileName: '新模板.docx',
-        }),
+        });
+        expect(onPatchProps).toHaveBeenLastCalledWith({
+          templateFile: { __type__: 'filePath', value: returnedPath },
+        });
+      });
+    },
+  );
+
+  it('file setter 不把缺失 path 的响应降级为 fileId', async () => {
+    const onPatchProps = vi.fn();
+    const execute = vi.fn(async (commandId: string) => {
+      if (commandId === 'locode.projectFiles.loadLibrary') return { libraryId: 'app-1' };
+      if (commandId === 'locode.projectFiles.upload')
+        return { fileId: 'file-1', fileName: 'a.txt' };
+      return undefined;
+    });
+    render(
+      <SetterPanel
+        selectedNode={{ id: 'file-missing-path', component: 'Gateway.Report', props: {} }}
+        contract={{
+          componentType: 'Gateway.Report',
+          version: '1.0.0',
+          props: defineContractProps({
+            templateFile: { type: 'object', setter: { type: 'file' } },
+          }),
+        }}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+        pluginContext={{ commands: { execute } }}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('上传 templateFile'), {
+      target: { files: [new File(['content'], 'a.txt')] },
+    });
+    expect(await screen.findByText('上传成功但未返回文件路径')).toBeInTheDocument();
+    expect(onPatchProps).not.toHaveBeenCalled();
+  });
+
+  it.each(['filePath', 'fileId'] as const)(
+    'file setter 静态选择器在 %s 模式保留明确引用类型',
+    async (kind) => {
+      const onPatchProps = vi.fn();
+      const execute = vi.fn(async (commandId: string, payload?: unknown) => {
+        if (commandId === 'locode.projectFiles.loadLibrary') return { libraryId: 'app-1' };
+        if (commandId === 'locode.projectFiles.listFolder') {
+          const folderId = (payload as { folderId: string }).folderId;
+          if (folderId === 'app-1')
+            return [
+              { folderId: 'private-folder', folderName: 'attachments' },
+              { folderId: 'static-folder', folderName: 'static' },
+            ];
+          if (folderId === 'static-folder')
+            return [{ folderId: 'templates-folder', folderName: 'templates' }];
+          if (folderId === 'templates-folder') return [{ fileId: 'file-1', fileName: '模板.xlsx' }];
+        }
+        return undefined;
+      });
+      render(
+        <SetterPanel
+          selectedNode={{
+            id: 'static-picker',
+            component: 'Gateway.Report',
+            props: { templateFile: { __type__: kind, value: '' } },
+          }}
+          contract={{
+            componentType: 'Gateway.Report',
+            version: '1.0.0',
+            props: defineContractProps({
+              templateFile: { type: 'object', setter: { type: 'file' } },
+            }),
+          }}
+          onPatchProps={onPatchProps}
+          activeTab="props"
+          pluginContext={{ commands: { execute } }}
+        />,
       );
+      fireEvent.click(screen.getByRole('button', { name: '选择文件' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'templates' }));
+      fireEvent.click(await screen.findByRole('button', { name: '模板.xlsx' }));
       expect(onPatchProps).toHaveBeenLastCalledWith({
         templateFile: {
-          __type__: 'filePath',
-          value: 'P5r46zx8:blank-cert/templates/新模板.docx',
+          __type__: kind,
+          value: kind === 'filePath' ? 'static/templates/模板.xlsx' : 'file-1',
         },
       });
-    });
-  });
+      expect(screen.queryByRole('button', { name: 'attachments' })).not.toBeInTheDocument();
+    },
+  );
 
   it('typedValue 的 list-as-map 模式兼容旧数组值回显', () => {
     const onPatchProps = vi.fn();

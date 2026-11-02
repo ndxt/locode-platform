@@ -193,7 +193,6 @@
 - 57e337bf0 feat(gateway): 支持业务数据库事务内分配流水号
 - bb05c2d42 feat(sop): 用 Markdown 计划编排指导与持续开发
 - 7f0542789 fix(ui): 修复智能助手排版与拖动宽度边界
-- fe1a7d024 docs: restore migration documents under system process
 - 71ba9547c fix(i18n): 修复控制台问题空状态的中英文提示
 - 2dcdaa31e chore: ignore documentation cleanup workspace
 - 9b43dec1b docs: consolidate domain documentation and relocate machine assets
@@ -817,7 +816,6 @@
 - fb3f7a58f fix: 完善草稿同步冲突恢复并改造 ER 表数据编辑
 - 7997d61a4 fix(ui): lock existing dictionary codes and space chart labels
 - b5156d94a chore: 发布 cloud-v0.1.57
-- 88373d0d1 fix(迁移): 明确前置准备并支持用户初始关系选择
 - 0261ecab4 feat(编辑器): 优化静态诊断展示与应用预览导航
 - 8ebe7183d feat(IM): 支持应用内聊天入口位置配置
 - 2fd6cfb61 chore: 发布 cloud-v0.1.56
@@ -829,23 +827,13 @@
 - 591017caa fix(mcp): 为状态上报增加超时保护避免阻塞工具调用
 - ef965b048 merge: 同步 master 最新悬浮助手交互更新
 - 16b38246e merge: 同步最新 master 并保留业务助手增强
-- 2cb023952 fix(迁移): 补齐任务控制记录业务日期并覆盖启动回滚
 - 55b57f8e3 chore: 发布 cloud-v0.1.55
 - d20a1966c feat(助手): 支持悬浮聊天按钮拖动并防止误点击
-- cc7513799 fix(迁移): 支持机构直接迁入无父机构根节点
 - 6e2bdf993 chore: 发布 cloud-v0.1.54
 - 6d7bbf8e4 feat(运行端): 整理用户菜单并支持助手浮窗拖动
 - 3226fd1a2 fix(mcp): 修复浏览器加载 React 页面校验时的白屏问题
 - 2a28ba658 feat(业务助手): 增强动态能力发现与页面参数契约检查
-- 2c53da90d merge: 同步远程 master 并保留基础数据迁移功能
 - 68119c7a5 feat(engine): support tooltip headers and styled Excel table exports
-- 65edf8076 fix(migration): 按批次读取迁移明细避免历史数据耗尽内存
-- 6e9b9a044 fix(migration): 修复机构关联与迁移反馈并保护比对快照
-- 288bd7652 feat(migration): 批量处理字典规则并提供真实模拟预览
-- 90a26654d fix(migration): 修复迁移回滚状态并完善进度与任务控制
-- 17c57cf72 feat(migration): add scoped batch workspaces and before-after effects
-- b56ffebcb feat(migration): 重构租户基础数据迁移工作台与无表存储
-- d7395e16e feat(migration): add guarded basic data comparison and synchronization
 
 ## cloud-v0.1.58 - 2026-09-23
 
@@ -932,15 +920,7 @@
 
 - 6d7bbf8e4 feat(运行端): 整理用户菜单并支持助手浮窗拖动
 - 3226fd1a2 fix(mcp): 修复浏览器加载 React 页面校验时的白屏问题
-- 2c53da90d merge: 同步远程 master 并保留基础数据迁移功能
 - 68119c7a5 feat(engine): support tooltip headers and styled Excel table exports
-- 65edf8076 fix(migration): 按批次读取迁移明细避免历史数据耗尽内存
-- 6e9b9a044 fix(migration): 修复机构关联与迁移反馈并保护比对快照
-- 288bd7652 feat(migration): 批量处理字典规则并提供真实模拟预览
-- 90a26654d fix(migration): 修复迁移回滚状态并完善进度与任务控制
-- 17c57cf72 feat(migration): add scoped batch workspaces and before-after effects
-- b56ffebcb feat(migration): 重构租户基础数据迁移工作台与无表存储
-- d7395e16e feat(migration): add guarded basic data comparison and synchronization
 
 ## cloud-v0.1.53 - 2026-09-23
 

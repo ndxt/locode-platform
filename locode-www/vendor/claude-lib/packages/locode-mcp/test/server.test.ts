@@ -50,7 +50,7 @@ test('external publication reports failures and respects preview/confirmation ac
   const [ct, st] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(st), client.connect(ct)]);
   try {
-    const input = { fileId: 'native-one', fileType: 'api' };
+    const input = { fileId: 'native-one', docType: 'api' };
     assert.equal(
       (await client.callTool({ name: LOCODE_ARTIFACT_PUBLISH_TOOL_NAME, arguments: input }))
         .isError,
@@ -95,7 +95,7 @@ test('artifact commit exposes structured recovery without leaking backend draft 
             code: 'WORKSPACE_ARTIFACT_VALIDATION_FAILED',
             nodeId: 'n1',
             remoteId: 'api1',
-            fileType: 'api',
+            docType: 'api',
             currentRevision: '8',
             cause: {
               code: 'ARTIFACT_MODULE_INVALID',
@@ -359,8 +359,8 @@ test('invalid artifact input returns a redacted structured diagnostic before sid
       arguments: {
         applicationId: 'app-invalid-artifact',
         artifacts: [
-          { fileType: 'api', path: privatePath, content: invalidContent },
-          { fileType: 'page', name: '没有 content 的页面' },
+          { docType: 'api', path: privatePath, content: invalidContent },
+          { docType: 'page', name: '没有 content 的页面' },
         ],
         unsupported: privateToken,
       },
@@ -400,7 +400,7 @@ test('invalid artifact input returns a redacted structured diagnostic before sid
     assert.equal(diagnostic?.artifactCount, 2);
     assert.deepEqual(diagnostic?.artifacts?.[0], {
       artifactIndex: 0,
-      fileType: 'api',
+      docType: 'api',
       contentPresent: true,
       contentType: 'string',
       contentBytes: Buffer.byteLength(JSON.stringify(invalidContent), 'utf8'),
@@ -408,7 +408,7 @@ test('invalid artifact input returns a redacted structured diagnostic before sid
     });
     assert.deepEqual(diagnostic?.artifacts?.[1], {
       artifactIndex: 1,
-      fileType: 'page',
+      docType: 'page',
       contentPresent: false,
       contentType: 'missing',
       contentBytes: null,
@@ -505,8 +505,6 @@ test('invalid localFiles input returns a redacted structured diagnostic before s
         localFileIndex: 0,
         pathPresent: true,
         pathType: 'string',
-        codePageUseCasePresent: false,
-        codePageUseCaseType: 'missing',
       },
     ]);
     assert.equal(stageCalls, 0);
@@ -542,7 +540,7 @@ test('invalid artifact diagnostics preserve totals while bounding entries and ha
       arguments: {
         applicationId: 'app-bounded-diagnostics',
         artifacts: Array.from({ length: 12 }, (_, index) => ({
-          fileType: 'api',
+          docType: 'api',
           content: `${index}:${'x'.repeat(48 * 1024)}`,
         })),
       },
@@ -555,6 +553,8 @@ test('invalid artifact diagnostics preserve totals while bounding entries and ha
           artifacts?: Array<{ contentHashBudgetExceeded?: boolean }>;
           artifactsTruncated?: boolean;
           issues?: string[];
+          issueCount?: number;
+          issuesTruncated?: boolean;
         };
       }
     ).error;
@@ -565,7 +565,11 @@ test('invalid artifact diagnostics preserve totals while bounding entries and ha
       diagnostic?.artifacts?.some((artifact) => artifact.contentHashBudgetExceeded === true),
       true,
     );
-    assert.ok((diagnostic?.issues?.length ?? 0) <= 4);
+    assert.equal(diagnostic?.issuesTruncated, false);
+    assert.equal(diagnostic?.issues?.length, diagnostic?.issueCount);
+    for (let index = 0; index < 12; index++)
+      assert.ok(diagnostic?.issues?.some((issue) => issue.includes(`/artifacts/${index}/content`)));
+    assert.equal(JSON.stringify(diagnostic).includes('x'.repeat(128)), false);
     assert.equal(stageCalls, 0);
   } finally {
     await client.close();
@@ -579,7 +583,7 @@ test('stdio MCP preserves the same API payload larger than 64KB for validate, di
     applicationId: 'app-large-artifact',
     artifacts: [
       {
-        fileType: 'api',
+        docType: 'api',
         fileId: 'large-api',
         name: '大接口',
         content: {
@@ -737,7 +741,7 @@ test('stdio MCP commits the immutable localFiles Stage snapshot after the source
     for (const call of received) {
       assert.deepEqual(call.artifacts, [
         {
-          fileType: 'api',
+          docType: 'api',
           content: original,
           path: '账号管理/账号查询.api.json',
           fileId: 'api-local-server',
@@ -777,7 +781,7 @@ test('stdio MCP rejects artifacts and localFiles in the same request', async () 
         applicationId: 'app-mutually-exclusive',
         artifacts: [
           {
-            fileType: 'page',
+            docType: 'page',
             content: {
               id: 'page-1',
               name: '页面',

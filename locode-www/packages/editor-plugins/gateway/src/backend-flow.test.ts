@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { validateGateway } from '@shenbi/schema';
 import { backendDraftToGatewayDocument as readMcpDraft } from '../../../../vendor/claude-lib/packages/locode-mcp/src/gatewayDraft';
 import type { GatewayDocumentSchema } from './types';
 import { getGatewayDefaultMeta } from './types';
@@ -8,7 +10,282 @@ import {
   buildGatewayExtProps,
   buildGatewaySchemaProps,
   gatewayDocumentToBackendFlow,
+  type BackendOptFlowDocument,
 } from './backend-flow';
+
+it('preserves the native mutually exclusive branches that converge on one result node', () => {
+  const native = JSON.parse(
+    readFileSync(
+      new URL(
+        '../../../../../locode-platform-core/src/test/resources/flows/tc102_branch_multi.json',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  ) as BackendOptFlowDocument;
+  const document = backendDraftToGatewayDocument({
+    optApiId: 'branch-convergence',
+    optName: 'Branch convergence',
+    taskType: 'P',
+    routeUrl: '/branch-convergence',
+    dataOptDescJson: native,
+  });
+  expect(document.edges.filter((edge) => edge.target === 'results')).toHaveLength(4);
+  expect(validateGateway(document)).toEqual([]);
+  const converted = gatewayDocumentToBackendFlow(document);
+  expect(
+    converted.edges.map(({ sourceNodeId, targetNodeId, edgeType, expression }) => ({
+      sourceNodeId,
+      targetNodeId,
+      edgeType,
+      expression,
+    })),
+  ).toEqual(
+    native.edges.map(({ sourceNodeId, targetNodeId, edgeType, expression }) => ({
+      sourceNodeId,
+      targetNodeId,
+      edgeType,
+      expression,
+    })),
+  );
+  expect(
+    converted.edges
+      .filter((edge) => edge.sourceNodeId === 'branch1')
+      .map(({ targetNodeId, expression, stepOrder }) => ({ targetNodeId, expression, stepOrder })),
+  ).toEqual(
+    native.edges
+      .filter((edge) => edge.sourceNodeId === 'branch1')
+      .map(({ targetNodeId, expression, stepOrder }) => ({ targetNodeId, expression, stepOrder })),
+  );
+});
+
+it('round-trips workflow execution edges without treating ports as business ID fields', () => {
+  const operation = (id: string, type: string, callParams = {}) => ({
+    id,
+    type,
+    name: id,
+    callParams,
+    exceptionAsError: true,
+    logLevel: 'info',
+  });
+  const native: BackendOptFlowDocument = {
+    nodes: [
+      operation('start', 'start'),
+      operation('create', 'createFlow', {
+        flowCode: 'flow',
+        flowOptId: '=__request_body.id',
+        userCode: 'actor',
+      }),
+      operation('view', 'viewFlow', { flowInstId: '=create.flowInstId', viewType: 'nodeList' }),
+      operation('submit', 'submitFlow', {
+        nodeInstId: '=__request_body.nodeInstId',
+        userCode: 'actor',
+        approvalResult: 'agree',
+      }),
+      operation('sync', 'callModule', {
+        optApiId: 'shared-sync',
+        requestParams: {
+          flowInstId: { __type__: 'template', value: '=create.flowInstId' },
+          mode: 'full',
+        },
+      }),
+      operation('query', 'flowQuery', {
+        queryType: 'node',
+        queryParams: { nodeInstId: '=__request_body.nodeInstId' },
+      }),
+      operation('end', 'results', { resultType: 'state' }),
+    ],
+    edges: ['start', 'create', 'view', 'submit', 'sync', 'query'].map(
+      (sourceNodeId, index, ids) => ({
+        id: `edge-${index}`,
+        sourceNodeId,
+        targetNodeId: ids[index + 1] ?? 'end',
+        stepOrder: '1',
+        edgeType: 'T',
+      }),
+    ),
+  };
+  const document = backendDraftToGatewayDocument({
+    optApiId: 'workflow-execution',
+    optName: 'Workflow execution',
+    taskType: 'P',
+    routeUrl: '/workflow-execution',
+    dataOptDescJson: native,
+  });
+  expect(
+    document.edges.map(({ sourceHandle, targetHandle }) => [sourceHandle, targetHandle]),
+  ).toEqual([
+    ['request', 'input'],
+    ['instance', 'input'],
+    ['view', 'input'],
+    ['nextNodeInstIds', 'input'],
+    ['result', 'input'],
+    ['records', 'result'],
+  ]);
+  expect(validateGateway(document)).toEqual([]);
+  const mcpDocument = readMcpDraft(
+    {
+      schemaProps: buildGatewaySchemaProps(document),
+      dataOptDescJson: native,
+      taskType: 'P',
+      routeUrl: '/workflow-execution',
+    },
+    { id: 'workflow-execution', name: 'Workflow execution' },
+  );
+  expect(mcpDocument.edges).toEqual(
+    document.edges.map(({ id, source, sourceHandle, target, targetHandle }) => ({
+      id,
+      source,
+      sourceHandle,
+      target,
+      targetHandle,
+    })),
+  );
+  expect(validateGateway(mcpDocument)).toEqual([]);
+  const roundTrip = gatewayDocumentToBackendFlow(document);
+  expect(roundTrip.nodes.map(({ id, type, callParams }) => ({ id, type, callParams }))).toEqual(
+    native.nodes.map(({ id, type, callParams }) => ({ id, type, callParams })),
+  );
+  expect(
+    roundTrip.edges.map(({ sourceNodeId, targetNodeId }) => ({ sourceNodeId, targetNodeId })),
+  ).toEqual(native.edges.map(({ sourceNodeId, targetNodeId }) => ({ sourceNodeId, targetNodeId })));
+});
+
+it('keeps the native seven-node paged merge legal as a canonical execution path', () => {
+  const native = JSON.parse(
+    readFileSync(
+      new URL(
+        '../../../../../locode-platform-core/src/test/resources/dde/integration/flows/full-table-sync-paged.json',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  ) as BackendOptFlowDocument;
+  const document = backendDraftToGatewayDocument({
+    optApiId: 'paged-sync-contract',
+    optName: 'Paged sync contract',
+    taskType: 'P',
+    routeUrl: '/paged-sync-contract',
+    dataOptDescJson: native,
+  });
+  expect(document.nodes).toHaveLength(7);
+  expect(
+    document.edges.map(({ source, sourceHandle, target, targetHandle }) => ({
+      source,
+      sourceHandle,
+      target,
+      targetHandle,
+    })),
+  ).toEqual([
+    { source: 'start', sourceHandle: 'request', target: 'count', targetHandle: 'params' },
+    { source: 'count', sourceHandle: 'rows', target: 'each_page', targetHandle: 'items' },
+    { source: 'each_page', sourceHandle: 'item', target: 'read', targetHandle: 'params' },
+    { source: 'read', sourceHandle: 'rows', target: 'write', targetHandle: 'data' },
+    { source: 'write', sourceHandle: 'result', target: 'finish', targetHandle: 'input' },
+    { source: 'finish', sourceHandle: 'output', target: 'end', targetHandle: 'result' },
+  ]);
+  expect(validateGateway(document)).toEqual([]);
+  const roundTrip = gatewayDocumentToBackendFlow(document);
+  expect(roundTrip.nodes.map(({ id, type, callParams }) => ({ id, type, callParams }))).toEqual(
+    native.nodes.map(({ id, type, callParams }) => ({ id, type, callParams })),
+  );
+  expect(
+    roundTrip.edges.map(({ sourceNodeId, targetNodeId }) => ({ sourceNodeId, targetNodeId })),
+  ).toEqual(native.edges.map(({ sourceNodeId, targetNodeId }) => ({ sourceNodeId, targetNodeId })));
+});
+
+it('preserves the explicit start -> define-data -> end execution path in the native flow', () => {
+  const rows = [
+    { id: 1, name: 'Alice' },
+    { id: 2, name: 'Bob' },
+  ];
+  const document: GatewayDocumentSchema = {
+    id: 'define-control',
+    name: 'Define control',
+    type: 'api-gateway',
+    nodes: [
+      { id: 'start', kind: 'start', label: 'Start', position: { x: 0, y: 0 }, config: {} },
+      {
+        id: 'data1',
+        kind: 'define-data',
+        label: 'Initialize',
+        position: { x: 100, y: 0 },
+        config: { jsonValue: rows },
+      },
+      {
+        id: 'end',
+        kind: 'end',
+        label: 'Return',
+        position: { x: 200, y: 0 },
+        config: { resultType: 'raw', returnData: { __type__: 'variable', value: 'data1' } },
+      },
+    ],
+    edges: [
+      {
+        id: 'start-data',
+        source: 'start',
+        target: 'data1',
+        sourceHandle: 'request',
+        targetHandle: 'input',
+      },
+      {
+        id: 'data-end',
+        source: 'data1',
+        target: 'end',
+        sourceHandle: 'output',
+        targetHandle: 'result',
+      },
+    ],
+  };
+  const native = gatewayDocumentToBackendFlow(document);
+  expect(native.nodes.map(({ id, type }) => ({ id, type }))).toEqual([
+    { id: 'start', type: 'start' },
+    { id: 'data1', type: 'defineData' },
+    { id: 'end', type: 'results' },
+  ]);
+  expect(native.nodes[1]?.callParams.jsonValue).toEqual(rows);
+  expect(
+    native.edges.map(({ sourceNodeId, targetNodeId }) => ({ sourceNodeId, targetNodeId })),
+  ).toEqual([
+    { sourceNodeId: 'start', targetNodeId: 'data1' },
+    { sourceNodeId: 'data1', targetNodeId: 'end' },
+  ]);
+  expect(
+    backendDraftToGatewayDocument({ optApiId: document.id, dataOptDescJson: native }).edges,
+  ).toEqual(expect.arrayContaining(document.edges.map((edge) => expect.objectContaining(edge))));
+});
+
+it('does not invent an operator when a native node cannot be represented', () => {
+  const draft = { dataOptDescJson: { nodes: [{}], edges: [] } };
+  const original = structuredClone(draft);
+  expect(() => backendDraftToGatewayDocument(draft)).toThrow(/GATEWAY_NATIVE_NODE_UNSUPPORTED/);
+  expect(draft).toEqual(original);
+});
+
+it('preserves an unregistered native operator name without guessing its spelling', () => {
+  const document = backendDraftToGatewayDocument({
+    dataOptDescJson: {
+      nodes: [{ id: 'opaque', type: 'ExternalHTTPFormat', callParams: { retained: 1 } }],
+      edges: [],
+    },
+  });
+  expect(document.nodes[0]?.kind).toBe('ExternalHTTPFormat');
+  expect(gatewayDocumentToBackendFlow(document).nodes[0]?.type).toBe('ExternalHTTPFormat');
+});
+
+it.each([
+  ['sqlQuery', 'sql-query'],
+  ['flowQuery', 'flow-query'],
+])('preserves registered native operator %s through a visual edit', (type, kind) => {
+  const document = backendDraftToGatewayDocument({
+    dataOptDescJson: {
+      nodes: [{ id: 'registered', type, callParams: {} }],
+      edges: [],
+    },
+  });
+  expect(document.nodes[0]?.kind).toBe(kind);
+  expect(gatewayDocumentToBackendFlow(document).nodes[0]?.type).toBe(type);
+});
 
 it('keeps API display summaries aligned across editor save and independent native read', () => {
   const document = createBranchDocument();

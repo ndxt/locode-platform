@@ -1,8 +1,8 @@
 # Context and artifact handoff
 
 Resolve the evidence path first. For a selected draft, read its actual file ID/source and preserve
-the required review/hash/revisions; use supported reviewed-draft generation contracts. An inferred
-draft can guide a plan or reviewable mappings, but does not supply missing approval evidence.
+its native scope/hash/revisions and complete source JSON. A selected draft can guide a plan or
+artifact generation even when its business contents or review notes are incomplete.
 For published discovery, use summary → selected object full → bounded neighborhood. Publication is
 not a blanket gate on all planning or artifact generation, and choosing ontology does not authorize
 publishing it. Retain the selected draft rather than substituting a different published model.
@@ -15,12 +15,12 @@ An ontology elsewhere in the application does not select it for ordinary DB, pag
 When the task explicitly adopts a model or edits existing ontology bindings, hand the consuming
 skill a compact record:
 
-- Selected draft file ID/review/hash/revisions, or accessible published ontologyId/returned version;
+- Selected draft file ID/hash/revisions, or accessible published ontologyId/returned version;
   selected object/action identifiers. Keep these two evidence paths distinct.
 - Identity, relevant properties, relationships, implementation/projection artifact IDs.
 - Source evidence and unconfirmed assumptions; diagnostics and truncation if present.
 
-API generation uses action contracts and property types; DB design compares source bindings with actual metadata rather than silently replacing physical design. Page generation uses only visible fields and available actions. Flow generation uses reviewed lifecycle transitions, not inferred table-state values. Refer to locode-api, locode-db, locode-page or locode-flow for each artifact's own schema and editing workflow.
+Ontology contents are auxiliary design input, not a business validation gate on generated API, DB, Page or Flow artifacts. Missing elements, unfinished rules, type/required mismatches and unapproved review notes may be reported without blocking generation. Preserve complete source documents; do not clip fields, create shadow copies or manufacture approval. DB design still uses actual resource metadata, and each consuming artifact retains its own format, authorization, editing and publication workflow through locode-api, locode-db, locode-page or locode-flow.
 
 Missing ontology: continue ordinary artifact design when ontology is optional. Access denied: report the unavailable context and continue only work that does not rely on it. Inferred draft: propose reviewable mappings without claiming published business semantics. Empty search: refine business aliases or inspect an authorized known object; never assume absence from a single bounded result.
 

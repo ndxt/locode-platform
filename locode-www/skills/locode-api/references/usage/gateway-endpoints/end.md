@@ -1,5 +1,12 @@
 # 返回结果 — Usage
 
+## Status Return
+
+Use `config.resultType: "state"` and omit `returnData` for the platform execution-status response.
+This is the ordinary delete exit when no business payload is needed; it does not echo upstream
+request/write datasets. It does not report affected rows or prove a target row existed. Verify
+business effects independently when required. `none` is not a supported result type.
+
 ## Data Return
 
 For `config.resultType: "data"` or `"raw"`, `config.returnData` selects or constructs the return
@@ -8,6 +15,10 @@ value. To return a whole existing dataset, preserve its type with a variable ref
 ```json
 "returnData": { "__type__": "variable", "value": "node_query" }
 ```
+
+Only return a whole dataset when its complete shape is the intended public response. Never return
+the runtime request map or assume an `update` dataset is a status object: it retains the write input.
+Use an explicit business-field object template when only selected fields belong in the response.
 
 To construct an object, use a JSON object as `template.value` and put expressions in its fields:
 
@@ -52,6 +63,14 @@ When `returnData` evaluates to `null`, the data/raw return path reports “找�
 this can mean an invalid expression or a missing dataset/value, not a database connection failure.
 Returning a payload assembled before a write does not prove that write persisted. Inspect the
 existing write result/readback evidence; changing the return template alone is not save evidence.
+
+A metadata `get` may yield null for an absent row. Returning that dataset directly is a native 604
+error, not successful null data. When the caller explicitly needs a normal missing-record result,
+use a non-null native object such as
+`"returnData": { "item": { "__type__": "variable", "value": "node_query" } }`.
+The existing field transformer preserves `item: null`; the caller must use this explicit `.item`
+contract. See [response shapes](../../recipes/response-shapes.md). Existing flat success responses
+remain flat; do not wrap them without aligning their callers.
 
 ## File Return
 

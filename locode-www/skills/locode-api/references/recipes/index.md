@@ -4,10 +4,17 @@ Use this index when `api-authoring-workflow.md` does not identify the operation 
 matching recipes. Use `api-patterns.md` for unresolved node/metadata choices, not as a prerequisite
 for every recipe; graph authoring still follows `api-gateway-schema.md` and selected node contracts.
 
+- [workflow-business-integration.md](workflow-business-integration.md): whether to synchronize
+  business todos, full versus incremental synchronization, shared submodule and operation logs.
+- [metadata-governance.md](metadata-governance.md): bounded metadata scan, complete-scan gates,
+  immutable snapshots and retirement differences.
+- [sql-lineage.md](sql-lineage.md): provable SQL table-level lineage and bounded graph queries.
+- [quality-job.md](quality-job.md): paged quality evaluation, issue/report separation and strong-rule failure.
+- [data-integration.md](data-integration.md): full and watermark batches plus reviewed DDL synchronization.
 - `page-callgateway-map.md`: map page methods to query, detail, save, and delete API ids.
 - `crud-api-set.md`: generate or review a consistent CRUD API set for list/form/detail pages.
 - `response-shapes.md`: expected list, detail, save, and delete API response shapes for page consumers.
-- `script-node.md`: only for an explicit developer request to use or edit Script; backend field
+- `script-node.md`: for supported Script when native composition is unsuitable; backend field
   names and `runOpt(bizModel)` shape. Native capability gaps do not automatically select Script.
 - `metadata-query-base.md`: metadata query filter key suffixes, pretreat labels, grouping, and sorting.
 - `metadata-query-list.md`: shared list query pagination and node-level required fields.
@@ -25,7 +32,7 @@ for every recipe; graph authoring still follows `api-gateway-schema.md` and sele
 - `sql-query-compact-fragment.md`: compact non-empty parameter fragments.
 - `sql-query-permission-anchor.md`: `{required table alias}` data permission anchors and
   `extraFilters` distinction.
-- `sql-query-list.md`: paged SQL list query with explicit `queryParams.pageNo/pageSize`.
+- `sql-query-list.md`: paged SQL list query with one explicit paging source.
 - `sql-query-detail.md`: SQL detail query with `firstRowAsObject`.
 - `sql-run-base.md`: SQL execution parameter map and parameter-driven SQL boundaries.
 - `sql-run-update.md`: custom UPDATE/INSERT/DELETE execution with explicit `runParams`.

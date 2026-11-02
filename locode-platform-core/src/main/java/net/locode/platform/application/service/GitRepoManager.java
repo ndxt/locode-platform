@@ -16,6 +16,9 @@ public interface GitRepoManager {
     JSONObject getRepositoryStatus(ApplicationInfo applicationInfo, String branch) throws Exception;
     JSONObject getRemoteStatus(ApplicationInfo applicationInfo) throws Exception;
     JSONObject getRemoteTagStatus(ApplicationInfo applicationInfo, String tagName) throws Exception;
+    JSONObject previewSync(ApplicationInfo applicationInfo) throws Exception;
+    JSONObject synchronizeRef(ApplicationInfo applicationInfo, JSONObject frozenRow) throws Exception;
+    JSONObject verifySynchronizedRef(ApplicationInfo applicationInfo, JSONObject frozenRow) throws Exception;
     <T> T withRepositoryLock(ApplicationInfo applicationInfo, Callable<T> work) throws Exception;
     JSONObject createSnapshotCommit(ApplicationInfo applicationInfo, Map<String, byte[]> files,
             String branch, String expectedHead, String operationId, String message) throws Exception;

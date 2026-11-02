@@ -14,28 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class OntologySecurityTest {
-    @Test void unfinishedOrAmbiguousPolicyMetadataCannotGrantDefinitionDiscovery() {
-        JSONObject definition = JSONObject.parseObject("""
-                {"objects":[null,42,{"id":"open","properties":[null,{"id":"id"}]},
-                  {"id":"restricted","policyRefs":"unfinished"},
-                  {"id":"duplicate","policyRefs":["p"]},
-                  {"id":"badRoles","policyRefs":["bad"]}],
-                 "policies":[false,{"id":"p","object":"duplicate","operations":["discover"],"roles":["reader"]},
-                  {"id":"p","object":"duplicate","operations":["discover"],"roles":[]},
-                  {"id":"bad","object":"badRoles","operations":["discover"],"roles":"unfinished"}],
-                 "actions":[false,{"id":"malformed","target":"open","security":[]},
-                  {"id":"valid","target":"open"}],"links":42,"lifecycles":"unfinished"}
-                """);
-        String original = definition.toJSONString();
-        JSONObject filtered = new OntologyContextPolicy().filter(definition, Set.of("reader"));
-        assertEquals(1, filtered.getJSONArray("objects").size());
-        assertEquals("open", filtered.getJSONArray("objects").getJSONObject(0).getString("id"));
-        assertEquals(1, filtered.getJSONArray("actions").size());
-        assertEquals("valid", filtered.getJSONArray("actions").getJSONObject(0).getString("id"));
-        assertEquals(original, definition.toJSONString());
-    }
-
-    @Test void applicationReadScopeAndDeclaredScopeAreChecked() {
+    @Test void applicationAndModuleReadScopeAreChecked() {
         var applications = mock(net.locode.platform.application.service.ApplicationManager.class);
         var modules = mock(net.locode.platform.application.service.ModuleManager.class);
         var app = new net.locode.platform.application.po.ApplicationInfo(); app.setApplicationId("a"); app.setTopUnit("t");
@@ -58,9 +37,6 @@ class OntologySecurityTest {
                     .thenReturn(Set.of("another"));
             assertThrows(RuntimeException.class, () -> access.requireModule("a", "m"));
             assertThrows(RuntimeException.class, () -> access.requireModule("missing", "m"));
-            JSONObject forged = new JSONObject().fluentPut("scope", new JSONObject().fluentPut("topUnit", "other")
-                    .fluentPut("applicationId", "a").fluentPut("moduleId", "m"));
-            assertThrows(RuntimeException.class, () -> access.requireScope(forged, app, "m"));
         } finally { org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes(); }
     }
 
@@ -89,11 +65,8 @@ class OntologySecurityTest {
         var manager = new net.locode.platform.ontology.service.impl.OntologyManagerImpl();
         ReflectionTestUtils.setField(manager, "ontologyDefineDao", definitions);
         ReflectionTestUtils.setField(manager, "access", access);
-        OntologyContextPolicy policy = new OntologyContextPolicy();
-        ReflectionTestUtils.setField(policy, "access", access);
         OntologyContextService context = new OntologyContextService();
         ReflectionTestUtils.setField(context, "ontologyManager", manager);
-        ReflectionTestUtils.setField(context, "contextPolicy", policy);
         var controller = new net.locode.platform.ontology.controller.OntologyDefineController();
         ReflectionTestUtils.setField(controller, "ontologyManager", manager);
         ReflectionTestUtils.setField(controller, "ontologyContextService", context);
@@ -137,30 +110,7 @@ class OntologySecurityTest {
         assertThrows(RuntimeException.class, () -> new OntologyAccess().currentUser());
     }
 
-    @Test void policyFilteringRemovesDeniedObjectsHiddenPropertiesAndDanglingLinks() {
-        JSONObject definition = JSONObject.parseObject("""
-                {"objects":[{"id":"order","policyRefs":["p"],"properties":[
-                    {"id":"id","type":"string","source":{"kind":"column","tableId":"orders","column":"ID","version":"v1"}},
-                    {"id":"secret","type":"string","sensitive":"hide","source":{"kind":"column","tableId":"orders","column":"SECRET","version":"v1"}}]},
-                    {"id":"private","policyRefs":["unknown"]}],
-                 "policies":[{"id":"p","object":"order","operations":["discover"],"roles":["reader"]}],
-                 "links":[{"id":"leak","from":"order","to":"private"}],
-                 "actions":[{"id":"write","target":"order","discoverable":false}]}
-                """);
-        OntologyContextPolicy policy = new OntologyContextPolicy();
-        JSONObject allowed = policy.filter(definition, Set.of("reader"));
-        assertEquals(1, allowed.getJSONArray("objects").size());
-        assertEquals(1, allowed.getJSONArray("objects").getJSONObject(0).getJSONArray("properties").size());
-        assertEquals("ID", allowed.getJSONArray("objects").getJSONObject(0).getJSONArray("properties")
-                .getJSONObject(0).getJSONObject("source").getString("column"));
-        assertTrue(!allowed.toJSONString().contains("SECRET"));
-        assertTrue(allowed.getJSONArray("links").isEmpty());
-        assertTrue(allowed.getJSONArray("actions").isEmpty());
-        assertTrue(policy.filter(definition, Set.of()).getJSONArray("objects").isEmpty());
-        assertEquals(2, definition.getJSONArray("objects").size(), "source definition must not be mutated");
-    }
-
-    @Test void contextControllerReadsOnceAndRefiltersRequestOwnedDefinitions() {
+    @Test void contextReadsNativeAuthorizedJsonWithoutTreatingModelPoliciesAsPermissions() {
         JSONObject raw = JSONObject.parseObject("""
                 {"scope":{"topUnit":"t","applicationId":"a","moduleId":"m"},
                  "objects":[{"id":"order","policyRefs":["p"],"properties":[
@@ -179,11 +129,8 @@ class OntologySecurityTest {
         var manager = new net.locode.platform.ontology.service.impl.OntologyManagerImpl();
         ReflectionTestUtils.setField(manager, "ontologyDefineDao", definitions);
         ReflectionTestUtils.setField(manager, "access", access);
-        OntologyContextPolicy policy = new OntologyContextPolicy();
-        ReflectionTestUtils.setField(policy, "access", access);
         OntologyContextService service = new OntologyContextService();
         ReflectionTestUtils.setField(service, "ontologyManager", manager);
-        ReflectionTestUtils.setField(service, "contextPolicy", policy);
         var controller = new net.locode.platform.ontology.controller.OntologyDefineController();
         ReflectionTestUtils.setField(controller, "ontologyContextService", service);
         try (var security = mockStatic(net.locode.platform.framework.certification.SecurityMetadata.class)) {
@@ -192,35 +139,31 @@ class OntologySecurityTest {
             JSONObject first = controller.contextFull("id", "order", null);
             verify(definitions).getLatestPublished("id");
             verify(access).requireDefinition(published);
-            verify(access).requireScope(any(JSONObject.class), same(app), eq("m"));
-            assertEquals(1, first.getJSONObject("object").getJSONArray("properties").size());
+            assertEquals(2, first.getJSONObject("object").getJSONArray("properties").size());
             first.getJSONObject("object").getJSONArray("properties").clear();
-            assertEquals(1, controller.contextFull("id", "order", null)
+            assertEquals(2, controller.contextFull("id", "order", null)
                     .getJSONObject("object").getJSONArray("properties").size());
             security.when(() -> net.locode.platform.framework.certification.SecurityMetadata.getUserRolesByTopUnit("t", "u"))
                     .thenReturn(java.util.List.of());
-            assertNull(controller.contextFull("id", "order", null));
+            assertNotNull(controller.contextFull("id", "order", null));
             doThrow(OntologyAccess.denied()).when(access).requireDefinition(published);
             assertThrows(RuntimeException.class, () -> controller.contextFull("id", "order", null));
         }
     }
 
-    @Test void eachRequestIsFilteredAndLongOutputIsBounded() {
+    @Test void eachRequestReadsFreshAuthorizedContentAndLongOutputIsBounded() {
         OntologyManager manager = mock(OntologyManager.class);
-        OntologyContextPolicy policy = mock(OntologyContextPolicy.class);
         OntologyContextService service = new OntologyContextService();
         ReflectionTestUtils.setField(service, "ontologyManager", manager);
-        ReflectionTestUtils.setField(service, "contextPolicy", policy);
         JSONObject object = new JSONObject().fluentPut("id", "order").fluentPut("displayName", "x".repeat(40000));
         JSONObject raw = new JSONObject().fluentPut("objects", new JSONArray().fluentAdd(object));
         OntologyDefine define = new OntologyDefine(); define.setVersion(1); define.setDefinitionJson(raw.toJSONString());
         when(manager.getLatestPublished("id")).thenReturn(define);
-        when(policy.filter(any())).thenAnswer(call -> JSONObject.parseObject(raw.toJSONString()));
         JSONObject result = service.full("id", "order");
         assertTrue(result.getBooleanValue("truncated"));
         assertTrue(result.toJSONString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 32768);
-        when(policy.filter(any())).thenReturn(new JSONObject().fluentPut("objects", new JSONArray()));
+        define.setDefinitionJson("{\"objects\":[]}");
         assertNull(service.full("id", "order"));
-        verify(policy, times(2)).filter(any());
+        verify(manager, times(2)).getLatestPublished("id");
     }
 }

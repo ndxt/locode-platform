@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "generatedBy": "locode-www/scripts/check-dde-operator-manifest.mjs",
   "sources": {
     "backendRegisters": [
@@ -56,22 +56,18 @@
     ],
     "gatewayContracts": "locode-www/packages/schema/contracts/gateway/nodes",
     "gatewayContractsIndex": "locode-www/packages/schema/contracts/gateway/nodes/index.ts",
-    "gatewayFixtures": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams",
-    "promptDescriptors": "locode-www/packages/schema/contracts/gateway/operator-prompt-descriptors.json"
+    "gatewayFixtures": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams"
   },
   "counts": {
-    "backendConcrete": 91,
+    "backendConcrete": 90,
     "controlTypes": 7,
-    "backendRuntime": 98,
-    "gatewayContractFiles": 99,
-    "gatewayContractRecords": 99,
-    "gatewayUniqueTypes": 98,
-    "fixtures": 98,
-    "promptDescriptors": 98
+    "backendRuntime": 97,
+    "gatewayContractFiles": 98,
+    "gatewayContractRecords": 98,
+    "gatewayUniqueTypes": 97,
+    "fixtures": 97
   },
   "drift": {
-    "backendMissingPrompt": [],
-    "promptUnknownType": [],
     "backendMissingGateway": [],
     "gatewayUnknownType": [],
     "backendMissingFixture": [],
@@ -101,8 +97,7 @@
       "fixture": {
         "type": "append",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/append.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "assignment",
@@ -124,31 +119,7 @@
       "fixture": {
         "type": "assignment",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/assignment.json"
-      },
-      "prompt": { "present": true, "returnData": false }
-    },
-    {
-      "type": "basicDataMigration",
-      "role": "concrete",
-      "backend": {
-        "registered": true,
-        "group": "system",
-        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
-      },
-      "gatewayContracts": [
-        {
-          "exportName": "basicDataMigrationContract",
-          "type": "basicDataMigration",
-          "nodeType": "basic-data-migration",
-          "componentType": "Gateway.BasicDataMigration",
-          "file": "locode-www/packages/schema/contracts/gateway/nodes/basic-data-migration.ts"
-        }
-      ],
-      "fixture": {
-        "type": "basicDataMigration",
-        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/basicDataMigration.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "branch",
@@ -170,8 +141,7 @@
       "fixture": {
         "type": "branch",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/branch.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "callModule",
@@ -193,8 +163,7 @@
       "fixture": {
         "type": "callModule",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/callModule.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "chartImage",
@@ -216,8 +185,7 @@
       "fixture": {
         "type": "chartImage",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/chartImage.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "check",
@@ -239,8 +207,7 @@
       "fixture": {
         "type": "check",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/check.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "commit",
@@ -262,8 +229,7 @@
       "fixture": {
         "type": "commit",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/commit.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "compare",
@@ -285,8 +251,7 @@
       "fixture": {
         "type": "compare",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/compare.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "createFlow",
@@ -308,8 +273,7 @@
       "fixture": {
         "type": "createFlow",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/createFlow.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "crossTable",
@@ -331,8 +295,7 @@
       "fixture": {
         "type": "crossTable",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/crossTable.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "csvRead",
@@ -354,8 +317,7 @@
       "fixture": {
         "type": "csvRead",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/csvRead.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "csvWrite",
@@ -377,8 +339,7 @@
       "fixture": {
         "type": "csvWrite",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/csvWrite.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "cycle",
@@ -400,8 +361,7 @@
       "fixture": {
         "type": "cycle",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/cycle.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "decipher",
@@ -423,8 +383,7 @@
       "fixture": {
         "type": "decipher",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/decipher.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "defineData",
@@ -446,8 +405,7 @@
       "fixture": {
         "type": "defineData",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/defineData.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "desensitize",
@@ -469,8 +427,7 @@
       "fixture": {
         "type": "desensitize",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/desensitize.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "dictionary",
@@ -492,8 +449,7 @@
       "fixture": {
         "type": "dictionary",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/dictionary.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "encrypt",
@@ -515,8 +471,7 @@
       "fixture": {
         "type": "encrypt",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/encrypt.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "esQuery",
@@ -538,8 +493,7 @@
       "fixture": {
         "type": "esQuery",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/esQuery.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "esWrite",
@@ -561,8 +515,7 @@
       "fixture": {
         "type": "esWrite",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/esWrite.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "excelIn",
@@ -584,8 +537,7 @@
       "fixture": {
         "type": "excelIn",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/excelIn.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "excelOut",
@@ -607,8 +559,7 @@
       "fixture": {
         "type": "excelOut",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/excelOut.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "fileAuth",
@@ -630,8 +581,7 @@
       "fixture": {
         "type": "fileAuth",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/fileAuth.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "fileCheck",
@@ -653,8 +603,7 @@
       "fixture": {
         "type": "fileCheck",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/fileCheck.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "fileDelete",
@@ -676,8 +625,7 @@
       "fixture": {
         "type": "fileDelete",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/fileDelete.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "fileLoad",
@@ -699,8 +647,7 @@
       "fixture": {
         "type": "fileLoad",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/fileLoad.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "fileMerge",
@@ -722,8 +669,7 @@
       "fixture": {
         "type": "fileMerge",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/fileMerge.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "fileSave",
@@ -745,8 +691,7 @@
       "fixture": {
         "type": "fileSave",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/fileSave.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "filter",
@@ -768,8 +713,7 @@
       "fixture": {
         "type": "filter",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/filter.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "finishCycle",
@@ -791,8 +735,7 @@
       "fixture": {
         "type": "finishCycle",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/finishCycle.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "flowDispatch",
@@ -814,8 +757,7 @@
       "fixture": {
         "type": "flowDispatch",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/flowDispatch.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "flowQuery",
@@ -837,8 +779,7 @@
       "fixture": {
         "type": "flowQuery",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/flowQuery.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "flowRuntime",
@@ -860,8 +801,7 @@
       "fixture": {
         "type": "flowRuntime",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/flowRuntime.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "flowScript",
@@ -883,8 +823,7 @@
       "fixture": {
         "type": "flowScript",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/flowScript.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "flowStats",
@@ -906,8 +845,7 @@
       "fixture": {
         "type": "flowStats",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/flowStats.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "flowStatus",
@@ -929,8 +867,7 @@
       "fixture": {
         "type": "flowStatus",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/flowStatus.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "ftpDownload",
@@ -952,8 +889,7 @@
       "fixture": {
         "type": "ftpDownload",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/ftpDownload.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "ftpUpload",
@@ -975,8 +911,7 @@
       "fixture": {
         "type": "ftpUpload",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/ftpUpload.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "htmlParse",
@@ -998,8 +933,7 @@
       "fixture": {
         "type": "htmlParse",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/htmlParse.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "http",
@@ -1021,8 +955,7 @@
       "fixture": {
         "type": "http",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/http.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "interLine",
@@ -1044,8 +977,7 @@
       "fixture": {
         "type": "interLine",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/interLine.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "intersect",
@@ -1067,8 +999,7 @@
       "fixture": {
         "type": "intersect",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/intersect.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "jobContext",
@@ -1090,8 +1021,7 @@
       "fixture": {
         "type": "jobContext",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/jobContext.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "jobDependency",
@@ -1113,8 +1043,7 @@
       "fixture": {
         "type": "jobDependency",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/jobDependency.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "jobRunControl",
@@ -1136,8 +1065,7 @@
       "fixture": {
         "type": "jobRunControl",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/jobRunControl.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "jobRunQuery",
@@ -1159,8 +1087,7 @@
       "fixture": {
         "type": "jobRunQuery",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/jobRunQuery.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "jobSubmit",
@@ -1182,8 +1109,7 @@
       "fixture": {
         "type": "jobSubmit",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/jobSubmit.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "join",
@@ -1205,8 +1131,7 @@
       "fixture": {
         "type": "join",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/join.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "jumpCycle",
@@ -1235,8 +1160,7 @@
       "fixture": {
         "type": "jumpCycle",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/jumpCycle.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "logQuery",
@@ -1258,8 +1182,7 @@
       "fixture": {
         "type": "logQuery",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/logQuery.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "logWrite",
@@ -1281,8 +1204,7 @@
       "fixture": {
         "type": "logWrite",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/logWrite.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "map",
@@ -1304,8 +1226,7 @@
       "fixture": {
         "type": "map",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/map.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "markShade",
@@ -1327,8 +1248,7 @@
       "fixture": {
         "type": "markShade",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/markShade.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "minus",
@@ -1350,8 +1270,7 @@
       "fixture": {
         "type": "minus",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/minus.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "notice",
@@ -1373,8 +1292,7 @@
       "fixture": {
         "type": "notice",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/notice.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "objRead",
@@ -1396,8 +1314,7 @@
       "fixture": {
         "type": "objRead",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/objRead.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "objWrite",
@@ -1419,8 +1336,7 @@
       "fixture": {
         "type": "objWrite",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/objWrite.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "qrCode",
@@ -1442,8 +1358,7 @@
       "fixture": {
         "type": "qrCode",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/qrCode.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "query",
@@ -1465,8 +1380,7 @@
       "fixture": {
         "type": "query",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/query.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "recordMatch",
@@ -1488,8 +1402,7 @@
       "fixture": {
         "type": "recordMatch",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/recordMatch.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "redisRead",
@@ -1511,8 +1424,7 @@
       "fixture": {
         "type": "redisRead",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/redisRead.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "redisWrite",
@@ -1534,8 +1446,7 @@
       "fixture": {
         "type": "redisWrite",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/redisWrite.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "report",
@@ -1557,8 +1468,7 @@
       "fixture": {
         "type": "report",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/report.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "results",
@@ -1580,8 +1490,7 @@
       "fixture": {
         "type": "results",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/results.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "schemaInspect",
@@ -1603,8 +1512,7 @@
       "fixture": {
         "type": "schemaInspect",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/schemaInspect.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "script",
@@ -1626,8 +1534,7 @@
       "fixture": {
         "type": "script",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/script.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "serialNumber",
@@ -1649,8 +1556,7 @@
       "fixture": {
         "type": "serialNumber",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/serialNumber.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "sessionData",
@@ -1672,8 +1578,7 @@
       "fixture": {
         "type": "sessionData",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sessionData.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "signature",
@@ -1695,8 +1600,7 @@
       "fixture": {
         "type": "signature",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/signature.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "sort",
@@ -1718,8 +1622,7 @@
       "fixture": {
         "type": "sort",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sort.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "sortAsTree",
@@ -1741,8 +1644,7 @@
       "fixture": {
         "type": "sortAsTree",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sortAsTree.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "sqlAnalyze",
@@ -1764,8 +1666,7 @@
       "fixture": {
         "type": "sqlAnalyze",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sqlAnalyze.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "sqliteIn",
@@ -1787,8 +1688,7 @@
       "fixture": {
         "type": "sqliteIn",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sqliteIn.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "sqliteOut",
@@ -1810,8 +1710,7 @@
       "fixture": {
         "type": "sqliteOut",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sqliteOut.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "sqlQuery",
@@ -1833,8 +1732,7 @@
       "fixture": {
         "type": "sqlQuery",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sqlQuery.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "sqlRun",
@@ -1856,8 +1754,7 @@
       "fixture": {
         "type": "sqlRun",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sqlRun.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "sqlWrite",
@@ -1879,8 +1776,7 @@
       "fixture": {
         "type": "sqlWrite",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/sqlWrite.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "start",
@@ -1902,8 +1798,7 @@
       "fixture": {
         "type": "start",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/start.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "stat",
@@ -1925,8 +1820,7 @@
       "fixture": {
         "type": "stat",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/stat.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "submitFlow",
@@ -1948,8 +1842,7 @@
       "fixture": {
         "type": "submitFlow",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/submitFlow.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "taskList",
@@ -1971,8 +1864,7 @@
       "fixture": {
         "type": "taskList",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/taskList.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "taskManager",
@@ -1994,8 +1886,7 @@
       "fixture": {
         "type": "taskManager",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/taskManager.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "toPdf",
@@ -2017,8 +1908,7 @@
       "fixture": {
         "type": "toPdf",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/toPdf.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "toTree",
@@ -2040,8 +1930,7 @@
       "fixture": {
         "type": "toTree",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/toTree.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "union",
@@ -2063,8 +1952,7 @@
       "fixture": {
         "type": "union",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/union.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "unitFilter",
@@ -2086,8 +1974,7 @@
       "fixture": {
         "type": "unitFilter",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/unitFilter.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "unitManager",
@@ -2109,8 +1996,7 @@
       "fixture": {
         "type": "unitManager",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/unitManager.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "update",
@@ -2132,8 +2018,7 @@
       "fixture": {
         "type": "update",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/update.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "userFilter",
@@ -2155,8 +2040,7 @@
       "fixture": {
         "type": "userFilter",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/userFilter.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "userManager",
@@ -2178,8 +2062,7 @@
       "fixture": {
         "type": "userManager",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/userManager.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "userRoleM",
@@ -2201,8 +2084,7 @@
       "fixture": {
         "type": "userRoleM",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/userRoleM.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "userRoleQ",
@@ -2224,8 +2106,7 @@
       "fixture": {
         "type": "userRoleQ",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/userRoleQ.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "userUnitM",
@@ -2247,8 +2128,7 @@
       "fixture": {
         "type": "userUnitM",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/userUnitM.json"
-      },
-      "prompt": { "present": true, "returnData": false }
+      }
     },
     {
       "type": "userUnitQ",
@@ -2270,8 +2150,7 @@
       "fixture": {
         "type": "userUnitQ",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/userUnitQ.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "viewFlow",
@@ -2293,8 +2172,7 @@
       "fixture": {
         "type": "viewFlow",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/viewFlow.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "workCalendar",
@@ -2316,8 +2194,7 @@
       "fixture": {
         "type": "workCalendar",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/workCalendar.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     },
     {
       "type": "zip",
@@ -2339,8 +2216,7 @@
       "fixture": {
         "type": "zip",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/zip.json"
-      },
-      "prompt": { "present": true, "returnData": true }
+      }
     }
   ]
 }

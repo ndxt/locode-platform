@@ -20,8 +20,7 @@ Required report config:
 - `data`: object data for the Freemarker template. Use native SQL or `map` for source data and
   `define-data` to assemble a new main record, detail rows, totals and display text. Use
   `assignment` only to change another already existing dataset or its fields, never to initialize
-  its own node dataset. Bind the actual result dataset ID. Report native capability gaps first;
-  Script requires an explicit developer request.
+  its own node dataset. Bind the actual result dataset ID. Supported Script is available when native assembly is unsuitable.
 - `templateFile`: uploaded `.docx` template reference. Supported value kinds are `fileId`,
   `filePath`, and `variable`. Use the actual file id or resource path returned by the upload/readback; never invent a template reference.
 - `fileName`: output name without `.doc`, `.docx`, or `.pdf`; backend appends `.docx` when

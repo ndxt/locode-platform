@@ -24,6 +24,7 @@ import org.eclipse.jgit.dircache.DirCacheBuilder;
 import org.eclipse.jgit.dircache.DirCacheEntry;
 import org.eclipse.jgit.lib.*;
 import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevObject;
 import org.eclipse.jgit.revwalk.RevTag;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.transport.*;
@@ -50,6 +51,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
     private static final long MAX_FILE_BYTES = 32L * 1024 * 1024;
     private static final long MAX_TREE_BYTES = 256L * 1024 * 1024;
     private static final int MAX_ENTRIES = 10001;
+    private static final int MAX_SYNC_REFS = 1000;
     private final ApplicationProperties properties;
     @Autowired private GitConfigCrypto gitConfigCrypto;
 
@@ -71,8 +73,8 @@ public class GitRepoManagerImpl implements GitRepoManager {
             Collection<Ref> refs = readRemoteRefs(stored.getString("repositoryUrl"), credentials(stored));
             result.setReadStatus("VERIFIED"); result.setEmptyRepository(refs.isEmpty());
             result.setBranchCount((int) refs.stream().filter(ref -> ref.getName().startsWith("refs/heads/")).count());
-            result.setDevelopmentBranchExists(find(refs, "refs/heads/" + stored.getString("developmentBranch")) != null);
-            result.setReleaseBranchExists(find(refs, "refs/heads/" + stored.getString("releaseBranch")) != null);
+            result.setDevelopmentBranchExists(find(refs, "refs/heads/" + GitConfigValidator.DEVELOPMENT_BRANCH) != null);
+            result.setReleaseBranchExists(find(refs, "refs/heads/" + GitConfigValidator.RELEASE_BRANCH) != null);
             result.setDiagnosticCode("READ_VERIFIED");
             result.setDiagnosticMessage(I18nSupport.getMessage("git_config.diagnostic.read_verified"));
         } catch (ObjectException error) {
@@ -94,6 +96,15 @@ public class GitRepoManagerImpl implements GitRepoManager {
     protected FetchResult fetchRemote(Repository repository, String url, CredentialsProvider credential, List<RefSpec> refs) throws GitAPIException {
         try (Git git = new Git(repository)) {
             return git.fetch().setRemote(url).setRefSpecs(refs).setTagOpt(TagOpt.NO_TAGS).setCredentialsProvider(credential).setTimeout(15).call();
+        }
+    }
+
+    /** Transport seam for one frozen ref. A lease supplements, never replaces, non-force protection. */
+    protected Iterable<PushResult> pushRemote(Repository repository, String url, CredentialsProvider credential,
+                                               RefSpec ref, RefLeaseSpec lease) throws GitAPIException {
+        try (Git git = new Git(repository)) {
+            return git.push().setRemote(url).setCredentialsProvider(credential).setTimeout(15)
+                    .setRefSpecs(ref).setRefLeaseSpecs(lease).setForce(false).call();
         }
     }
 
@@ -123,8 +134,12 @@ public class GitRepoManagerImpl implements GitRepoManager {
     public String buildLocalRepoPath(ApplicationInfo app) {
         config(app);
         Path root = repoRoot();
-        Path repo = root.resolve("project-version").resolve(app.getProjectIdentity()).resolve(repositoryKey(app)).normalize();
-        if (!repo.startsWith(root)) throw error("path_invalid");
+        String code = app.getApplicationId();
+        if (StringUtils.isBlank(code) || !code.equals(code.trim()) || code.equals(".") || code.equals("..")
+                || code.indexOf('/') >= 0 || code.indexOf('\\') >= 0 || code.indexOf(':') >= 0 || GitConfigValidator.containsControl(code)
+                || code.matches(".*[<>\"|?*].*") || code.endsWith(".") || code.matches("(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\..*)?")) throw error("path_invalid");
+        Path repo = root.resolve(code).normalize();
+        if (!Objects.equals(repo.getParent(), root)) throw error("path_invalid");
         rejectLinks(root, repo);
         return repo.toString();
     }
@@ -144,7 +159,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         validateBranch(branch);
         return locked(app, config(app).getBooleanValue("enabled"), repo -> {
             if (repo != null && head(repo, branch) == null) refresh(app, repo, List.of(branch), false);
-            return JSONObject.of("initialized", repo != null, "branch", branch, "head", repo == null ? null : readHead(repo, branch),
+            return JSONObject.of("initialized", repo != null, "branch", branch, "head", repo == null ? null : readHead(app, repo, branch),
                     "localHead", repo == null ? null : head(repo, branch), "repositoryKey", repositoryKey(app));
         });
     }
@@ -155,7 +170,14 @@ public class GitRepoManagerImpl implements GitRepoManager {
         Path path = Path.of(buildLocalRepoPath(app));
         ReentrantLock lock = LOCKS.computeIfAbsent(path, ignored -> new ReentrantLock(true));
         lock.lockInterruptibly();
-        try { rejectLinks(repoRoot(), path); return work.call(); }
+        try {
+            rejectLinks(repoRoot(), path);
+            if (Files.exists(path)) {
+                if (!Files.isDirectory(path) || !Files.isRegularFile(path.resolve("HEAD"))) throw error("storage_invalid");
+                try (Git git = Git.open(path.toFile())) { assertLocalIdentity(app, git.getRepository()); }
+            }
+            return work.call();
+        }
         finally { lock.unlock(); }
     }
 
@@ -167,8 +189,8 @@ public class GitRepoManagerImpl implements GitRepoManager {
         try {
             Collection<Ref> refs = readRemoteRefs(configuration.getString("repositoryUrl"), credentials(configuration));
             return JSONObject.of("enabled", true,
-                    "developmentHead", find(refs, "refs/heads/" + configuration.getString("developmentBranch")),
-                    "releaseHead", find(refs, "refs/heads/" + configuration.getString("releaseBranch")));
+                    "developmentHead", find(refs, "refs/heads/" + GitConfigValidator.DEVELOPMENT_BRANCH),
+                    "releaseHead", find(refs, "refs/heads/" + GitConfigValidator.RELEASE_BRANCH));
         } catch (ObjectException known) { throw known; }
         catch (Exception failure) { throw error("remote_unavailable"); }
     }
@@ -190,6 +212,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
     @Override
     public JSONObject createAnnotatedTag(ApplicationInfo app, String name, String commitId, String operationId, String note) throws Exception {
         validateTag(name); validateSha(commitId, false);
+        if (!name.startsWith(GitConfigValidator.TAG_PREFIX)) throw error("tag_invalid");
         if (operationId == null || !operationId.matches("[A-Za-z0-9_-]{22}")) throw error("operation_invalid");
         if (note == null || note.length() > 2000 || note.indexOf('\u0000') >= 0) throw error("message_invalid");
         String message = note + "\n\nLocode-Operation: " + operationId + "\n";
@@ -219,10 +242,26 @@ public class GitRepoManagerImpl implements GitRepoManager {
     @Override
     public JSONObject readTag(ApplicationInfo app, String name) throws Exception {
         validateTag(name);
-        return locked(app, false, repo -> {
-            if (repo == null || repo.exactRef("refs/tags/" + name) == null) return null;
+        return locked(app, config(app).getBooleanValue("enabled"), repo -> {
+            if (repo == null) return null;
+            Ref reference = repo.exactRef("refs/tags/" + name);
+            if (reference == null && config(app).getBooleanValue("enabled") && name.startsWith(GitConfigValidator.TAG_PREFIX)) {
+                reference = repo.exactRef(cacheRef(app, "refs/tags/" + name));
+                if (reference == null) {
+                    String source = "refs/tags/" + name; JSONObject configuration = config(app); CredentialsProvider credential = credentials(configuration);
+                    String objectId = find(readRemoteRefs(configuration.getString("repositoryUrl"), credential), source);
+                    if (objectId != null) {
+                        fetchSyncObjects(app, repo, credential, Map.of(source, objectId));
+                        if (syncObject(app, repo, source, objectId).reason() != null) throw error("archive_invalid");
+                        RefUpdate update = repo.updateRef(cacheRef(app, source)); update.setExpectedOldObjectId(ObjectId.zeroId()); update.setNewObjectId(ObjectId.fromString(objectId));
+                        if (update.update() != RefUpdate.Result.NEW) throw error("remote_head_changed");
+                        reference = repo.exactRef(cacheRef(app, source));
+                    }
+                }
+            }
+            if (reference == null) return null;
             try (RevWalk walk = new RevWalk(repo)) {
-                RevTag tag = walk.parseTag(repo.exactRef("refs/tags/" + name).getObjectId());
+                RevTag tag = walk.parseTag(reference.getObjectId());
                 if (!name.equals(tag.getTagName()) || !(walk.parseAny(tag.getObject()) instanceof RevCommit)) throw error("tag_conflict");
                 return tagResult(tag, true);
             }
@@ -232,6 +271,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
     @Override
     public JSONObject pushTag(ApplicationInfo app, String name, String tagId, String commitId) throws Exception {
         validateTag(name); validateSha(tagId, false); validateSha(commitId, false);
+        if (!name.startsWith(GitConfigValidator.TAG_PREFIX)) throw error("tag_invalid");
         JSONObject configuration = config(app);
         if (!configuration.getBooleanValue("enabled")) throw GitConfigValidator.error("url_required");
         CredentialsProvider credential = credentials(configuration);
@@ -287,7 +327,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         return locked(app, true, repo -> {
             String localHead = head(repo, branch);
             if (localHead == null) refresh(app, repo, List.of(branch), false);
-            String current = readHead(repo, branch);
+            String current = readHead(app, repo, branch);
             Map<String, byte[]> frozen = new LinkedHashMap<>(nativeFiles);
             if (current != null) {
                 Map<String, byte[]> previous = rawTree(repo, current), owned = controlledTree(app, previous);
@@ -344,9 +384,9 @@ public class GitRepoManagerImpl implements GitRepoManager {
         return locked(app, config(app).getBooleanValue("enabled"), repo -> {
             JSONArray result = new JSONArray();
             if (repo != null && head(repo, branch) == null) refresh(app, repo, List.of(branch), false);
-            if (repo == null || readHead(repo, branch) == null) return result;
+            if (repo == null || readHead(app, repo, branch) == null) return result;
             try (RevWalk walk = new RevWalk(repo)) {
-                RevCommit commit = walk.parseCommit(ObjectId.fromString(readHead(repo, branch)));
+                RevCommit commit = walk.parseCommit(ObjectId.fromString(readHead(app, repo, branch)));
                 boolean currentHead = true;
                 while (commit != null) {
                     if (!currentHead && !hasManifest(repo, commit)) break;
@@ -376,7 +416,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         return locked(app, config(app).getBooleanValue("enabled"), repo -> {
             JSONArray result = new JSONArray();
             if (repo != null && head(repo, branch) == null) refresh(app, repo, List.of(branch), false);
-            String headId = repo == null ? null : readHead(repo, branch);
+            String headId = repo == null ? null : readHead(app, repo, branch);
             JSONObject view = JSONObject.of("kind", kind, "sourceId", sourceId, "branch", branch,
                     "head", headId, "commits", result);
             if (headId == null) return view;
@@ -492,6 +532,202 @@ public class GitRepoManagerImpl implements GitRepoManager {
         });
     }
 
+    /** Fetches objects for comparison only; no local branch/tag/HEAD or platform data is changed. */
+    @Override
+    public JSONObject previewSync(ApplicationInfo app) throws Exception {
+        JSONObject configuration = config(app);
+        if (!configuration.getBooleanValue("enabled")) throw GitConfigValidator.error("url_required");
+        CredentialsProvider credential = credentials(configuration);
+        return locked(app, true, repo -> {
+            Map<String, String> remote = advertisedSyncRefs(app, credential);
+            Set<String> names = new TreeSet<>(remote.keySet());
+            names.add("refs/heads/" + GitConfigValidator.DEVELOPMENT_BRANCH);
+            names.add("refs/heads/" + GitConfigValidator.RELEASE_BRANCH);
+            for (Ref ref : repo.getRefDatabase().getRefsByPrefix("refs/tags/" + GitConfigValidator.TAG_PREFIX))
+                names.add(ref.getName());
+            if (names.size() > MAX_SYNC_REFS) throw error("tree_too_large");
+            fetchSyncObjects(app, repo, credential, remote);
+            JSONArray rows = new JSONArray();
+            for (String ref : names) {
+                String localId = refId(repo, ref), remoteId = remote.get(ref);
+                JSONObject row = JSONObject.of("ref", ref, "kind", ref.startsWith("refs/heads/") ? "BRANCH" : "TAG",
+                        "action", "NONE", "localObjectId", localId, "remoteObjectId", remoteId, "desiredObjectId", localId);
+                SyncObject localObject = localId == null ? null : syncObject(app, repo, ref, localId);
+                SyncObject remoteObject = remoteId == null ? null : syncObject(app, repo, ref, remoteId);
+                String reason = localObject != null && localObject.reason() != null ? localObject.reason()
+                        : remoteObject != null ? remoteObject.reason() : null;
+                if (reason != null) conflict(row, reason);
+                else if (Objects.equals(localId, remoteId)) {
+                    if (localObject != null) row.put("commitId", localObject.commitId());
+                } else if (localId == null) {
+                    row.put("action", "FETCH"); row.put("desiredObjectId", remoteId); row.put("commitId", remoteObject.commitId());
+                } else if (remoteId == null) {
+                    row.put("action", "PUSH"); row.put("commitId", localObject.commitId());
+                } else if ("TAG".equals(row.getString("kind"))) conflict(row, "TAG_CONFLICT");
+                else try (RevWalk walk = new RevWalk(repo)) {
+                    RevCommit local = walk.parseCommit(ObjectId.fromString(localId)), distant = walk.parseCommit(ObjectId.fromString(remoteId));
+                    if (walk.isMergedInto(local, distant)) {
+                        row.put("action", "FETCH"); row.put("desiredObjectId", remoteId); row.put("commitId", remoteObject.commitId());
+                    } else if (walk.isMergedInto(distant, local)) {
+                        row.put("action", "PUSH"); row.put("commitId", localObject.commitId());
+                    } else conflict(row, "DIVERGED");
+                } catch (IOException invalidHistory) { conflict(row, "INVALID_ARCHIVE"); }
+                rows.add(row);
+            }
+            return JSONObject.of("rows", rows, "remoteEnabled", true);
+        });
+    }
+
+    @Override
+    public JSONObject synchronizeRef(ApplicationInfo app, JSONObject frozenRow) throws Exception {
+        JSONObject row = validateSyncRow(app, frozenRow), configuration = config(app);
+        if (!configuration.getBooleanValue("enabled")) throw GitConfigValidator.error("url_required");
+        if (row.getBooleanValue("skipped")) return row;
+        if ("CONFLICT".equals(row.getString("action"))) throw error("head_changed");
+        CredentialsProvider credential = credentials(configuration);
+        return locked(app, true, repo -> {
+            String ref = row.getString("ref"), desired = row.getString("desiredObjectId"), action = row.getString("action");
+            String local = refId(repo, ref);
+            Map<String, String> remote = advertisedSyncRefs(app, credential);
+            String distant = remote.get(ref);
+            boolean completed = Objects.equals(local, desired) && Objects.equals(distant, desired);
+            if (!completed && (!Objects.equals(local, row.getString("localObjectId")) || !Objects.equals(distant, row.getString("remoteObjectId"))))
+                throw error("remote_head_changed");
+            // The same frozen receipt is returned when a preceding response/journal write was lost.
+            if (!completed) fetchSyncObjects(app, repo, credential, distant == null ? Map.of() : Map.of(ref, distant));
+            if (desired != null) {
+                SyncObject target = syncObject(app, repo, ref, desired);
+                if (target.reason() != null || !Objects.equals(target.commitId(), row.getString("commitId"))) throw error("archive_invalid");
+            }
+            if (!completed && "FETCH".equals(action)) {
+                if (local != null && "TAG".equals(row.getString("kind"))) throw error("tag_conflict");
+                if (local != null) try (RevWalk walk = new RevWalk(repo)) {
+                    if (!walk.isMergedInto(walk.parseCommit(ObjectId.fromString(local)), walk.parseCommit(ObjectId.fromString(desired)))) throw error("head_changed");
+                }
+                RefUpdate update = repo.updateRef(ref);
+                update.setExpectedOldObjectId(local == null ? ObjectId.zeroId() : ObjectId.fromString(local));
+                update.setNewObjectId(ObjectId.fromString(desired));
+                RefUpdate.Result updated = update.update();
+                if (!Set.of(RefUpdate.Result.NEW, RefUpdate.Result.FAST_FORWARD, RefUpdate.Result.NO_CHANGE).contains(updated)) throw error("head_changed");
+            } else if (!completed && "PUSH".equals(action)) {
+                if (distant != null && "TAG".equals(row.getString("kind"))) throw error("tag_conflict");
+                if (distant != null) try (RevWalk walk = new RevWalk(repo)) {
+                    if (!walk.isMergedInto(walk.parseCommit(ObjectId.fromString(distant)), walk.parseCommit(ObjectId.fromString(desired)))) throw error("remote_head_changed");
+                }
+                boolean seen = false;
+                for (PushResult pushed : pushRemote(repo, configuration.getString("repositoryUrl"), credential,
+                        new RefSpec(desired + ":" + ref), new RefLeaseSpec(ref, distant == null ? ObjectId.zeroId().name() : distant))) {
+                    RemoteRefUpdate update = pushed.getRemoteUpdate(ref);
+                    if (update == null || !Set.of(RemoteRefUpdate.Status.OK, RemoteRefUpdate.Status.UP_TO_DATE).contains(update.getStatus())) throw error("push_rejected");
+                    seen = true;
+                }
+                if (!seen) throw error("push_rejected");
+            } else if (!completed) throw error("head_changed");
+            if (!Objects.equals(desired, refId(repo, ref)) || !Objects.equals(desired, advertisedSyncRefs(app, credential).get(ref)))
+                throw error("remote_not_verified");
+            return syncReceipt(row);
+        });
+    }
+
+    /** Final evidence read: a previously completed step may have drifted while another ref was processed. */
+    @Override
+    public JSONObject verifySynchronizedRef(ApplicationInfo app, JSONObject frozenRow) throws Exception {
+        JSONObject row = validateSyncRow(app, frozenRow), configuration = config(app);
+        if (!configuration.getBooleanValue("enabled")) throw GitConfigValidator.error("url_required");
+        if (row.getBooleanValue("skipped")) return row;
+        if ("CONFLICT".equals(row.getString("action"))) throw error("head_changed");
+        CredentialsProvider credential = credentials(configuration);
+        return locked(app, false, repo -> {
+            if (repo == null) throw error("head_changed");
+            String ref = row.getString("ref"), desired = row.getString("desiredObjectId");
+            if (!Objects.equals(desired, refId(repo, ref)) || !Objects.equals(desired, advertisedSyncRefs(app, credential).get(ref))) throw error("remote_head_changed");
+            if (desired != null) {
+                SyncObject target = syncObject(app, repo, ref, desired);
+                if (target.reason() != null || !Objects.equals(target.commitId(), row.getString("commitId"))) throw error("archive_invalid");
+            }
+            return syncReceipt(row);
+        });
+    }
+
+    private static JSONObject syncReceipt(JSONObject row) {
+        JSONObject receipt = JSON.parseObject(row.toJSONString(com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue));
+        receipt.put("localObjectId", row.get("desiredObjectId")); receipt.put("remoteObjectId", row.get("desiredObjectId")); receipt.put("synchronized", true);
+        return receipt;
+    }
+
+    private Map<String, String> advertisedSyncRefs(ApplicationInfo app, CredentialsProvider credential) throws Exception {
+        try {
+            Map<String, String> result = new TreeMap<>();
+            for (Ref ref : readRemoteRefs(config(app).getString("repositoryUrl"), credential))
+                if (syncRefAllowed(ref.getName()) && ref.getObjectId() != null) result.put(ref.getName(), ref.getObjectId().name());
+            if (result.size() > MAX_SYNC_REFS) throw error("tree_too_large");
+            return result;
+        } catch (ObjectException known) { throw known; }
+        catch (Exception unavailable) { throw error("remote_unavailable"); }
+    }
+
+    private void fetchSyncObjects(ApplicationInfo app, Repository repo, CredentialsProvider credential, Map<String, String> refs) throws Exception {
+        if (refs.isEmpty()) return;
+        List<RefSpec> missing = new ArrayList<>();
+        for (Map.Entry<String, String> ref : refs.entrySet()) if (!repo.getObjectDatabase().has(ObjectId.fromString(ref.getValue()))) missing.add(new RefSpec(ref.getKey()));
+        if (missing.isEmpty()) return;
+        FetchResult fetched;
+        try { fetched = fetchRemote(repo, config(app).getString("repositoryUrl"), credential, missing); }
+        catch (Exception unavailable) { throw error("remote_unavailable"); }
+        for (RefSpec spec : missing) {
+            Ref actual = fetched.getAdvertisedRef(spec.getSource());
+            if (actual == null || actual.getObjectId() == null || !refs.get(spec.getSource()).equals(actual.getObjectId().name())) throw error("remote_head_changed");
+        }
+    }
+
+    private record SyncObject(String commitId, String reason) { }
+
+    private SyncObject syncObject(ApplicationInfo app, Repository repo, String ref, String objectId) {
+        try (RevWalk walk = new RevWalk(repo)) {
+            RevObject object = walk.parseAny(ObjectId.fromString(objectId)); RevCommit commit;
+            boolean tag = ref.startsWith("refs/tags/");
+            if (tag) {
+                if (!(object instanceof RevTag version) || !ref.substring("refs/tags/".length()).equals(version.getTagName())
+                        || !(walk.parseAny(version.getObject()) instanceof RevCommit target)) return new SyncObject(null, "INVALID_TAG");
+                commit = target;
+            } else if (object instanceof RevCommit target) commit = target;
+            else return new SyncObject(null, "INVALID_ARCHIVE");
+            Map<String, byte[]> raw = rawTree(repo, commit.name()); byte[] manifestBytes = raw.get(ProjectArchiveIO.MANIFEST_PATH);
+            JSONObject manifest = manifestBytes == null ? null : JSON.parseObject(manifestBytes);
+            if (manifest == null) return new SyncObject(null, "INVALID_ARCHIVE");
+            if (!Objects.equals(app.getProjectIdentity(), manifest.getString("sourceProjectIdentity"))
+                    || !Objects.equals(app.getApplicationId(), manifest.getString("sourceApplicationId"))
+                    || !Objects.equals(app.getTopUnit(), manifest.getString("sourceTopUnit"))) return new SyncObject(null, "FOREIGN_PROJECT");
+            ProjectArchivePackage archive = ProjectArchiveIO.readTree(controlledTree(app, raw));
+            String expected = ref.equals("refs/heads/" + GitConfigValidator.DEVELOPMENT_BRANCH) ? "DRAFT" : "RELEASE";
+            if (!expected.equals(archive.manifest().getString("snapshotType")) || "RELEASE".equals(expected)
+                    && !"FULL".equals(archive.manifest().getString("packageScope"))) return new SyncObject(null, "INVALID_ARCHIVE");
+            return new SyncObject(commit.name(), null);
+        } catch (Exception invalid) { return new SyncObject(null, "INVALID_ARCHIVE"); }
+    }
+
+    private static void conflict(JSONObject row, String reason) { row.put("action", "CONFLICT"); row.put("desiredObjectId", null); row.put("reason", reason); }
+    private static String refId(Repository repo, String ref) throws IOException { Ref value = repo.exactRef(ref); return value == null || value.getObjectId() == null ? null : value.getObjectId().name(); }
+    private static boolean syncRefAllowed(String ref) {
+        return ref.equals("refs/heads/" + GitConfigValidator.DEVELOPMENT_BRANCH) || ref.equals("refs/heads/" + GitConfigValidator.RELEASE_BRANCH)
+                || ref.startsWith("refs/tags/" + GitConfigValidator.TAG_PREFIX) && !ref.endsWith("^{}") && Repository.isValidRefName(ref);
+    }
+    private JSONObject validateSyncRow(ApplicationInfo app, JSONObject frozen) {
+        Set<String> fields = Set.of("ref", "kind", "action", "localObjectId", "remoteObjectId", "desiredObjectId", "commitId", "reason", "skipped");
+        if (frozen == null || !fields.containsAll(frozen.keySet()) || !frozen.keySet().containsAll(Set.of("ref", "kind", "action", "localObjectId", "remoteObjectId", "desiredObjectId"))
+                || !(frozen.get("ref") instanceof String ref) || !syncRefAllowed(ref)
+                || !Objects.equals(frozen.getString("kind"), ref.startsWith("refs/heads/") ? "BRANCH" : "TAG")
+                || !Set.of("PUSH", "FETCH", "NONE", "CONFLICT").contains(frozen.getString("action"))
+                || frozen.containsKey("skipped") && !(frozen.get("skipped") instanceof Boolean)) throw error("operation_invalid");
+        for (String field : List.of("localObjectId", "remoteObjectId", "desiredObjectId", "commitId")) validateSha(frozen.getString(field), true);
+        String action = frozen.getString("action"), desired = frozen.getString("desiredObjectId");
+        if ("PUSH".equals(action) && (desired == null || !desired.equals(frozen.getString("localObjectId")))
+                || "FETCH".equals(action) && (desired == null || !desired.equals(frozen.getString("remoteObjectId")))
+                || "NONE".equals(action) && (!Objects.equals(frozen.getString("localObjectId"), frozen.getString("remoteObjectId"))
+                    || !Objects.equals(desired, frozen.getString("localObjectId")))) throw error("operation_invalid");
+        return JSON.parseObject(frozen.toJSONString(com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue));
+    }
+
     @Override
     public JSONObject pushBranch(ApplicationInfo app, String branch, String commitId, String expectedRemoteHead) throws Exception {
         validateBranch(branch); validateSha(commitId, false); validateSha(expectedRemoteHead, true);
@@ -531,36 +767,47 @@ public class GitRepoManagerImpl implements GitRepoManager {
             if (!Files.exists(path)) {
                 if (!create) return action.run(null);
                 Files.createDirectories(path);
-                try (Git ignored = Git.init().setBare(true).setDirectory(path.toFile()).call()) { }
+                try (Git initialized = Git.init().setBare(true).setInitialBranch(GitConfigValidator.DEVELOPMENT_BRANCH).setDirectory(path.toFile()).call()) {
+                    StoredConfig stored = initialized.getRepository().getConfig();
+                    stored.setString("locode", "project", "identity", app.getProjectIdentity());
+                    stored.setString("locode", "project", "applicationId", app.getApplicationId());
+                    stored.setString("locode", "project", "topUnit", app.getTopUnit()); stored.save();
+                }
             }
             if (!Files.isDirectory(path) || !Files.isRegularFile(path.resolve("HEAD"))) throw error("storage_invalid");
             try (Git git = Git.open(path.toFile())) {
-                if (!git.getRepository().isBare()) throw error("storage_invalid");
+                assertLocalIdentity(app, git.getRepository());
                 return action.run(git.getRepository());
             }
         } finally { lock.unlock(); }
     }
 
+    private static void assertLocalIdentity(ApplicationInfo app, Repository repository) {
+        StoredConfig stored = repository.getConfig();
+        if (!repository.isBare() || !Objects.equals(app.getProjectIdentity(), stored.getString("locode", "project", "identity"))
+                || !Objects.equals(app.getApplicationId(), stored.getString("locode", "project", "applicationId"))
+                || !Objects.equals(app.getTopUnit(), stored.getString("locode", "project", "topUnit"))) throw error("storage_invalid");
+    }
+
     private void ensureCommit(ApplicationInfo app, Repository repo, String commitId) throws Exception {
         if (!repo.getObjectDatabase().has(ObjectId.fromString(commitId))) {
-            JSONObject config = config(app);
-            refresh(app, repo, List.of(config.getString("developmentBranch"), config.getString("releaseBranch")), true);
+            refresh(app, repo, List.of(GitConfigValidator.DEVELOPMENT_BRANCH, GitConfigValidator.RELEASE_BRANCH), true);
         }
         if (!repo.getObjectDatabase().has(ObjectId.fromString(commitId))) throw error("commit_missing");
     }
 
     private void refresh(ApplicationInfo app, Repository repo, List<String> branches, boolean tags) throws Exception {
         JSONObject config = config(app); if (!config.getBooleanValue("enabled")) return;
-        for (String branch : branches) if (!Set.of(config.getString("developmentBranch"), config.getString("releaseBranch")).contains(branch)) throw error("branch_invalid");
+        for (String branch : branches) if (!Set.of(GitConfigValidator.DEVELOPMENT_BRANCH, GitConfigValidator.RELEASE_BRANCH).contains(branch)) throw error("branch_invalid");
         try {
             CredentialsProvider credential = credentials(config);
             Collection<Ref> advertised = readRemoteRefs(config.getString("repositoryUrl"), credential);
             List<String> sources = new ArrayList<>();
             for (String branch : branches) {
                 if (find(advertised, "refs/heads/" + branch) != null) sources.add("refs/heads/" + branch);
-                else if (repo.exactRef("refs/locode-cache/heads/" + branch) != null) throw error("remote_head_changed");
+                else if (repo.exactRef(cacheRef(app, "refs/heads/" + branch)) != null) throw error("remote_head_changed");
             }
-            if (tags) for (Ref ref : advertised) if (ref.getName().startsWith("refs/tags/" + config.getString("tagPrefix")) && !ref.getName().endsWith("^{}")) sources.add(ref.getName());
+            if (tags) for (Ref ref : advertised) if (ref.getName().startsWith("refs/tags/" + GitConfigValidator.TAG_PREFIX) && !ref.getName().endsWith("^{}")) sources.add(ref.getName());
             if (sources.isEmpty()) return;
             FetchResult fetched = fetchRemote(repo, config.getString("repositoryUrl"), credential, sources.stream().map(RefSpec::new).toList());
             Map<String, ObjectId> verified = new LinkedHashMap<>();
@@ -568,9 +815,9 @@ public class GitRepoManagerImpl implements GitRepoManager {
                 Ref actual = fetched.getAdvertisedRef(source); if (actual == null || actual.getObjectId() == null) throw error("remote_unavailable");
                 String commitId; try (RevWalk walk = new RevWalk(repo)) { commitId = walk.parseCommit(actual.getObjectId()).name(); }
                 ProjectArchivePackage archive = ProjectArchiveIO.readTree(controlledTree(app, rawTree(repo, commitId)));
-                String type = source.equals("refs/heads/" + config.getString("developmentBranch")) ? "DRAFT" : "RELEASE";
+                String type = source.equals("refs/heads/" + GitConfigValidator.DEVELOPMENT_BRANCH) ? "DRAFT" : "RELEASE";
                 if (!type.equals(archive.manifest().getString("snapshotType"))) throw error("archive_invalid");
-                verified.put("refs/locode-cache/" + source.substring("refs/".length()), actual.getObjectId());
+                verified.put(cacheRef(app, source), actual.getObjectId());
             }
             // Only verified native heads become visible cache refs. Local branch refs and HEAD
             // never participate in this refresh; non-fast-forward remote moves are rejected.
@@ -625,16 +872,18 @@ public class GitRepoManagerImpl implements GitRepoManager {
         Ref ref = repo.exactRef("refs/heads/" + branch);
         return ref == null || ref.getObjectId() == null ? null : ref.getObjectId().name();
     }
-    private static String readHead(Repository repo, String branch) throws IOException {
+    private String readHead(ApplicationInfo app, Repository repo, String branch) throws IOException {
         String local = head(repo, branch); if (local != null) return local;
-        Ref remote = repo.exactRef("refs/locode-cache/heads/" + branch); return remote == null || remote.getObjectId() == null ? null : remote.getObjectId().name();
+        if (!config(app).getBooleanValue("enabled")) return null;
+        Ref remote = repo.exactRef(cacheRef(app, "refs/heads/" + branch)); return remote == null || remote.getObjectId() == null ? null : remote.getObjectId().name();
     }
+    private String cacheRef(ApplicationInfo app, String ref) { return "refs/locode-cache/" + repositoryKey(app) + "/" + ref.substring("refs/".length()); }
     private static String find(Collection<Ref> refs, String name) {
         for (Ref ref : refs) if (ref.getName().equals(name) && ref.getObjectId() != null) return ref.getObjectId().name();
         return null;
     }
     private static void validateBranch(String branch) {
-        if (StringUtils.isBlank(branch) || branch.startsWith("refs/") || branch.length() > 240 || !Repository.isValidRefName("refs/heads/" + branch))
+        if (!GitConfigValidator.DEVELOPMENT_BRANCH.equals(branch) && !GitConfigValidator.RELEASE_BRANCH.equals(branch))
             throw error("branch_invalid");
     }
     private static void validateSha(String sha, boolean nullable) {

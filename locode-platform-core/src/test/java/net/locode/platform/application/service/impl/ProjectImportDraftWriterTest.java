@@ -18,6 +18,13 @@ import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.page.service.PageDefineManager;
 import net.locode.platform.resource.dao.TableStructDao;
+import net.locode.platform.resource.dao.DataCatalogDao;
+import net.locode.platform.resource.dao.DataDictionaryDao;
+import net.locode.platform.resource.po.DataCatalog;
+import net.locode.platform.resource.po.DataDictionary;
+import net.locode.platform.resource.service.DictionaryManager;
+import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.system.utils.TenantBuiltinCatalogs;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.dao.FlowInfoDao;
 import net.locode.platform.workflow.po.FlowInfo;
@@ -28,6 +35,7 @@ import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Date;
+import java.util.List;
 
 class ProjectImportDraftWriterTest {
     @Test
@@ -96,15 +104,17 @@ class ProjectImportDraftWriterTest {
     }
 
     @Test
-    void ontologyDocumentUsesNormalDraftGuardWithSourceRevisionAndReviewClaimsCleared() {
+    void ontologyDocumentPreservesAuxiliaryRevisionAndReviewJsonWithoutPublishingIt() {
         ProjectImportDraftWriter writer = writer(); ApplicationDocumentManager documents = Mockito.mock(ApplicationDocumentManager.class); ReflectionTestUtils.setField(writer, "documents", documents);
         JSONObject ontology = JSONObject.of("scope", JSONObject.of("applicationId", "B", "moduleId", "target-module"), "version", JSONObject.of("number", 12, "baseVersion", 11, "state", "published"), "x-draft-revisions", JSONArray.of("source-history"), "x-design-review", JSONObject.of("approved", true), "objects", new JSONArray());
         JSONObject body = JSONObject.of("docId", "a".repeat(32), "applicationId", "B", "moduleId", "target-module", "docType", "ontology", "docContent", ontology.toJSONString());
         writer.write(application(), converted("document", "docId", "a".repeat(32), "CURRENT", body), Decision.CREATE, null, user());
         ArgumentCaptor<ApplicationDocument> document = ArgumentCaptor.forClass(ApplicationDocument.class); Mockito.verify(documents).saveImportedDocument(document.capture(), Mockito.eq("developer"));
-        JSONObject content = JSON.parseObject(document.getValue().getDocContent()); Assertions.assertEquals("draft", content.getJSONObject("version").getString("state"));
-        Assertions.assertFalse(content.getJSONObject("version").containsKey("baseVersion")); Assertions.assertFalse(content.containsKey("x-draft-revisions")); Assertions.assertFalse(content.containsKey("x-design-review"));
-        Assertions.assertEquals("published", ontology.getJSONObject("version").getString("state"));
+        Assertions.assertEquals(body.getString("docContent"), document.getValue().getDocContent());
+        Assertions.assertEquals(ontology, JSON.parseObject(document.getValue().getDocContent()));
+        Assertions.assertEquals("B", document.getValue().getApplicationId());
+        Assertions.assertEquals("target-module", document.getValue().getModuleId());
+        Mockito.verify(documents, Mockito.never()).saveWorkspaceDocument(Mockito.any(), Mockito.anyString());
     }
 
     @Test
@@ -112,6 +122,65 @@ class ProjectImportDraftWriterTest {
         ProjectImportDraftWriter writer = writer(); TableStructDao tables = Mockito.mock(TableStructDao.class); ReflectionTestUtils.setField(writer, "tables", tables);
         Assertions.assertThrows(ObjectException.class, () -> writer.write(application(), converted("table", "tableId", "existing-formal-table", "FORMAL_BASELINE", JSONObject.of("tableId", "existing-formal-table", "serviceId", "service", "tableName", "LEAVE_REQUEST")), Decision.CREATE, null, user()));
         Mockito.verifyNoInteractions(tables);
+    }
+
+    @Test
+    void allBuiltinCatalogsKeepTargetConfigurationAndMergeEntriesWithSourcePrecedence() {
+        for (var builtin : TenantBuiltinCatalogs.DEFINITIONS) {
+            ProjectImportDraftWriter writer = writer(); var catalogs = Mockito.mock(DataCatalogDao.class);
+            var dictionaries = Mockito.mock(DataDictionaryDao.class); var manager = Mockito.mock(DictionaryManager.class);
+            ReflectionTestUtils.setField(writer, "catalogs", catalogs); ReflectionTestUtils.setField(writer, "dictionaries", dictionaries);
+            ReflectionTestUtils.setField(writer, "dictionaryManager", manager);
+            String sourceCode = "source-tenant" + builtin.suffix(), targetCode = "tenant" + builtin.suffix();
+            DataCatalog actual = builtin.create("tenant", "original-owner"); actual.setCatalogName("Keep configured name"); actual.setNeedCache("T");
+            Mockito.when(catalogs.lockCatalog(targetCode)).thenReturn(actual);
+            DataDictionary parent = entry("parent", "Old parent", null), child = entry("target-child", "Keep child", "parent");
+            Mockito.when(dictionaries.listDataDictionaryForUpdate(targetCode)).thenReturn(List.of(parent, child));
+            JSONObject body = JSONObject.of("catalogCode", targetCode, "topUnit", "source-tenant", "catalogStyle", "F", "catalogType", "L", "catalogName", "Source name",
+                    "dataDictionaries", JSONArray.of(JSONObject.of("dataCode", "source-child", "parentCode", "parent", "dataValue", "New child"),
+                            JSONObject.of("dataCode", "parent", "dataValue", "Source parent")));
+            var definition = new ConvertedDefinition(TypedKey.of("catalog", JSONObject.of("catalogCode", sourceCode)), TypedKey.of("catalog", JSONObject.of("catalogCode", targetCode)),
+                    "CURRENT", null, "RESOURCE_OVERWRITE", DataCatalog.class.getName(), body.toJSONString());
+            try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+                writer.write(application(), definition, Decision.UPDATE, "a".repeat(64), user());
+                ArgumentCaptor<DataCatalog> captured = ArgumentCaptor.forClass(DataCatalog.class); Mockito.verify(manager).updateDataCatalog(captured.capture());
+                DataCatalog saved = captured.getValue();
+                Assertions.assertEquals("Keep configured name", saved.getCatalogName()); Assertions.assertEquals("T", saved.getNeedCache());
+                Assertions.assertEquals("original-owner", saved.getCreator()); Assertions.assertEquals("tenant", saved.getTopUnit());
+                Assertions.assertEquals(3, saved.getDataDictionaries().size());
+                Assertions.assertEquals("Source parent", saved.getDataDictionaries().stream().filter(row -> row.getDataCode().equals("parent")).findFirst().orElseThrow().getDataValue());
+                Assertions.assertEquals("parent", saved.getDataDictionaries().stream().filter(row -> row.getDataCode().equals("target-child")).findFirst().orElseThrow().getParentCode());
+                Mockito.when(catalogs.lockCatalog(targetCode)).thenReturn(null);
+                Mockito.when(dictionaries.listDataDictionaryForUpdate(targetCode)).thenReturn(builtin.create("tenant", "developer").getDataDictionaries());
+                writer.write(application(), definition, Decision.CREATE, null, user());
+                Mockito.verify(manager).saveNewDataCatalog(captured.capture()); saved = captured.getValue();
+                Assertions.assertEquals(builtin.name(), saved.getCatalogName()); Assertions.assertEquals("F", saved.getCatalogStyle()); Assertions.assertEquals("L", saved.getCatalogType());
+                Assertions.assertEquals(targetCode, saved.getCatalogCode()); Assertions.assertEquals("tenant", saved.getTopUnit());
+                Assertions.assertTrue(saved.getDataDictionaries().stream().anyMatch(row -> builtin.defaults().get(0).equals(row.getDataCode())), "Native defaults remain when absent from source");
+            }
+        }
+    }
+
+    @Test
+    void newCatalogCannotOverwriteAnOccupiedKeyOrCreateAForeignTenantResource() {
+        ProjectImportDraftWriter writer = writer(); var catalogs = Mockito.mock(DataCatalogDao.class); var manager = Mockito.mock(DictionaryManager.class);
+        ReflectionTestUtils.setField(writer, "catalogs", catalogs); ReflectionTestUtils.setField(writer, "dictionaryManager", manager);
+        JSONObject body = JSONObject.of("catalogCode", "business", "topUnit", "source-tenant", "catalogStyle", "D", "catalogType", "T", "dataDictionaries", new JSONArray());
+        var definition = converted("catalog", "catalogCode", "business", "CURRENT", body);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            writer.write(application(), definition, Decision.CREATE, null, user());
+            ArgumentCaptor<DataCatalog> captured = ArgumentCaptor.forClass(DataCatalog.class); Mockito.verify(manager).saveNewDataCatalog(captured.capture());
+            Assertions.assertEquals("tenant", captured.getValue().getTopUnit()); Assertions.assertEquals("source-business", captured.getValue().getSourceId());
+            DataCatalog occupied = new DataCatalog(); occupied.setCatalogCode("business"); occupied.setTopUnit("other-tenant");
+            Mockito.when(catalogs.lockCatalog("business")).thenReturn(occupied);
+            Assertions.assertThrows(ObjectException.class, () -> writer.write(application(), definition, Decision.CREATE, null, user()));
+            Assertions.assertThrows(ObjectException.class, () -> writer.write(application(), definition, Decision.UPDATE, "a".repeat(64), user()));
+            Mockito.verify(manager, Mockito.never()).updateDataCatalog(Mockito.any());
+        }
+    }
+
+    private static DataDictionary entry(String code, String value, String parent) {
+        DataDictionary row = new DataDictionary(); row.setDataCode(code); row.setDataValue(value); row.setParentCode(parent); return row;
     }
 
     private static ApplicationInfo application() { ApplicationInfo app = new ApplicationInfo(); app.setApplicationId("B"); app.setTopUnit("tenant"); return app; }

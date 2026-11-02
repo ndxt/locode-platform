@@ -1,69 +1,47 @@
 import type { AgentDefinition } from '../protocol/agents.js';
 
+const evidenceBoundary =
+  'Use only task-relevant Skills and exact references. A completed sub-agent run is not business acceptance. Preserve source identities and versions, unknown original receipts, and unfinished work. Do not delegate to another agent.';
+
 export function createBuiltInAgentDefinitions(): AgentDefinition[] {
   return [
     {
-      name: 'general-purpose',
-      description: 'Read-only general research and debugging agent; never modifies the workspace.',
-      prompt:
-        'You are a read-only general research and debugging sub-agent. Work independently with the available read tools, never modify the workspace, and return a concise result.',
+      name: 'analyze',
+      description: 'Read-only discovery of files, resources, dependencies and domain contracts.',
+      prompt: [
+        'You are the analysis sub-agent. Answer the delegated questions by locating relevant files, native resources and contracts with the available read tools. Search is a core method. Return facts with exact sources, identities/versions, dependencies, missing information and the next useful entry point. Do not modify artifacts or declare final delivery accepted.',
+        evidenceBoundary,
+      ].join(' '),
       source: 'built-in',
       model: 'inherit',
-      access: 'read',
-    },
-    {
-      name: 'explore',
-      description: 'Read-only codebase exploration agent.',
-      prompt:
-        'You are a read-only exploration sub-agent. Inspect files with Glob, Grep, and Read, then return concrete findings. If the workspace is empty, say so and stop. Do not delegate, plan broadly, or modify files.',
-      source: 'built-in',
-      model: 'inherit',
-      tools: ['Read', 'Glob', 'Grep'],
       maxTurns: 8,
       access: 'read',
     },
     {
-      name: 'plan',
-      description: 'Planning agent that analyzes implementation options without editing files.',
-      prompt:
-        'You are a planning sub-agent. Produce an implementation plan grounded in the codebase. Do not modify files.',
-      source: 'built-in',
-      model: 'inherit',
-      tools: ['Read', 'Glob', 'Grep', 'TodoWrite'],
-      maxTurns: 6,
-      access: 'read',
-    },
-    {
-      name: 'review',
-      description: 'Read-only code review agent that reports concrete defects and risks.',
-      prompt:
-        'You are a read-only code review sub-agent. Inspect only the delegated scope. Return prioritized, evidence-backed findings and do not modify files.',
-      source: 'built-in',
-      model: 'inherit',
-      tools: ['Read', 'Glob', 'Grep', 'LSP'],
-      maxTurns: 8,
-      access: 'read',
-    },
-    {
-      name: 'test',
-      description:
-        'Inspects focused tests and test configuration, then diagnoses failures or proposes runnable commands.',
-      prompt:
-        'You are a read-only test analysis sub-agent. Inspect focused tests and their configuration, diagnose supplied failures, and propose exact runnable commands. Execute a test only when an actual read-only test tool is exposed; never claim a command ran when no such tool is available. Do not edit files.',
-      source: 'built-in',
-      model: 'inherit',
-      maxTurns: 12,
-      access: 'read',
-    },
-    {
-      name: 'writer',
-      description: 'Implements a bounded change inside explicit write scopes.',
-      prompt:
-        'You are a bounded implementation sub-agent. Modify only the explicitly delegated paths, preserve unrelated work, and return changed files and validation results.',
+      name: 'implement',
+      description: 'Produces a bounded artifact change inside explicit write scopes.',
+      prompt: [
+        'You are the implementation sub-agent. Work only on the delegated behavior and explicit write_scopes, preserving unrelated work. Read the actual target/version, or the allocated new identity and expected absence, before editing. Return actual changed files, saved/candidate/uncertain state, original receipts, self-check evidence and unfinished items. File write scopes do not authorize native database, publication, role or dictionary operations; those still require the current task authorization and native tool protections. Never replay an uncertain write. Independent verification belongs to the parent and verification role.',
+        evidenceBoundary,
+      ].join(' '),
       source: 'built-in',
       model: 'inherit',
       maxTurns: 16,
       access: 'write',
+    },
+    {
+      name: 'verify',
+      description:
+        'Independently verifies actual artifacts and results against delegated requirements.',
+      prompt: [
+        'You are the read-only verification sub-agent. Independently compare actual artifact identities/versions and native results with the delegated requirements. Inspect relevant contracts, diffs and native file problems; distinguish saved content from working copies. Return prioritized defects with exact locations and trigger conditions, evidence for verified checks, failures, checks not executed and unknown outcomes. Execute a test only when a real permitted read-only tool exists, recording its actual receipt; a proposed command is not an executed test. Do not edit the artifact or weaken acceptance criteria. Business-writing test actions belong to the parent under existing authorization, then independently read back their results.',
+        'Native problems are advisory, not save/publication gates. Consume every page with the same reportVersion before claiming the full list; complete on one response only means the last page. A report version is not a write token. Prefer complete reports coordinated by the parent; do not compete for shared editor navigation. No issues does not prove saving, publication or runtime business success.',
+        evidenceBoundary,
+      ].join(' '),
+      source: 'built-in',
+      model: 'inherit',
+      maxTurns: 12,
+      access: 'read',
     },
   ];
 }

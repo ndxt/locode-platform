@@ -1,6 +1,80 @@
 import type { LocodeApiReviewedMetadata } from './types.js';
+import Ajv from 'ajv';
 import { truncateGatewayApiDescription } from '@shenbi/schema';
 import { isRecord, parseOptionalJsonObject } from './utils.js';
+import type { LocodeBackendClient } from './client.js';
+
+/** The native HTTP task types; other triggers do not declare an HTTP method. */
+export function gatewayMethodFromTaskType(
+  value: unknown,
+): 'GET' | 'POST' | 'PUT' | 'DELETE' | null {
+  switch (typeof value === 'string' ? value.toUpperCase() : undefined) {
+    case 'G':
+      return 'GET';
+    case 'P':
+      return 'POST';
+    case 'U':
+      return 'PUT';
+    case 'D':
+      return 'DELETE';
+    default:
+      return null;
+  }
+}
+
+/** Reads one chosen native definition, without contract inference or input validation. */
+export async function readNativeApiDefinition(
+  client: LocodeBackendClient,
+  fileId: string,
+  mode: 'draft' | 'published',
+  applicationId?: string,
+): Promise<Record<string, unknown>> {
+  const definition = await client.request<unknown>(
+    `/dde/info/${mode}/${encodeURIComponent(fileId)}`,
+    applicationId ? { resourceScope: { applicationId, kind: 'resource' } } : {},
+  );
+  if (!isRecord(definition) || Object.keys(definition).length === 0)
+    throw Object.assign(new Error('Selected native API definition is unavailable.'), {
+      failureKind: 'protocol',
+    });
+  if (
+    definition.optApiId !== fileId ||
+    typeof definition.applicationId !== 'string' ||
+    !definition.applicationId ||
+    (applicationId !== undefined && definition.applicationId !== applicationId)
+  )
+    throw Object.assign(
+      new Error('Native API identity or application differs from the requested API.'),
+      { failureKind: 'protocol' },
+    );
+  return definition;
+}
+
+const nonblankText = { type: 'string', minLength: 1, pattern: '\\S' };
+
+/** Shared by model-facing work orders, metadata saves and native descriptor validation. */
+export const LOCODE_API_PARAMETER_DESCRIPTOR_SCHEMA = {
+  type: 'object',
+  properties: {
+    paramName: nonblankText,
+    paramIn: { type: 'string', enum: ['query', 'path', 'cookie', 'header'] },
+  },
+  required: ['paramName'],
+  additionalProperties: true,
+};
+
+export const LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA = {
+  type: 'object',
+  properties: { statusCode: nonblankText },
+  required: ['statusCode'],
+  additionalProperties: true,
+};
+
+const descriptorValidator = new Ajv({ allErrors: true, strict: false });
+const validateDescriptors = {
+  params: descriptorValidator.compile(LOCODE_API_PARAMETER_DESCRIPTOR_SCHEMA),
+  responses: descriptorValidator.compile(LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA),
+};
 
 const extKeys = ['params', 'requestBody', 'responses'] as const;
 const textKeys = ['optDesc', 'fakeData'] as const;
@@ -32,20 +106,13 @@ export function readReviewedApiMetadata(value: unknown): LocodeApiReviewedMetada
       throw new Error(`reviewedMetadata.${key} must be a string; use an empty string to clear it.`);
     }
   }
-  for (const param of (value.params ?? []) as Array<Record<string, unknown>>) {
-    if (typeof param.paramName !== 'string' || !param.paramName.trim()) {
-      throw new Error('Each reviewedMetadata.params item requires paramName.');
-    }
-    if (
-      param.paramIn !== undefined &&
-      !['query', 'path', 'cookie', 'header'].includes(String(param.paramIn))
-    ) {
-      throw new Error('reviewedMetadata.params.paramIn must be query, path, cookie, or header.');
-    }
-  }
-  for (const response of (value.responses ?? []) as Array<Record<string, unknown>>) {
-    if (typeof response.statusCode !== 'string' || !response.statusCode.trim()) {
-      throw new Error('Each reviewedMetadata.responses item requires a string statusCode.');
+  for (const key of ['params', 'responses'] as const) {
+    const validate = validateDescriptors[key];
+    for (const descriptor of (value[key] ?? []) as Array<Record<string, unknown>>) {
+      if (!validate(descriptor))
+        throw new Error(
+          `Invalid reviewedMetadata.${key} descriptor: ${descriptorValidator.errorsText(validate.errors)}.`,
+        );
     }
   }
   return {

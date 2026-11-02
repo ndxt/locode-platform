@@ -1,4 +1,4 @@
-import { validatePageStaticDocument, type PageSchema } from '@shenbi/schema';
+import { validateDocument, type PageSchema } from '@shenbi/schema';
 
 const equal = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
@@ -81,6 +81,6 @@ export function reconcileOntologyPageDraft(
     return structuredClone(edited);
   }
   const page = merge(base, current, generated, '') as PageSchema;
-  const validation = validatePageStaticDocument(page);
-  return { page, conflicts, validation, ready: conflicts.length === 0 && validation.ok };
+  const validation = validateDocument({ kind: 'page', content: page });
+  return { page, conflicts, validation, ready: conflicts.length === 0 };
 }

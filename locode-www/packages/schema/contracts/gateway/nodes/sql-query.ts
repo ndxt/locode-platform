@@ -52,7 +52,7 @@ export const sqlQueryProps: ContractProps = [
   propEntry(
     'queryParams',
     mapTableProp(
-      'SQL 查询参数 Map。key 包含条件/片段源参数和直接绑定参数，例如 userName/status/pageNo/pageSize；value/template 可从 __request_params 映射。预处理别名 userNameLike 由翻译生成，不再配置同名值，避免最终合并冲突。仅配置别名会使读取源 key 的条件失效。分页 SQL 当前需显式提供 pageNo/pageSize。',
+      'SQL 查询参数 Map。key 包含条件/片段源参数和直接绑定参数，例如 userName/status/pageNo/pageSize；value/template 可从 __request_params 映射。预处理别名 userNameLike 由翻译生成，不再配置同名值，避免最终合并冲突。仅配置别名会使读取源 key 的条件失效。分页可在此提供 pageNo/pageSize，也可用同名顶层配置，无需重复；顶层非 null 值覆盖此 Map 的同名值。',
       '参数名',
       '参数表达式',
     ),
@@ -110,8 +110,7 @@ export const sqlQueryProps: ContractProps = [
       setter: typedValueSetter({
         valueKinds: ['constant', 'template'],
       }),
-      description:
-        '页码，默认1；当前 SQL query 后台分页读取最终参数 Map，生成配置时也要写 queryParams.pageNo',
+      description: '页码，默认1；非 null 顶层配置会覆盖 queryParams.pageNo，无需两处重复配置',
     }),
   ),
   propEntry(
@@ -129,7 +128,7 @@ export const sqlQueryProps: ContractProps = [
         valueKinds: ['constant', 'template', 'variable'],
       }),
       description:
-        '每页数量，默认20；当前 SQL query 后台分页读取最终参数 Map，生成配置时也要写 queryParams.pageSize',
+        '每页数量，默认20；非 null 顶层配置会覆盖 queryParams.pageSize，无需两处重复配置',
     }),
   ),
   propEntry(
@@ -175,11 +174,12 @@ export const sqlQueryContract: GatewayNodeContract = {
   category: 'gateway-database',
   icon: 'Database',
   color: '#f59e0b',
-  description: '执行 SQL 查询语句',
+  description:
+    '执行 SQL 查询；默认数组结果直接保存到当前节点 ID 的数据集，typed variable 的 value 使用节点 ID（如 node_sql），不要追加 .rows；rows 只是连线输出端口，不是结果属性。firstRowAsObject 为对象，分页信息模式为 {objList,pageDesc}，离线模式为文件数据',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: sqlQueryProps,
   ports: {
     inputs: [{ id: 'params', label: '查询参数', dataType: 'object' }],
-    outputs: [{ id: 'rows', label: '结果集', dataType: 'array' }],
+    outputs: [{ id: 'rows', label: '结果集', dataType: 'any' }],
   },
 };

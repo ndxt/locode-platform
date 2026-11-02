@@ -1,5 +1,6 @@
 package net.locode.platform.workflow.controller;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
@@ -9,9 +10,11 @@ import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.service.ProjectWriteTargetResolver;
+import net.locode.platform.framework.common.ArtifactIdentity;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
@@ -21,6 +24,7 @@ import net.locode.platform.workflow.po.FlowRoleDefine;
 import net.locode.platform.workflow.po.FlowStageDefine;
 import net.locode.platform.workflow.po.FlowVariableDefine;
 import net.locode.platform.workflow.service.FlowModuleManager;
+import net.locode.platform.workflow.service.FlowModuleContextManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +39,87 @@ import java.util.List;
 public class FlowModuleController extends BaseController {
     @Autowired private ProjectWriteGateManager projectWriteGateManager;
     @Autowired private ProjectWriteTargetResolver projectWriteTargetResolver;
+    @Autowired private FlowModuleContextManager flowModuleContextManager;
+
+    @Operation(summary = "读取原生流程模块有效上下文与内容指纹")
+    @GetMapping("/context/{moduleId}")
+    @WrapUpResponseBody
+    public JSONObject readModuleContext(@PathVariable String moduleId, @RequestParam String applicationId,
+                                        HttpServletRequest request) {
+        String targetModuleId = ArtifactIdentity.normalize(moduleId);
+        String targetApplicationId = ArtifactIdentity.normalize(applicationId);
+        assertContextScope(targetModuleId, targetApplicationId, request, false);
+        return flowModuleContextManager.readModuleContext(targetModuleId);
+    }
+
+    @Operation(summary = "预览或增改选定流程模块上下文条目")
+    @PostMapping("/context/{moduleId}")
+    @WrapUpResponseBody
+    @Transactional
+    public JSONObject updateModuleContext(@PathVariable String moduleId, @RequestParam String applicationId,
+                                          @RequestBody JSONObject input, HttpServletRequest request) {
+        String targetModuleId = ArtifactIdentity.normalize(moduleId);
+        String targetApplicationId = ArtifactIdentity.normalize(applicationId);
+        if (!Boolean.TRUE.equals(input.getBoolean("confirmWrite"))) {
+            assertContextScope(targetModuleId, targetApplicationId, request, true);
+            return flowModuleContextManager.updateModuleContext(targetModuleId, input, SessionDataUtils.assertGetSessionUser(request).getUserCode());
+        }
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        return projectWriteGateManager.execute(targetApplicationId, ProjectWriteTargetResolver.expectedGeneration(request),
+            user, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+                assertContextScope(targetModuleId, targetApplicationId, request, true);
+                return flowModuleContextManager.updateModuleContext(targetModuleId, input, user.getUserCode());
+            });
+    }
+
+    @Operation(summary = "读取原生流程角色类别、租户职务岗位与机构任职候选")
+    @GetMapping("/assignment-context/{moduleId}")
+    @WrapUpResponseBody
+    public JSONObject readAssignmentContext(@PathVariable String moduleId, @RequestParam String applicationId,
+                                             @RequestParam(required = false) String unitCode,
+                                             @RequestParam(required = false) String roleType,
+                                             @RequestParam(required = false) String roleCode,
+                                             HttpServletRequest request) {
+        String targetModuleId = ArtifactIdentity.normalize(moduleId);
+        String targetApplicationId = ArtifactIdentity.normalize(applicationId);
+        assertContextScope(targetModuleId, targetApplicationId, request, false);
+        return flowModuleContextManager.readAssignmentContext(targetModuleId, unitCode, roleType, roleCode);
+    }
+
+    @Operation(summary = "预览或增改当前租户固定职务岗位字典的用户条目")
+    @PostMapping("/organization-dictionary/{moduleId}")
+    @WrapUpResponseBody
+    @Transactional
+    public JSONObject updateOrganizationDictionary(@PathVariable String moduleId, @RequestParam String applicationId,
+                                                    @RequestBody JSONObject input, HttpServletRequest request) {
+        String targetModuleId = ArtifactIdentity.normalize(moduleId);
+        String targetApplicationId = ArtifactIdentity.normalize(applicationId);
+        if (!Boolean.TRUE.equals(input.getBoolean("confirmWrite"))) {
+            assertOrganizationDictionaryScope(targetModuleId, targetApplicationId, request);
+            return flowModuleContextManager.updateOrganizationDictionary(targetModuleId, input);
+        }
+        return projectWriteGateManager.executeResourceConfiguration(targetApplicationId,
+            ProjectWriteTargetResolver.expectedGeneration(request), SessionDataUtils.assertGetSessionUser(request), () -> {
+                assertOrganizationDictionaryScope(targetModuleId, targetApplicationId, request);
+                return flowModuleContextManager.updateOrganizationDictionary(targetModuleId, input);
+            });
+    }
+
+    private void assertOrganizationDictionaryScope(String moduleId, String applicationId, HttpServletRequest request) {
+        assertContextScope(moduleId, applicationId, request, false);
+        var application = FlowOptAuthUtil.assertApplication(applicationManager, applicationId, request, false);
+        SecurityMetadata.assertResourceAdmin(application.getTopUnit(), SessionDataUtils.assertGetSessionUser(request).getUserCode());
+        projectWriteTargetResolver.assertResourceScope(applicationId, "module", moduleId, request);
+    }
+
+    private void assertContextScope(String moduleId, String applicationId, HttpServletRequest request, boolean write) {
+        var module = FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, write);
+        if (!module.getApplicationId().equals(applicationId)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.flow_context_invalid", "applicationId"));
+        }
+        if (write) projectWriteTargetResolver.assertResourceScope(applicationId, "module", moduleId, request);
+    }
 
 
     @Autowired

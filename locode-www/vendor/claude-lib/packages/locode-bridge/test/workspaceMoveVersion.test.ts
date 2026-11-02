@@ -14,7 +14,7 @@ function fixture() {
     id: 'file',
     name: 'source',
     type: 'file',
-    fileType: 'api',
+    docType: 'api',
     parentId: null,
     path: '/source.api.json',
     createdAt: 1,

@@ -1,6 +1,8 @@
 # 业务操作日志约定
 
-## 一、现有机制分析
+本文说明当前日志切面、字段来源、命名及记录方式。历史缺口分析和整改清单保存在[日志评审记录](../process/business-logs-review.md)。源码入口为[RecordOperationLogAspect](../../../locode-platform-core/src/main/java/net/locode/platform/framework/logbook/RecordOperationLogAspect.java)。
+
+## 一、字段填充与模板
 
 ### 1.1 @RecordOperationLog 切面行为
 
@@ -10,48 +12,21 @@
 |---|---|---|
 | userCode | Session 中的 UserInfo | 自动获取 |
 | loginIp | request.getRemoteHost() + WebOptUtils.getRequestAddr() | 自动获取 |
-| applicationId | request.getParameter("applicationId") | 需要请求参数中有 |
+| applicationId | `ConstValueRepo.LOCODE_APPLICATION_ID` | 注解切面记录平台操作；目标业务应用可放内容、tag，业务运行日志按真实上下文显式填写 |
 | moduleId | 注解 module() → request.getParameter("moduleId") → Controller 字段 moduleId → "UNKNOWN" | 优先用注解指定 |
 | optMethod | 注解 method() → Java 方法名 | 不指定则用方法名 |
 | optContent | 注解 content() 模板替换 | 变量来自方法参数 + 请求参数 + loginUser |
 | optTag | 注解 tag() 模板替换 | 同上 |
 | newValue | 方法参数 JSON（或注解 newValue 模板） | 默认记录所有方法参数 |
 | oldValue | 注解 oldValue 模板 或 returnValueAsOld | 需要显式配置 |
-| **topUnit** | **未填充（代码被注释）** | **⚠️ 需要修复** |
-| **unitCode** | **未填充（代码被注释）** | **⚠️ 需要修复** |
-| **correlationId** | **未填充（代码被注释）** | 可选 |
+| topUnit | `resolveTopUnit`：注解表达式 → 参数 map 的 `topUnit` → `missing_topUnit` | 注解支持 `system` 常量和嵌套属性表达式 |
+| unitCode / correlationId | 当前注解切面不自动填充 | 需要时由具备真实上下文的业务日志入口显式提供 |
 
-### 1.2 切面需要修复的问题
+### 1.2 租户与模块上下文
 
-`RecordOperationLogAspect.java` 第 165-174 行，`topUnit` 的设置被注释掉了：
+`topUnit` 已由 `resolveTopUnit` 填充。`topUnit="system"` 使用平台管理租户；其他注解值按方法/请求参数 map 的表达式解析，例如 `applicationInfo.topUnit`。未指定或表达式没有值时读取 map 的 `topUnit`；仍缺失时记录 `missing_topUnit`，它是上下文缺失的诊断标记，不是真实租户。接口作者必须提供实际授权上下文，不能把参数可见等同于已经完成租户授权。
 
-```java
-OperationLogCenter.log(
-    OperationLog.create().level(logLevel)
-        .user(userInfo==null? loginIp : userInfo.getUserCode())
-        //.unit(WebOptUtils.getCurrentUnitCode(request))    // ← 被注释
-        //.topUnit(WebOptUtils.getCurrentTopUnit(request))  // ← 被注释
-        //.correlation(WebOptUtils.getCorrelationId(request))
-        .module(moduleId).tag(optTag).method(optMethod)
-        .application(applicationId)
-        .content(optContent).newObject(newValue)
-        .oldObject(oldValue).loginIp(loginIp));
-```
-
-**修复方案**：从请求参数中获取 topUnit（大部分 Controller 方法都有 topUnit 参数）：
-
-```java
-String topUnit = request.getParameter("topUnit");
-// ...
-OperationLogCenter.log(
-    OperationLog.create().level(logLevel)
-        .user(userInfo==null? loginIp : userInfo.getUserCode())
-        .topUnit(topUnit)
-        .module(moduleId).tag(optTag).method(optMethod)
-        .application(applicationId)
-        .content(optContent).newObject(newValue)
-        .oldObject(oldValue).loginIp(loginIp));
-```
+模块名依次取注解 `module()`、请求参数 `moduleId`、Controller 字段，最终默认 `UNKNOWN`。显式填写可避免同一接口因调用参数而被归入不同模块。日志切面不从数据库补查目标对象；需要真实业务上下文或前后差异时使用编程日志。
 
 ### 1.3 模板变量解析机制
 
@@ -107,7 +82,7 @@ OperationLogCenter.log(
 | `calendar` | 工作日历 | CalendarController |
 | `helpDoc` | 帮助文档 | HelpDocController |
 
-**注意**：现有代码中 `uploadFile` 和 `downloadFile` 作为 moduleId 不规范（包含了动作），应统一为 `file`。
+文件上传/下载使用 `moduleId=file`，对应方法为 `upload`、`download`；工作流预警使用 `workflow / warning`。模块表示领域，方法表示动作。
 
 ## 三、optMethod 规范
 
@@ -161,15 +136,9 @@ OperationLogCenter.log(
 | im | `addMember` | 添加群成员 |
 | im | `removeMember` | 移除群成员 |
 
-### 3.3 与现有代码的兼容
+### 3.3 命名一致性
 
-现有工作流模块已使用 camelCase（updateFlowState、updateNodeState 等），新增日志保持一致。
-
-需要修正的历史值：
-- `"上传"` → `"upload"`
-- `"下载"` → `"download"`
-- `"uploadFile"` 作为 moduleId → `"file"`
-- `"downloadFile"` 作为 moduleId → `"file"`
+新增日志沿用 camelCase 领域和方法标识，例如 `workflow / updateFlowState`。中文用于可读正文，不用作 `optMethod`；新增操作同步调用方与查询筛选，不为旧拼写新增日志别名。
 
 ## 四、optContent 规范
 
@@ -359,35 +328,6 @@ public void submitNode(FlowInstance flowInst, NodeInstance nodeInst, ...) {
   └─ 否 → ❌ 使用 OperationLogCenter.log()
 ```
 
-## 六、前置修复项
+## 六、维护与核对
 
-在大规模添加日志之前，需要先修复切面中 topUnit 缺失的问题：
-
-**文件**：`locode-platform-core/src/main/java/net/locode/platform/framework/logbook/RecordOperationLogAspect.java`
-
-**修改内容**：在 `writeOperationLog` 方法中，从请求参数获取 topUnit 并设置到 OperationLog：
-
-```java
-String topUnit = request.getParameter("topUnit");
-// 如果请求参数中没有，尝试从方法参数 map 中获取
-if(StringUtils.isBlank(topUnit)){
-    topUnit = StringBaseOpt.castObjectToString(map.get("topUnit"));
-}
-
-OperationLogCenter.log(
-    OperationLog.create().level(logLevel)
-        .user(userInfo==null? loginIp : userInfo.getUserCode())
-        .topUnit(topUnit)
-        .module(moduleId).tag(optTag).method(optMethod)
-        .application(applicationId)
-        .content(optContent).newObject(newValue)
-        .oldObject(oldValue).loginIp(loginIp));
-```
-
-## 七、现有日志修正清单
-
-| 位置 | 当前值 | 修正为 | 说明 |
-|---|---|---|---|
-| UploadController | module="uploadFile", method="上传" | module="file", method="upload" | 统一命名 |
-| FileManagerImpl | module="downloadFile", method="下载" | module="file", method="download" | 统一命名 |
-| FlowTimedTaskImpl | module="WF_WARNING" | module="workflow" | 统一大小写 |
+修改日志时核对真实租户、平台/业务应用、模块、方法、操作者及对象标识；检查成功和异常分支是否各写一次，避免注解与编程日志重复。批量和异步操作使用各自真实上下文，不依赖不存在的 HTTP 参数。切面字段行为以源码及相应用例为准，阶段修复和执行结果另写 `process/`。

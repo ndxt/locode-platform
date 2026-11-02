@@ -88,7 +88,7 @@ for (const kind of ['draft catalog', 'selected columns'] as const) {
         } else if (kind === 'selected columns' && path.endsWith('/res/meta/tables/db'))
           data = [{ tableId: 'm0', tableName: 'TABLE_0' }];
         else if (path.endsWith('/res/meta/table/m0'))
-          data = { tableId: 'm0', tableName: 'TABLE_0' };
+          data = { tableId: 'm0', tableName: 'TABLE_0', relations: null, parents: null };
         return Response.json({ code: 0, data });
       },
     });

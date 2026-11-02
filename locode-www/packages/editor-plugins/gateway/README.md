@@ -20,7 +20,8 @@
   - `gateway-context.ts`
   - `components/GatewayContextPanel.tsx`
 - Gateway 诊断：
-  - `gateway-diagnostics.ts`
+  - 唯一规则来自 `packages/schema/validation/gateway.ts`，宿主检查当前正文并保存一份报告。
+  - 画布、属性和问题列表只消费同一报告；整份文件问题集中在 Console 展示，属性仅在对应输入框下显示字段错误，不重复汇总。节点与大纲保留问题角标，数据上下文不汇总问题；所有问题不阻断保存、发布。
 
 ## 文档 Schema 边界
 
@@ -37,6 +38,8 @@ Gateway 持久化文档的稳定形态在 `types.ts` 中定义。接口参数继
 
 读取及再次保存已有草稿时，`meta.requestBodyType` 保留缺省状态，不自动补 `obj`；后端显式值优先于文档中的显式值。新建文档仍可通过 `getGatewayDefaultMeta()` 初始化默认值。这样 VFS 回填与 MCP 独立回读不会因可选字段默认值产生虚假差异，真实值差异仍需核验。
 
+本地创建、保存、草稿摘要和后台编码共用 `applyGatewayMetaToDocument`，使已保存正文与原生 `schemaProps.gatewayEditorDocument` 一致。编辑器按原子保存返回的实际正文确认基线；Agent 返回同一实际正文的内容指纹。问题报告仍检查当前编辑器正文，`source:saved` 本身不证明后台同步完成。
+
 ## 上下文 Schema
 
 Gateway 接口上下文使用 `@shenbi/schema` 的 `ContextValueSchema`，和页面参数、State、Method IO 共用同一套类型语言。
@@ -52,7 +55,7 @@ Gateway 接口上下文使用 `@shenbi/schema` 的 `ContextValueSchema`，和页
 - Query 节点按 `tableId` 读取元数据表 schema。
 - `queryType=list` 输出 `array<object>`，其他查询输出 `object`。
 - End 节点返回 schema 从 `returnData` 引用解析。
-- 解析失败时降级为 `any` 或宽松 `object`，诊断继续给出引用来源问题。
+- 解析失败时使用 `any` 或宽松 `object` 展示编辑上下文；不据此推断配置错误或执行跨文件诊断。
 
 ## 元数据表 Schema 命令
 
@@ -70,7 +73,7 @@ locode.database.getMetadataTableSchema
 2. 新增上下文字段时优先复用 `ContextValueSchema`，不要在 Gateway 内部定义平行 schema 类型。
 3. 新增宿主能力优先走 `PluginContext.commands`，不要绕过插件协议直接依赖 shell 实现。
 4. 修改 `.api.json` 持久化结构时，同步检查 `gateway-document.ts`、`GatewayEditor.tsx` 和相关测试。
-5. 节点属性显隐、默认值和字段依赖优先写到 `packages/schema/contracts/gateway/` 对应领域文件，Gateway 面板只保留保存兼容和历史数据兜底。
+5. 节点属性显隐、默认值和字段依赖写到 `packages/schema/contracts/gateway/` 对应领域文件；必填检查来自共享校验，面板不另写规则。
 
 ## API 节点属性入口
 
@@ -83,8 +86,8 @@ API/Gateway 节点属性规范见 [`document/frontend/Description/setter-conditi
 - `packages/schema/contracts/gateway/fixtures/nodeCallParams/*.json`
 - `src/components/GatewayConfigPanel.tsx`
 - `src/components/GatewayConfigPanel.test.tsx`
-- `src/gateway-diagnostics.ts`
-- `src/gateway-diagnostics.test.ts`
+- `packages/schema/validation/gateway.ts`
+- `packages/schema/validation/gateway.test.ts`
 
 ## 参考
 
@@ -104,6 +107,13 @@ API/Gateway 节点属性规范见 [`document/frontend/Description/setter-conditi
 
 查询节点元数据只依赖 nodeId/tableId 关系、文档和命令上下文。同一表在一轮加载中合并请求，过期结果被忽略；坐标、尺寸和选中状态更新不触发查询。连线纯选中只更新画布，真实连线修改才提交文档；拖动仍使用交互批次维护撤销。
 
+保存请求只将当前正文交给宿主；收到 `onDidSave` 的实际保存正文后才确认历史基线。
+失败的保存保留未保存状态，晚到的成功通知不清除其后产生的新编辑。正文比较复用
+`sameFileContent`，不因克隆对象或属性顺序变化误判。选择服务器内容、撤销或替换正文时，
+同时丢弃画布尚未提交的拖动队列，迟到的视口/拖动结束事件不能回写旧图。
+切走期间保存完成时，返回页签以宿主的已保存状态初始化基线；正文一致时继续保留原撤销历史，
+旧缓存不能把已保存文件重新标为未保存。
+
 自动布局按钮使用分区布局图标，鼠标悬停展开横向、纵向布局菜单；移入菜单可继续选择，移出后关闭。单击按钮按当前方向布局，不再通过右键或长按展开菜单。画布保留适应画布及其自动居中效果，不提供独立的居中画布功能。
 
 ## 接口归属模块
@@ -114,7 +124,7 @@ API/Gateway 节点属性规范见 [`document/frontend/Description/setter-conditi
 
 `GatewayDocumentMeta.moduleId` 表示接口在权限设置中的业务模块归属。配置面板通过 PluginContext backend 读取当前应用模块；空值由后端解析为通用模块。后端草稿的 moduleId 回填此字段，文件目录调整不改变模块归属。
 
-归属模块选项排除当前应用的 `_db`、`_files`、`_flow` 内部存储容器，保留真实业务模块原键；存在多个实际通用模块时仍报告歧义，加载选项不会改写接口归属。大纲定位及画布平移、缩放保留当前节点属性，点击画布空白处返回接口配置。
+归属模块选项使用后台返回且属于当前应用的真实模块；存在多个通用模块时报告歧义，加载选项不会改写接口归属。大纲定位及画布平移、缩放保留当前节点属性，点击画布空白处返回接口配置。
 
 创建流程节点通过 `locode.flow.listGatewayFlowOptions` 传入当前文档的 `moduleId` 和 `fileId`，按接口所属模块加载流程选项；模块为空时，宿主读取当前应用真实的通用模块身份。`flowCode` 的常量模式使用下拉选项，模板和变量模式保留动态配置，不查询固定选项。模块切换重新加载列表，不自动改写已有流程编码。
 

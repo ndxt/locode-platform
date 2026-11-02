@@ -36,7 +36,7 @@ describe('runtime feedback context', () => {
         rawValue: 'page-a',
         remoteId: 'page-a',
         runtimeId: 'page-a',
-        fileType: 'page',
+        docType: 'page',
         fileName: '订单列表',
       }),
     ]);

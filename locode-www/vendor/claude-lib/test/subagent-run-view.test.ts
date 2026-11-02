@@ -47,7 +47,7 @@ function runRecord(overrides: Partial<WebSubagentRunRecord>): WebSubagentRunReco
     agentId: 'agent-1',
     displayName: 'Curie',
     colorIndex: 0,
-    role: 'writer',
+    role: 'implement',
     description: 'Generate an API',
     access: 'write',
     writeScopes: ['/workspace/api.json'],

@@ -1,10 +1,10 @@
+import { validateDocument } from '@shenbi/schema';
 import { resourceWriteStateResponse, withResourceWriteState } from './resourceWriteState.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_TOOLS,
-  LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
   LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
   LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME,
@@ -28,6 +28,7 @@ import {
   LOCODE_FILE_SEARCH_TOOL_NAME,
   LOCODE_FILE_TREE_LIST_TOOL_NAME,
   LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
+  LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME,
   LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
   LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
@@ -46,6 +47,31 @@ import {
   executeLocodeArtifactTool,
 } from '../src/index.js';
 import { LocodeDatabaseService } from '../src/databaseService.js';
+import { createApiWriterPilotWorkOrder } from '../../../test/fixtures/locode-api-writer-pilot.js';
+
+test('unknown and retired tools cannot dispatch native operations', async () => {
+  let nativeCalls = 0;
+  const service = new LocodeArtifactService({
+    applicationId: 'app-test',
+    client: new LocodeBackendClient({
+      baseUrl: 'https://native-unavailable.invalid',
+      fetchImpl: async () => {
+        nativeCalls++;
+        throw new Error('Unknown tools must not access native data');
+      },
+    }),
+  });
+  const { moduleId, target, request, contract } = createApiWriterPilotWorkOrder();
+  const input = {
+    moduleId,
+    target: { fileId: target.fileId, name: target.name },
+    request,
+    contract,
+  };
+  for (const name of ['unregistered_backend_action', 'mcp__locode_api__skeleton'])
+    await assert.rejects(executeLocodeArtifactTool(service, name, input), /Unknown Locode tool/);
+  assert.equal(nativeCalls, 0);
+});
 
 test('database publish tools distinguish draft table IDs from metadata table IDs', () => {
   for (const name of [
@@ -76,8 +102,8 @@ function readCommitOperations(value: unknown): Array<Record<string, unknown>> {
   return readRecords(readRecord(value).operations);
 }
 
-function readCommitDraft(value: unknown, fileType: string): Record<string, unknown> {
-  const operation = readCommitOperations(value).find((item) => item.fileType === fileType);
+function readCommitDraft(value: unknown, docType: string): Record<string, unknown> {
+  const operation = readCommitOperations(value).find((item) => item.docType === docType);
   assert.ok(operation);
   return readRecord(operation.draft);
 }
@@ -245,6 +271,7 @@ test('Locode MCP tool list includes menu management tools', () => {
       LOCODE_RESEARCH_FETCH_TOOL_NAME,
       LOCODE_RESEARCH_SEARCH_TOOL_NAME,
       LOCODE_RESEARCH_READ_TOOL_NAME,
+      LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME,
       LOCODE_MODULE_CREATE_TOOL_NAME,
       LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME,
       LOCODE_DICTIONARY_LIST_TOOL_NAME,
@@ -252,7 +279,6 @@ test('Locode MCP tool list includes menu management tools', () => {
       LOCODE_DICTIONARY_CREATE_TOOL_NAME,
       LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
       LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
-      LOCODE_API_SKELETON_TOOL_NAME,
       'mcp__locode_flow__verify_approval',
       LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,
       LOCODE_PERMISSION_STAGE_TOOL_NAME,
@@ -269,6 +295,7 @@ test('all application-scoped MCP tools expose applicationId', () => {
     'id_generate',
     'ontology_schema',
     'flow_layout',
+    LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME,
   ]);
 
   for (const tool of LOCODE_ARTIFACT_TOOLS) {
@@ -282,6 +309,16 @@ test('all application-scoped MCP tools expose applicationId', () => {
 
 test('Locode database tools list resources, read metadata context, and sample rows', async () => {
   const requests: Array<{ method: string; pathname: string; search: string }> = [];
+  const relation = {
+    relationId: 'rel-cert-owner',
+    relationName: 'fk_cert_apply_owner',
+    relationComment: '证书申请所属持有人',
+    parentTableId: 'table2',
+    parentTableName: 'CERT_OWNER',
+    childTableId: 'table1',
+    childTableName: 'CERT_APPLY',
+    relationDetail: { OWNER_ID: 'OWNER_ID' },
+  };
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
     const method = init?.method ?? 'GET';
@@ -332,25 +369,20 @@ test('Locode database tools list resources, read metadata context, and sample ro
       return jsonResponse({
         code: 0,
         data: {
-          objList: [
-            {
-              relationId: 'rel-cert-owner',
-              relationName: 'fk_cert_apply_owner',
-              relationComment: '证书申请所属持有人',
-              parentTableId: 'table2',
-              parentTableName: 'CERT_OWNER',
-              childTableId: 'table1',
-              childTableName: 'CERT_APPLY',
-              relationDetail: { OWNER_ID: 'OWNER_ID' },
-            },
-          ],
+          objList: [relation],
         },
       });
     }
     if (parsed.pathname.endsWith('/res/meta/table/table1')) {
       return jsonResponse({
         code: 0,
-        data: { tableId: 'table1', tableName: 'CERT_APPLY', tableLabelName: '证书申请' },
+        data: {
+          tableId: 'table1',
+          tableName: 'CERT_APPLY',
+          tableLabelName: '证书申请',
+          relations: null,
+          parents: [relation],
+        },
       });
     }
     if (parsed.pathname.endsWith('/res/meta/columns/table1')) {
@@ -428,12 +460,12 @@ test('Locode database tools list resources, read metadata context, and sample ro
   assert.equal(context.tableContext?.columns[0]?.propertyName, 'certNo');
   assert.deepEqual(context.issues, []);
   assert.equal(
-    requests.some(
-      (request) =>
-        request.pathname.endsWith('/res/meta/relations/table1') &&
-        request.search.includes('pageSize=-1'),
-    ),
+    requests.some((request) => request.pathname.endsWith('/res/meta/table/table1')),
     true,
+  );
+  assert.equal(
+    requests.some((request) => request.pathname.includes('/res/meta/relations/')),
+    false,
   );
 
   const rows = (await executeLocodeArtifactTool(service, LOCODE_DB_READ_TABLE_DATA_TOOL_NAME, {
@@ -808,21 +840,8 @@ test('dictionary tools and metadata-column updates preview, gate, merge, write, 
   const skillProvider = {
     list: () => [],
     read: () => '',
-    readSkills: new Set<string>(),
-    nativeSkillsReady: () => false,
     bundleVersion: () => '1.1.0',
   };
-  const blocked = (await executeLocodeArtifactTool(
-    service,
-    LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
-    { ...input, confirmWrite: true },
-    skillProvider,
-  )) as { ok?: boolean; issues?: Array<{ requiredSkills?: string[] }> };
-  assert.equal(blocked.ok, false);
-  assert.deepEqual(blocked.issues?.[0]?.requiredSkills, ['locode', 'locode-db']);
-
-  skillProvider.readSkills.add('locode');
-  skillProvider.readSkills.add('locode-db');
   const written = (await executeLocodeArtifactTool(
     service,
     LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
@@ -979,7 +998,6 @@ test('dictionary create/update preview, associate, retry safely, preserve entrie
   const skillProvider = {
     list: () => [],
     read: () => '',
-    readSkills: new Set(['locode']),
   };
   const createInput = {
     catalogCode: 'ATT_TYPE',
@@ -1023,13 +1041,6 @@ test('dictionary create/update preview, associate, retry safely, preserve entrie
     ),
     false,
   );
-
-  const blocked = (await executeLocodeArtifactTool(service, LOCODE_DICTIONARY_CREATE_TOOL_NAME, {
-    ...createInput,
-    confirmWrite: true,
-  })) as { ok?: boolean; issues?: Array<{ requiredSkills?: string[] }> };
-  assert.equal(blocked.ok, false);
-  assert.deepEqual(blocked.issues?.[0]?.requiredSkills, ['locode']);
 
   const written = (await executeLocodeArtifactTool(
     service,
@@ -1282,6 +1293,15 @@ test('Locode database data tools preview, write, and seed metadata-backed table 
     search: string;
     body?: unknown;
   }> = [];
+  const relation = {
+    relationId: 'rel-cert-owner',
+    relationName: 'fk_cert_apply_owner',
+    parentTableId: 'table2',
+    parentTableName: 'CERT_OWNER',
+    childTableId: 'table1',
+    childTableName: 'CERT_APPLY',
+    relationDetail: { OWNER_ID: 'OWNER_ID' },
+  };
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
     const method = init?.method ?? 'GET';
@@ -1321,30 +1341,32 @@ test('Locode database data tools preview, write, and seed metadata-backed table 
       return jsonResponse({
         code: 0,
         data: {
-          objList: [
-            {
-              relationId: 'rel-cert-owner',
-              relationName: 'fk_cert_apply_owner',
-              parentTableId: 'table2',
-              parentTableName: 'CERT_OWNER',
-              childTableId: 'table1',
-              childTableName: 'CERT_APPLY',
-              relationDetail: { OWNER_ID: 'OWNER_ID' },
-            },
-          ],
+          objList: [relation],
         },
       });
     }
     if (parsed.pathname.endsWith('/res/meta/table/table1')) {
       return jsonResponse({
         code: 0,
-        data: { tableId: 'table1', tableName: 'CERT_APPLY', tableLabelName: '证书申请' },
+        data: {
+          tableId: 'table1',
+          tableName: 'CERT_APPLY',
+          tableLabelName: '证书申请',
+          relations: null,
+          parents: [relation],
+        },
       });
     }
     if (parsed.pathname.endsWith('/res/meta/table/table2')) {
       return jsonResponse({
         code: 0,
-        data: { tableId: 'table2', tableName: 'CERT_OWNER', tableLabelName: '证书持有人' },
+        data: {
+          tableId: 'table2',
+          tableName: 'CERT_OWNER',
+          tableLabelName: '证书持有人',
+          relations: [relation],
+          parents: null,
+        },
       });
     }
     if (parsed.pathname.endsWith('/res/meta/columns/table1')) {
@@ -1950,7 +1972,13 @@ test('metadata sync clears cached contexts before rejecting a partially failed r
     if (parsed.pathname.endsWith('/res/meta/table/meta-todo')) {
       return jsonResponse({
         code: 0,
-        data: { tableId: 'meta-todo', tableName: 'TODO_ITEM', tableLabelName: '待办事项' },
+        data: {
+          tableId: 'meta-todo',
+          tableName: 'TODO_ITEM',
+          tableLabelName: '待办事项',
+          relations: null,
+          parents: null,
+        },
       });
     }
     if (parsed.pathname.endsWith('/res/meta/columns/meta-todo')) {
@@ -2059,7 +2087,7 @@ test('Locode file search, artifact diff, and Gateway run tools use backend draft
         id: 'api-node',
         remoteId: 'api1',
         type: 'file',
-        fileType: 'api',
+        docType: 'api',
         name: '接口一',
         parentId: null,
         createdAt: 1,
@@ -2089,7 +2117,7 @@ test('Locode file search, artifact diff, and Gateway run tools use backend draft
         data: [{ moduleId: 'mod1', applicationId: 'app1', moduleName: '接口模块' }],
       });
     }
-    if (parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (parsed.pathname.endsWith('/app/module/tableDesign/business-documents')) {
       return jsonResponse({ code: 0, data: { locodeIde: { fileTree: emptyFileTree() } } });
     }
     if (parsed.pathname.endsWith('/page/info/draft/query')) {
@@ -2141,15 +2169,13 @@ test('Locode file search, artifact diff, and Gateway run tools use backend draft
 
   const search = (await executeLocodeArtifactTool(service, LOCODE_FILE_SEARCH_TOOL_NAME, {
     query: '接口',
-    fileType: 'api',
+    docType: 'api',
   })) as Awaited<ReturnType<LocodeArtifactService['searchFiles']>>;
   assert.equal(search.total, 1);
   assert.equal(search.results[0]?.fileId, 'api1');
 
   const diff = (await executeLocodeArtifactTool(service, LOCODE_ARTIFACT_DIFF_TOOL_NAME, {
-    artifacts: [
-      { fileType: 'api', fileId: 'api1', content: { ...existingApiDoc, name: '接口二' } },
-    ],
+    artifacts: [{ docType: 'api', fileId: 'api1', content: { ...existingApiDoc, name: '接口二' } }],
   })) as Awaited<ReturnType<LocodeArtifactService['diffArtifacts']>>;
   assert.equal(diff[0]?.operation, 'update');
   assert.equal(diff[0]?.changed, true);
@@ -2160,6 +2186,7 @@ test('Locode file search, artifact diff, and Gateway run tools use backend draft
 
   const run = (await executeLocodeArtifactTool(service, LOCODE_GATEWAY_RUN_TOOL_NAME, {
     fileId: 'api-node',
+    mode: 'published',
     method: 'POST',
     body: { certNo: 'ORD0001' },
   })) as Awaited<ReturnType<LocodeArtifactService['runGateway']>>;
@@ -2181,7 +2208,7 @@ test('Locode file search, artifact diff, and Gateway run tools use backend draft
   );
 });
 
-test('Gateway run explicitly selects draft execution without publishing or changing the default', async () => {
+test('Gateway run defaults to draft and executes published only when explicitly selected', async () => {
   const requests: Array<{ path: string; method: string; body: unknown }> = [];
   const service = new LocodeArtifactService({
     projectGeneration: '7',
@@ -2212,18 +2239,16 @@ test('Gateway run explicitly selects draft execution without publishing or chang
   const draft = (await executeLocodeArtifactTool(service, LOCODE_GATEWAY_RUN_TOOL_NAME, {
     fileId: 'api1',
     method: 'POST',
-    mode: 'draft',
     body,
   })) as { mode?: string; status: number };
   const published = (await executeLocodeArtifactTool(service, LOCODE_GATEWAY_RUN_TOOL_NAME, {
     fileId: 'api1',
     method: 'POST',
+    mode: 'published',
     body,
   })) as { mode?: string; status: number };
   assert.deepEqual(requests, [
-    { path: '/apis/dde/info/draft/api1', method: 'GET', body: undefined },
     { path: '/apis/dde/runDraft/api1', method: 'POST', body },
-    { path: '/apis/dde/info/published/api1', method: 'GET', body: undefined },
     { path: '/apis/dde/run/api1', method: 'POST', body },
   ]);
   assert.equal(draft.mode, 'draft');
@@ -2236,7 +2261,7 @@ test('Gateway run explicitly selects draft execution without publishing or chang
       }),
     /mode/,
   );
-  assert.equal(requests.length, 4);
+  assert.equal(requests.length, 2);
 });
 
 test('Locode flow runtime tools list instances, instance graph, and logs', async () => {
@@ -2554,11 +2579,11 @@ test('Locode file tree tools list and commit staged rename operations', async ()
           {
             id: 'file1',
             type: 'file',
-            fileType: 'page',
+            docType: 'page',
             name: '首页',
             parentId: 'dir1',
             remoteId: 'page1',
-            remoteModuleId: 'app1_files',
+            remoteModuleId: 'business-documents',
             createdAt: 2,
             updatedAt: 2,
           },
@@ -2583,8 +2608,8 @@ test('Locode file tree tools list and commit staged rename operations', async ()
       return jsonResponse({
         code: 0,
         data: [
-          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
-          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+          { moduleId: 'business-documents', applicationId: 'app1', moduleName: '业务文档' },
+          { moduleId: 'business-workflows', applicationId: 'app1', moduleName: '业务流程' },
         ],
       });
     }
@@ -2733,11 +2758,11 @@ test('Locode V2 staged copy retry does not duplicate an already committed copy',
       {
         id: 'file1',
         type: 'file',
-        fileType: 'page',
+        docType: 'page',
         name: '首页',
         parentId: 'dir1',
         remoteId: 'page1',
-        remoteModuleId: 'app1_files',
+        remoteModuleId: 'business-documents',
         createdAt: 2,
         updatedAt: 2,
       },
@@ -2760,8 +2785,8 @@ test('Locode V2 staged copy retry does not duplicate an already committed copy',
       return jsonResponse({
         code: 0,
         data: [
-          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
-          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+          { moduleId: 'business-documents', applicationId: 'app1', moduleName: '业务文档' },
+          { moduleId: 'business-workflows', applicationId: 'app1', moduleName: '业务流程' },
         ],
       });
     }
@@ -2925,8 +2950,8 @@ test('Locode V2 artifact commit reports the backend workspace revision', async (
       return jsonResponse({
         code: 0,
         data: [
-          { moduleId: 'app1_files', applicationId: 'app1' },
-          { moduleId: 'app1_flow', applicationId: 'app1' },
+          { moduleId: 'business-documents', applicationId: 'app1' },
+          { moduleId: 'business-workflows', applicationId: 'app1' },
         ],
       });
     }
@@ -2958,7 +2983,7 @@ test('Locode V2 artifact commit reports the backend workspace revision', async (
   });
   const stage = await service.stageArtifacts([
     {
-      fileType: 'page',
+      docType: 'page',
       fileId: 'page-v2',
       content: { ...pageDoc, id: 'page-v2' },
     },
@@ -3175,7 +3200,7 @@ test('Locode file tree rejects unavailable Workspace endpoints without legacy fa
             headers: { 'content-type': 'application/json' },
           });
         }
-        if (path.endsWith('/app/module/tableDesign/app1_files')) {
+        if (path.endsWith('/app/module/tableDesign/business-documents')) {
           legacyReads += 1;
           return jsonResponse({ code: 0, data: { locodeIde: { fileTree: emptyFileTree() } } });
         }
@@ -3199,7 +3224,10 @@ test('LocodeArtifactService no longer stores MCP heartbeat in tableDesign', asyn
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     requests.push({ method, pathname: parsed.pathname, body });
 
-    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (
+      method === 'GET' &&
+      parsed.pathname.endsWith('/app/module/tableDesign/business-documents')
+    ) {
       return jsonResponse({
         code: 0,
         data: {
@@ -3246,7 +3274,8 @@ test('LocodeArtifactService no longer stores MCP heartbeat in tableDesign', asyn
   assert.equal(
     requests.some(
       (request) =>
-        request.method === 'PUT' && request.pathname.endsWith('/app/module/tableDesign/app1_files'),
+        request.method === 'PUT' &&
+        request.pathname.endsWith('/app/module/tableDesign/business-documents'),
     ),
     false,
   );
@@ -3262,7 +3291,10 @@ test('LocodeArtifactService posts realtime MCP status when configured', async ()
       statusPosts.push({ body, headers: new Headers(init?.headers) });
       return jsonResponse({ ok: true });
     }
-    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (
+      method === 'GET' &&
+      parsed.pathname.endsWith('/app/module/tableDesign/business-documents')
+    ) {
       return jsonResponse({ code: 0, data: { locodeIde: {} } });
     }
     return jsonResponse({ code: 0, data: body ?? {} });
@@ -3387,8 +3419,8 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
       return jsonResponse({
         code: 0,
         data: [
-          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
-          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+          { moduleId: 'business-documents', applicationId: 'app1', moduleName: '业务文档' },
+          { moduleId: 'business-workflows', applicationId: 'app1', moduleName: '业务流程' },
         ],
       });
     }
@@ -3413,15 +3445,15 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
     fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
   const validation = service.validateArtifacts([
-    { fileType: 'page', content: pageDoc },
-    { fileType: 'api', content: apiDoc },
-    { fileType: 'flow', content: flowDoc },
+    { docType: 'page', content: pageDoc },
+    { docType: 'api', content: apiDoc },
+    { docType: 'flow', content: flowDoc },
   ]);
   assert.equal(validation.ok, true);
   assert.equal(
     service.validateArtifacts([
       {
-        fileType: 'page',
+        docType: 'page',
         content: {
           ...pageDoc,
           id: 'a0000004',
@@ -3434,14 +3466,14 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
 
   const stage = await service.stageArtifacts([
     {
-      fileType: 'page',
+      docType: 'page',
       content: pageDoc,
     },
     {
-      fileType: 'api',
+      docType: 'api',
       content: apiDoc,
     },
-    { fileType: 'flow', content: flowDoc },
+    { docType: 'flow', content: flowDoc },
   ]);
   assert.equal(stage.ok, true);
   assert.ok(stage.stageId);
@@ -3553,7 +3585,7 @@ test('LocodeArtifactService submits unindexed flow drafts through workspace upse
       return jsonResponse({ code: 0, data: [] });
     },
   });
-  const stage = await service.stageArtifacts([{ fileType: 'flow', content: flowDoc }]);
+  const stage = await service.stageArtifacts([{ docType: 'flow', content: flowDoc }]);
   assert.equal(stage.ok, true);
   const result = await service.commitStage(stage.stageId!);
   const writes = requests.filter((request) => request.body);
@@ -3596,7 +3628,7 @@ test('LocodeArtifactService submits unindexed api drafts through workspace upser
     },
   });
   assert.equal((await service.getContext()).defaultModuleIds.api, 'native-common');
-  const stage = await service.stageArtifacts([{ fileType: 'api', content: apiDoc }]);
+  const stage = await service.stageArtifacts([{ docType: 'api', content: apiDoc }]);
   assert.equal(stage.ok, true);
   const result = await service.commitStage(stage.stageId!);
   const writes = requests.filter((request) => request.body);
@@ -3649,7 +3681,7 @@ test('LocodeArtifactService defaults only to one native C module in the current 
   }
 });
 
-test('LocodeArtifactService stages and saves explicitly confirmed react-page drafts', async () => {
+test('LocodeArtifactService stages and saves supported react-page drafts', async () => {
   const projectModules = { './detail.tsx': 'export const Detail = () => null;' };
   const workspaceBackend = workspaceFixture();
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
@@ -3670,12 +3702,13 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
         code: 0,
-        data: [
-          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
-        ],
+        data: [{ moduleId: 'business-documents', applicationId: 'app1', moduleName: '业务文档' }],
       });
     }
-    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (
+      method === 'GET' &&
+      parsed.pathname.endsWith('/app/module/tableDesign/business-documents')
+    ) {
       return jsonResponse({ code: 0, data: { locodeIde: { fileTree: emptyFileTree() } } });
     }
     if (parsed.pathname.endsWith('/page/info/draft/react-page-1')) {
@@ -3705,7 +3738,7 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
         data: { ...(body as Record<string, unknown>), lastUpdateTime: '2026-06-30 10:00:00' },
       });
     }
-    if (parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (parsed.pathname.endsWith('/app/module/tableDesign/business-documents')) {
       return jsonResponse({ code: 0, data: body });
     }
     if (method === 'POST' && parsed.pathname.endsWith('/page/info/publish/react-page-1')) {
@@ -3723,13 +3756,12 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
 
   const stage = await service.stageArtifacts([
     {
-      fileType: 'react-page',
+      docType: 'react-page',
       fileId: 'react-page-1',
       name: '报销单',
       path: '报销/报销单.page.tsx',
       source: reactPageSource,
       modules: projectModules,
-      codePageUseCase: 'explicit-user-confirmed',
       content: {
         params: { recordId: 'default-record' },
         paramsSchema: { recordId: { kind: 'string', required: true } },
@@ -3738,7 +3770,7 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
   ]);
   assert.equal(stage.ok, true);
   assert.ok(stage.stageId);
-  assert.equal(stage.artifacts[0]?.fileType, 'react-page');
+  assert.equal(stage.artifacts[0]?.docType, 'react-page');
   assert.equal(stage.artifacts[0]?.path, '报销/报销单.page.tsx');
 
   const commit = await service.commitStage(stage.stageId!);
@@ -3771,7 +3803,7 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
       (node) =>
         isRecord(node) &&
         node.type === 'file' &&
-        node.fileType === 'react-page' &&
+        node.docType === 'react-page' &&
         node.remoteId === 'react-page-1',
     ),
     true,
@@ -3784,17 +3816,16 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
     false,
   );
 
-  const read = await service.readFile({ fileId: 'react-page-1', fileType: 'react-page' });
+  const read = await service.readFile({ fileId: 'react-page-1', docType: 'react-page' });
   assert.equal(read.source, reactPageSource);
   assert.deepEqual(read.modules, projectModules);
   assert.deepEqual(read.content?.params, { recordId: 'default-record' });
   const update = await service.stageArtifacts([
     {
-      fileType: 'react-page',
+      docType: 'react-page',
       fileId: 'react-page-1',
       name: '报销单',
       source: `${reactPageSource}\n`,
-      codePageUseCase: 'explicit-user-confirmed',
     },
   ]);
   assert.equal(update.ok, true);
@@ -3809,13 +3840,13 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
   assert.deepEqual(updatedDefinition.paramsSchema, read.content?.paramsSchema);
   assert.deepEqual(readRecord(updatedDefinition.config).modules, projectModules);
   const unchanged = await service.diffArtifacts({
-    artifacts: [{ fileType: 'react-page', fileId: 'react-page-1', source: reactPageSource }],
+    artifacts: [{ docType: 'react-page', fileId: 'react-page-1', source: reactPageSource }],
   });
   assert.equal(unchanged[0]?.changed, false);
   const metadataDiff = await service.diffArtifacts({
     artifacts: [
       {
-        fileType: 'react-page',
+        docType: 'react-page',
         fileId: 'react-page-1',
         source: reactPageSource,
         content: { params: { recordId: 'changed' } },
@@ -3826,12 +3857,11 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
   const diff = await service.diffArtifacts({
     artifacts: [
       {
-        fileType: 'react-page',
+        docType: 'react-page',
         fileId: 'react-page-1',
         name: '报销单',
         source: reactPageSource,
         modules: { './detail.tsx': 'export const Detail = () => 42;' },
-        codePageUseCase: 'explicit-user-confirmed',
       },
     ],
   });
@@ -3878,13 +3908,13 @@ test('LocodeArtifactService creates and updates page drafts with object JSON col
     params: { recordId: 'created', optional: null },
     state: { selection: { default: null } },
   };
-  const created = await service.stageArtifacts([{ fileType: 'page', content }]);
+  const created = await service.stageArtifacts([{ docType: 'page', content }]);
   assert.equal(created.ok, true);
   assert.equal(created.artifacts[0]?.operation, 'create');
   await service.commitStage(created.stageId!);
   const updated = await service.stageArtifacts([
     {
-      fileType: 'page',
+      docType: 'page',
       content: { ...content, params: { ...content.params, recordId: 'updated' } },
     },
   ]);
@@ -3904,13 +3934,13 @@ test('LocodeArtifactService creates and updates page drafts with object JSON col
     assert.deepEqual(structure.state, content.state);
     assert.equal(Object.hasOwn(draft, 'appPageDefinition'), false);
   }
-  const reopened = await service.readFile({ fileId: 'object-page', fileType: 'page' });
+  const reopened = await service.readFile({ fileId: 'object-page', docType: 'page' });
   assert.deepEqual(reopened.content?.body, content.body);
   assert.deepEqual(reopened.content?.params, { recordId: 'updated', optional: null });
   assert.deepEqual(reopened.content?.state, content.state);
 });
 
-test('LocodeArtifactService rejects react-page drafts without explicit code opt-in', () => {
+test('LocodeArtifactService accepts valid react-page drafts without a reason token', () => {
   const service = new LocodeArtifactService({
     projectGeneration: '7',
     applicationId: 'app1',
@@ -3921,14 +3951,14 @@ test('LocodeArtifactService rejects react-page drafts without explicit code opt-
 
   const validation = service.validateArtifacts([
     {
-      fileType: 'react-page',
+      docType: 'react-page',
       name: '报销单',
       source: reactPageSource,
     },
   ]);
 
-  assert.equal(validation.ok, false);
-  assert.match(validation.issues.map((issue) => issue.message).join('\n'), /codePageUseCase/);
+  assert.equal(validation.ok, true);
+  assert.deepEqual(validation.issues, []);
 });
 
 test('LocodeArtifactService creates missing fileId drafts and updates shared file tree', async () => {
@@ -3969,12 +3999,15 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
       return jsonResponse({
         code: 0,
         data: [
-          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
-          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+          { moduleId: 'business-documents', applicationId: 'app1', moduleName: '业务文档' },
+          { moduleId: 'business-workflows', applicationId: 'app1', moduleName: '业务流程' },
         ],
       });
     }
-    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (
+      method === 'GET' &&
+      parsed.pathname.endsWith('/app/module/tableDesign/business-documents')
+    ) {
       return jsonResponse({
         code: 0,
         data: {
@@ -3999,7 +4032,7 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
                 {
                   id: 'page1',
                   remoteId: 'page1',
-                  fileType: 'page',
+                  docType: 'page',
                   deletedAt: '2026-06-16T10:12:10.614Z',
                 },
               ],
@@ -4017,7 +4050,7 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
     if (parsed.pathname.endsWith('/page/info/publish/page1')) {
       return jsonResponse({ code: 0, data: { published: true } });
     }
-    if (parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (parsed.pathname.endsWith('/app/module/tableDesign/business-documents')) {
       return jsonResponse({ code: 0, data: body });
     }
     return jsonResponse({ code: 0, data: [] });
@@ -4035,7 +4068,7 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
 
   const stage = await service.stageArtifacts([
     {
-      fileType: 'page',
+      docType: 'page',
       fileId: 'page1',
       moduleId: 'business-module',
       path: '目录/页面一.page.json',
@@ -4100,7 +4133,7 @@ test('LocodeArtifactService keeps module grouping independent from workspace dis
   assert.equal(context.artifacts[0]?.moduleId, undefined);
   const stage = await service.stageArtifacts([
     {
-      fileType: 'page',
+      docType: 'page',
       fileId: 'page1',
       moduleId: 'business',
       path: 'Design/Page.page.json',
@@ -4136,8 +4169,8 @@ test('LocodeArtifactService keeps staged artifacts when workspace commit fails',
       return jsonResponse({
         code: 0,
         data: [
-          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
-          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+          { moduleId: 'business-documents', applicationId: 'app1', moduleName: '业务文档' },
+          { moduleId: 'business-workflows', applicationId: 'app1', moduleName: '业务流程' },
         ],
       });
     }
@@ -4152,7 +4185,10 @@ test('LocodeArtifactService keeps staged artifacts when workspace commit fails',
         ? jsonResponse({ code: 500, message: '发布失败', data: null })
         : jsonResponse({ code: 0, data: { published: true } });
     }
-    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (
+      method === 'GET' &&
+      parsed.pathname.endsWith('/app/module/tableDesign/business-documents')
+    ) {
       return jsonResponse({
         code: 0,
         data: {
@@ -4168,7 +4204,10 @@ test('LocodeArtifactService keeps staged artifacts when workspace commit fails',
         },
       });
     }
-    if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (
+      method === 'PUT' &&
+      parsed.pathname.endsWith('/app/module/tableDesign/business-documents')
+    ) {
       return jsonResponse({ code: 0, data: body });
     }
     return jsonResponse({ code: 0, data: [] });
@@ -4182,7 +4221,7 @@ test('LocodeArtifactService keeps staged artifacts when workspace commit fails',
     fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
-  const stage = await service.stageArtifacts([{ fileType: 'page', content: pageDoc }]);
+  const stage = await service.stageArtifacts([{ docType: 'page', content: pageDoc }]);
   assert.equal(stage.ok, true);
   assert.ok(stage.stageId);
 
@@ -4190,7 +4229,8 @@ test('LocodeArtifactService keeps staged artifacts when workspace commit fails',
   assert.equal(
     requests.some(
       (request) =>
-        request.method === 'PUT' && request.pathname.endsWith('/app/module/tableDesign/app1_files'),
+        request.method === 'PUT' &&
+        request.pathname.endsWith('/app/module/tableDesign/business-documents'),
     ),
     false,
   );
@@ -4201,21 +4241,24 @@ test('LocodeArtifactService keeps staged artifacts when workspace commit fails',
   assert.equal(requests.filter((request) => request.pathname.includes('/operations/')).length, 1);
 });
 
-test('LocodeArtifactService rejects invalid api artifacts before stage', async () => {
+test('LocodeArtifactService reports malformed API definitions without making diagnostics an input gate', () => {
   const service = new LocodeArtifactService({
     projectGeneration: '7',
     applicationId: 'app1',
-    fetchImpl: async () => jsonResponse({ code: 0, data: {} }),
+    fetchImpl: async () => {
+      throw new Error('Definition checks perform no IO');
+    },
   });
-  const stage = await service.stageArtifacts([
-    { fileType: 'api', content: { id: 'bad00001', name: '错误接口', type: 'wrong' } },
+  const content = { id: 'bad00001', name: '错误接口', type: 'wrong' };
+  const result = service.validateArtifacts([{ docType: 'api', content }]);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.diagnostics, [
+    { artifactIndex: 0, issues: validateDocument({ kind: 'api', content }) },
   ]);
-  assert.equal(stage.ok, false);
-  assert.match(stage.issues[0]?.message ?? '', /api-gateway/);
-  assert.equal(stage.stageId, undefined);
 });
 
-test('LocodeArtifactService validates cross-artifact page and Gateway references', () => {
+test('LocodeArtifactService does not infer cross-file page or Gateway reference problems', () => {
   const service = new LocodeArtifactService({
     projectGeneration: '7',
     applicationId: 'app1',
@@ -4244,23 +4287,20 @@ test('LocodeArtifactService validates cross-artifact page and Gateway references
     },
   };
   const invalid = service.validateArtifacts([
-    { fileType: 'api', content: api },
-    { fileType: 'page', content: page },
+    { docType: 'api', content: api },
+    { docType: 'page', content: page },
   ]);
-  assert.equal(invalid.ok, false);
-  assert.equal(
-    invalid.issues.some((issue) => issue.code === 'page-artifact-reference-missing'),
-    true,
-  );
-  assert.equal(
-    invalid.issues.some((issue) => issue.code === 'gateway-artifact-method-mismatch'),
-    true,
-  );
+  assert.equal(invalid.ok, true);
+  assert.deepEqual(invalid.issues, []);
+  assert.deepEqual(invalid.diagnostics, [
+    { artifactIndex: 0, issues: validateDocument({ kind: 'api', content: api }) },
+    { artifactIndex: 1, issues: validateDocument({ kind: 'page', content: page }) },
+  ]);
 
   const valid = service.validateArtifacts([
-    { fileType: 'api', content: api },
+    { docType: 'api', content: api },
     {
-      fileType: 'page',
+      docType: 'page',
       content: {
         ...page,
         body: {
@@ -4275,7 +4315,7 @@ test('LocodeArtifactService validates cross-artifact page and Gateway references
       },
     },
     {
-      fileType: 'page',
+      docType: 'page',
       content: {
         id: 'page-child',
         name: '子页面',
@@ -4348,7 +4388,7 @@ test('LocodeArtifactService stages one page that references an existing Gateway 
 
   const stage = await service.stageArtifacts([
     {
-      fileType: 'page',
+      docType: 'page',
       content: {
         id: 'page-main',
         name: '主页面',
@@ -4370,44 +4410,29 @@ test('LocodeArtifactService stages one page that references an existing Gateway 
   assert.equal(stage.ok, true);
   assert.ok(stage.stageId);
   assert.equal(stage.artifacts.length, 1);
-  assert.equal(stage.artifacts[0]?.fileType, 'page');
+  assert.equal(stage.artifacts[0]?.docType, 'page');
 });
 
-test('LocodeArtifactService does not invent missing references when shape errors skip reference reads', async () => {
+test('LocodeArtifactService retains malformed page diagnostics without reference IO or operation rejection', () => {
   const service = new LocodeArtifactService({
     projectGeneration: '7',
     applicationId: 'app1',
-    baseUrl: 'https://locode.example',
     fetchImpl: async () => {
-      throw new Error('Reference lookup not available');
+      throw new Error('Definition checks perform no IO');
     },
   });
-  const artifacts = [
-    {
-      fileId: 'bad-page',
-      fileType: 'page' as const,
-      content: {
-        id: 'bad-page',
-        name: 'Invalid form',
-        body: { id: 'root', component: 'Container' },
-        methods: { save: [{ type: 'callGateway', gatewayFileId: 'existing-api', method: 'POST' }] },
-      },
-    },
-  ];
-  for (const result of [
-    await service.validateArtifactsWithContext(artifacts),
-    await service.stageArtifacts(artifacts),
-  ]) {
-    assert.equal(result.ok, false);
-    assert.equal(
-      result.issues.some((issue) => issue.code === 'page-method-body-invalid'),
-      true,
-    );
-    assert.equal(
-      result.issues.some((issue) => issue.code === 'gateway-artifact-reference-missing'),
-      false,
-    );
-  }
+  const content = {
+    id: 'page',
+    name: 'Page',
+    body: { id: 'root', component: 'Container' },
+    methods: { save: [{ type: 'callGateway', gatewayFileId: 'external-api' }] },
+  };
+  const result = service.validateArtifacts([{ docType: 'page', content }]);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.diagnostics, [
+    { artifactIndex: 0, issues: validateDocument({ kind: 'page', content }) },
+  ]);
 });
 
 test('LocodeArtifactService validates one page against existing application artifacts', async () => {
@@ -4465,7 +4490,7 @@ test('LocodeArtifactService validates one page against existing application arti
 
   const validation = await service.validateArtifactsWithContext([
     {
-      fileType: 'page',
+      docType: 'page',
       content: {
         id: 'page-main',
         name: '主页面',
@@ -4483,123 +4508,18 @@ test('LocodeArtifactService validates one page against existing application arti
   assert.deepEqual(validation.issues, []);
 });
 
-for (const [acceptancePassed, cleanupPassed] of [
-  [true, true],
-  [false, true],
-  [true, false],
-  [false, false],
-]) {
-}
-
-for (const scenario of [
-  {
-    name: 'HTTP denial',
-    payload: { message: 'Denied' },
-    status: 403,
-    target: 'status',
-    expected: 403,
-    passed: true,
-  },
-  {
-    name: 'business denial',
-    payload: { code: 701 },
-    status: 200,
-    target: '$.code',
-    expected: 701,
-    passed: true,
-  },
-  {
-    name: 'wrong denial',
-    payload: { code: 702 },
-    status: 200,
-    target: '$.code',
-    expected: 701,
-    passed: false,
-  },
-  {
-    name: 'transport failure',
-    payload: undefined,
-    status: 500,
-    target: 'status',
-    expected: 500,
-    transport: true,
-    passed: false,
-  },
-  {
-    name: 'protocol failure',
-    payload: { code: 'invalid' },
-    status: 200,
-    target: '$.code',
-    expected: 0,
-    notEquals: true,
-    passed: false,
-  },
-  {
-    name: 'missing business code',
-    payload: { ok: true },
-    status: 200,
-    target: '$.code',
-    expected: 0,
-    notEquals: true,
-    passed: false,
-  },
-  {
-    name: 'actual created status',
-    payload: { id: 'new-id' },
-    status: 201,
-    target: 'status',
-    expected: 201,
-    passed: true,
-  },
-  {
-    name: 'raw response path',
-    payload: { id: 'new-id' },
-    status: 200,
-    target: '$.id',
-    expected: 'new-id',
-    passed: true,
-  },
-  {
-    name: 'no fabricated code',
-    payload: { id: 'new-id' },
-    status: 200,
-    target: '$.code',
-    expected: 0,
-    passed: false,
-  },
-  {
-    name: 'lifecycle business denial',
-    payload: { code: 701 },
-    status: 200,
-    target: '$.code',
-    expected: 701,
-    lifecycle: true,
-    passed: true,
-  },
-  {
-    name: 'lifecycle wrong denial',
-    payload: { code: 702 },
-    status: 200,
-    target: '$.code',
-    expected: 701,
-    lifecycle: true,
-    passed: false,
-  },
-]) {
-}
-
 test('LocodeArtifactService reads page/api/flow backend drafts as editor JSON', async () => {
   const fetchImpl: typeof fetch = async (url) => {
     const parsed = new URL(String(url));
     if (parsed.pathname.endsWith('/snapshot'))
       return workspaceFixture({
         ...emptyFileTree(),
-        nodes: ['page', 'api', 'flow'].map((fileType) => ({
-          id: `${fileType}-node`,
-          remoteId: `${fileType}1`,
+        nodes: ['page', 'api', 'flow'].map((docType) => ({
+          id: `${docType}-node`,
+          remoteId: `${docType}1`,
           type: 'file',
-          fileType,
-          name: fileType,
+          docType,
+          name: docType,
           parentId: null,
           createdAt: 1,
           updatedAt: 1,
@@ -4686,9 +4606,9 @@ test('LocodeArtifactService reads page/api/flow backend drafts as editor JSON', 
     fetchImpl: withResourceWriteState('app1', fetchImpl),
   });
 
-  const page = await service.readFile({ fileId: 'page-node', fileType: 'page' });
-  const api = await service.readFile({ fileId: 'api-node', fileType: 'api' });
-  const flow = await service.readFile({ fileId: 'flow-node', fileType: 'flow' });
+  const page = await service.readFile({ fileId: 'page-node', docType: 'page' });
+  const api = await service.readFile({ fileId: 'api-node', docType: 'api' });
+  const flow = await service.readFile({ fileId: 'flow-node', docType: 'flow' });
 
   assert.ok(page.content);
   assert.ok(api.content);
@@ -4810,17 +4730,17 @@ function testDirectoryNode(
 function testFileNode(
   id: string,
   name: string,
-  fileType: 'page' | 'api',
+  docType: 'page' | 'api',
   parentId: string | null = null,
 ): TestManifestNode {
   return {
     id,
     type: 'file',
-    fileType,
+    docType,
     name,
     parentId,
     remoteId: id,
-    remoteModuleId: 'app1_files',
+    remoteModuleId: 'business-documents',
     createdAt: 1,
     updatedAt: 1,
   };
@@ -4853,8 +4773,8 @@ function createV2FileOperationHarness(initialNodes: TestManifestNode[]) {
       return jsonResponse({
         code: 0,
         data: [
-          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
-          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+          { moduleId: 'business-documents', applicationId: 'app1', moduleName: '业务文档' },
+          { moduleId: 'business-workflows', applicationId: 'app1', moduleName: '业务流程' },
         ],
       });
     }

@@ -27,33 +27,17 @@ or conflicting resource baselines requires retaining intent and reviewing in a n
 4. `metadata_backed` plus real `metadataTableId` permits metadata query/update. `physical_only` requires `db_sync_metadata` first or SQL nodes. Draft/physical/graph/node/API IDs, `table:<NAME>` and generated short IDs are not metadata table IDs. Samples via `db_read_table_data` are optional evidence, not metadata substitutes.
    Preserve exact integer values in queries, primary keys and rows. Long/identity values outside JavaScript's safe integer range use canonical decimal strings; never convert them through `Number` or `parseInt`. See `references/metadata-patterns.md` for typed bounds and readback rules.
 5. Create a live draft with `db_create_draft_table`; change structure with `db_save_draft_table_columns`. Read the complete editable draft and its `draftFingerprint` before preparing changes, and submit that exact value as `expectedFingerprint`. A conflict requires rereading and reviewing both versions; never obtain a fresh fingerprint solely to resubmit an old replacement list. Use the current tool schema and table fields: columnName, fieldLabelName, fieldType, maxLength, scale, primaryKey, mandatory, defaultValue, columnComment and index. SQL defaults are expressions: `0`, `CURRENT_TIMESTAMP`, quoted strings such as `'abc'`; no default, `''` and a quoted expression name have different meanings.
-6. Draft save is not DDL. Before creating or altering physical tables, save and independently
-   reread their design/membership in the selected ER document. Apply the design-review policy
-   below, then use `db_preview_publish_table_sql` before `db_publish_table` within confirmed
-   publication authorization. Existing physical-only metadata sync uses `db_sync_metadata`.
-7. After create/save/sync/publish, independently reread the index and target context. Compare all intended fields, types, keys, required/default/reference settings; distinguish draft, metadata and physical evidence. For native batch verification read `references/validation-rules.md`; `db_read_context` with `verificationLayer` returns a supported resource target and complete structural evidence. Check `references/checklist.md`. Multi-stage work records real identity/version/readback using `skill://locode/references/durable-task-workflow.md`; update ordinary plan progress at agreed points when assigned. Empty SELECT success is not structure acceptance.
+6. Draft save is not DDL. For authorized physical changes use the actual draft ID and current SQL
+   preview fingerprint through `db_preview_publish_table_sql` / `db_publish_table`. Save/review an ER
+   document when the task requires that design deliverable; it is not a blanket DDL prerequisite. Existing physical-only metadata sync uses `db_sync_metadata`.
+7. Use the returned native result; read the target context when independent readback is requested or the result does not establish the intended saved layer. Do not also reread the whole index by default. Compare all intended fields, types, keys, required/default/reference settings; distinguish draft, metadata and physical evidence. For native batch verification read `references/validation-rules.md`; `db_read_context` with `verificationLayer` returns a supported resource target and complete structural evidence. Use `references/checklist.md` for unresolved checks. Multi-stage work records real identity/version/readback using `skill://locode/references/durable-task-workflow.md`; update ordinary plan progress at agreed points when assigned. Empty SELECT success is not structure acceptance.
 
-Before native table IDs exist, keep each table's task and acceptance obligations in the plan;
-once an ID is confirmed, register its returned canonical URI and original design checks before
-that target's verification freezes its intent. A post-save ID read is not proof of the prior write's
-acceptance. Later registration preserves earlier targets; it cannot replace a frozen or erroneous
-planning item. If no lawful allocation applies, retain its blocked/concern state and report the
-native evidence and ledger limitation. Do not invent pending URIs/files or reset the ledger.
+## ER design when requested
 
-If an existing full ledger mistakenly planned one unsaved `.db.json` and three same-resource
-`locode-db://{draft,metadata,physical}/<resource>/pending` targets, use the narrow
-`TodoWrite.allocateDatabase` contract in `references/validation-rules.md` after native creation and
-publication supply the real draft and metadata IDs. Register and verify a real draft as soon as its
-ID exists; allocation can merge that same proven target later without replacing its frozen intent.
-The operation preserves all three layer obligations and their audit; it never creates a table,
-publishes DDL, saves an offline substitute, or completes verification.
-
-## ER Design Before Physical DDL
-
-Persist the corresponding table design in the selected native ER document before physical
-creation or structural alteration. Native draft creation/save may first supply real table IDs and
-fingerprints; those drafts do not execute DDL and do not replace the saved ER design. Preserve
-existing document members/layout and use its normal stage/commit/readback contract.
+When the assignment includes ER design or a design-review prerequisite, preserve the selected
+document's members/layout and save that requested deliverable through its actual channel. Native
+table creation/publication uses the real draft ID and SQL preview fingerprint; it does not require
+creating another ER document or a SOP waiver when no such review was requested.
 
 Follow the developer's explicit design-review requirements in the plan or current conversation,
 and the ER document's relevant instructions. Clarify conflicting requirements before dependent
@@ -74,7 +58,7 @@ the canvas. Uncertain writes still recover through their original receipt, witho
 ## Conditional paths
 
 - Ordinary or unique indexes: read `references/index-publication.md`. Supply explicit index definitions with the draft tools; column `index` is display order, not an index constraint. Verify physical indexes and relevant rejection behavior after publication.
-- Existing metadata column generation/validation/desensitization, required/lazy flags, labels or reference behavior: read `references/metadata-column-behavior.md`. Preview `mcp__locode_db__update_metadata_columns` without confirmWrite, review its diff, then apply confirmWrite only within the confirmed task scope and Skill readiness. It cannot alter table/column identity, physical type/length/scale or primary keys.
+- Existing metadata column generation/validation/desensitization, required/lazy flags, labels or reference behavior: read `references/metadata-column-behavior.md`. Preview `mcp__locode_db__update_metadata_columns` without confirmWrite, review its diff, then apply confirmWrite only within the confirmed task scope. It cannot alter table/column identity, physical type/length/scale or primary keys.
 - Dictionary references: inspect `mcp__locode_dictionary__list` / `mcp__locode_dictionary__read`; create a missing catalog through the `locode` dictionary workflow, including application association and readback. Follow the column-behavior reference for simple catalogs, userCode/unitCode, compound/JSON mappings and read-only derived `*Desc`; do not write display fields as physical columns.
 - Ordinary CRUD after resolving metadataTableId: use `locode-api` metadata query/update; prefer one merge save API when requirements do not need separate create/update.
 - Offline file export/fallback: read `references/offline-workflow.md`. Never run local validators against Web/IndexedDB or virtual `/workspace`.
@@ -115,19 +99,18 @@ contract across hosts. Editor-only `mcp__locode_db_host__get_selection` and
 `mcp__locode_db_host__list_design_documents` are read-only context, not DB write alternatives.
 Attach created tables to an explicitly selected design document through its versioned artifact
 stage/commit separately; preserve existing members and layout, then independently reread the doc.
-For an existing design, discover `mcp__locode_artifact__validate`, `mcp__locode_artifact__diff`,
-`mcp__locode_artifact__stage` and `mcp__locode_artifact__commit`. Load both `locode` and `locode-db`
-with the Skill tool before staging. `mcp__locode_db__stage_design_document` creates the first empty
+For an existing design, use its actual workspace save or artifact stage/commit transport;
+`mcp__locode_artifact__validate` / `diff` are optional inspection tools. Use the actual stage contract; Skill reading is guidance, not a readiness gate. `mcp__locode_db__stage_design_document` creates the first empty
 document only after discovery reports zero candidates. It cannot update an existing document;
 `expectedNoDesignDocuments:false` is invalid. Read/Edit the existing selected file, then use the
-artifact validate/diff/stage/commit tools above with its real docId.
+actual artifact save channel with its real docId.
 Embedded artifact tools use `{paths:[{path:"/workspace/module/design.db.json",fileId:"<explicit selected native docId>",docType:"tableDesign"}]}`.
 Read the complete current V2 document first. The host must match that docId to the native workspace
 path and retain its CAS versions; graph.id and resourceId never fill a missing document choice.
 Current native ownership is resolved and checked by the canonical artifact service; do not infer
 module ownership from a directory or add it to the design body. Dirty targets remain blocked by
 the normal selected-draft synchronization gate; never flush unrelated or conflicted drafts.
-External stdio uses its advertised artifacts envelope with fileType=db, docType=tableDesign and complete current V2 content. Updates retain the explicit stable fileId; creating a separate new design document may omit fileId and must identify its intended native application/module scope. New/changed sources require independent native shared-table identity, resource access, complete canonical columns and the current draft fingerprint. Exact unchanged old sources are preserved baselines, not fresh proof. Never place live draft tool columnName/fieldType input under tables[*].columns or graph layout data; source snapshots use canonical name/type. Do not send the external inline envelope to embedded tools.
+External stdio uses its advertised artifacts envelope with docType=tableDesign and complete current V2 content. Updates retain the explicit stable fileId; creating a separate new design document may omit fileId and must identify its intended native application/module scope. New/changed sources require independent native shared-table identity and resource access. Supply complete canonical columns and the read draft fingerprint; native validation refreshes stale source snapshots from their own authoritative tables, exposes normalizedContents and staging adopts them before freezing the candidate. This never writes shared table definitions. Exact unchanged old sources are preserved baselines, not fresh proof. Never place live draft tool columnName/fieldType input under tables[*].columns or graph layout data; source snapshots use canonical name/type. Do not send the external inline envelope to embedded tools.
 No canonical service means DB writes are unavailable; do not bypass that boundary with host commands.
 
 The ER page refreshes shared structure on opening and explicit Diff without executing DDL or discarding unsaved input. Reverse engineering updates formal metadata from physical structure and preserves draft intent; missing physical tables are marked for rebuild, not deleted from metadata. Revert restores formal structure into the draft. A never-published draft may change its code or bound database; once formal metadata exists, both identities stay read-only, including missing-table rebuilds. Same-database relation publication is separate from table publication; cross-database lines remain document-only. Use only operations exposed by the current tools; page-only group or relation actions do not imply an available Agent tool.

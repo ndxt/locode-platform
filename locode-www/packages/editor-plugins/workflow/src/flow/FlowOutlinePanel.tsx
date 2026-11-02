@@ -1,7 +1,7 @@
 import { useCurrentLocale } from '@shenbi/i18n';
 import { workflowText } from '../i18n';
 import { getFlowNodePresentation } from '../node-presentation';
-import React, { useMemo } from 'react';
+import React from 'react';
 import { SidebarSearch } from '@shenbi/editor-ui';
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import {
@@ -25,7 +25,8 @@ import {
   usePublishedFlowSelection,
 } from '../flow-store';
 import { FLOW_NODE_DEFINITION_BY_TYPE, type FlowNodeType } from '../types';
-import { validateFlowDocumentNode } from '../flow-validation';
+import { useFlowValidationIssues } from '../use-flow-validation';
+import { formatValidationIssue } from '@shenbi/editor-ui';
 
 const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number }>> = {
   start: Play,
@@ -45,6 +46,7 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
   const locale = useCurrentLocale();
   const fileId = context.file?.id;
   const [query, setQuery] = React.useState('');
+  const issues = useFlowValidationIssues(fileId);
   const listRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => setQuery(''), [fileId]);
   React.useEffect(() => {
@@ -53,15 +55,6 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
   const document = usePublishedFlowDocument(fileId);
   const selection = usePublishedFlowSelection(fileId);
   const isInstanceMode = document?.attrs?.editorMode === 'instance';
-  const connectedNodeIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const edge of document?.edges ?? []) {
-      ids.add(edge.startNodeId);
-      ids.add(edge.endNodeId);
-    }
-    return ids;
-  }, [document?.edges]);
-
   if (!document) {
     return (
       <div className="flow-outline">
@@ -101,12 +94,11 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
         {visibleNodes.map(({ node, definition, label }) => {
           const Icon = NODE_ICONS[node.type];
           const isSelected = selection.kind === 'node' && selection.id === node.id;
-          const validationIssues = validateFlowDocumentNode(node);
-          const issueCount = validationIssues.length;
-          const isOrphan =
-            node.type !== 'start' && node.type !== 'end' && !connectedNodeIds.has(node.id);
+          const validationIssues = issues.filter((issue) => issue.target.nodeId === node.id);
+          const issueCount = validationIssues.filter((issue) => issue.level === 'error').length;
+          const isOrphan = validationIssues.some((issue) => issue.level === 'warning');
           const warningText =
-            validationIssues[0]?.message ??
+            (validationIssues[0] ? formatValidationIssue(validationIssues[0]) : undefined) ??
             (isOrphan
               ? workflowText('flowOutlinePanel.warningText.nodeIsNotConnectedToTheWorkflow')
               : undefined);

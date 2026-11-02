@@ -27,11 +27,12 @@ function fixture() {
   const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
   let generation = '0';
   let revision = '9';
+  let projectRevision = '25';
   const node = {
     id: 'page-node',
     remoteId: 'page-native',
     type: 'file',
-    fileType: 'page',
+    docType: 'page',
     name: '申请',
     parentId: null,
     nodeRevision: '1',
@@ -41,7 +42,7 @@ function fixture() {
   };
   const request = vi.fn(async (path: string) => {
     if (path === '/page/info/clearRecycle') return {};
-    const counters = { generation, projectRevision: '25' };
+    const counters = { generation, projectRevision };
     if (path.endsWith('/snapshot'))
       return {
         ...counters,
@@ -79,6 +80,11 @@ function fixture() {
     baseVfs,
     create,
     request,
+    design: () => {
+      projectRevision = '26';
+      revision = '10';
+      node.name = '设计更新后的页面';
+    },
     restore: () => {
       generation = '1';
       revision = '2';
@@ -107,7 +113,7 @@ describe('Workspace project generation', () => {
       const f = fixture();
       const adapter = f.create();
       await adapter.initialize(f.projectId);
-      await adapter.getSyncSummary(f.projectId);
+      await adapter.captureReadyProjectGeneration(f.projectId);
       await f.baseVfs.writeFile(f.projectId, 'page-node', { marker: 'same body' });
       const state = (await f.baseVfs.getFileSyncState(f.projectId, 'page-node'))!;
       await f.baseVfs.putFileSyncState(f.projectId, {
@@ -163,7 +169,7 @@ describe('Workspace project generation', () => {
     const f = fixture();
     const adapter = f.create();
     await adapter.initialize(f.projectId);
-    await adapter.getSyncSummary(f.projectId);
+    await adapter.captureReadyProjectGeneration(f.projectId);
     f.request.mockClear();
     const close = vi.fn(async () => {});
     await expect(
@@ -185,7 +191,7 @@ describe('Workspace project generation', () => {
       const f = fixture();
       const adapter = f.create();
       await adapter.initialize(f.projectId);
-      await adapter.getSyncSummary(f.projectId);
+      await adapter.captureReadyProjectGeneration(f.projectId);
       await f.baseVfs.writeFile(f.projectId, 'page-node', { marker: 'old body' });
       const state = (await f.baseVfs.getFileSyncState(f.projectId, 'page-node'))!;
       await f.baseVfs.putFileSyncState(f.projectId, {
@@ -232,11 +238,74 @@ describe('Workspace project generation', () => {
     },
   );
 
+  it('refreshes a committed import design in the same epoch and retains a writable editor', async () => {
+    const f = fixture();
+    const adapter = f.create();
+    await adapter.initialize(f.projectId);
+    await adapter.captureReadyProjectGeneration(f.projectId);
+    const close = vi.fn(async () => undefined);
+    const receipt = {
+      ...noChangeReceipt,
+      stage: 'IMPORT_DESIGN',
+      changed: true,
+      appliedRevision: '26',
+      result: { changed: true, appliedRevision: '26' },
+    };
+    await expect(
+      adapter.withProjectReplacement(
+        f.projectId,
+        '0',
+        async () => {
+          f.design();
+          return receipt;
+        },
+        close,
+      ),
+    ).resolves.toEqual(receipt);
+    expect(close).toHaveBeenCalledOnce();
+    expect(adapter.captureProjectGeneration(f.projectId)).toBe('0');
+    expect(await f.baseVfs.getWorkspaceMeta(f.projectId, 'workspace-sync:project-revision')).toBe(
+      '26',
+    );
+    expect(await f.baseVfs.getWorkspaceMeta(f.projectId, 'workspace-sync:revision')).toBe('10');
+  });
+
+  it.each([
+    { stage: 'IMPORT_CONTENT' },
+    { operationType: 'RESTORE' },
+    { appliedRevision: '25' },
+    { expectedRevision: '24' },
+    { checkpoint: { appliedGeneration: '1' } },
+  ])('rejects an unproven same-generation content receipt %o', async (overrides) => {
+    const f = fixture();
+    const adapter = f.create();
+    await adapter.initialize(f.projectId);
+    await adapter.captureReadyProjectGeneration(f.projectId);
+    const close = vi.fn(async () => undefined);
+    await expect(
+      adapter.withProjectReplacement(
+        f.projectId,
+        '0',
+        async () => ({
+          ...noChangeReceipt,
+          stage: 'IMPORT_DESIGN',
+          changed: true,
+          appliedRevision: '26',
+          result: { changed: true, appliedRevision: '26' },
+          ...overrides,
+        }),
+        close,
+      ),
+    ).rejects.toThrow();
+    expect(close).not.toHaveBeenCalled();
+    expect(() => adapter.captureProjectGeneration(f.projectId)).toThrow('旧编辑内容');
+  });
+
   it('refuses dirty inactive sessions and durable unsent operations before running the import action', async () => {
     const f = fixture();
     const adapter = f.create();
     await adapter.initialize(f.projectId);
-    await adapter.getSyncSummary(f.projectId);
+    await adapter.captureReadyProjectGeneration(f.projectId);
     const scope = adapter.databaseDesignProtectionScope(f.projectId);
     const protection = registerWorkspaceProtection(scope, () => ({ inactive: '未保存会话' }));
     const action = vi.fn(async () => ({ dbApplied: true, generation: '1' }));
@@ -274,7 +343,7 @@ describe('Workspace project generation', () => {
     const f = fixture();
     const adapter = f.create();
     await adapter.initialize(f.projectId);
-    await adapter.getSyncSummary(f.projectId);
+    await adapter.captureReadyProjectGeneration(f.projectId);
     const close = vi.fn(async () => {});
     await expect(
       adapter.withProjectReplacement(
@@ -293,7 +362,7 @@ describe('Workspace project generation', () => {
     const other = fixture();
     const editor = other.create();
     await editor.initialize(other.projectId);
-    await editor.getSyncSummary(other.projectId);
+    await editor.captureReadyProjectGeneration(other.projectId);
     await expect(
       editor.withProjectReplacement(
         other.projectId,
@@ -314,11 +383,11 @@ describe('Workspace project generation', () => {
     const adapter = f.create();
     expect(() => adapter.captureProjectGeneration(f.projectId)).toThrow();
     await adapter.initialize(f.projectId);
-    await adapter.getSyncSummary(f.projectId);
+    await adapter.captureReadyProjectGeneration(f.projectId);
     expect(adapter.captureProjectGeneration(f.projectId)).toBe('0');
     f.restore();
     f.request.mockClear();
-    await adapter.deleteRecycleFiles(f.projectId, [{ id: 'page-native', fileType: 'page' }]);
+    await adapter.deleteRecycleFiles(f.projectId, [{ id: 'page-native', docType: 'page' }]);
     expect(f.request).toHaveBeenCalledWith('/page/info/clearRecycle', {
       method: 'POST',
       body: ['page-native'],
@@ -329,14 +398,16 @@ describe('Workspace project generation', () => {
   it('preserves an unproven preparing database-cache request before any bootstrap cleanup', async () => {
     const f = fixture();
     const id = '__db_resource__unproven__context';
-    await f.baseVfs.createFile(f.projectId, null, id, 'db', { tables: ['keep'] }, { id });
+    await f.baseVfs.createFile(f.projectId, null, id, 'tableDesign', { tables: ['keep'] }, { id });
     const record = {
       id: 'original-preparing',
       projectId: f.projectId,
       transactionId: 'transaction',
       aggregateIds: [id],
       state: 'preparing' as const,
-      payload: { operations: [{ kind: 'upsert', nodeId: id, fileType: 'db', node: { name: id } }] },
+      payload: {
+        operations: [{ kind: 'upsert', nodeId: id, docType: 'tableDesign', node: { name: id } }],
+      },
       localRevisions: { [id]: 1 },
       attempts: 0,
       nextAttemptAt: 0,
@@ -346,6 +417,7 @@ describe('Workspace project generation', () => {
     await f.baseVfs.putOutboxRecord(f.projectId, record);
     const adapter = f.create();
     await adapter.initialize(f.projectId);
+    await adapter.captureReadyProjectGeneration(f.projectId).catch(() => undefined);
     expect((await adapter.getSyncSummary(f.projectId)).blocked?.code).toBe(
       'PROJECT_GENERATION_REQUIRED',
     );
@@ -392,7 +464,7 @@ describe('Workspace project generation', () => {
     const f = fixture();
     const adapter = f.create();
     await adapter.initialize(f.projectId);
-    await adapter.getSyncSummary(f.projectId);
+    await adapter.captureReadyProjectGeneration(f.projectId);
     f.restore();
     await adapter.requestRemotePull(f.projectId).catch(() => undefined);
     expect((await adapter.getSyncSummary(f.projectId)).blocked?.code).toBe(
@@ -406,7 +478,7 @@ describe('Workspace project generation', () => {
     const f = fixture();
     const first = f.create();
     await first.initialize(f.projectId);
-    await first.getSyncSummary(f.projectId);
+    await first.captureReadyProjectGeneration(f.projectId);
     await f.baseVfs.writeFile(f.projectId, 'page-node', { marker: 'old cached body' });
     const state = (await f.baseVfs.getFileSyncState(f.projectId, 'page-node'))!;
     await f.baseVfs.putFileSyncState(f.projectId, {
@@ -418,7 +490,7 @@ describe('Workspace project generation', () => {
     f.restore();
     const restarted = f.create();
     await restarted.initialize(f.projectId);
-    await restarted.getSyncSummary(f.projectId);
+    await restarted.captureReadyProjectGeneration(f.projectId);
     expect(await f.baseVfs.getWorkspaceMeta(f.projectId, 'workspace-sync:generation')).toBe('1');
     expect(await f.baseVfs.getWorkspaceMeta(f.projectId, 'workspace-sync:revision')).toBe('2');
     expect((await f.baseVfs.getFileSyncState(f.projectId, 'page-node'))?.status).toBe(
@@ -435,7 +507,7 @@ describe('Workspace project generation', () => {
       const f = fixture();
       const first = f.create();
       await first.initialize(f.projectId);
-      await first.getSyncSummary(f.projectId);
+      await first.captureReadyProjectGeneration(f.projectId);
       first.dispose();
       await f.baseVfs.writeFile(f.projectId, 'page-node', { marker: 'local pending body' });
       const state = (await f.baseVfs.getFileSyncState(f.projectId, 'page-node'))!;
@@ -453,6 +525,7 @@ describe('Workspace project generation', () => {
       f.restore();
       const restarted = f.create();
       await restarted.initialize(f.projectId);
+      await restarted.captureReadyProjectGeneration(f.projectId).catch(() => undefined);
       const summary = await restarted.getSyncSummary(f.projectId);
       expect(summary.blocked?.code).toBe(
         evidence === 'known' ? 'PROJECT_GENERATION_CHANGED' : 'PROJECT_GENERATION_REQUIRED',

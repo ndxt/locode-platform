@@ -33,17 +33,12 @@ For draft column saves, copy `expectedFingerprint` only from `db_read_context`'s
 projection omits `rawTable.draftFingerprint`: catalog rows may omit lazy draft content, so that
 computed value is not a valid editing baseline. Internal raw reads and stale-save rejection remain.
 
-`mcp__locode_api__skeleton` accepts one reviewed create `work_order`, using the same typed
-contract as the ShenBi API writer. Read `locode` and `locode-api` Skills in the current session
-first. It independently reads actual application/module/workspace scope, verifies project
-generation and target absence, and checks the reviewed dependency identities and versions.
-Browser RuntimeTool and MCP call the same service and deterministic builder. The result retains
-the reviewed identity and canonical request/response metadata, with start/end nodes and pending
-business logic; it includes content comparison `nativeContextHash`/`workOrderHash`/`skeletonDigest` and the observed
-scope. `authoringOnly: true`, `nativeSaved: false` and `businessLogic: "pending"` remain explicit.
-This tool does not read local workspace drafts, save, stage, publish or execute a business request.
-Fill the pending graph fields, then use the existing validate/diff/reviewed-stage workflow; neither
-hash grants permission or replaces those later checks. Edit work orders are rejected.
+The managed HTTP API writer receives start/end scaffolding from its internal compiler after
+complete work-order/native-context validation. Its actual target binding, scope, generation,
+dependency versions and write CAS remain separate; business nodes, edges and output remain pending.
+Ordinary API creation and edits use the existing workspace/artifact authoring tools and exact node
+contracts at `skill://locode-api/references/nodes/index.md`. Non-HTTP task types such as shared
+submodule `S` use their native document metadata rather than a fabricated HTTP method.
 
 Development plans are ordinary editable Markdown documents (`docType: plan`). Use the
 existing file read/write, artifact stage/commit and native CAS operations. Planning does not
@@ -94,18 +89,26 @@ changes reject stale previews. An unknown write receipt retains its stage and pe
 never another mutation. Unselected module configuration is preserved; internal `C` and application
 entry `A` modules are excluded. Menu commits neither create hidden permission APIs nor grant roles.
 
-Saved workflow drafts now use `artifact_publish` with `fileType: "flow"`, the same read-only
+The pure `mcp__locode_flow__build_approval_fragment` tool constructs the same ordinary
+S/O/W/L/F approval fragment as the workflow editor macro. Browser and stdio expose the same
+name and input: `mode`, `nodeCode`, optional `param`/`reject`, actual
+`approveProperties`/`expansionProperties` and `position`. It returns canonical nodes/edges
+and result-variable/branch information. It has no application lookup, assignment, save or
+publication effect; callers connect the fragment to their business workflow.
+
+Saved workflow drafts now use `artifact_publish` with `docType: "flow"`, the same read-only
 preview, reviewed-digest confirmation and independent readback contract as API/page/mobile.
 Native publication locks the draft and rejects stale digests. Runtime-generated IDs are normalized
 only for semantic comparison; role/page/condition/topology changes remain visible. A runnable
 published version is required for observed publication. Business dual terminal acceptance is separate.
 
-Saved publication validates the native draft with current application reference context, including
-existing page and Gateway targets and Gateway methods. Missing or unreadable references block
-preview and confirmation before any publication request; a successful read-only preview retains
-the same reviewed digest and independent status checks.
+Page/mobile/API/flow definition checks use the single schema `validateDocument` implementation.
+Validation and stage responses carry its unchanged issues in `diagnostics`, grouped by artifact
+index. These are reminders: their level and count never reject staging, committing or publishing.
+Publication keeps its reviewed native digest, identity and independent operation status checks;
+it does not scan cross-file references or run a second definition checker.
 
-Locode MCP exposes live Locode backend context, artifact IO and reviewed ontology projections to
+Locode MCP exposes live Locode backend context, artifact IO and ontology-based draft generation to
 external agents. The agent chooses and assembles artifacts using the `locode`, `locode-page`,
 `locode-api`, and `locode-flow` skills, then uses these tools for context, validation, staging, and
 confirmed atomic workspace draft commits. Publishing is a separate explicit operation.
@@ -150,7 +153,7 @@ module IDs. It does not return all draft bodies or raw backend records. Module p
 `file_search` use offset/limit (default 50, maximum 100), stable ID order, total/hasMore/nextOffset;
 follow every page for full-scope discovery. Search returns identity, path, route and document type;
 use `file_read` for content. `file_search.moduleId` selects one exact native module ID and combines
-with `query` and `fileType` by AND before pagination. It is not a module name or substring match;
+with `query` and `docType` by AND before pagination. It is not a module name or substring match;
 an unknown module has zero matches. Omit it to search the current application catalog. Keep the
 same module/query/type filters while following `nextOffset`; a module-filtered count is not the
 whole application denominator. Request `includeDescriptions:true`, optionally `moduleId`, when
@@ -233,16 +236,25 @@ Gateway runtime results retain actual HTTP `status`, a separate `businessCode`, 
 response body in `data` exactly once. `failureKind` distinguishes HTTP, business, protocol and
 transport errors; failures are marked `isError` in embedded and stdio responses. No request is
 replayed to classify a result. No HTTP response means `status: null`, never a fabricated 500/422;
-metadata-read status is separate (`contractReadStatus`) and is not an execution status.
-The `body` argument is a raw JSON value serialized once; object-shaped JSON text remains a string.
-Inspect the submitted value type before attributing missing request fields to an API graph defect.
-POST/PUT/PATCH first read the selected version's canonical request contract (draft metadata or
-formal `/dde/meta/{id}`) and check the declared root type/required body. Failed or wrong-identity
-contract reads never execute the API. An absent type is explicitly `not-declared`, not passed;
-nested fields and business semantics are outside this preflight. Deliberate invalid-input probes
-use `requestValidation: negative-test` and retain failed diagnostics. GET/DELETE bodies are rejected
-instead of silently discarded. `executionAttempted` and `failurePhase` distinguish local rejection,
-contract read and execution; an attempted request does not prove delivery or committed side effects.
+an attempted request does not prove delivery or committed side effects.
+The development tool defaults to the saved draft. When `method` is omitted, it reads only the
+selected draft/published native definition and derives the HTTP method from its task type. Select
+`mode:"published"` explicitly for a published-version test; no failure switches versions. An explicit
+method executes directly under the existing native rules without an additional definition read.
+A failed target read leaves `executionAttempted:false`, `status:null` and `method:null`; its
+`failurePhase` is `contract-read`. Business-assistant and application runtime calls retain their
+independent published execution paths.
+ShenBi's `mcp__locode_gateway__run` accepts an optional JSON object `body`, for example
+`{"body":{"value":1,"rows":[{"id":1}]}}`. Arrays can be nested in object fields; omit `body` when
+unused. Top-level arrays, strings, numbers, booleans and null are rejected by the shared tool
+schema before the Gateway handler. Object-shaped JSON text is not automatically parsed.
+The underlying platform transport still supports general JSON. A native component can parse
+object text and successfully write it while later field access still receives a string and
+returns null; a successful write does not establish an object contract for subsequent nodes.
+Pass actual objects through the ShenBi tool. Native components validate their business fields.
+Actual native HTTP/business failures are retained. GET/DELETE bodies are rejected instead of
+silently discarded. `executionAttempted` and `failurePhase` distinguish local transport rejection
+from execution.
 The `./browser` entry is also loaded by the embedded IDE agent. Its local runtime dependency
 graph must not import Node builtins, including in shared React source validators. Virtual module
 paths are resolved without filesystem APIs. `test/browserEntry.test.ts` checks this boundary;
@@ -291,11 +303,9 @@ has been removed; execution and parameter validation belong to the existing DDE/
 `query_draft` no longer accepts the unused `candidateIds` argument (including an empty array).
 Explicit candidate selection remains available for the transition generation that consumes it.
 
-JSON page generation remains the default. `react-page` TSX drafts are only for requests where the
-user explicitly confirms code-based page creation, or where the requested interface is impractical
-to express as JSON. In artifact inputs, `react-page` must use `source` plus
-`codePageUseCase: "explicit-user-confirmed" | "json-impractical"`; page/API/flow artifacts still
-use JSON `content`.
+JSON page generation remains the default. `react-page` inputs carry TSX in `source`;
+page/API/flow artifacts use JSON `content`. Runtime storage support determines whether an embedded
+host can accept TSX; no separate reason token is required.
 
 React artifacts may additionally provide `content` for page metadata, including `params`,
 the native `paramsSchema` field map, `description` and `aliases`. Source-only updates preserve
@@ -478,9 +488,10 @@ Then check Chrome DevTools Console for `[LocodeSyncedVfs]` messages.
 
 ## Ontology discovery options
 
-`ontology_schema` returns the canonical JSON Schema used by backend validation, so generators and
-offline validators do not need a copied contract. The other ontology tools consume a published
-definition or diagnose a module draft.
+`ontology_schema` returns the shared authoring schema as guidance. Ontology documents are auxiliary
+structured requirements and bookkeeping: saving, importing and generating do not require complete
+business references or an approved design review. The other tools read authorized auxiliary facts
+or module drafts; ordinary artifact formats and native project permissions remain enforced.
 
 Call `ontology_scope` with a module ID to discover the latest published storage `ontologyId`,
 semantic ID, ontology version, and aggregate source dependency hash. The embedded Preview runtime
@@ -489,15 +500,19 @@ uses the module from the current route when it is available; external MCP caller
 The published ontology summary accepts optional `keyword` and `limit` (1–200, default 50).
 Search includes business descriptions and related discoverable actions. Neighborhood accepts
 `depth` (1–2, default 1) and `limit` (1–200, default 50). Context responses retain `ontologyId`,
-ontology `version`, aggregate `sourceVersion`, and truncation metadata; results remain caller-filtered. These tools read definitions, not business
+ontology `version`, aggregate `sourceVersion`, and truncation metadata; results remain project/module-authorized. These tools read definitions, not business
 instances, and do not confirm inferred models or execute business actions.
 
 `ontology_query_draft` generates the existing owner/time-bounded SQL fragment or complete GET
-Gateway draft from the approved object model. Pass `moduleId` and `options`; omit `candidateIds`
+Gateway draft from the auxiliary object model. Pass `moduleId` and `options`; omit `candidateIds`
 (including an empty array). Queries do not consume action/lifecycle candidates. Both external MCP
 and embedded Agent calls reject that obsolete parameter before backend access. Approval and
-transition generation still support explicit accepted candidates. Query generation retains the
-two context reads, approval/revision checks, and returned design evidence.
+transition generation support explicitly selected candidates regardless of review status. Candidate
+identity, scoped reads and frozen revision/hash evidence remain required; generation preserves the
+actual status and reports that business confirmation is still needed. No candidate is auto-accepted.
+All three generation tools compare native scope, complete source documents, definition, revisions
+and content hash across two context reads. They return non-runnable drafts without a design-review
+prerequisite or a designReviewId receipt. Normal artifact staging/publication checks still apply.
 
 ## Workspace and module ownership
 
@@ -507,18 +522,19 @@ request uncertain. Later invocations only read the native operation receipt; a m
 receipt resolves it without another POST. Unknown, denied or mismatched receipts stay unresolved.
 The exact request and original identities are retained; this does not automatically publish drafts.
 
+Supplied business `moduleId` and parent references are trimmed before the native 32-character
+capacity check. Preview, creation and readback use that same canonical ID. The module target is
+required; UUID22 is a default generation strategy, not a required input length.
+
 Workspace paths are independent of business modules. Page modules remain optional; an explicitly
 selected module or the existing page's recorded owner is retained in its native draft. APIs keep their
 selected business module and new unclassified APIs use the application's common module. Flows require
 an explicit business module for variables, roles, organizations and stages. Context inventory queries
-are application-wide. No `_files` or `_flow` modules are created or used as file containers.
+are application-wide. Workspace directories and files are not modeled as business modules.
 
-Markdown files use `source` with `docType: requirement` or `docType: plan`. New Markdown defaults
-to `requirement`; updating an existing file without `docType` preserves its stored type, including
-when context inventory is unavailable. Copy and rename retain the text and document type. JSON
-documents continue to use `content`; table design documents require `fileType: db`,
-`docType: tableDesign`, and a stable existing `fileId`. They also require the `locode-db` Skill
-before validation or staging. `artifact_diff` compares a table design against a fresh native read
+Markdown files use `source` with `docType: requirement` or `docType: plan`. New plain Markdown uses `requirement`; an existing artifact must retain its observed `docType`. The host resolves the selected file identity and type together. Copy and rename retain the text and document type. JSON
+documents continue to use `content`; table design documents require `docType: tableDesign`, and a stable existing `fileId`. The `locode-db` Skill provides guidance
+as needed; reading it is not execution permission. `artifact_diff` compares a table design against a fresh native read
 without writing; stage/commit saves the reviewed document and does not publish physical DDL.
 This does not add Markdown or table-design support to `localFiles`.
 
@@ -526,7 +542,7 @@ The embedded runtime also accepts Markdown checkpoints through the workspace-onl
 `paths: [{ path: "/workspace/plan.md", fileId: "<stable remote document id>", docType: "plan" }]`.
 Resolve an existing document ID with `file_search`/`file_read` before updating. An explicit stable ID
 is required because Markdown has no JSON identity field; never allocate a new ID to retry an
-uncertain save. Omit `docType` to preserve an existing type, and use `plan` for a new plan.
+uncertain save. Retain the observed `docType` when updating, and use `plan` for a new plan.
 The adapter reads exact workspace text into `source`. Validate, diff, stage, commit, then independently
 `file_read` the returned ID and compare `source`. Local `Write`/`Edit` does not satisfy this checkpoint.
 Page/API/flow JSON identity still comes from its content. Table-design documents use the stable
@@ -566,21 +582,17 @@ shared resource. Confirmed writes without a resource baseline fail before backen
 not obtain a newer map; conflicting epochs across resource baselines close further session writes.
 This does not change runtime row-data operations into project configuration writes.
 
-Validation and staging report `LOCODE_LEGACY_INTERNAL_MODULE` for the current application's retired
-`_files`/`_flow` ownership, including an existing API's inherited module. Choose a real business module
-explicitly (or the application's common module for a general API); the service never silently changes
-permission ownership. Validation without an application does not guess module identity from a suffix.
-
 ### Database structure layers (V2)
 
-Embedded saved-artifact publication checks the current session's required skills before requesting
-write permission. Missing skills or malformed input produce a diagnostic without a permission wait
-or native write. The handler checks skills again after permission; version checks, write permission,
-and independent readback remain required. Read-only publication previews do not require these skills.
+Saved-artifact publication retains actual version checks, write authorization and native readback.
+Skill documentation is available for guidance; reading it is not a permission token or a write prerequisite.
+The native menu batch accepts at most 100 final creates/updates/deletes. Authoring operation counts
+are not used as a substitute for that transaction limit. Workspace commits retain their native limit
+of 100 operations; document reads split identities into native batches without limiting the whole task.
 
-Database writes require explicit `resourceId` for multi-resource applications. A canvas node ID, a draft table ID and a metadata table ID are independent. Reverse engineering (`mcp__locode_db__sync_metadata`) updates metadata and its formal baseline without creating or replacing draft bodies. `mcp__locode_db__revert_table` previews and restores a draft from the full baseline; execute with the returned fingerprint and write authorization. Missing baselines and new draft-only tables are skipped.
+Database writes require explicit `resourceId` for multi-resource applications. A canvas node ID, a draft table ID and a metadata table ID are independent. Reverse engineering (`mcp__locode_db__sync_metadata`) updates formal metadata from the physical database and recalculates draft publication status without creating or replacing draft bodies. `mcp__locode_db__revert_table` previews and restores fields and ORM from formal metadata, with indexes and view SQL read from the current physical table; execute with the returned fingerprint and write authorization. Draft-only tables and missing or unreadable physical tables are skipped. No stored historical baseline is required.
 
-Publication previews include SQL, metadata before/after and a fingerprint; `mcp__locode_db__publish_table` requires that fingerprint and separate publish confirmation. For both preview and publish, `tableId` means the editable draft table ID returned as `draftTableId`; a metadata table ID targets a different layer and must not be passed as the draft selector. Unknown DDL results must not be replayed automatically. Successful writes with failed context refresh return a warning; retry the read. Design files use explicit docId and V2 per-table database references; file save/delete does not publish or delete shared tables. Deploy the platform baseline migration and backend before updating these clients. No npm release is implied by this source change.
+Publication previews include SQL, metadata before/after and a fingerprint; `mcp__locode_db__publish_table` requires that fingerprint and separate publish confirmation. For both preview and publish, `tableId` means the editable draft table ID returned as `draftTableId`; a metadata table ID targets a different layer and must not be passed as the draft selector. Unknown DDL results must not be replayed automatically. Successful writes with failed context refresh return a warning; retry the read. Design files use explicit docId and V2 per-table database references; file save/delete does not publish or delete shared tables. No npm release is implied by this source change.
 
 ### Authored flow save projection
 
@@ -617,7 +629,7 @@ operational node/transition tables do not expose presentation provenance.
 The host prepares expected content from authored workspace source through the same pure
 projection. Actual content comes from an independent native read and codec. No backend
 roundtrip supplies frozen expected content, and no readback difference is mirrored into intent.
-The standalone validator consumes generated workflow-flow-intent.mjs from this same source.
+The portable definition checker consumes the generated document-validation.mjs bundle from the shared schema validateDocument source. Diagnostics are reminders and do not block saving or publication.
 
 ## Read-only approval acceptance
 
@@ -680,4 +692,7 @@ attachments reuse the configured server extractor; browser local paths are unava
 platform files/binary web documents require trusted host readers. DNS preflight alone does not
 guarantee protection at the actual connection; the host's network policy still applies.
 
-Live `artifact_validate` and `artifact_stage` for `db` documents share canonical V2 structure checks and the application-scoped read-only source gate. New document `fileId` remains optional; update binds the actual native document/module/type. New or changed source snapshots require actual native table identities, current application resource access, complete normalized columns and (for shared drafts) the current draft fingerprint. Exact unchanged old snapshots remain comparison baselines, not new proof. `artifact_commit` is checked again by the ordinary native document write guard, also used by editor Write/Edit saves. These operations never create a shared table or execute DDL; use the separate reviewed database tools for those actions.
+Live `artifact_validate` and `artifact_stage` for `db` documents share canonical V2 structure checks and the application-scoped read-only source gate. New document `fileId` remains optional; update binds the actual native document/module/type. New or changed source snapshots require actual native table identities and current application resource access. The native gate refreshes their columns and shared-draft fingerprint from the corresponding authoritative sources; it never applies document snapshots to shared tables. Updated candidates are exposed as `normalizedContents` and adopted before freezing the stage. Exact unchanged old snapshots remain comparison baselines, not new proof. `artifact_commit` rechecks through the ordinary native document write guard, also used by editor Write/Edit saves; corrected saved bodies are returned in the workspace receipt. These operations never create a shared table or execute DDL; use the separate reviewed database tools for those actions.
+
+Skill reads provide authoring guidance. Validation, staging, publication and native writes do not
+require a session Skill-read history; their native identity, version and operation contracts still apply.

@@ -255,6 +255,10 @@ sqlQuery 节点用于执行自定义 SQL 查询语句。与 query 节点不同,s
 
 querySql 字段支持 `:paramName` 形式的命名参数占位符,引擎会自动将 queryParams 中的参数绑定到对应占位符。
 
+SQL 分页的 `pageNo/pageSize` 可配置在节点顶层或 `queryParams` 中，不必重复。顶层非 null 值
+经求值后写入最终参数 Map，覆盖 `queryParams` 的同名值；省略顶层字段、仅使用 `queryParams`
+仍有效。两处均未提供时默认第 1 页、每页 20 条。
+
 当 `isPaging=true` 时，`pageNo` 可作为批次序号、`pageSize` 作为批大小。流程可以在每批处理
 后递增 `pageNo`，直到返回行数小于 `pageSize`；查询应提供稳定排序，数据持续变化时建议使用
 业务键游标或 `offlineFile`。

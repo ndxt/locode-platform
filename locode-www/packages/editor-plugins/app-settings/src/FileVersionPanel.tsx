@@ -1,3 +1,4 @@
+import { isMarkdownDocType } from '@shenbi/editor-core';
 import { useDisplayMessageState } from '@shenbi/i18n';
 import { createDisplayError } from '@shenbi/i18n/core';
 import { useCurrentLocale } from '@shenbi/i18n';
@@ -27,7 +28,7 @@ type Replacement = {
   target: string;
   fileId: string;
   fileName: string;
-  fileType: string;
+  docType: string;
   expectedContent: string;
   content: string;
   document: unknown;
@@ -63,28 +64,29 @@ function currentDocument(value: unknown): FileVersionDocument {
     throw createDisplayError(() =>
       i18n.t('fileVersion.invalidContent', { ns: 'pluginAppSettings' }),
     );
-  if (row.fileType !== 'md') fileVersionJson(row.content);
+  if (!isMarkdownDocType(row.docType)) fileVersionJson(row.content);
   return row as unknown as FileVersionDocument;
 }
 function getFlowDefinitionHelp() {
   return i18n.t('fileVersion.flowDefinitionHelp', { ns: 'pluginAppSettings' });
 }
-const versionFileTypes = new Set([
+const versionDocTypes = new Set([
   'page',
   'mobile',
   'api',
   'flow',
-  'md',
-  'db',
+  'requirement',
+  'tableDesign',
   'ontology',
-  'document',
+  'ontoCandidate',
+  'plan',
 ]);
-function preparedContent(preview: VersionRecord, fileType: string): string {
+function preparedContent(preview: VersionRecord, docType: string): string {
   if (typeof preview.content !== 'string')
     throw createDisplayError(() =>
       i18n.t('fileVersion.contentUnavailable', { ns: 'pluginAppSettings' }),
     );
-  if (fileType !== 'md') fileVersionJson(preview.content);
+  if (!isMarkdownDocType(docType)) fileVersionJson(preview.content);
   return preview.content;
 }
 export function FileVersionPanel({ context }: { context: BottomPanelTabRenderContext }) {
@@ -95,8 +97,8 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
     [pluginContext],
   );
   const fileId = context.file?.id;
-  const fileType = context.file?.type ?? '';
-  const supportsFileVersion = versionFileTypes.has(fileType);
+  const docType = context.file?.type ?? '';
+  const supportsFileVersion = versionDocTypes.has(docType);
   const target = `${pluginContext?.backend?.applicationId ?? ''}:${fileId ?? ''}`;
   const activeTarget = React.useRef(target);
   activeTarget.current = target;
@@ -226,8 +228,8 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
         const content = versionString(row.text);
         fileVersionJson(content);
         if (
-          fileType !== 'flow' &&
-          fileType !== 'md' &&
+          docType !== 'flow' &&
+          !isMarkdownDocType(docType) &&
           isCurrentTarget(requestedTarget) &&
           readRevision.current === revision
         )
@@ -239,7 +241,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
         if (isCurrentTarget(requestedTarget) && readRevision.current === revision) {
           setHistorical({
             target: requestedTarget,
-            content: preparedContent(preview, fileType),
+            content: preparedContent(preview, docType),
             document: preview.document,
           });
           setError(() => '');
@@ -256,7 +258,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
           setReading(false);
       }
     })();
-  }, [entry, fileId, fileType, invoke, target, isCurrentTarget, supportsFileVersion]);
+  }, [entry, fileId, docType, invoke, target, isCurrentTarget, supportsFileVersion]);
   const request = async (action: () => Promise<void>) => {
     const requestedTarget = target;
     setBusy(true);
@@ -281,8 +283,8 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
     requestedTarget = target,
   ) => {
     if (!fileId || !isCurrentTarget(requestedTarget)) return;
-    const format = fileType === 'md' ? 'markdown' : 'native';
-    if (fileType !== 'md') fileVersionJson(content);
+    const format = isMarkdownDocType(docType) ? 'markdown' : 'native';
+    if (!isMarkdownDocType(docType)) fileVersionJson(content);
     const current = currentDocument(await invoke(COMMANDS.current, { fileId }));
     if (!isCurrentTarget(requestedTarget)) return;
     const preview = versionRecord(
@@ -298,9 +300,9 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
       target: requestedTarget,
       fileId,
       fileName: current.fileName,
-      fileType: current.fileType,
+      docType: current.docType,
       expectedContent: current.content,
-      content: preparedContent(preview, current.fileType),
+      content: preparedContent(preview, current.docType),
       document: preview.document,
       source,
     });
@@ -408,24 +410,24 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
               void request(async () => {
                 const current = currentDocument(await invoke(COMMANDS.current, { fileId }));
                 if (!isCurrentTarget(target)) return;
-                downloadFileVersion(current.content, current.fileName, current.fileType);
+                downloadFileVersion(current.content, current.fileName, current.docType);
               })
             }
           >
             {i18n.t('fileVersion.exportCurrent', { ns: 'pluginAppSettings' })}
           </Button>
           <Button size="small" disabled={busy} onClick={() => fileInput.current?.click()}>
-            {fileType === 'md'
+            {isMarkdownDocType(docType)
               ? i18n.t('fileVersion.importMarkdown', { ns: 'pluginAppSettings' })
               : i18n.t('fileVersion.importJson', { ns: 'pluginAppSettings' })}
           </Button>
           <input
             ref={fileInput}
             type="file"
-            accept={fileType === 'md' ? '.md,text/markdown' : '.json,application/json'}
+            accept={isMarkdownDocType(docType) ? '.md,text/markdown' : '.json,application/json'}
             hidden
             aria-label={
-              fileType === 'md'
+              isMarkdownDocType(docType)
                 ? i18n.t('fileVersion.importMarkdownDocument', { ns: 'pluginAppSettings' })
                 : i18n.t('fileVersion.importObjectJson', { ns: 'pluginAppSettings' })
             }
@@ -434,7 +436,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
               event.target.value = '';
               if (!file) return;
               void request(async () => {
-                if ((fileType !== 'md' && !file.size) || file.size > 16 * 1024 * 1024)
+                if ((!isMarkdownDocType(docType) && !file.size) || file.size > 16 * 1024 * 1024)
                   throw createDisplayError(() =>
                     i18n.t('fileVersion.importSizeLimit', { ns: 'pluginAppSettings' }),
                   );
@@ -445,7 +447,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
                   () =>
                     i18n.t('fileVersion.importSource', {
                       ns: 'pluginAppSettings',
-                      format: fileType === 'md' ? 'Markdown' : 'JSON',
+                      format: isMarkdownDocType(docType) ? 'Markdown' : 'JSON',
                       name: file.name,
                     }),
                   target,
@@ -458,7 +460,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
           {i18n.t('fileVersion.exchangeHelp', { ns: 'pluginAppSettings' })}
         </p>
       </div>
-      {fileType === 'flow' ? <Alert type="info" showIcon title={getFlowDefinitionHelp()} /> : null}
+      {docType === 'flow' ? <Alert type="info" showIcon title={getFlowDefinitionHelp()} /> : null}
       {error ? <Alert type="error" showIcon title={error} /> : null}
       {notice ? (
         <Alert type={pendingCommit ? 'warning' : 'success'} showIcon title={notice} />
@@ -485,7 +487,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
               downloadFileVersion(
                 historical.content,
                 `${(context.file?.name ?? 'object').replace(/\.(md|json)$/i, '')}-${selected?.slice(0, 8)}`,
-                fileType,
+                docType,
               );
           }}
         >
@@ -526,7 +528,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
                 children: (
                   <PreviewBoundary key={selected}>
                     {historical.document !== undefined ? (
-                      <FileVersionPreview document={historical.document} fileType={fileType} />
+                      <FileVersionPreview document={historical.document} docType={docType} />
                     ) : (
                       <Alert
                         type="info"
@@ -540,12 +542,11 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
               },
               {
                 key: 'json',
-                label:
-                  fileType === 'md'
-                    ? i18n.t('fileVersion.markdownSource', { ns: 'pluginAppSettings' })
-                    : fileType === 'flow'
-                      ? i18n.t('fileVersion.flowDefinitionJson', { ns: 'pluginAppSettings' })
-                      : i18n.t('fileVersion.nativeJson', { ns: 'pluginAppSettings' }),
+                label: isMarkdownDocType(docType)
+                  ? i18n.t('fileVersion.markdownSource', { ns: 'pluginAppSettings' })
+                  : docType === 'flow'
+                    ? i18n.t('fileVersion.flowDefinitionJson', { ns: 'pluginAppSettings' })
+                    : i18n.t('fileVersion.nativeJson', { ns: 'pluginAppSettings' }),
                 children: <pre className="version-file-text">{historical.content}</pre>,
               },
             ]}
@@ -577,7 +578,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
               fileId: replacement.fileId,
               expectedContent: replacement.expectedContent,
               content: replacement.content,
-              format: replacement.fileType === 'md' ? 'markdown' : 'native',
+              format: isMarkdownDocType(replacement.docType) ? 'markdown' : 'native',
               confirmed: true,
             });
             if (isCurrentTarget(replacement.target)) {
@@ -601,7 +602,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
               })}
               description={i18n.t('fileVersion.replacementHelp', { ns: 'pluginAppSettings' })}
             />
-            {replacement.fileType === 'flow' ? (
+            {replacement.docType === 'flow' ? (
               <Alert type="info" showIcon title={getFlowDefinitionHelp()} />
             ) : null}
             <Tabs
@@ -616,7 +617,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
                     <PreviewBoundary key={replacement.content}>
                       <FileVersionPreview
                         document={replacement.document}
-                        fileType={replacement.fileType}
+                        docType={replacement.docType}
                       />
                     </PreviewBoundary>
                   ),

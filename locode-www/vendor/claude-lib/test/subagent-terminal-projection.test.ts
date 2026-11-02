@@ -45,7 +45,7 @@ function run(overrides: Partial<SubagentRun> = {}): SubagentRun {
     rootRunId: 'root-run',
     traceId: 'trace',
     agentId: 'child-agent',
-    agentType: 'review',
+    agentType: 'verify',
     description: 'Synthetic read-only task',
     access: 'read',
     writeScopes: [],
@@ -98,7 +98,7 @@ describe('durable child terminal projection', () => {
           type: 'subagent_start',
           agentId: 'child-agent',
           runId: 'child-run',
-          agentType: 'review',
+          agentType: 'verify',
           state: 'running',
         },
         {
@@ -240,7 +240,7 @@ describe('Panel squad merge and parent timeline', () => {
       const lateStart: AgentStreamEvent = {
         type: 'subagent_start',
         agentId: 'child-agent',
-        agentType: 'review',
+        agentType: 'verify',
         description: 'late',
         async: true,
       };
@@ -287,7 +287,7 @@ describe('Panel squad merge and parent timeline', () => {
       rootRunId: 'root-run',
       sessionId: context.sessionId,
       rootSessionId: context.rootSessionId,
-      agentType: 'review',
+      agentType: 'verify',
       description: 'Synthetic',
       prompt: 'No external work',
       cwd: 'fixture',

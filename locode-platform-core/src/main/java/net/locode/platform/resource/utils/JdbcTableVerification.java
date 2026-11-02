@@ -27,8 +27,12 @@ public final class JdbcTableVerification {
         }
     }
 
-    public static JSONObject read(Connection connection, String schema, String tableName)
-            throws SQLException {
+    /** Resolve only this native identity using the same rules as complete verification. */
+    public static boolean tableExists(Connection connection, String schema, String tableName) throws SQLException {
+        return readIdentity(connection, schema, tableName) != null;
+    }
+
+    private static JSONObject readIdentity(Connection connection, String schema, String tableName) throws SQLException {
         if (StringUtils.isBlank(tableName)) {
             throw new SQLException("A native table name is required");
         }
@@ -52,16 +56,22 @@ public final class JdbcTableVerification {
                 table = normalizedTable;
             }
         }
-        if (table == null) {
-            throw new SQLException("Native table identity was not found");
-        }
+        if (table == null) return null;
         table.put("requestedTableName", tableName);
         table.put("unquotedIdentifierCase", identifierCase);
         table.put("identityResolution", tableName.equals(table.getString("tableName"))
                 ? "exact" : "unquoted-case-fold");
+        return table;
+    }
+
+    public static JSONObject read(Connection connection, String schema, String tableName)
+            throws SQLException {
+        JSONObject table = readIdentity(connection, schema, tableName);
+        if (table == null) throw new SQLException("Native table identity was not found");
+        DatabaseMetaData metadata = connection.getMetaData();
         tableName = table.getString("tableName");
         schema = table.getString("schema");
-        catalog = table.getString("catalog");
+        String catalog = table.getString("catalog");
         List<String> unverified = new ArrayList<>();
         unverified.add("check constraints, triggers and runtime behavior");
         JSONArray columns = new JSONArray();

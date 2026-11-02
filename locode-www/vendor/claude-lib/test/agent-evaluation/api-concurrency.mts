@@ -43,8 +43,6 @@ export const CONCURRENCY_LIMITS = Object.freeze({
   modelRequestsPerBatch: 66,
   millisecondsPerBatch: 660000,
   maxTurns: 18,
-  maxTotalPerRoot: 3,
-  maxDepth: 1,
 });
 const provider = 'zhipu',
   modelName = 'glm-5.3';
@@ -90,7 +88,7 @@ export function concurrencyWorkOrders() {
 }
 
 export function concurrencyPrompt(orders = concurrencyWorkOrders()) {
-  return `The developer explicitly requests the API writer pilot for these three reviewed independent work orders. Use the existing managed API profile for each. Load locode and locode-api with Skill and exact referenced resources with ReadSkillResource. Submit all three mcp__locode_api__delegate calls in the same assistant tool-call turn; the host chooses the configured concurrency. Each work order is independent, has a different target and no shared artifact/database dependencies. Do not combine their files or replace a failed child with a parent Write/Edit. After the actual results, the parent must independently call mcp__locode_artifact__validate and mcp__locode_artifact__diff for every produced target. A missing native base remains changed:null. Stop after reporting the three local drafts, missing results and pending manual/semantic acceptance. Save, publish, network and real business tools are unavailable. Do not spawn generic Agent or retry a failed work order; maxTotalPerRoot is three.\nReviewed work orders:\n${JSON.stringify(orders)}`;
+  return `The developer explicitly requests the API writer pilot for these three reviewed independent work orders. Use the existing managed API profile for each. Load locode and locode-api with Skill and exact referenced resources with ReadSkillResource. Submit all three mcp__locode_api__delegate calls in the same assistant tool-call turn; the host chooses the configured concurrency. Each work order is independent, has a different target and no shared artifact/database dependencies. Do not combine their files or replace a failed child with a parent Write/Edit. After the actual results, the parent must independently call mcp__locode_artifact__validate and mcp__locode_artifact__diff for every produced target. A missing native base remains changed:null. Stop after reporting the three local drafts, missing results and pending manual/semantic acceptance. Save, publish, network and real business tools are unavailable. Do not spawn generic Agent or retry a failed work order.\nReviewed work orders:\n${JSON.stringify(orders)}`;
 }
 
 export function parseConcurrencyLevels(value = '1,2,3') {
@@ -303,19 +301,16 @@ async function buildBatch(maxConcurrent: number) {
     },
   };
   const canonical = createLocodeArtifactRuntimeTools(service, {
-    skillProviderForSession: (sessionId) => ({
+    skillProvider: {
       list: listSkills,
       read: readSkillFile,
-      nativeSkillsReady: () => true,
       bundleVersion: () => manifest.bundleVersion,
-      readSkills: sessionSkills(sessionId),
-    }),
+    },
   });
   const validate = canonical.find((tool) => tool.name === 'mcp__locode_artifact__validate')!;
   const diff = canonical.find((tool) => tool.name === 'mcp__locode_artifact__diff')!;
   const api = createLocodeApiRuntimeToolFactory({
     readContext: (order) => service.readApiWriterContext(order),
-    readSkillResource: async (uri) => readResource(uri),
   }).createTools(validate, diff);
   assert.equal(api[0].managedDelegation, true, 'Use the production parallel dispatch marker.');
   const resourceTool: RuntimeTool = {
@@ -457,8 +452,6 @@ async function buildBatch(maxConcurrent: number) {
       enabled: true,
       maxConcurrent,
       maxQueued: 8,
-      maxDepth: CONCURRENCY_LIMITS.maxDepth,
-      maxTotalPerRoot: CONCURRENCY_LIMITS.maxTotalPerRoot,
       maxRunMs: CONCURRENCY_LIMITS.millisecondsPerBatch,
       delegationMode: 'explicit',
     },
@@ -546,7 +539,7 @@ async function runBatch(
         const document = JSON.parse(file.content);
         validation = await b.service.validateArtifactsWithContext([
           {
-            fileType: 'api',
+            docType: 'api',
             fileId: order.target.fileId,
             name: order.target.name,
             moduleId: order.moduleId,

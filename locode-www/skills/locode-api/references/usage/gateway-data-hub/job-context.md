@@ -13,5 +13,5 @@
 ## 说明
 
 - 仅在作业运行中可用（`callApiForJob` 注入了 `__job_run_id`）；普通 API 调用（HTTP 触发）返回错误。
-- 数据中台作业内部步骤与作业执行器交互的桥梁：例如 `dataSync` 用 `jobContext get watermark` 取增量水位，同步完成后 `jobContext set watermark` 推进水位；批处理用 `jobContext set progress` 记录断点，失败重试时 `jobContext get progress` 跳过已完成批次。
+- 数据中台作业内部步骤与作业执行器交互的桥梁：例如使用通用查询、循环与写入节点组成的增量同步子流程，先用 `job-context get watermark` 读取水位，仅在对应批次全部成功后用 `job-context set watermark` 推进水位；批处理用 `jobContext set progress` 记录断点，失败重试时 `jobContext get progress` 跳过已完成批次。
 - `set` 的 watermark/progress/variables 持久化到 `f_dde_job_run.progress_json`，作业重启/重试后可读。

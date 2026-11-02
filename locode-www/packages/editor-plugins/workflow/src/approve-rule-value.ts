@@ -1,4 +1,3 @@
-import { workflowText } from './i18n';
 /**
  * 审批规则值契约（A3-2，workflow-approve-mode-plan §4.3/§4.4/§4.5）：
  * optParam JSON 的 approve 键 —— {mode, param, reject, maxChainLength, urge,
@@ -108,44 +107,4 @@ export function serializeApproveRuleValue(rule: ApproveRuleValue): Record<string
     result.opinionRequired = true;
   }
   return result;
-}
-
-/** 前端轻量校验（发布侧以后端 PageBindingSupport.validateApproveFormat 为准） */
-export function validateApproveRuleValue(rule: ApproveRuleValue | null): string | undefined {
-  if (!rule) {
-    return undefined;
-  }
-  if (rule.mode === 'W') {
-    if (!rule.param) {
-      return workflowText(
-        'approverulevalue.validateApproveRuleValue.votingModeRequiresARatioFrom0To',
-      );
-    }
-    const numeric = Number(rule.param);
-    // 与后端 validateApproveFormat 对齐：>0；<1 为比率；≥1 必须整数票数
-    if (!Number.isFinite(numeric) || numeric <= 0 || (numeric >= 1 && !Number.isInteger(numeric))) {
-      return workflowText(
-        'approverulevalue.validateApproveRuleValue.theVotingThresholdMustBeARatioFrom',
-      );
-    }
-  }
-  if (rule.mode === 'L' && !rule.param) {
-    return workflowText(
-      'approverulevalue.validateApproveRuleValue.sequentialModeRequiresTheVariableNameOfThe',
-    );
-  }
-  if (rule.mode === 'F' && !rule.param) {
-    return workflowText(
-      'approverulevalue.validateApproveRuleValue.freeChainModeRequiresTheFirstApproverUsercode',
-    );
-  }
-  if (
-    rule.urge?.dailyLimit !== undefined &&
-    !(Number.isInteger(rule.urge.dailyLimit) && rule.urge.dailyLimit > 0)
-  ) {
-    return workflowText(
-      'approverulevalue.validateApproveRuleValue.theDailyReminderLimitMustBeAPositive',
-    );
-  }
-  return undefined;
 }

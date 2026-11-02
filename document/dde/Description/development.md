@@ -1,6 +1,6 @@
 # DDE 组件开发
 
-所属领域：dde。状态：当前实现与契约。更新日期：2026-10-21。
+所属领域：dde。状态：当前实现与契约。更新日期：2026-11-02。
 代码核验：2026-10-14；文档清理基线 `b9177d40d`。
 
 ## 1. 组件边界与分层
@@ -142,7 +142,7 @@
 
 ## 7. Gateway 配置规则
 
-1. `optNodeList.json` 只写便于 AI Agent 选型的概要能力、关键模式和租户约束，不复制完整参数说明。
+1. 节点能力、参数和租户约束由 Gateway contract 维护；AI 节点引用由合同生成，不维护独立的手写描述清单。
 2. `fixtures/nodeCallParams/{type}.json` 是后端调用参数示例，字段名必须与 Operation 实际读取字段完全一致。
 3. `nodes/{kind}.ts` 显式声明所有 props，不引入另一套描述 DSL。
 4. 查询条件使用 `mapTableProp`；分页数字使用带 `typedValueSetter` 的 `numberProp`；枚举使用 `enumProp`；分组字段使用结构化字符串列表 setter。
@@ -151,18 +151,18 @@
 
 ## 8. 参数变更同步清单
 
-修改既有组件（新增/调整 `callParams` 参数、改变默认值或行为）时，以下位置必须在**同一变更集**内同步，缺一即产生契约漂移：
+修改既有组件（新增/调整 `callParams` 参数、改变默认值或行为）时，后端注册、Gateway contract 和可执行 fixture 三个来源必须在**同一变更集**内保持一致，再同步派生产物和相关说明：
 
 | # | 位置 | 何时必须改 | 同步内容 |
 | --- | --- | --- | --- |
-| 1 | Java Operation 类（`bizopt/**/{Type}Operation.java`） | 总是 | `runOpt` 读取参数的逻辑，以及类 javadoc 参数说明块（每参数一行 `name: "说明"`，与代码读取顺序一致） |
+| 1 | Java Operation 类（`bizopt/**/{Type}Operation.java`）及对应 Register | 总是 | `runOpt` 读取参数的逻辑、类 javadoc 参数说明块，以及新增或删除组件时的注册关系 |
 | 2 | `locode-www/packages/schema/contracts/gateway/nodes/{kind}.ts` | 总是 | `propEntry` props：类型、默认值、`dependsOn` 显隐条件、说明文案 |
 | 3 | `locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/{type}.json` | 总是 | `callParams` 字段说明；字段名必须与 Operation 实际读取字段完全一致（§7 条 2） |
-| 4 | `locode-www/skills/locode-api/references/nodes/{category}/{kind}.md` | 总是 | `Config Props` 清单行，格式见 §8.2 |
-| 5 | `locode-www/packages/locode-skills/dist/` | 总是 | 重跑 `node packages/locode-skills/scripts/prepare-package.mjs` 重建（产物不入库，本地/发布用） |
-| 6 | `document/help-doc/chapter4-optflow/` 对应节点小节 | 总是 | 参数表（参数/类型/必填/默认值/说明）与调用示例 |
-| 7 | `document/help-doc/appendix/appendix-b-node-list.md` | 仅能力概要变化 | 节点清单中该类型的描述 |
-| 8 | `document/shenbi/Description/templates/optNodeList.json` | 仅选型概要变化 | 该类型的 `describe`（§7 条 1：只写概要，不复制完整参数说明） |
+| 4 | `locode-www/packages/schema/contracts/gateway/operator-manifest.json` | 注册、contract 或 fixture 变化 | 运行 `pnpm dde:operators:manifest` 生成三源清单，再运行 `pnpm dde:operators:check` 核对 |
+| 5 | `locode-www/skills/locode-api/references/nodes/` | contract 变化 | 从合同生成节点引用和索引，移除不再对应合同的旧引用，见 §8.2 |
+| 6 | `locode-www/skills/locode/scripts/document-validation.mjs` | 影响文档校验的合同变化 | 运行 `pnpm --filter @locode2/skills validation:generate`，不手改打包后的校验器 |
+| 7 | `locode-www/packages/locode-skills/dist/` | Skill 分发或发布 | 重跑 `node packages/locode-skills/scripts/prepare-package.mjs` 重建（产物不入库，本地/发布用） |
+| 8 | `document/dde/Description/` 对应专题及 Skill 手写使用指导 | 行为或使用方式变化 | 更新当前能力和调用示例；参数真源仍为合同，手写指导不放进生成引用目录 |
 
 新增组件除上表外，还须满足 §2 的命名与文件映射（`shared.ts` 组件类型、`nodes/index.ts` import/export、`gatewayNodeContracts` 列表、`gatewayFocusedProps` 映射）。
 
@@ -172,31 +172,24 @@
 
 1. Java：`OptNodeParamUtil.getXxxParam(..., "param", defaultValue)` 的缺省实参；
 2. 契约：`nodes/{kind}.ts` 中 prop 的 `default`；
-3. 文案：fixture json、skill md、help-doc 参数表中"默认 X"的描述文字。
+3. 文案：fixture JSON、生成的 Skill 节点引用和相关使用指导中"默认 X"的描述文字。
 
 历史教训：`objWrite` 的 `addTypeAttr` 在 Java 中缺省实参为 `true`，而契约与全部文档均写"默认 false"，四处不一致长期未被发现。
 
-### 8.2 skill md 的同步方式（重要）
+### 8.2 Skill 节点引用的生成方式
 
-`skills/locode-api/scripts/generate-api-node-refs.mjs` 生成器会**先删除整个 `references/nodes/` 目录再全量重建**，因此修改单个组件时**禁止**直接运行它：
+`skills/locode-api/scripts/generate-api-node-refs.mjs` 从 Gateway contracts 生成节点 Markdown 和索引，写入当前合同内容后删除不再对应合同的旧引用。该目录只保存生成内容，使用说明和配方保存在生成目录之外。
 
-- md 中手工追加的章节（如 `map.md` 的 `## Normalize`）会被直接删掉；
-- 全量重刷会把其他 60+ 节点的既有漂移一并带出，污染变更集。
+在 `locode-www/` 下运行 `node skills/locode-api/scripts/generate-api-node-refs.mjs`，并核对 diff。需要先审阅生成结果时，可用 `--output-dir <临时目录>` 输出独立结果；不要手工修改生成引用来掩盖合同差异。
 
-正确做法是手工编辑对应的 `{category}/{kind}.md`，行格式与生成器输出保持一致：
-
-```
-- `paramName`: boolean; default=false; dependsOn={"field":"fileType","value":"xml"} - 说明文案
-```
-
-改完后重跑 `prepare-package.mjs` 重建 `locode-skills/dist`，再执行 §9 条 3 的校验脚本核对。
+`pnpm skills:check-contracts` 在独立临时目录生成预期引用，逐文件比较正文和路径，拒绝缺失、内容漂移及多余引用；它同时核验便携文档校验器与 Schema 源一致。分发或发布 Skill 时再重建 `locode-skills/dist`，并执行 §9 条 3 的检查。
 
 ## 9. 验证要求
 
 1. 后端至少执行 `mvn -f locode-platform-core/pom.xml -am -DskipTests compile`（或根工程等价命令）。
 2. 前端至少执行 schema package 的测试和类型检查；JSON 文件需做解析校验。
 3. 涉及 skill 同步时，在 `locode-www/` 下执行 `pnpm skills:check`（skills 包完整性）与
-   `pnpm skills:check-contracts`（skill 与契约数量一致性，内部执行
+   `pnpm skills:check-contracts`（Skill 生成引用内容、路径及校验器与契约一致性，内部执行
    `scripts/check-locode-skill-contract-drift.mjs`）。
 4. 执行 `git diff --check`，不得引入尾随空格或冲突标记。
 5. 后端测试框架为 JUnit 5 + Mockito（`spring-boot-starter-test`，`locode-platform-core`

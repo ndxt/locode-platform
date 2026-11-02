@@ -1,17 +1,21 @@
 # ShenBi 验证与范围
 
-所属领域：shenbi。状态：当前验证方法及截至2026-10-14的历史验收结论。代码核验：2026-10-14；基线 `b9177d40d`。本轮文档清理只做隔离测试/路径与字节核对，不启动模型或现场业务。
+所属领域：shenbi。状态：当前验证方法与分轮历史验收记录；更新：2026-10-25。当前首批七项的实施、加载及真实模型/业务验收以[实施进度](../process/promote/progress.md)为准，冻结任务、分层判定和有限执行预算见[首批 R05 评测说明](../../../locode-www/vendor/claude-lib/test/agent-evaluation/first-batch.md)。源码检查、隔离原生测试、服务加载与真实模型结果分别记账。
+
+以下历史小节保留各自日期、基线和范围；其中“本轮”仅指该小节记载的轮次。2026-10-14 文档清理基线为 `b9177d40d`，当时未启动模型或现场业务，不代表当前首批实施的执行范围。
+
+2026-10-26对R10/R11之后的20项旧失败按当前行为复核：删除废弃门禁/终态断言，保留未知写、身份隔离、实际成果及工具权限检查；同时修复内部提示展示与CLI事件遗漏。必要性分类、真实问题及未复现项见[问题记录](../process/promote/acceptance-issues.md#2026-10-26测试必要性与真实问题复核)，最终命令与检查结果见[当前进度](../process/promote/progress.md)。不以恢复旧机制、忽略失败或延长测试时限求通过。
 
 ## 测试分层
 
-| 层 | 入口/判定 | 不能替代 |
-| --- | --- | --- |
-| 结构与合同 | Skills validators、Gateway/Page/Flow/ER静态validator、tool input、identity/CAS | 实际权限、完整API、业务结果 |
-| Runtime机制 | [vendor/test](../../../locode-www/vendor/claude-lib/test)、[Mini tests](../../../locode-www/packages/agent-pi)的scripted adapters与持久恢复 | 真实模型生成或自然中断归因 |
-| Node/公开分发 | shared MCP/Bridge tests、公开包test、built stdio与PDF附件单例 | npm已发布或全现场覆盖 |
-| 原生隔离 | core现有JUnit/H2/Mock；FrozenQuote默认5机制例 | Java全图/业务/HTTP与生产host权限 |
-| 真实只读核验 | 冻结范围、实际身份与完整前后保护；读取摘要/正文分别标记 | SAVE/SUBMIT、审批、发布或计划ledger验收 |
-| 真实用户/业务 | 当前正式页/接口、普通身份、原生终态及业务反例 | 其它应用、租户、全历史、生产容量 |
+| 层            | 入口/判定                                                                                                                                   | 不能替代                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| 结构与合同    | Skills validators、Gateway/Page/Flow/ER静态validator、tool input、identity/CAS                                                              | 实际权限、完整API、业务结果             |
+| Runtime机制   | [vendor/test](../../../locode-www/vendor/claude-lib/test)、[Mini tests](../../../locode-www/packages/agent-pi)的scripted adapters与持久恢复 | 真实模型生成或自然中断归因              |
+| Node/公开分发 | shared MCP/Bridge tests、公开包test、built stdio与PDF附件单例                                                                               | npm已发布或全现场覆盖                   |
+| 原生隔离      | core现有JUnit/H2/Mock；FrozenQuote默认5机制例                                                                                               | Java全图/业务/HTTP与生产host权限        |
+| 真实只读核验  | 冻结范围、实际身份与完整前后保护；读取摘要/正文分别标记                                                                                     | SAVE/SUBMIT、审批、发布或计划ledger验收 |
+| 真实用户/业务 | 当前正式页/接口、普通身份、原生终态及业务反例                                                                                               | 其它应用、租户、全历史、生产容量        |
 
 默认不启用 `locode.quoteObservation` 或 `locode.quoteNumericObservation`。带这些属性的两个用例追加新的受限原生脚本观察，历史gold/静态失败/缺席不重评分；输出归core/target，不写document或测试输入。完整运行的前提另需当前授权。
 
@@ -28,18 +32,18 @@
 
 状态来源仅原 `agent-improve/progress.md`，不采用较早 capability-matrix 的“B15进行中”覆盖后来的收口。B01–B15在调整后当期必要范围完成；原strict全场景与失败标记保持。
 
-| 批次 | 实际代表性范围 | 限制 |
-| --- | --- | --- |
-| B01/B02/B06 | 需求Skills/按需路由/可选本体/模块前置；共享registry、Schema/effects和精确Long往返 | 格式/身份成功不证明全部需求语义 |
-| B03 | 真实共享草稿96/96、两列候选87/87、选定f068保存96/96；原stage仅一次commit，仍unpublished | 19份可读正文含所选、18未选保护；新f068没有独立Browser正文回读；零DDL/DML/sync |
-| B04 | 管理往返、两真实应用隔离、普通UserB知识页首轮6/6与刷新续轮5/5 | 缺真实跨租户/历史未归属现场样本、SSE完整轨迹；不证明此次新同步 |
-| B05 | 菜单/角色完整快照往返、fingerprint/CAS/重放/保护；UserD允许、普通UserB LIST/CREATE业务403 | 外部UserB PAT、权限专属网络unknown未现场验 |
-| B07 | Browser官方fetch/hash正例、stdio Word1/1、PDF26/26全文/hash、独立Search接线与安全负例 | 公司同URL配对339/340、整体false；DNS198.18.0.47被拒绝，不绕过 |
-| B08 | 5目标/16要求计划Browser保存identity1146，fresh built stdio恢复16/16 | 12未分配；两API runtime stale，其余unverified，全部publication unverified |
-| B09 | F06 v4原生双终态1175/1175与已声明范围保护 | 无登记acceptancePlan，官方acceptance unverified、fullF06Acceptance=false |
-| B10/B15 | Browser/stdio开发合同与代表性现场对齐，材料、DB/页面/API、权限、知识、审批分别举证 | Bubble仅应用内；F08未全覆盖，不关闭第一轮strict样例 |
-| B11 | typed API工单、fresh原生依赖、CAS、父代理接线、extProps.params统一、描述符验证与生成映射；专项通过 | 修复后的同条件收益尚无新实测，保持显式pilot |
-| B12–B14 | typed API父代理压缩/重建与版本门禁22/22；专用代理与并发决定 | 固定夹具非全部业务；profile仍显式pilot，默认并发3，无收益证明 |
+| 批次        | 实际代表性范围                                                                                     | 限制                                                                          |
+| ----------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| B01/B02/B06 | 需求Skills/按需路由/可选本体/模块前置；共享registry、Schema/effects和精确Long往返                  | 格式/身份成功不证明全部需求语义                                               |
+| B03         | 真实共享草稿96/96、两列候选87/87、选定f068保存96/96；原stage仅一次commit，仍unpublished            | 19份可读正文含所选、18未选保护；新f068没有独立Browser正文回读；零DDL/DML/sync |
+| B04         | 管理往返、两真实应用隔离、普通UserB知识页首轮6/6与刷新续轮5/5                                      | 缺真实跨租户/历史未归属现场样本、SSE完整轨迹；不证明此次新同步                |
+| B05         | 菜单/角色完整快照往返、fingerprint/CAS/重放/保护；UserD允许、普通UserB LIST/CREATE业务403          | 外部UserB PAT、权限专属网络unknown未现场验                                    |
+| B07         | Browser官方fetch/hash正例、stdio Word1/1、PDF26/26全文/hash、独立Search接线与安全负例              | 公司同URL配对339/340、整体false；DNS198.18.0.47被拒绝，不绕过                 |
+| B08         | 5目标/16要求计划Browser保存identity1146，fresh built stdio恢复16/16                                | 12未分配；两API runtime stale，其余unverified，全部publication unverified     |
+| B09         | F06 v4原生双终态1175/1175与已声明范围保护                                                          | 无登记acceptancePlan，官方acceptance unverified、fullF06Acceptance=false      |
+| B10/B15     | Browser/stdio开发合同与代表性现场对齐，材料、DB/页面/API、权限、知识、审批分别举证                 | Bubble仅应用内；F08未全覆盖，不关闭第一轮strict样例                           |
+| B11         | typed API工单、fresh原生依赖、CAS、父代理接线、extProps.params统一、描述符验证与生成映射；专项通过 | 修复后的同条件收益尚无新实测，保持显式pilot                                   |
+| B12–B14     | typed API父代理压缩/重建与版本门禁22/22；专用代理与并发决定                                        | 固定夹具非全部业务；profile仍显式pilot，默认并发3，无收益证明                 |
 
 F06原首次SUBMIT业务800和v2/v3只读失败保持；v4成功不改旧失败。F08日志页仅4个span→Typography.Text改动，普通UserB仅当前一行展示通过；没有新业务写入，不能当全部历史行或F08全场景。待办GET成功不等于导航卡片/本人任务可办理。
 
@@ -63,16 +67,16 @@ Node评测/观察器安全/只读collector及配置拒绝测试30/30通过，ont
 
 完成用户选择的1–6和8，7及9–12暂缓。本轮未调用真实模型、写业务数据、执行DDL/同步/发布或重新发布npm，不计算整轮效率收益或关闭旧业务样例。
 
-| 范围 | 实际结果 |
-| --- | --- |
-| 共享MCP全套（含取消、目录环、错误分类、静态复用、跨scope版本/缓存） | 1102通过、0失败、1跳过，总1103 |
-| 循环保护、既有工具退避、账本与用户队列 | Core93/93，Pi23/23 |
-| 文件写取消、文件工具/持久化、typed Page/API | 131/131；与其它组重叠，不相加 |
-| Panel预发送Stop、迟到读取、零DB预扫描及lifecycle | 13/13，9/9 |
-| DB候选、目标、Skill门禁及许可准备 | 16/16，28/28，5/5，10/10 |
-| 研究/网页与宿主适配 | 原定向43/43，新增实际fetch取消2/2，研究代理5/5 |
-| Bridge包、公开MCP包 | 21/21，14/14 |
-| Skills | 资源7/7，catalog11个通过，本机doctor11/11 |
+| 范围                                                                | 实际结果                                       |
+| ------------------------------------------------------------------- | ---------------------------------------------- |
+| 共享MCP全套（含取消、目录环、错误分类、静态复用、跨scope版本/缓存） | 1102通过、0失败、1跳过，总1103                 |
+| 循环保护、既有工具退避、账本与用户队列                              | Core93/93，Pi23/23                             |
+| 文件写取消、文件工具/持久化、typed Page/API                         | 131/131；与其它组重叠，不相加                  |
+| Panel预发送Stop、迟到读取、零DB预扫描及lifecycle                    | 13/13，9/9                                     |
+| DB候选、目标、Skill门禁及许可准备                                   | 16/16，28/28，5/5，10/10                       |
+| 研究/网页与宿主适配                                                 | 原定向43/43，新增实际fetch取消2/2，研究代理5/5 |
+| Bridge包、公开MCP包                                                 | 21/21，14/14                                   |
+| Skills                                                              | 资源7/7，catalog11个通过，本机doctor11/11      |
 
 全套入口：在 `vendor/claude-lib/packages/locode-mcp` 运行 `node --import tsx --test --test-concurrency=4 test/*.test.ts`。Core/Pi的continuous-tool-loop、tool-failure-guard、batch-progress、user-input-queue用各自runner；UI/文件/研究回归在 `vendor/claude-lib/test`。测试资源留在代码目录；最终与初次失败日志在本机TEMP的 `shenbi-*-20261020.log`。包级结果包含专项，不重复加总。
 
@@ -157,3 +161,22 @@ TestOnt03 的原运行 `run_d79553c4-1751-4e49-a280-51c584fc08b8` 在最后一�
 按用户要求提交并同步 master：`a5ef70913` 收录既有进展判断及通用失败比较；`c5b45a6cd` 收录 SQL/End 生成说明和模板对象/数组编辑修复。隔离区合并远端 `444630c28` 及其既有提交，仅一期计划追加文字发生冲突，保留双方记录。合并后 Max 108 项、Mini 88 项、Setter 161 项及 Setter 源码类型检查、11 个 Skills 内容检查、4 类生成引用对齐检查通过；详细日志位于本机 TEMP 的 `locode-sql-return-template-20261022`，不与前述同分母复跑累计。
 
 本次同步只交付源码，不打包或重启服务，不刷新浏览器、修改业务草稿或重跑申请/审批。保留用户 YAML 及两个未跟踪文件的原字节；新模板编辑功能的服务加载和实际业务验证分别处理。
+
+## 第一批架构整理与能力闭环（2026-10-25）
+
+用户选定 R01、R12、R02、R06、R04、R03、R05，分批证据与未验范围统一见 [实施进度](../process/promote/progress.md)。三类角色权限和原生问题报告均覆盖 Max/Mini；待办图复用真实 DAO/DDE 的隔离反例，流程模块与组织写入覆盖 CAS、租户/权限、未知写入和末端回执。所有测试的实际范围分别说明，不合并成业务通过。
+
+有限真实评测入口为 [first-batch.md](../../../locode-www/vendor/claude-lib/test/agent-evaluation/first-batch.md)，冻结十任务及其正反例，四组 × 两引擎各至多一轮。grader 复用 Schema、真实 commit/独立 readback、运行回执和完整报告分页；自身测试通过不证明模型任务通过。没有合格同质量基线时，成本收益保持未知。
+
+当前源码与包构建、服务实际加载、原生数据库运行、模型成果四层分别记账；旧服务尚未加载的新端点不能据 404 判定实现不支持。业务写入和未知操作不为更新文档或获得通过而重放。
+
+
+## 第一批按目标验收（2026-10-25）
+
+用户要求回到最初目标、放宽低收益重复组合；当前收口依据为[按目标验收方案](../process/promote/acceptance-plan.md)，结果见[进度](../process/promote/progress.md#第一批按目标验收已收口)。A01–A07必要目标已有真实父子小修、实际保存/非空结果、当前审批宏/组织指派/待办同步及共享规则证据；历史20格不重评分，复杂自主生成与效率收益另报未证明。复用未受修改影响的已有证据，不重跑模型制造未知写/权限/分页反例，不以常规杀服务控制预算。
+
+## R10恢复短链与R11共用宏（2026-10-25）
+
+限定范围已完成：[进度](../process/promote/progress.md#后续-r10r11限定范围已完成2026-10-25)保留全部命令、来源及现场证据。R10真实Max/Mini停止/刷新/继续、Mini并发竞争0派发；结果恢复回归56/56。R11共享结构/编辑器必要58项、工具接线27项、实际生成fixture经原生save/publish/办理的agree及reject:route两例2/2、公开exports及真实built stdio 2/2通过。真实Max17请求形成一份草稿，含一次验收者ID纠正，独立MySQL读回确认6节点5边、S/route及持久结果条件；不称无辅助生成或完整业务运行。
+
+相关27包构建、浏览器安全及Skills检查通过。全量vendor根套件当时1879通过/21失败；随后1项宿主枚举定向修复，其余7文件20项旧合同/夹具尚未迁移。基线代表例和静态边界见[问题记录](../process/promote/acceptance-issues.md#r10r11后续检查记录)，不把局部通过写成全仓库通过，不因旧测试期望恢复已删除的约束。

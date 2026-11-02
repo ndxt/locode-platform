@@ -43,7 +43,7 @@ async function fixture(scopeKey?: string) {
       node: {
         id,
         type: 'file' as const,
-        fileType: 'md' as const,
+        docType: 'requirement' as const,
         name: id,
         parentId: null,
         path: `/${id}.md`,
@@ -52,7 +52,7 @@ async function fixture(scopeKey?: string) {
       },
       state: {
         fileId: id,
-        fileType: 'md' as const,
+        docType: 'requirement' as const,
         remoteId: 'remote',
         status: 'clean' as const,
         localRevision: id === 'alias' ? 3 : 0,
@@ -79,7 +79,7 @@ async function fixture(scopeKey?: string) {
     fileId: 'alias',
     remoteFileId: 'canonical',
     remoteId: 'remote',
-    fileType: 'md',
+    docType: 'requirement',
     expectedLocalRevision: 3,
     expectedCanonicalNodeRevision: '9',
   };
@@ -117,7 +117,7 @@ describe('atomic empty metadata alias archive', () => {
       fileId: 'alias',
       remoteFileId: 'canonical',
       remoteId: 'remote',
-      fileType: 'md',
+      docType: 'requirement',
       archivedAt: expect.any(Number),
     });
     expect(archived).not.toHaveProperty('expectedLocalRevision');

@@ -22,7 +22,7 @@ test('real oil model produces valid review pages with every visible field traced
   assert.equal(result.pages.length, 2);
   assert.equal(result.trace.length, 13);
   assert.deepEqual(result.issues, []);
-  assert.ok(result.validation.every((item) => item.ok && item.issues.length === 0));
+  assert.ok(result.validation.every((item) => item.issues.length === 0));
   assert.equal(JSON.stringify(model), original);
   for (const page of result.pages) {
     assert.equal(page.dataSources, undefined);

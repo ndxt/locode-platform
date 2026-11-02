@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBKeyRange, IDBRequest } from 'fake-indexeddb';
 import { IndexedDBFileSystemAdapter } from './indexeddb-fs';
 import type { WorkspaceFileSyncState } from '../workspace-sync';
+import { assertWorkflowFlowSaveIntent } from '@shenbi/schema';
 
 describe('IndexedDBFileSystemAdapter', () => {
   beforeEach(() => {
@@ -20,6 +21,7 @@ describe('IndexedDBFileSystemAdapter', () => {
     orders: number[],
     status: WorkspaceFileSyncState['status'] = 'clean',
   ) {
+    await establishGeneration(adapter, projectId);
     await adapter.applyRemoteMetadataSnapshot(
       projectId,
       orders.map((sortOrder, index) => ({
@@ -27,7 +29,7 @@ describe('IndexedDBFileSystemAdapter', () => {
           id: `file-${index}`,
           name: `File ${index}`,
           type: 'file' as const,
-          fileType: 'api' as const,
+          docType: 'api' as const,
           parentId: null,
           path: `/File ${index}.api.json`,
           sortOrder,
@@ -36,7 +38,7 @@ describe('IndexedDBFileSystemAdapter', () => {
         },
         state: {
           fileId: `file-${index}`,
-          fileType: 'api' as const,
+          docType: 'api' as const,
           remoteId: `draft-${index}`,
           status,
           localRevision: 3,
@@ -49,6 +51,83 @@ describe('IndexedDBFileSystemAdapter', () => {
       })),
     );
   }
+
+  async function establishGeneration(adapter: IndexedDBFileSystemAdapter, projectId: string) {
+    await adapter.putWorkspaceMeta(projectId, {
+      key: 'workspace-sync:generation',
+      value: '1',
+      updatedAt: 1,
+    });
+  }
+
+  it.each(['clean', 'pending'] as const)(
+    'keeps cached bodies and queued work when a remote directory meets damaged %s type metadata',
+    async (status) => {
+      const projectId = `damaged-type-${status}`;
+      const adapter = new IndexedDBFileSystemAdapter();
+      const content = { id: 'draft', local: 'keep this exact saved body' };
+      const node = await adapter.createFile(projectId, null, 'Draft', 'api', content, {
+        id: 'draft',
+      });
+      const state: WorkspaceFileSyncState = {
+        fileId: node.id,
+        docType: 'api',
+        remoteId: node.id,
+        status,
+        localRevision: 4,
+        remoteNodeRevision: '1',
+        remoteContentRevision: '1',
+        updatedAt: 1,
+      };
+      await adapter.putFileSyncState(projectId, state);
+      if (status === 'pending')
+        await adapter.putOutboxRecord(projectId, {
+          id: 'saved-operation',
+          projectId,
+          transactionId: 'transaction',
+          aggregateIds: [node.id],
+          state: 'pending',
+          payload: { untouched: content },
+          localRevisions: { [node.id]: 4 },
+          attempts: 0,
+          nextAttemptAt: 0,
+          createdAt: 1,
+          updatedAt: 1,
+        });
+      const queued = await adapter.listOutboxRecords(projectId);
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const open = indexedDB.open(`shenbi-vfs-${projectId}`);
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const transaction = db.transaction(['fs_nodes', 'fs_sync_state'], 'readwrite');
+          transaction.objectStore('fs_nodes').put({ ...node, docType: undefined });
+          transaction.objectStore('fs_sync_state').put({ ...state, docType: undefined });
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error);
+        });
+      } finally {
+        db.close();
+      }
+
+      await adapter.applyRemoteMetadataSnapshot(projectId, [
+        { node, state: { ...state, status: 'clean' } },
+      ]);
+
+      expect(await adapter.readFile(projectId, node.id)).toEqual(content);
+      expect(await adapter.listOutboxRecords(projectId)).toEqual(queued);
+      expect(await adapter.getNode(projectId, node.id)).toMatchObject({
+        docType: status === 'clean' ? 'api' : undefined,
+      });
+      expect(await adapter.getFileSyncState(projectId, node.id)).toMatchObject({
+        status,
+        localRevision: 4,
+      });
+      adapter.dispose();
+    },
+  );
 
   it('tracks uncached file reordering as metadata without changing draft or publication baselines', async () => {
     const adapter = new IndexedDBFileSystemAdapter();
@@ -259,6 +338,7 @@ describe('IndexedDBFileSystemAdapter', () => {
       'file-2',
       { id: 'draft-2', name: 'Server name', nodes: [] },
       beforeRequest,
+      '1',
     );
     expect(downloaded.localRevision).toBe(4);
     expect(downloaded.node).toMatchObject({
@@ -299,6 +379,7 @@ describe('IndexedDBFileSystemAdapter', () => {
         'file-1',
         { id: 'draft-1' },
         state,
+        '1',
       );
       expect(await adapter.getFileSyncState('sort-hydrate-status', 'file-1')).toMatchObject({
         status,
@@ -320,7 +401,13 @@ describe('IndexedDBFileSystemAdapter', () => {
       };
       await adapter.putFileSyncState('sort-hydrate-protected', state);
       await expect(
-        adapter.writeRemoteFileAtomic('sort-hydrate-protected', 'file-1', { id: 'draft-1' }, state),
+        adapter.writeRemoteFileAtomic(
+          'sort-hydrate-protected',
+          'file-1',
+          { id: 'draft-1' },
+          state,
+          '1',
+        ),
       ).rejects.toThrow('Local file changed while remote content was loading');
       expect(await adapter.getFileSyncState('sort-hydrate-protected', 'file-1')).toMatchObject({
         status,
@@ -339,7 +426,13 @@ describe('IndexedDBFileSystemAdapter', () => {
       remoteContentRevision: '8',
     });
     await expect(
-      adapter.writeRemoteFileAtomic('sort-hydrate-version', 'file-1', { id: 'draft-1' }, state),
+      adapter.writeRemoteFileAtomic(
+        'sort-hydrate-version',
+        'file-1',
+        { id: 'draft-1' },
+        state,
+        '1',
+      ),
     ).rejects.toThrow('Local file changed while remote content was loading');
     expect(
       (await adapter.getWorkspaceSnapshot('sort-hydrate-version')).nodes.find(
@@ -438,22 +531,30 @@ describe('IndexedDBFileSystemAdapter', () => {
   it('recursively copies nodes and rewrites copied JSON file identity fields', async () => {
     const adapter = new IndexedDBFileSystemAdapter();
     const dir = await adapter.createDirectory('project-copy', null, '流程目录', { id: 'dir-1' });
-    const source = await adapter.createFile(
-      'project-copy',
-      dir.id,
-      '审批流程',
-      'flow',
-      {
-        id: 'old-flow-id',
-        name: '审批流程',
-        type: 'workflow-flow',
-        attrs: {
-          flowName: '审批流程',
-        },
-        nodes: [],
+    const content = {
+      id: 'flow-1',
+      name: '审批流程',
+      type: 'workflow-flow',
+      attrs: {
+        flowCode: 'flow-1',
+        flowName: '审批流程',
+        businessReference: 'flow-1',
       },
-      { id: 'flow-1' },
-    );
+      nodes: [
+        {
+          id: 'child',
+          type: 'child',
+          x: 0,
+          y: 0,
+          properties: { subFlowCode: 'child-target', powerExp: "value == 'flow-1'" },
+        },
+      ],
+      edges: [],
+    };
+    const original = structuredClone(content);
+    const source = await adapter.createFile('project-copy', dir.id, '审批流程', 'flow', content, {
+      id: 'flow-1',
+    });
 
     const result = await adapter.copy('project-copy', dir.id, null);
     const copiedFile = result.nodes.find((node) => node.type === 'file' && node.id !== source.id);
@@ -472,9 +573,20 @@ describe('IndexedDBFileSystemAdapter', () => {
       expect.objectContaining({
         id: copiedFile!.id,
         name: '审批流程',
-        attrs: expect.objectContaining({ flowName: '审批流程' }),
+        attrs: expect.objectContaining({
+          flowCode: copiedFile!.id,
+          flowName: '审批流程',
+          businessReference: 'flow-1',
+        }),
+        nodes: original.nodes,
       }),
     );
+    expect(assertWorkflowFlowSaveIntent(copiedContent)).toMatchObject({
+      id: copiedFile!.id,
+      attrs: { flowCode: copiedFile!.id },
+    });
+    expect(await adapter.readFile('project-copy', source.id)).toEqual(original);
+    expect(content).toEqual(original);
   });
 
   it.each(['node', 'project'] as const)(
@@ -489,7 +601,7 @@ describe('IndexedDBFileSystemAdapter', () => {
             remoteId: 'published-artifact',
             name: 'Published API',
             type: 'file',
-            fileType: 'api',
+            docType: 'api',
             parentId: null,
             path: '/Published API.api.json',
             createdAt: 1,
@@ -504,7 +616,7 @@ describe('IndexedDBFileSystemAdapter', () => {
           state: {
             fileId: 'source-node',
             remoteId: 'published-artifact',
-            fileType: 'api',
+            docType: 'api',
             status: 'clean',
             localRevision: 3,
             remoteNodeRevision: '5',
@@ -516,6 +628,7 @@ describe('IndexedDBFileSystemAdapter', () => {
         },
       ]);
       const sourceState = (await adapter.getFileSyncState(projectId, 'source-node'))!;
+      await establishGeneration(adapter, projectId);
       await adapter.writeRemoteFileAtomic(
         projectId,
         'source-node',
@@ -526,6 +639,7 @@ describe('IndexedDBFileSystemAdapter', () => {
           nodes: [],
         },
         sourceState,
+        '1',
       );
       const copiedProjectId = kind === 'project' ? 'copied-project' : projectId;
       let copiedRoot;
@@ -575,7 +689,7 @@ describe('IndexedDBFileSystemAdapter', () => {
           id: 'remote-page',
           name: '远端页面',
           type: 'file',
-          fileType: 'page',
+          docType: 'page',
           parentId: null,
           path: '/远端页面.page.json',
           createdAt: now,
@@ -583,7 +697,7 @@ describe('IndexedDBFileSystemAdapter', () => {
         },
         state: {
           fileId: 'remote-page',
-          fileType: 'page',
+          docType: 'page',
           remoteId: 'draft-page',
           status: 'clean',
           localRevision: 0,
@@ -605,13 +719,14 @@ describe('IndexedDBFileSystemAdapter', () => {
       'File content not found',
     );
 
+    await establishGeneration(adapter, 'project-remote');
     await adapter.writeRemoteFileAtomic(
       'project-remote',
       'remote-page',
       { id: 'remote-page', title: '可搜索内容' },
       {
         fileId: 'remote-page',
-        fileType: 'page',
+        docType: 'page',
         remoteId: 'draft-page',
         status: 'metadata-only',
         localRevision: 0,
@@ -619,6 +734,7 @@ describe('IndexedDBFileSystemAdapter', () => {
         remoteContentRevision: '7',
         updatedAt: now,
       },
+      '1',
     );
     await expect(
       adapter.searchWorkspace('project-remote', { kind: 'text', query: '可搜索内容' }),
@@ -647,7 +763,7 @@ describe('IndexedDBFileSystemAdapter', () => {
     );
     await adapter.putFileSyncState('project-v1-cache-migration', {
       fileId: 'legacy-cache-page',
-      fileType: 'page',
+      docType: 'page',
       remoteId: 'legacy-cache-draft',
       status: 'clean',
       localRevision: 0,
@@ -662,7 +778,7 @@ describe('IndexedDBFileSystemAdapter', () => {
             id: 'legacy-cache-page',
             name: '旧缓存页面',
             type: 'file',
-            fileType: 'page',
+            docType: 'page',
             parentId: null,
             path: '/旧缓存页面.page.json',
             createdAt: now,
@@ -670,7 +786,7 @@ describe('IndexedDBFileSystemAdapter', () => {
           },
           state: {
             fileId: 'legacy-cache-page',
-            fileType: 'page',
+            docType: 'page',
             remoteId: 'legacy-cache-draft',
             status: 'clean',
             localRevision: 0,
@@ -709,7 +825,7 @@ describe('IndexedDBFileSystemAdapter', () => {
     });
     const childState = {
       fileId: 'pending-child',
-      fileType: 'page' as const,
+      docType: 'page' as const,
       remoteId: 'pending-child-draft',
       status: 'clean' as const,
       localRevision: 0,
@@ -737,7 +853,7 @@ describe('IndexedDBFileSystemAdapter', () => {
             id: 'pending-child',
             name: '子页面',
             type: 'file',
-            fileType: 'page',
+            docType: 'page',
             parentId: 'remote-directory',
             path: '/旧目录/子页面.page.json',
             createdAt: now,
@@ -749,11 +865,13 @@ describe('IndexedDBFileSystemAdapter', () => {
       [],
       { revision: '1' },
     );
+    await establishGeneration(adapter, 'project-parent-rename');
     await adapter.writeRemoteFileAtomic(
       'project-parent-rename',
       'pending-child',
       { id: 'pending-child', title: '远端初始内容' },
       childState,
+      '1',
     );
     await adapter.writeFileAtomic('project-parent-rename', 'pending-child', {
       id: 'pending-child',
@@ -780,7 +898,7 @@ describe('IndexedDBFileSystemAdapter', () => {
             id: 'pending-child',
             name: '子页面',
             type: 'file',
-            fileType: 'page',
+            docType: 'page',
             parentId: 'remote-directory',
             path: '/新目录/子页面.page.json',
             createdAt: now,
@@ -839,7 +957,7 @@ describe('IndexedDBFileSystemAdapter', () => {
           id: 'remote-child',
           name: '子页面',
           type: 'file',
-          fileType: 'page',
+          docType: 'page',
           parentId: 'remote-dir',
           path: '/同名目录/子页面.page.json',
           createdAt: now,
@@ -847,7 +965,7 @@ describe('IndexedDBFileSystemAdapter', () => {
         },
         state: {
           fileId: 'remote-child',
-          fileType: 'page',
+          docType: 'page',
           remoteId: 'remote-child',
           status: 'clean',
           localRevision: 0,
@@ -883,7 +1001,7 @@ describe('IndexedDBFileSystemAdapter', () => {
     );
     await adapter.putFileSyncState('project-outbox', {
       fileId: node.id,
-      fileType: 'page',
+      docType: 'page',
       remoteId: node.id,
       status: 'clean',
       localRevision: 3,
@@ -957,7 +1075,7 @@ describe('IndexedDBFileSystemAdapter', () => {
       'project-local-only-cas',
       null,
       'AGENTS',
-      'md',
+      'requirement',
       'initial',
       { id: 'local-agents-file' },
     );
@@ -1067,7 +1185,7 @@ describe('IndexedDBFileSystemAdapter', () => {
     const now = Date.now();
     const remoteState = {
       fileId: 'race-page',
-      fileType: 'page' as const,
+      docType: 'page' as const,
       remoteId: 'race-draft',
       status: 'metadata-only' as const,
       localRevision: 0,
@@ -1081,7 +1199,7 @@ describe('IndexedDBFileSystemAdapter', () => {
           id: 'race-page',
           name: '竞态页面',
           type: 'file',
-          fileType: 'page',
+          docType: 'page',
           parentId: null,
           path: '/竞态页面.page.json',
           createdAt: now,
@@ -1094,6 +1212,7 @@ describe('IndexedDBFileSystemAdapter', () => {
       id: 'race-page',
       title: '本地编辑',
     });
+    await establishGeneration(adapter, 'project-content-race');
 
     await expect(
       adapter.writeRemoteFileAtomic(
@@ -1101,6 +1220,7 @@ describe('IndexedDBFileSystemAdapter', () => {
         'race-page',
         { id: 'race-page', title: '延迟到达的远端内容' },
         remoteState,
+        '1',
       ),
     ).rejects.toThrow('Local file changed while remote content was loading');
     await expect(adapter.readFile('project-content-race', 'race-page')).resolves.toEqual({
@@ -1120,7 +1240,7 @@ describe('IndexedDBFileSystemAdapter', () => {
         id: 'revision-page',
         name,
         type: 'file' as const,
-        fileType: 'page' as const,
+        docType: 'page' as const,
         parentId: null,
         path: `/${name}.page.json`,
         createdAt: now,
@@ -1128,7 +1248,7 @@ describe('IndexedDBFileSystemAdapter', () => {
       },
       state: {
         fileId: 'revision-page',
-        fileType: 'page' as const,
+        docType: 'page' as const,
         remoteId: 'revision-draft',
         status: 'clean' as const,
         localRevision: 0,
@@ -1207,7 +1327,7 @@ describe('IndexedDBFileSystemAdapter', () => {
         id: 'pending-delete-page',
         name: '待删除页面',
         type: 'file' as const,
-        fileType: 'page' as const,
+        docType: 'page' as const,
         parentId: null,
         path: '/待删除页面.page.json',
         createdAt: now,
@@ -1215,7 +1335,7 @@ describe('IndexedDBFileSystemAdapter', () => {
       },
       state: {
         fileId: 'pending-delete-page',
-        fileType: 'page' as const,
+        docType: 'page' as const,
         remoteId: 'pending-delete-draft',
         status: 'clean' as const,
         localRevision: 0,

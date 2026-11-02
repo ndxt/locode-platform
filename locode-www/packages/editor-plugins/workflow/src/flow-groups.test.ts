@@ -3,11 +3,7 @@ import { getWorkflowPortAnchor, routeWorkflow } from '@shenbi/workflow-layout';
 import { flowDocumentToGraph, flowGraphToDocument } from './flow-document';
 import { deleteFlowSelectedNodes, getConnectedFlowEdgeIds } from './flow-selection';
 import { flowDocumentToBackendFormat } from './flow-backend-format';
-import {
-  buildFlowGroupExitHandleId,
-  collectFlowGroupRouteIssues,
-  compileFlowGroupsForPersist,
-} from './flow-groups';
+import { buildFlowGroupExitHandleId, compileFlowGroupsForPersist } from './flow-groups';
 import type { FlowDocumentSchema } from './types';
 
 function createGroupDocument(
@@ -178,7 +174,7 @@ describe('flow group compile helpers', () => {
     });
   });
 
-  it('blocks persistence when a connected group has no entry node', () => {
+  it('preserves incomplete group mappings for draft persistence', () => {
     const document = createGroupDocument(
       [
         {
@@ -192,11 +188,10 @@ describe('flow group compile helpers', () => {
       { entryNodeId: '' },
     );
 
-    expect(collectFlowGroupRouteIssues(document)[0]?.message).toContain('内部入口节点');
-    expect(() => compileFlowGroupsForPersist(document)).toThrow('内部入口节点');
+    expect(compileFlowGroupsForPersist(document).edges[0]?.endNodeId).toBe('group-1');
   });
 
-  it('blocks persistence when a connected group exit has no mapped node', () => {
+  it('does not use an unmapped group exit as a persistence gate', () => {
     const document = createGroupDocument(
       [
         {
@@ -210,8 +205,7 @@ describe('flow group compile helpers', () => {
       { exits: [{ id: 'exit-1', name: '出口 1', nodeId: '' }] },
     );
 
-    expect(collectFlowGroupRouteIssues(document)[0]?.message).toContain('内部出口节点');
-    expect(() => flowDocumentToBackendFormat(document)).toThrow('内部出口节点');
+    expect(flowDocumentToBackendFormat(document).transList).toHaveLength(1);
   });
 });
 

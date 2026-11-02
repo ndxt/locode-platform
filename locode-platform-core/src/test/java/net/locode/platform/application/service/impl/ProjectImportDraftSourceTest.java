@@ -14,7 +14,6 @@ import net.locode.platform.application.dto.ProjectSnapshotRequest;
 import net.locode.platform.application.service.ProjectImportApplyManager.Decision;
 import net.locode.platform.application.service.ProjectImportApplyManager.FrozenPlan;
 import net.locode.platform.application.service.ProjectImportApplyManager.ObjectAction;
-import net.locode.platform.application.service.ProjectImportApplyManager.OntologyShadow;
 import net.locode.platform.application.service.ProjectImportBindingVerifier;
 import net.locode.platform.application.utils.ProjectArchiveIO;
 import org.junit.jupiter.api.Assertions;
@@ -27,12 +26,25 @@ import java.util.concurrent.atomic.AtomicReference;
 
 class ProjectImportDraftSourceTest {
     @Test
+    void externalRoleDescriptionsAreContextButProjectRolesAndExplicitPowersRemainImportCandidates() {
+        for (String type : List.of("F", "D", "S")) {
+            var role = ProjectImportDefinition.of("role", JSONObject.of("roleCode", "source-role"), "CURRENT", null, "PROJECT", null,
+                    JSONObject.of("roleCode", "source-role", "roleType", type));
+            Assertions.assertEquals(!"S".equals(type), ProjectImportDraftSource.externalRole(role));
+            Assertions.assertEquals(!"S".equals(type), ProjectImportDraftSource.context(role));
+        }
+        var power = ProjectImportDefinition.of("role", JSONObject.of("roleCode", "public", "optApiId", "source-api"), "CURRENT", null, "PROJECT", null,
+                JSONObject.of("roleCode", "public", "optApiId", "source-api", "powerType", "A"));
+        Assertions.assertFalse(ProjectImportDraftSource.externalRole(power)); Assertions.assertFalse(ProjectImportDraftSource.context(power));
+    }
+
+    @Test
     void frozenFactsRoundTripFullKeysNullsCountersAndDigestAndIgnoreOnlyOperationId() {
         ProjectArchivePackage archive = archive(ProjectSnapshotRequest.SnapshotType.DRAFT);
         TypedKey source = key("page", "pageId", "page-react"), target = key("page", "pageId", "target-page");
-        ProjectImportBindingIndex index = new ProjectImportBindingIndex(List.of(new Binding(source, target, "NEW", "W", null, Map.of())));
+        ProjectImportBindingIndex index = new ProjectImportBindingIndex(List.of(new Binding(source, target, "NEW", "W", null)));
         FrozenPlan plan = new FrozenPlan(null, "B".repeat(22), Long.MAX_VALUE - 1, 2L, archive, List.of(source), index,
-                List.of(new ObjectAction(source, Decision.CREATE, "CREATED", null, false, null)), List.of(), null, null);
+                List.of(new ObjectAction(source, Decision.CREATE, "CREATED", null, false, null)), null, null, List.of());
         JSONObject saved = JSON.parseObject(JSON.toJSONString(plan.toFacts(), JSONWriter.Feature.WriteMapNullValue));
         FrozenPlan restored = FrozenPlan.fromFacts(saved, archive).withOperationId("O".repeat(22));
         Assertions.assertEquals(plan.digest(), restored.digest()); Assertions.assertEquals(Long.MAX_VALUE - 1, restored.expectedProjectRevision());
@@ -46,35 +58,27 @@ class ProjectImportDraftSourceTest {
     }
 
     @Test
-    void releaseOntologyUsesActualFormalB0OnAssociatedDraftDocumentWithoutChangingNativeArchive() {
-        ProjectArchivePackage archive = archive(ProjectSnapshotRequest.SnapshotType.RELEASE); String originalDigest = archive.manifest().getString("contentDigest");
-        List<TypedKey> selected = keys(archive); OntologyShadow shadow = new OntologyShadow(key("ontology", "ontologyId", "ontology"), key("document", "docId", "ontology-draft"));
-        String originalDoc = ProjectArchiveIO.decodeDefinitions(archive).stream().filter(value -> shadow.documentSource().key().equals(value.sourceKey())).findFirst().orElseThrow().body().getString("docContent");
-        String formal = ProjectArchiveIO.decodeDefinitions(archive).stream().filter(value -> shadow.ontologySource().key().equals(value.sourceKey())).findFirst().orElseThrow().body().getString("definitionJson");
-        var candidates = ProjectImportDraftSource.candidates(archive, selected, List.of(shadow));
-        ProjectImportDefinition doc = candidates.stream().filter(value -> shadow.documentSource().equals(value.sourceKey())).findFirst().orElseThrow();
-        Assertions.assertEquals(formal, doc.body().getString("docContent")); Assertions.assertNotEquals(originalDoc, doc.body().getString("docContent"));
-        Assertions.assertTrue(doc.version().startsWith("ontology-shadow:")); Assertions.assertFalse(candidates.stream().anyMatch(value -> "ontology".equals(value.sourceKey().kind())));
-        Assertions.assertEquals(originalDigest, archive.manifest().getString("contentDigest"));
-        Assertions.assertEquals(originalDoc, ProjectArchiveIO.decodeDefinitions(archive).stream().filter(value -> shadow.documentSource().key().equals(value.sourceKey())).findFirst().orElseThrow().body().getString("docContent"));
-        Assertions.assertEquals(ProjectImportNativeTargetLoader.sourceDefinitionDigest(List.of(doc)), ProjectImportNativeTargetLoader.sourceDefinitionDigest(ProjectImportDraftSource.candidates(archive, selected, List.of(shadow)).stream().filter(value -> shadow.documentSource().equals(value.sourceKey())).toList()));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectImportDraftSource.candidates(archive, selected, List.of()));
-        List<TypedKey> missing = selected.stream().filter(value -> !value.equals(shadow.documentSource())).toList();
-        Assertions.assertThrows(ObjectException.class, () -> ProjectImportDraftSource.candidates(archive, missing, List.of(shadow)));
+    void ontologyDocumentsRemainFrozenAuxiliaryJsonInBothSnapshotTypes() {
+        for (ProjectSnapshotRequest.SnapshotType type : ProjectSnapshotRequest.SnapshotType.values()) {
+            ProjectArchivePackage archive = archive(type);
+            String digest = archive.manifest().getString("contentDigest");
+            TypedKey document = key("document", "docId", "ontology-draft");
+            var original = ProjectArchiveIO.decodeDefinitions(archive).stream()
+                    .filter(value -> document.key().equals(value.sourceKey())).findFirst().orElseThrow();
+            var candidates = ProjectImportDraftSource.candidates(archive, keys(archive));
+            var imported = candidates.stream().filter(value -> document.equals(value.sourceKey())).findFirst().orElseThrow();
+            Assertions.assertEquals(original.body().getString("docContent"), imported.body().getString("docContent"));
+            Assertions.assertNull(imported.version());
+            Assertions.assertTrue(candidates.stream().noneMatch(value -> "ontology".equals(value.sourceKey().kind())));
+            Assertions.assertEquals(digest, archive.manifest().getString("contentDigest"));
+            Assertions.assertEquals(1, ProjectImportDraftSource.candidates(archive, List.of(document)).size());
+            Assertions.assertThrows(ObjectException.class, () -> ProjectImportDraftSource.candidates(archive, List.of(document, document)));
+            Assertions.assertThrows(ObjectException.class, () -> ProjectImportDraftSource.candidates(archive, List.of(key("document", "docId", "absent"))));
+        }
     }
 
     @Test
-    void developmentOntologyKeepsD1AndDuplicateDocumentShadowIsRejected() {
-        ProjectArchivePackage archive = archive(ProjectSnapshotRequest.SnapshotType.DRAFT); List<TypedKey> selected = keys(archive);
-        OntologyShadow shadow = new OntologyShadow(key("ontology", "ontologyId", "ontology"), key("document", "docId", "ontology-draft"));
-        var sourceDoc = ProjectArchiveIO.decodeDefinitions(archive).stream().filter(value -> shadow.documentSource().key().equals(value.sourceKey())).findFirst().orElseThrow();
-        var doc = ProjectImportDraftSource.candidates(archive, selected, List.of(shadow)).stream().filter(value -> shadow.documentSource().equals(value.sourceKey())).findFirst().orElseThrow();
-        Assertions.assertEquals(sourceDoc.body().getString("docContent"), doc.body().getString("docContent")); Assertions.assertNull(doc.version());
-        Assertions.assertThrows(ObjectException.class, () -> ProjectImportDraftSource.candidates(archive, selected, List.of(shadow, shadow)));
-    }
-
-    @Test
-    void exactNativeFlowHistoryIsProofEvidenceWhileOnlyCurrentDraftIsWriteCandidate() {
+    void currentFlowSourceDoesNotAcquireHistoryThroughAnExactVersionReference() {
         LoadedProject loaded = ProjectSnapshotManagerTest.mixed();
         JSONObject api = JSONObject.of("optApiId", "create-history", "applicationId", "app", "moduleId", "business", "dataOptDescJson", JSONObject.of("nodes",
                 JSONArray.of(JSONObject.of("id", "call", "type", "createFlow", "callParams", JSONObject.of("flowCode", "approval", "optParams", JSONObject.of("__type__", "list-as-map", "value", JSONArray.of(JSONObject.of("key", "flowVersion", "value", "1")))))), "edges", new JSONArray()));
@@ -82,45 +86,39 @@ class ProjectImportDraftSourceTest {
         ProjectArchivePackage archive = new ProjectSnapshotManagerImpl().assemble(loaded,
                 new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.SELECTED, List.of(), List.of(net.locode.platform.application.utils.ProjectArchiveSupport.objectKey("api", JSONObject.of("optApiId", "create-history")))), "author");
         ProjectArchiveIO.validate(archive); List<TypedKey> selected = keys(archive);
-        var candidates = ProjectImportDraftSource.candidates(archive, selected, List.of());
+        var candidates = ProjectImportDraftSource.candidates(archive, selected);
         Assertions.assertEquals(List.of("0"), candidates.stream().filter(value -> "flow".equals(value.sourceKey().kind())).map(ProjectImportDefinition::version).toList());
         AtomicReference<List<ProjectImportDefinition>> seen = new AtomicReference<>(); ProjectImportBindingVerifier actual = (app, user, definitions, bindings) -> { seen.set(definitions); return Map.of(); };
-        var proof = ProjectImportDraftSource.withSourceEvidence(archive, selected, List.of(), actual); proof.proveBindings(null, null, candidates, List.of());
-        Assertions.assertEquals(Set.of("0", "1", "2"), seen.get().stream().filter(value -> "flow".equals(value.sourceKey().kind())).map(ProjectImportDefinition::version).collect(java.util.stream.Collectors.toSet()));
-        ProjectImportDefinition historical = seen.get().stream().filter(value -> "flow".equals(value.sourceKey().kind()) && "1".equals(value.version())).findFirst().orElseThrow();
-        Assertions.assertEquals("PUBLISHED", historical.state()); Assertions.assertEquals(1, historical.body().getJSONArray("nodeList").getJSONObject(0).getIntValue("flowVersion"));
+        var proof = ProjectImportDraftSource.withSourceEvidence(archive, selected, actual); proof.proveBindings(null, null, candidates, List.of());
+        Assertions.assertEquals(Set.of("0"), seen.get().stream().filter(value -> "flow".equals(value.sourceKey().kind())).map(ProjectImportDefinition::version).collect(java.util.stream.Collectors.toSet()));
     }
 
     @Test
     void irrelevantResourceDescriptorsAreContextAndFormalTableHasNoPrivateDraftPromotion() {
         ProjectArchivePackage archive = archive(ProjectSnapshotRequest.SnapshotType.DRAFT); List<TypedKey> selected = keys(archive);
-        List<ProjectImportDefinition> candidates = ProjectImportDraftSource.candidates(archive, selected, List.of());
+        List<ProjectImportDefinition> candidates = ProjectImportDraftSource.candidates(archive, selected);
         var filtered = ProjectImportDraftSource.forPreflight(candidates, new ProjectImportBindingIndex(List.of()));
         Assertions.assertTrue(filtered.stream().noneMatch(value -> Set.of("service", "catalog", "rule", "formula").contains(value.sourceKey().kind())));
         Assertions.assertTrue(filtered.stream().anyMatch(value -> "table".equals(value.sourceKey().kind()) && "FORMAL_BASELINE".equals(value.state())));
-        JSONObject body = JSONObject.of("version", JSONObject.of("number", 99, "baseVersion", 98), "x-draft-revisions", JSONArray.of("source-history"), "objects", new JSONArray());
-        JSONObject cleaned = JSON.parseObject(ProjectImportDraftWriter.cleanOntologyDraft(body.toJSONString()));
-        Assertions.assertFalse(cleaned.containsKey("x-draft-revisions")); Assertions.assertFalse(cleaned.getJSONObject("version").containsKey("baseVersion")); Assertions.assertEquals("draft", cleaned.getJSONObject("version").getString("state"));
-        Assertions.assertEquals(99, body.getJSONObject("version").getIntValue("number"));
     }
 
     @Test
-    void releaseGroupDocumentWithoutActualFormalAssociationIsAnErrorWhileCurrentDraftRemainsImportable() {
+    void incompleteOntologyGroupAndUnrelatedFormalLineageNeverBlockCandidateSelection() {
         LoadedProject loaded = ProjectSnapshotManagerTest.mixed();
+        JSONObject auxiliary = JSONObject.of("objects", new JSONArray(), "groupId", "group-a",
+                "version", JSONObject.of("number", 99, "baseVersion", 98),
+                "x-draft-revisions", JSONArray.of("source-history"), "x-design-review", JSONObject.of("status", "pending"));
         loaded.definitions().add(new SnapshotDefinition("document", JSONObject.of("docId", "ontology-group"), "CURRENT", null, "ontology", "PROJECT",
-                JSONObject.of("docId", "ontology-group", "moduleId", "business", "docType", "ontology", "docName", "Group", "docContent", "{\"objects\":[],\"groupId\":\"group-a\"}")));
-        ProjectArchivePackage release = new ProjectSnapshotManagerImpl().assemble(loaded, new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.RELEASE, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "author");
-        var shadow = new OntologyShadow(key("ontology", "ontologyId", "ontology"), key("document", "docId", "ontology-draft"));
-        Assertions.assertEquals(List.of(key("document", "docId", "ontology-group")), ProjectImportDraftSource.unprovenReleaseOntologyDocuments(release, keys(release), List.of(shadow)));
-        ObjectException error = Assertions.assertThrows(ObjectException.class, () -> ProjectImportDraftSource.candidates(release, keys(release), List.of(shadow)));
-        Assertions.assertEquals("RELEASE_ONTOLOGY_GROUP_UNPROVEN", ((JSONObject) error.getObjectData()).getString("code"));
-        ProjectArchivePackage current = new ProjectSnapshotManagerImpl().assemble(loaded, new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "author");
-        Assertions.assertTrue(ProjectImportDraftSource.unprovenReleaseOntologyDocuments(current, keys(current), List.of(shadow)).isEmpty());
-        Assertions.assertTrue(ProjectImportDraftSource.candidates(current, keys(current), List.of(shadow)).stream().anyMatch(value -> key("document", "docId", "ontology-group").equals(value.sourceKey())));
-        loaded.definitions().stream().filter(value -> "ontology-draft".equals(value.sourceKey().getString("docId"))).findFirst().orElseThrow().body().put("moduleId", "app_common");
-        ProjectArchivePackage badAssociation = new ProjectSnapshotManagerImpl().assemble(loaded, new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "author");
-        ProjectArchiveIO.validate(badAssociation);
-        Assertions.assertThrows(ObjectException.class, () -> ProjectImportDraftSource.candidates(badAssociation, keys(badAssociation), List.of(shadow)));
+                JSONObject.of("docId", "ontology-group", "moduleId", "business", "docType", "ontology", "docName", "Group", "docContent", auxiliary.toJSONString())));
+        loaded.definitions().stream().filter(value -> "ontology".equals(value.kind())).forEach(value -> value.body().remove("sourceDraftId"));
+        for (ProjectSnapshotRequest.SnapshotType type : ProjectSnapshotRequest.SnapshotType.values()) {
+            ProjectArchivePackage archive = new ProjectSnapshotManagerImpl().assemble(loaded,
+                    new ProjectSnapshotRequest(type, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "author");
+            ProjectArchiveIO.validate(archive);
+            var document = ProjectImportDraftSource.candidates(archive, keys(archive)).stream()
+                    .filter(value -> key("document", "docId", "ontology-group").equals(value.sourceKey())).findFirst().orElseThrow();
+            Assertions.assertEquals(auxiliary, JSON.parseObject(document.body().getString("docContent")));
+        }
     }
 
     private static ProjectArchivePackage archive(ProjectSnapshotRequest.SnapshotType type) {

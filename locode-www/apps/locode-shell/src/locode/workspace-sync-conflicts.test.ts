@@ -36,7 +36,7 @@ it.each([
     if (kind === 'version')
       await baseVfs.putFileSyncState(projectId, {
         fileId: 'local',
-        fileType: 'page',
+        docType: 'page',
         status: 'pending',
         localRevision: 1,
         remoteNodeRevision: '0',
@@ -68,7 +68,7 @@ it.each([
       id: kind === 'path' ? 'remote' : 'local',
       remoteId: 'draft',
       type: 'file' as const,
-      fileType: 'page' as const,
+      docType: 'page' as const,
       name: 'Example',
       parentId: null,
       createdAt: 1,

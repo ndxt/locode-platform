@@ -53,7 +53,7 @@ class DownloadControllerTextPreviewTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         DownloadController.viewFileInBrowser(fileManager, libraryManager, fileStore,
-                fileInfo, request, response);
+                fileInfo, request, response, false);
 
         Mockito.verify(libraryManager).checkWebAccessFilePower(null, fileInfo);
         Assertions.assertEquals(200, response.getStatus());
@@ -76,7 +76,7 @@ class DownloadControllerTextPreviewTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         DownloadController.viewFileInBrowser(fileManager, libraryManager, fileStore, fileInfo,
-                new MockHttpServletRequest("GET", "/file/download/preview/file"), response);
+                new MockHttpServletRequest("GET", "/file/download/preview/file"), response, false);
 
         Assertions.assertEquals(200, response.getStatus());
         Assertions.assertArrayEquals(new byte[0], response.getContentAsByteArray());
@@ -96,7 +96,7 @@ class DownloadControllerTextPreviewTest {
         ObjectException actual = Assertions.assertThrows(ObjectException.class,
                 () -> DownloadController.viewFileInBrowser(fileManager, libraryManager, fileStore, fileInfo,
                         new MockHttpServletRequest("GET", "/file/download/preview/file"),
-                        new MockHttpServletResponse()));
+                        new MockHttpServletResponse(), false));
 
         Assertions.assertSame(denied, actual);
         Mockito.verifyNoInteractions(fileManager, fileStore);

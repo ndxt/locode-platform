@@ -67,8 +67,43 @@ CREATE TABLE `f_application_template` (
 ) ;
 
 
--- locodetest.f_application_version definition
+-- Current startup journal, matching the columns in the explicit S05 migration.
+CREATE TABLE `f_application_version_operation` (
+    `OPERATION_ID` char(32) NOT NULL,
+    `TOP_UNIT` varchar(32) NOT NULL,
+    `APPLICATION_ID` varchar(32) NOT NULL,
+    `PROJECT_IDENTITY` char(32) NOT NULL,
+    `OPERATION_TYPE` varchar(16) NOT NULL,
+    `IDEMPOTENCY_KEY` varchar(64) NOT NULL,
+    `REQUEST_FINGERPRINT` char(64) NOT NULL,
+    `OPERATION_STATE` varchar(16) NOT NULL,
+    `OPERATION_PHASE` varchar(32) NOT NULL,
+    `EXPECTED_REVISION` bigint NOT NULL,
+    `EXPECTED_GENERATION` bigint NOT NULL,
+    `EXPECTED_HEAD` varchar(64),
+    `CONTENT_DIGEST` char(64),
+    `ARTIFACT_KEY` varchar(255),
+    `PROTECTION_ARTIFACT_KEY` varchar(255),
+    `FROZEN_INPUT_JSON` longtext,
+    `CHECKPOINT_JSON` longtext,
+    `RESULT_JSON` longtext,
+    `ERROR_CODE` varchar(64),
+    `ERROR_DETAIL` varchar(2000),
+    `CREATE_TIME` datetime NOT NULL,
+    `LAST_UPDATE_TIME` datetime NOT NULL,
+    `CREATOR` varchar(32) NOT NULL,
+    `LAST_OPERATOR` varchar(32) NOT NULL,
+    PRIMARY KEY (`OPERATION_ID`),
+    UNIQUE KEY `uk_operation_idempotency` (`TOP_UNIT`, `APPLICATION_ID`, `IDEMPOTENCY_KEY`),
+    KEY `idx_operation_project_state` (`TOP_UNIT`, `APPLICATION_ID`, `OPERATION_STATE`, `CREATE_TIME`),
+    CONSTRAINT `ck_operation_revision` CHECK (`EXPECTED_REVISION` >= 0 AND `EXPECTED_GENERATION` >= 0),
+    CONSTRAINT `ck_operation_type` CHECK (`OPERATION_TYPE` IN ('SNAPSHOT', 'RESTORE', 'RELEASE', 'IMPORT', 'GIT_SYNC')),
+    CONSTRAINT `ck_operation_state` CHECK (`OPERATION_STATE` IN ('RUNNING', 'NEEDS_REVIEW', 'FAILED', 'SUCCEEDED', 'ABANDONED')),
+    CONSTRAINT `ck_operation_phase` CHECK (`OPERATION_PHASE` IN ('PREPARED', 'ARTIFACT_READY', 'DB_APPLIED',
+        'LOCAL_COMMITTED', 'TAG_CREATED', 'BRANCH_PUSHED', 'TAG_PUSHED', 'REMOTE_VERIFIED', 'COMPLETED'))
+);
 
+-- locodetest.f_application_version definition
 CREATE TABLE `f_application_version` (
                                          `APP_VERSION_ID` varchar(32) NOT NULL COMMENT '版本id',
                                          `APPLICATION_ID` varchar(32) DEFAULT NULL COMMENT '关联的应用',
@@ -83,22 +118,6 @@ CREATE TABLE `f_application_version` (
                                          `MERGE_STATUS` varchar(1) DEFAULT NULL COMMENT '合并状态',
                                          `MERGE_TIME` datetime DEFAULT NULL COMMENT '合并时间',
                                          PRIMARY KEY (`APP_VERSION_ID`)
-) ;
-
-
--- locodetest.f_compile_problems definition
-
-CREATE TABLE `f_compile_problems` (
-                                      `problem_id` varchar(64) NOT NULL COMMENT '主键',
-                                      `problem_type` varchar(1) NOT NULL COMMENT '关联表类型 1：工作流 2：页面设计 3：api网关',
-                                      `relation_id` varchar(32) NOT NULL COMMENT '关联表(对象)id',
-                                      `APPLICATION_ID` varchar(32) NOT NULL COMMENT '业务系统ID',
-                                      `problem_level` varchar(32) DEFAULT NULL COMMENT '问题等级',
-                                      `problem_location` varchar(200) NOT NULL COMMENT '问题定位',
-                                      `problem_content` varchar(500) NOT NULL COMMENT '问题描述',
-                                      `problem_state` varchar(1) DEFAULT NULL COMMENT '问题状态',
-                                      `check_time` datetime DEFAULT NULL COMMENT '检查时间',
-                                      PRIMARY KEY (`problem_id`)
 ) ;
 
 

@@ -26,18 +26,29 @@ export const resources = {
   },
 };
 
-i18n.use(initReactI18next).init({
-  resources,
-  lng: DEFAULT_LOCALE,
-  fallbackLng: DEFAULT_LOCALE,
-  defaultNS: 'common',
-  interpolation: {
-    escapeValue: false,
-  },
-  react: {
-    useSuspense: false,
-  },
-});
+if (!i18n.isInitialized) {
+  void i18n.use(initReactI18next).init({
+    resources,
+    lng: DEFAULT_LOCALE,
+    fallbackLng: DEFAULT_LOCALE,
+    defaultNS: 'common',
+    interpolation: {
+      escapeValue: false,
+    },
+    react: {
+      useSuspense: false,
+    },
+  });
+} else {
+  // HMR reuses the i18next singleton. Reinitializing it would discard plugin
+  // namespaces, the selected language and subscriptions to the resource store.
+  for (const [locale, namespaces] of Object.entries(resources)) {
+    for (const [namespace, bundle] of Object.entries(namespaces)) {
+      i18n.removeResourceBundle(locale, namespace);
+      i18n.addResourceBundle(locale, namespace, bundle);
+    }
+  }
+}
 
 export default i18n;
 

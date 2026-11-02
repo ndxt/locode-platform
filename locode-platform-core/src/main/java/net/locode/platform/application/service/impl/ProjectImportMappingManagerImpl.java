@@ -29,19 +29,24 @@ public class ProjectImportMappingManagerImpl implements ProjectImportMappingMana
     @Override
     public List<ResolvedMapping> resolveMappings(String applicationId, String expectedProjectIdentity, String sourceProjectIdentity,
                                                  List<ImportMappingObjectKey> sourceKeys, ProjectImportMappingTargetLoader targetLoader) {
-        ApplicationInfo application = application(applicationInfoDao.getObjectById(applicationId), expectedProjectIdentity);
+        boolean currentRead = TransactionSynchronizationManager.isActualTransactionActive()
+                && !TransactionSynchronizationManager.isCurrentTransactionReadOnly();
+        ApplicationInfo application = application(currentRead ? applicationInfoDao.getApplicationForUpdate(applicationId)
+                : applicationInfoDao.getObjectById(applicationId), expectedProjectIdentity);
         identity(sourceProjectIdentity);
         List<ImportMappingObjectKey> keys = checkedKeys(sourceKeys);
         Map<ImportMappingObjectKey, ApplicationImportMapping> existing = sources(application, sourceProjectIdentity, keys);
         List<ImportMappingObjectKey> targets = existing.values().stream().map(this::targetKey).distinct().toList();
-        Map<ImportMappingObjectKey, TargetProof> proofs = proofs(application, targets, targetLoader);
+        Map<ImportMappingObjectKey, TargetProof> proofs = proofs(application, targets, targetLoader, currentRead);
         reverse(application, targets, proofs);
         List<ResolvedMapping> result = new ArrayList<>();
         for (ImportMappingObjectKey key : keys) {
             ApplicationImportMapping mapping = existing.get(key);
             if (mapping != null) {
                 String digest = proofs.get(targetKey(mapping)).contentDigest();
-                result.add(new ResolvedMapping(key, mapping, digest, !digest.equals(mapping.getLastImportedTargetDigest())));
+                TargetState state = state(proofs.get(targetKey(mapping)));
+                result.add(new ResolvedMapping(key, mapping, digest,
+                        state != TargetState.AVAILABLE || !Objects.equals(digest, mapping.getLastImportedTargetDigest()), state));
             }
         }
         return List.copyOf(result);
@@ -68,13 +73,17 @@ public class ProjectImportMappingManagerImpl implements ProjectImportMappingMana
         }).toList());
         List<ImportMappingObjectKey> targetKeys = writes.stream().map(MappingWrite::targetKey).distinct().toList();
         Map<ImportMappingObjectKey, ApplicationImportMapping> existing = sources(application, sourceProjectIdentity, sourceKeys);
-        Map<ImportMappingObjectKey, TargetProof> proofs = proofs(application, targetKeys, targetLoader);
+        Set<ImportMappingObjectKey> proofKeys = new LinkedHashSet<>(targetKeys);
+        existing.values().forEach(value -> proofKeys.add(targetKey(value)));
+        Map<ImportMappingObjectKey, TargetProof> proofs = proofs(application, List.copyOf(proofKeys), targetLoader, true);
+        if (targetKeys.stream().anyMatch(key -> state(proofs.get(key)) != TargetState.AVAILABLE)) throw invalid("target_unavailable");
         Map<ImportMappingObjectKey, List<ApplicationImportMapping>> reverse = reverse(application, targetKeys, proofs);
         Map<ImportMappingObjectKey, List<MappingWrite>> targetWrites = new HashMap<>();
         for (MappingWrite write : writes) targetWrites.computeIfAbsent(write.targetKey(), ignored -> new ArrayList<>()).add(write);
         for (Map.Entry<ImportMappingObjectKey, List<MappingWrite>> entry : targetWrites.entrySet()) {
             List<ApplicationImportMapping> known = reverse.getOrDefault(entry.getKey(), List.of());
-            boolean addsAnotherSource = entry.getValue().stream().anyMatch(write -> !existing.containsKey(write.sourceKey()));
+            boolean addsAnotherSource = entry.getValue().stream().anyMatch(write -> !existing.containsKey(write.sourceKey())
+                    || !targetKey(existing.get(write.sourceKey())).equals(write.targetKey()));
             if (entry.getValue().size() > 1 || (addsAnotherSource && !known.isEmpty())) {
                 boolean lineageAlias = entry.getValue().size() == 1 && ApplicationImportMapping.MODE_BOUND.equals(entry.getValue().get(0).mappingMode())
                         && lineageProof(entry.getKey(), proofs.get(entry.getKey()))
@@ -98,10 +107,13 @@ public class ProjectImportMappingManagerImpl implements ProjectImportMappingMana
                 if (write.expectedMapping() != null) throw invalid("changed");
                 inserts.add(newMapping(application, sourceProjectIdentity, operationId, write, now));
             } else {
-                if (!ExpectedMapping.of(prior).equals(write.expectedMapping())
-                        || !targetKey(prior).equals(write.targetKey()) || !prior.getMappingMode().equals(write.mappingMode()))
-                    throw invalid("changed");
-                // Equal transformed content may be reused. Changed content only follows explicit selected-object confirmation.
+                if (!ExpectedMapping.of(prior).equals(write.expectedMapping())) throw invalid("changed");
+                boolean retarget = !targetKey(prior).equals(write.targetKey());
+                if (retarget) {
+                    if (ProjectImportIdentityResolver.ordinaryFile(write.sourceKey().kind()) || !write.confirmedUpdate() || !ApplicationImportMapping.MODE_BOUND.equals(write.mappingMode())
+                            || state(proofs.get(targetKey(prior))) == TargetState.AVAILABLE) throw invalid("changed");
+                } else if (!prior.getMappingMode().equals(write.mappingMode())) throw invalid("changed");
+                // Equal content may be reused. Changed content requires an update authorized by the frozen server plan.
                 if (!write.targetDigest().equals(prior.getLastImportedTargetDigest()) && !write.confirmedUpdate())
                     throw invalid("update_confirmation_required");
                 ApplicationImportMapping next = newMapping(application, sourceProjectIdentity, operationId, write, now);
@@ -140,6 +152,7 @@ public class ProjectImportMappingManagerImpl implements ProjectImportMappingMana
             result.computeIfAbsent(target, ignored -> new ArrayList<>()).add(row);
         }
         for (Map.Entry<ImportMappingObjectKey, List<ApplicationImportMapping>> entry : result.entrySet()) {
+            if (state(proofs.get(entry.getKey())) != TargetState.AVAILABLE) continue;
             if (entry.getValue().size() > 1 && !lineageProof(entry.getKey(), proofs.get(entry.getKey())) && (!proofs.get(entry.getKey()).multipleSourceBindingsAllowed()
                     || entry.getValue().stream().anyMatch(row -> !ApplicationImportMapping.MODE_BOUND.equals(row.getMappingMode()))))
                 throw invalid("target_collision");
@@ -154,22 +167,27 @@ public class ProjectImportMappingManagerImpl implements ProjectImportMappingMana
     }
 
     private Map<ImportMappingObjectKey, TargetProof> proofs(ApplicationInfo application, List<ImportMappingObjectKey> targets,
-                                                           ProjectImportMappingTargetLoader loader) {
+                                                           ProjectImportMappingTargetLoader loader, boolean currentRead) {
         if (targets.isEmpty()) return Map.of();
         if (loader == null) throw invalid("target_unavailable");
-        Map<ImportMappingObjectKey, TargetProof> result = loader.loadTargets(application, List.copyOf(targets));
+        Map<ImportMappingObjectKey, TargetProof> result = loader.loadTargets(application, List.copyOf(targets), currentRead);
         if (result == null || !result.keySet().equals(new HashSet<>(targets))) throw invalid("target_unavailable");
         for (ImportMappingObjectKey key : targets) {
             TargetProof proof = result.get(key);
-            if (proof == null || proof.deleted() || !key.equals(proof.key())
+            if (proof == null || !proof.authorized() || !key.equals(proof.key())
                     || !application.getTopUnit().equals(proof.topUnit()) || !application.getApplicationId().equals(proof.applicationId())
                     || !application.getProjectIdentity().equals(proof.projectIdentity())) throw invalid("target_unavailable");
-            digest(proof.contentDigest());
+            if (proof.existing()) digest(proof.contentDigest());
+            else if (proof.contentDigest() != null) throw invalid("target_unavailable");
             // Independent page/API identities can never be merged through a binding adapter flag.
             if (proof.multipleSourceBindingsAllowed() && Set.of("page", "api", "flow", "document", "directory", "file-node").contains(key.kind()))
                 throw invalid("target_collision");
         }
         return result;
+    }
+
+    private static TargetState state(TargetProof proof) {
+        return proof.deleted() ? TargetState.RECYCLED : !proof.existing() ? TargetState.MISSING : TargetState.AVAILABLE;
     }
 
     private ApplicationInfo application(ApplicationInfo application, String expectedIdentity) {

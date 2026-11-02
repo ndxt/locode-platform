@@ -2,12 +2,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import { useBackgroundTaskStore } from '@shenbi/editor-ui';
 import {
+  assertWorkspaceWritable,
+  DocumentSessionManager,
+  readWorkspaceProtection,
+  sameFileContent,
+  withWorkspaceMaintenance,
+} from '@shenbi/editor-core';
+import {
   aggregateResourceBundles,
   computePhysicalDrift,
   createDatabaseSchemaBundle,
   createEmptyDraftDatabaseSnapshot,
   createEmptyMetadataDatabaseSnapshot,
   normalizeDatabaseDocument,
+  serializeDesignDocument,
+  syncDocumentWithSchemaBundle,
+  tableIdentityKey,
   type ColumnDef,
   type DatabaseSchemaBundle,
   type DatabaseERDocument,
@@ -18,6 +28,7 @@ import {
   createLocodeDatabaseModuleTableDesignContent,
   type LocodeDatabaseModuleTableDesignSnapshot,
   type LocodeDatabaseResourceApi,
+  type LocodeDatabaseSingleTableSchemaResult,
 } from './database-resources';
 import {
   enqueueLocodeDatabaseDiffScan,
@@ -37,6 +48,8 @@ import {
   publishLocodeDatabaseDraftTable,
   readCachedLocodeDatabaseSchemaBundle,
   saveLocodeDatabaseDraftTableColumns,
+  previewLocodeTableDeletion,
+  deleteLocodeTableDefinition,
   saveLocodeDatabaseTableProperties,
   saveLocodeDatabaseMetadataRelation,
   syncLocodeDatabaseSingleTableMetadata,
@@ -54,6 +67,149 @@ import {
 } from './database-draft-bindings';
 
 type AiContextTableForTest = Record<string, unknown> & { tableName?: string };
+
+describe('explicit table definition removal', () => {
+  const resource = { serviceId: 'removal-resource', serviceName: 'Removal DB' };
+  const input = {
+    fileId: 'local-file',
+    documentId: 'remote-design',
+    resourceId: resource.serviceId,
+    tableName: 'TEST_TABLE',
+    draftTableId: 'draft',
+    expectedFingerprint: 'reviewed',
+  };
+  function removalFixture() {
+    const api = createApi({
+      listResources: vi.fn(async () => [resource]),
+      previewTableDeletion: vi.fn(async () => ({ canDelete: true, fingerprint: 'reviewed' })),
+      deleteTableDefinition: vi.fn(async () => ({ deleted: true })),
+    });
+    return {
+      api,
+      context: {
+        applicationId: 'removal-app',
+        filesystem: {
+          ...createMemoryFilesystem(),
+          queryFileOptions: () => [
+            { label: 'Design', rawValue: 'local-file', remoteId: 'remote-design' },
+          ],
+        },
+      },
+    };
+  }
+  it('uses only the selected target preview and delete without structure scans or readbacks', async () => {
+    const { api, context } = removalFixture();
+    await expect(previewLocodeTableDeletion(context, api, input)).resolves.toMatchObject({
+      canDelete: true,
+    });
+    await deleteLocodeTableDefinition(context, api, input);
+    expect(api.previewTableDeletion).toHaveBeenCalledExactlyOnceWith({
+      ...input,
+      applicationId: context.applicationId,
+    });
+    expect(api.deleteTableDefinition).toHaveBeenCalledExactlyOnceWith({
+      ...input,
+      applicationId: context.applicationId,
+    });
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(api.readSingleTableSchema).not.toHaveBeenCalled();
+    expect(api.readPhysicalSchema).not.toHaveBeenCalled();
+  });
+  it('rejects unbound resources and missing confirmation before any delete request', async () => {
+    const { api, context } = removalFixture();
+    await expect(
+      deleteLocodeTableDefinition(context, api, { ...input, resourceId: 'not-bound' }),
+    ).rejects.toThrow();
+    await expect(
+      deleteLocodeTableDefinition(context, api, { ...input, expectedFingerprint: '' }),
+    ).rejects.toThrow();
+    expect(api.deleteTableDefinition).not.toHaveBeenCalled();
+  });
+  it('resolves the native design from the file tree instead of trusting the renderer ID', async () => {
+    const { api, context } = removalFixture();
+    await previewLocodeTableDeletion(context, api, { ...input, documentId: 'local-file' });
+    await deleteLocodeTableDefinition(context, api, { ...input, documentId: 'wrong-document' });
+    expect(api.previewTableDeletion).toHaveBeenCalledExactlyOnceWith({
+      ...input,
+      applicationId: context.applicationId,
+    });
+    expect(api.deleteTableDefinition).toHaveBeenCalledExactlyOnceWith({
+      ...input,
+      applicationId: context.applicationId,
+    });
+    context.filesystem.queryFileOptions = () => [];
+    await expect(previewLocodeTableDeletion(context, api, input)).rejects.toThrow('保存并同步');
+    expect(api.previewTableDeletion).toHaveBeenCalledOnce();
+  });
+  it('honors protected table buffers and does not replay uncertain mutations', async () => {
+    const { api, context } = removalFixture();
+    const guarded: LocodeDatabaseCommandContext = {
+      ...context,
+      withDatabaseProtection: async (_targets, work) =>
+        work({ [tableIdentityKey(resource.serviceId, input.tableName)]: 'unsaved draft' }),
+    };
+    await expect(deleteLocodeTableDefinition(guarded, api, input)).rejects.toThrow('unsaved draft');
+    expect(api.deleteTableDefinition).not.toHaveBeenCalled();
+    vi.mocked(api.deleteTableDefinition!).mockRejectedValue(new Error('transport timeout'));
+    await expect(deleteLocodeTableDefinition(context, api, input)).rejects.toThrow(
+      'transport timeout',
+    );
+    expect(api.deleteTableDefinition).toHaveBeenCalledOnce();
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+  });
+
+  it('deletes under the existing maintenance lock without rejecting its own table protection', async () => {
+    const { api, context } = removalFixture();
+    const scope = 'table-removal-maintenance-owner';
+    const key = `dbtable:${tableIdentityKey(resource.serviceId, input.tableName)}`;
+    const protectedContext: LocodeDatabaseCommandContext = {
+      ...context,
+      protectionScope: scope,
+      withDatabaseProtection: (targets, work) =>
+        withWorkspaceMaintenance(
+          scope,
+          targets.map(
+            (target) => `dbtable:${tableIdentityKey(target.resourceId, target.tableName)}`,
+          ),
+          () => work({}),
+        ),
+    };
+    vi.mocked(api.deleteTableDefinition!).mockImplementation(async () => {
+      expect(() => assertWorkspaceWritable(scope, key)).toThrow('正在核对目录');
+      return { deleted: true };
+    });
+    await expect(
+      deleteLocodeTableDefinition(protectedContext, api, input),
+    ).resolves.toBeUndefined();
+    expect(api.deleteTableDefinition).toHaveBeenCalledExactlyOnceWith({
+      ...input,
+      applicationId: context.applicationId,
+    });
+    expect(() => assertWorkspaceWritable(scope, key)).not.toThrow();
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(api.readSingleTableSchema).not.toHaveBeenCalled();
+  });
+
+  it('keeps the lightweight lease when full protection is absent and blocks another maintenance owner', async () => {
+    const { api, context } = removalFixture();
+    const scope = 'table-removal-lightweight-lease';
+    const key = `dbtable:${tableIdentityKey(resource.serviceId, input.tableName)}`;
+    const scopedContext = { ...context, protectionScope: scope };
+    await withWorkspaceMaintenance(scope, [key], async () => {
+      await expect(deleteLocodeTableDefinition(scopedContext, api, input)).rejects.toThrow(
+        '正在核对目录',
+      );
+    });
+    expect(api.deleteTableDefinition).not.toHaveBeenCalled();
+    vi.mocked(api.deleteTableDefinition!).mockImplementation(async () => {
+      expect(await readWorkspaceProtection(scope)).toMatchObject({ [key]: expect.any(String) });
+      return { deleted: true };
+    });
+    await deleteLocodeTableDefinition(scopedContext, api, input);
+    expect(api.deleteTableDefinition).toHaveBeenCalledOnce();
+    expect(await readWorkspaceProtection(scope)).toEqual({});
+  });
+});
 
 describe('table identity and business properties', () => {
   it('publishes the same relation from two documents without creating a duplicate', async () => {
@@ -254,7 +410,7 @@ function createMemoryFilesystem(): PluginFileSystemService & {
 
   return {
     files,
-    createFile: vi.fn(async (name, _fileType, content, _parentId, options) => {
+    createFile: vi.fn(async (name, _docType, content, _parentId, options) => {
       if (options?.id && files.has(options.id)) {
         throw new Error(`File id already exists: ${options.id}`);
       }
@@ -790,6 +946,106 @@ function createSharedDesignScenario(applicationId: string) {
 }
 
 describe('shared design workflows through the database host', () => {
+  it('saves an imported design after editing and publishing shared tables without conflicting with its own baseline', async () => {
+    const { resources, filesystem, context, api } = createSharedDesignScenario('published-save');
+    const fileId = 'design-a';
+    const original = structuredClone(await filesystem.readFile(fileId));
+    const untouched = structuredClone(await filesystem.readFile('design-b'));
+    const sessions = new DocumentSessionManager();
+    sessions.ensureSession({ fileId, docType: 'tableDesign', content: original });
+    const read = context.readDesignFile!;
+    const write = context.writeDesignFile!;
+    // Use the same session acknowledgement as the App database command context,
+    // rather than treating the runtime document's revision as the saved baseline.
+    context.readDesignFile = async (id) => {
+      const session = sessions.getSession(id);
+      return {
+        ...(await read(id)),
+        editorBaseline: session?.persistedContent,
+        editorWorkingContent: session?.workingContent,
+      };
+    };
+    context.writeDesignFile = vi.fn(async (id, content, expected, submitted = content) => {
+      const session = sessions.getSession(id)!;
+      const revision = session.revision;
+      const localRevision = await write(id, content, expected, submitted);
+      sessions.acknowledgeSavedContent(
+        id,
+        await filesystem.readFile(id),
+        sameFileContent(session.workingContent, submitted) ? revision : revision - 1,
+        submitted,
+      );
+      return localRevision;
+    });
+    context.onSaveConflict = vi.fn();
+    const opened = await openLocodeTableDesignDocumentDraft(context, api, {
+      docId: fileId,
+      openTab: false,
+    });
+    let document = opened!.document;
+    for (let round = 1; round <= 2; round++) {
+      const savedBefore = structuredClone(await filesystem.readFile(fileId));
+      const table = document.nodes[0]!;
+      const columns = [
+        ...table.data.columns,
+        { name: `MANUAL_${round}`, type: 'VARCHAR', length: 40 },
+      ];
+      await saveLocodeDatabaseDraftTableColumns(context, api, {
+        fileId,
+        resourceId: resources[0]!.serviceId,
+        tableName: table.data.tableName,
+        expectedFingerprint: table.data.draftFingerprint!,
+        columns,
+      });
+      await publishLocodeDatabaseDraftTable(context, api, {
+        fileId,
+        resourceId: resources[0]!.serviceId,
+        tableName: table.data.tableName,
+        tableId: table.data.draftTableId!,
+        fingerprint: 'review',
+      });
+      const bundle = await readCachedLocodeDatabaseSchemaBundle(context, api, {
+        fileId,
+        resourceIds: document.resources!.map((resource) => resource.resourceId),
+      });
+      document = syncDocumentWithSchemaBundle(document, bundle!);
+      // Publication updates the displayed source snapshots, not this file's saved body.
+      sessions.updateWorkingContent(fileId, serializeDesignDocument(document), false);
+      expect(await filesystem.readFile(fileId)).toEqual(savedBefore);
+      expect(sessions.getSession(fileId)?.persistedContent).toEqual(savedBefore);
+      document = {
+        ...document,
+        nodes: document.nodes.map((node, index) =>
+          index === 0 ? { ...node, position: { x: 500 + round * 20, y: 300 } } : node,
+        ),
+      };
+      sessions.updateWorkingContent(fileId, serializeDesignDocument(document), true);
+      const saved = await persistLocodeDatabaseResourceTableDesign(context, api, {
+        fileId,
+        document,
+      });
+      expect(saved?.localRevision).toBe(1 + round);
+      expect(context.onSaveConflict).not.toHaveBeenCalled();
+      const stored = await filesystem.readFile(fileId);
+      expect(sessions.getSession(fileId)).toMatchObject({
+        persistedContent: stored,
+        workingContent: stored,
+        dirty: false,
+      });
+      document = {
+        ...document,
+        ...(saved?.localRevision !== undefined ? { localRevision: saved.localRevision } : {}),
+        ...(saved?.content ? { tableDesignSource: saved.content } : {}),
+      };
+      const persisted = normalizeDatabaseDocument(stored);
+      expect(persisted.nodes[0]!.data.columns).toMatchObject(columns);
+      expect(persisted.nodes[0]!.position).toEqual(document.nodes[0]!.position);
+    }
+    expect(context.writeDesignFile).toHaveBeenCalledTimes(2);
+    expect(api.publishTable).toHaveBeenCalledTimes(2);
+    expect(await filesystem.readFile('design-b')).toEqual(untouched);
+  });
+
   it('publishes and reverse-engineers the two same-name tables in one mixed group, preserving the other group', async () => {
     const { resources, state, context, api } = createSharedDesignScenario('mixed-host');
     const opened = await openLocodeTableDesignDocumentDraft(context, api, {
@@ -1741,6 +1997,7 @@ describe('database resource host helpers', () => {
     filesystem.files.set('bound-design-file', { name: resource.serviceName, content: { ...body } });
     const readDesignFile = vi.fn(async () => ({
       content: filesystem.files.get('bound-design-file')!.content,
+      editorBaseline: body,
       localRevision: 4,
     }));
     const writeDesignFile = vi.fn(
@@ -1798,7 +2055,7 @@ describe('database resource host helpers', () => {
   });
 
   it.each([undefined, 10])(
-    'uses an authoritative save version only when runtime version %s is absent and preserves stale CAS rejection',
+    'uses the latest CAS revision when the held design body is unchanged (runtime revision %s)',
     async (runtimeVersion) => {
       const filesystem = createMemoryFilesystem();
       const resource = {
@@ -1822,7 +2079,6 @@ describe('database resource host helpers', () => {
         ...(runtimeVersion !== undefined ? { localRevision: runtimeVersion } : {}),
       };
       document.nodes[0]!.position = { x: 500, y: 600 };
-      const before = JSON.stringify(filesystem.files.get('versioned-file'));
       const readDesignFile = vi.fn(async () => ({ content: body, localRevision: 11 }));
       const writeDesignFile = vi.fn(
         async (fileId: string, content: Record<string, unknown>, expectedVersion: number) => {
@@ -1845,22 +2101,105 @@ describe('database resource host helpers', () => {
         fileId: 'versioned-file',
         document,
       });
-      if (runtimeVersion === undefined) {
-        expect(await save).toMatchObject({ localRevision: 12 });
-        expect(
-          normalizeDatabaseDocument(filesystem.files.get('versioned-file')!.content).nodes[0]
-            ?.position,
-        ).toEqual({ x: 500, y: 600 });
-      } else {
-        await expect(save).rejects.toMatchObject({ code: 'WORKSPACE_LOCAL_REVISION_CHANGED' });
-        expect(JSON.stringify(filesystem.files.get('versioned-file'))).toBe(before);
-      }
+      expect(await save).toMatchObject({ localRevision: 12 });
+      expect(
+        normalizeDatabaseDocument(filesystem.files.get('versioned-file')!.content).nodes[0]
+          ?.position,
+      ).toEqual({ x: 500, y: 600 });
       expect(writeDesignFile).toHaveBeenCalledWith(
         'versioned-file',
         expect.anything(),
-        runtimeVersion ?? 11,
+        11,
+        expect.any(Object),
       );
       expect(readDesignFile).toHaveBeenCalledWith('versioned-file');
+    },
+  );
+
+  it.each([
+    'unchanged',
+    'converged',
+    'divergent',
+    'normalization',
+    'imported-working-copy',
+  ] as const)(
+    'checks the design body before advancing a stale runtime revision: %s',
+    async (change) => {
+      const filesystem = createMemoryFilesystem();
+      const resource = { serviceId: 'body-save-db', serviceName: '业务库' };
+      const body = createLocodeDatabaseModuleTableDesignContent(
+        resource,
+        createSchemaBundle(resource, {
+          draftTables: [
+            {
+              id: 'body-shared-draft',
+              tableName: 'ORDERS',
+              publishStatus: 'N',
+              position: { x: 0, y: 0 },
+              columns: [],
+            },
+          ],
+        }),
+      );
+      const document = { ...normalizeDatabaseDocument(body), localRevision: 3 };
+      const latest = structuredClone(body);
+      if (change !== 'imported-working-copy') latest.graph.tables[0]!.position = { x: 40, y: 50 };
+      if (change === 'converged') document.nodes[0]!.position = { x: 40, y: 50 };
+      if (change === 'divergent') document.nodes[0]!.position = { x: 500, y: 600 };
+      if (change === 'imported-working-copy') {
+        const imported = structuredClone(body);
+        imported.graph.tables[0]!.position = { x: 500, y: 600 };
+        Object.assign(document, normalizeDatabaseDocument(imported));
+      }
+      filesystem.files.set('body-file', { name: '表设计.db.json', content: { ...latest } });
+      const writeDesignFile = vi.fn(async () => 5);
+      const acceptDesignFile = vi.fn();
+      const onSaveConflict = vi.fn();
+      const context = {
+        applicationId: 'body-save-app',
+        filesystem,
+        persistence: createMemoryPersistence(),
+        readDesignFile: vi.fn(async () => ({
+          content: latest,
+          localRevision: 4,
+          ...(change === 'imported-working-copy' ? { editorBaseline: body } : {}),
+          ...(change === 'normalization'
+            ? { acknowledgedNormalization: { submittedContent: body } }
+            : {}),
+        })),
+        writeDesignFile,
+        acceptDesignFile,
+        onSaveConflict,
+      };
+      const saving = persistLocodeDatabaseResourceTableDesign(context, createApi(), {
+        fileId: 'body-file',
+        document,
+      });
+      if (change === 'divergent') {
+        await expect(saving).rejects.toMatchObject({
+          code: 'WORKSPACE_SESSION_STALE',
+          fileId: 'body-file',
+        });
+        expect(onSaveConflict).toHaveBeenCalledTimes(1);
+        expect(acceptDesignFile).not.toHaveBeenCalled();
+      } else if (change === 'imported-working-copy') {
+        await expect(saving).resolves.toMatchObject({ localRevision: 5 });
+        expect(writeDesignFile).toHaveBeenCalledTimes(1);
+        expect(acceptDesignFile).not.toHaveBeenCalled();
+        expect(onSaveConflict).not.toHaveBeenCalled();
+      } else {
+        await expect(saving).resolves.toMatchObject({
+          localRevision: 4,
+          content: latest,
+          adoptedCurrent: true,
+        });
+        expect(acceptDesignFile).toHaveBeenCalledWith('body-file', latest, expect.any(Object), {
+          acknowledgedSubmission: change === 'normalization' || change === 'converged',
+        });
+        expect(onSaveConflict).not.toHaveBeenCalled();
+      }
+      if (change !== 'imported-working-copy') expect(writeDesignFile).not.toHaveBeenCalled();
+      expect(filesystem.files.get('body-file')!.content).toEqual(latest);
     },
   );
 
@@ -1932,6 +2271,7 @@ describe('database resource host helpers', () => {
       persistence: createMemoryPersistence(),
       readDesignFile: vi.fn(async (fileId) => ({
         content: filesystem.files.get(fileId)!.content,
+        editorBaseline: filesystem.files.get(fileId)!.content,
         localRevision,
       })),
       writeDesignFile: vi.fn(async (fileId, content, revision) => {
@@ -3878,7 +4218,7 @@ describe('database resource host helpers', () => {
     expect(opened?.fileId).toBe('hidden-context-id');
     expect(filesystem.createFile).toHaveBeenCalledWith(
       contextFileName,
-      'db',
+      'tableDesign',
       expect.objectContaining({ type: 'database-er-ai-context' }),
       undefined,
       { id: 'hidden-context-id', suppressFileTreeRefresh: true },
@@ -4667,7 +5007,7 @@ describe('database resource host helpers', () => {
   it('does not create a missing reference after the workspace changes during identity lookup', async () => {
     const resource = { serviceId: 'changed-lookup-db', serviceName: '切换数据库' };
     const reading = createDeferred<void>();
-    const lookup = createDeferred<{}>();
+    const lookup = createDeferred<LocodeDatabaseSingleTableSchemaResult>();
     let active = true;
     const createDraftTable = vi.fn();
     const api = createApi({
@@ -5132,7 +5472,7 @@ describe('database resource host helpers', () => {
   it('merges persisted draft bindings into the resource list and disables create without runtime context', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
-    await filesystem.createFile('__db_resource__svc-1', 'db', {
+    await filesystem.createFile('__db_resource__svc-1', 'tableDesign', {
       id: 'db-1',
       name: '本地 PostgreSQL',
       databaseType: 'postgresql',
@@ -6282,6 +6622,105 @@ describe('bounded table reads when opening a design', () => {
     expect(JSON.stringify(f.filesystem.files.get('bounded-file'))).toBe(before);
     expect(f.filesystem.writeFile).not.toHaveBeenCalled();
     expect(f.filesystem.createFile).not.toHaveBeenCalled();
+  });
+
+  it('does not retry failed members or widen reads and recovers on explicitly reopening the same design', async () => {
+    const f = fixture();
+    let failMember = true;
+    const api = createApi({
+      listResources: vi.fn(async () => [
+        f.resource,
+        { serviceId: `${f.resource.serviceId}-outside`, serviceName: 'Outside this design' },
+      ]),
+      readSingleTableSchema: vi.fn(async (_resource, { tableName }) => {
+        if (failMember && tableName === 'TABLE_3') throw new Error('member detail failed');
+        return { draft: f.tables.find((table) => table.tableName === tableName)! };
+      }),
+    });
+    const result = await openLocodeTableDesignDocumentDraft(f.context, api, {
+      docId: 'bounded-file',
+      openTab: false,
+    });
+    expect(result?.scanError).toBe(
+      `${f.resource.serviceName}/TABLE_3: Error: member detail failed`,
+    );
+    expect(
+      result?.schemaBundle?.draft.tables.find((table) => table.tableName === 'TABLE_3'),
+    ).toMatchObject({ id: 'draft-3', readStatus: 'incomplete' });
+    expect(
+      result?.schemaBundle?.draft.tables.find((table) => table.tableName === 'TABLE_2')?.readStatus,
+    ).not.toBe('incomplete');
+    expect(result?.schemaBundle?.metadata.tables).toEqual([]);
+    expect(result?.schemaBundle?.physical.tables).toEqual([]);
+    expect(result?.schemaBundle?.metadata.tableReadStatus?.TABLE_3).toBe('incomplete');
+    expect(result?.schemaBundle?.physical.tableReadStatus?.TABLE_3).toBe('incomplete');
+    expect(result?.schemaBundle?.metadata.readStatus).not.toBe('incomplete');
+    expect(result?.schemaBundle?.physical.readStatus).not.toBe('incomplete');
+    expect(api.readSingleTableSchema).toHaveBeenCalledTimes(20);
+    const initialReads = [...vi.mocked(api.readSingleTableSchema).mock.calls];
+    expect(initialReads).toEqual(
+      f.tables.map((table) => [f.resource, { tableName: table.tableName }]),
+    );
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(api.syncTables).not.toHaveBeenCalled();
+    expect(api.publishTable).not.toHaveBeenCalled();
+    expect(f.filesystem.writeFile).not.toHaveBeenCalled();
+    expect(f.filesystem.createFile).not.toHaveBeenCalled();
+
+    failMember = false;
+    const reopened = await openLocodeTableDesignDocumentDraft(f.context, api, {
+      docId: 'bounded-file',
+      openTab: false,
+    });
+    expect(reopened?.scanError).toBeUndefined();
+    expect(
+      reopened?.schemaBundle?.draft.tables.find((table) => table.tableName === 'TABLE_3')
+        ?.readStatus,
+    ).not.toBe('incomplete');
+    expect(reopened?.schemaBundle?.metadata.readStatus).not.toBe('incomplete');
+    expect(reopened?.schemaBundle?.physical.readStatus).not.toBe('incomplete');
+    expect(reopened?.schemaBundle?.metadata.tableReadStatus?.TABLE_3).toBe('complete');
+    expect(reopened?.schemaBundle?.physical.tableReadStatus?.TABLE_3).toBe('complete');
+    expect(api.readSingleTableSchema).toHaveBeenCalledTimes(40);
+    expect(vi.mocked(api.readSingleTableSchema).mock.calls.slice(20)).toEqual(initialReads);
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(api.syncTables).not.toHaveBeenCalled();
+    expect(api.publishTable).not.toHaveBeenCalled();
+    expect(f.filesystem.writeFile).not.toHaveBeenCalled();
+    expect(f.filesystem.createFile).not.toHaveBeenCalled();
+  });
+
+  it('keeps cached resource truncation after successful member reads and verifies only those names', async () => {
+    const f = fixture();
+    const partial = createSchemaBundle(f.resource, { draftTables: f.tables });
+    partial.draft.readStatus = 'incomplete';
+    partial.metadata.readStatus = 'incomplete';
+    partial.physical.readStatus = 'incomplete';
+    const api = createApi({
+      listResources: vi.fn(async () => [f.resource]),
+      scanSchemaBundle: vi.fn(async () => partial),
+      readSingleTableSchema: vi.fn(async (_resource, { tableName }) => ({
+        draft: f.tables.find((table) => table.tableName === tableName)!,
+      })),
+    });
+    await enqueueLocodeDatabaseDiffScan(f.context, api, {
+      resourceId: f.resource.serviceId,
+      force: true,
+    });
+    const result = await openLocodeTableDesignDocumentDraft(f.context, api, {
+      docId: 'bounded-file',
+      openTab: false,
+    });
+    expect(result?.scanError).toBeUndefined();
+    for (const source of ['draft', 'metadata', 'physical'] as const) {
+      expect(result?.schemaBundle?.[source].readStatus).toBe('incomplete');
+      expect(result?.schemaBundle?.[source].tableReadStatus?.TABLE_0).toBe('complete');
+      expect(result?.schemaBundle?.[source].tableReadStatus?.UNREAD_TABLE).toBeUndefined();
+    }
+    expect(api.readSingleTableSchema).toHaveBeenCalledTimes(20);
+    expect(api.scanSchemaBundle).toHaveBeenCalledTimes(1);
+    expect(api.syncTables).not.toHaveBeenCalled();
+    expect(api.publishTable).not.toHaveBeenCalled();
   });
 });
 

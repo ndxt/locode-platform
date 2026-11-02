@@ -48,7 +48,7 @@ describe('read-only workspace pull', () => {
         id: oldApiId,
         remoteId: oldApiId,
         type: 'file',
-        fileType: 'api',
+        docType: 'api',
         apiTaskType: 'G',
         name: 'old-bad-api',
         parentId: null,
@@ -62,7 +62,7 @@ describe('read-only workspace pull', () => {
         id: requirementId,
         remoteId: requirementId,
         type: 'file',
-        fileType: 'md',
+
         docType: 'requirement',
         name: 'Reviewed requirements',
         parentId: null,
@@ -114,16 +114,20 @@ describe('read-only workspace pull', () => {
                       touchedNodeIds: [requirementId],
                       nodes: [requirementNode],
                       deletedNodeIds: [],
-                      operations: [{ kind: 'upsert', nodeId: requirementId, fileType: 'md' }],
+                      operations: [
+                        { kind: 'upsert', nodeId: requirementId, docType: 'requirement' },
+                      ],
                     },
                   ]
                 : [],
           };
         }
         if (path.endsWith('/contents:batch')) {
-          const items = options?.body as Array<{ remoteId: string; fileType: string }>;
+          const items = options?.body as Array<{ remoteId: string; docType: string }>;
           // A read of the old API would hit this failure instead of receiving a usable codec fixture.
-          if (items.some((item) => item.remoteId !== requirementId || item.fileType !== 'md')) {
+          if (
+            items.some((item) => item.remoteId !== requirementId || item.docType !== 'requirement')
+          ) {
             throw new Error('Unrelated API content must remain untouched');
           }
           return {
@@ -174,6 +178,7 @@ describe('read-only workspace pull', () => {
         oldApiId,
         oldApiContent,
         (await baseVfs.getFileSyncState(projectId, oldApiId))!,
+        '0',
       );
       await baseVfs.writeFileAtomic(projectId, oldApiId, oldApiContent);
       const oldApiState = {
@@ -193,7 +198,7 @@ describe('read-only workspace pull', () => {
             kind: 'upsert',
             nodeId: oldApiId,
             remoteId: oldApiId,
-            fileType: 'api',
+            docType: 'api',
             expectedNodeRevision: '1',
             expectedContentRevision: '1',
             node: oldApiNode,
@@ -254,7 +259,7 @@ describe('read-only workspace pull', () => {
         `/app/workspace/${projectId}/contents:batch`,
       ]);
       expect(request.mock.calls[1]?.[1]?.body).toEqual([
-        { remoteId: requirementId, fileType: 'md', contentRevision: '2' },
+        { remoteId: requirementId, docType: 'requirement', contentRevision: '2' },
       ]);
       expect(await baseVfs.getFileSyncState(projectId, oldApiId)).toEqual(oldStateBefore);
       expect(await baseVfs.listOutboxRecords(projectId)).toEqual(queueBefore);

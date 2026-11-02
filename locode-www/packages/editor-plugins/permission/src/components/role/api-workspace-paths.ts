@@ -7,7 +7,7 @@ interface WorkspaceNode {
   type: string;
   name: string;
   parentId?: string | null;
-  fileType?: string;
+  docType?: string;
   remoteId?: string;
 }
 
@@ -22,7 +22,7 @@ export function applyApiWorkspacePaths(
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const paths = new Map<string, string>();
   for (const node of nodes) {
-    if (node.type !== 'file' || node.fileType !== 'api' || !node.remoteId) continue;
+    if (node.type !== 'file' || node.docType !== 'api' || !node.remoteId) continue;
     const parents: string[] = [];
     const visited = new Set([node.id]);
     let parentId = node.parentId;

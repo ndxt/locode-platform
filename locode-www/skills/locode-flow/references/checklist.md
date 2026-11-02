@@ -37,14 +37,13 @@ Use this checklist before finalizing workflow JSON.
 - Start node appears exactly once and end node appears at least once.
 - Edges use `startNodeId` and `endNodeId` that reference existing node ids.
 - Simple approval uses `start -> commonly -> end`.
-- Approval steps prefer the declarative `optParam.approve` rule (mode S/O/W/L/F, `reject`,
-  `maxChainLength`, `urge.dailyLimit`) on the `commonly` node; the legacy one-hop C node is
-  only for single-step approval without convergence semantics.
+- Approval steps use the declarative `optParam.approve` rule (mode S/O/W/L/F, `reject`,
+  `maxChainLength`, `urge.dailyLimit`) on `commonly`; ordinary non-approval interactions need no approve rule.
 - `approve.mode` W/L/F carry the required `param` (vote threshold / approver-list variable /
   first approver); `W` `param` is a decimal number that is `> 0` and an integer when `>= 1`
   (`1.0`, `.5`, `2` all pass). Parallel modes S/O/W sit behind an `instance` node with
-  `multiInstType: "U"`, serial modes L/F are a single C node — the validator enforces both
-  directions (parallel without the wrapper, or serial behind the wrapper, are errors).
+  `multiInstType: "U"`; serial modes L/F use C without the parallel wrapper. These are authored
+  semantics to inspect, not a claim that the shared report executes every runtime check.
 - Ordinary nodes have at most one outgoing edge; start has no incoming edge and end has no outgoing edge. Multiple exits belong to routing nodes only.
 - Approval C connects once to the result branch. The branch owns pass/reject paths using persisted `_approveResult_<nodeCode>`; never use transient `_approveResult` or `_approvals` downstream. Branch ELSE is optional and unique; all other conditions are non-empty.
 - Approve nodes must set `properties.nodeCode`; exit conditions must reference the node's
@@ -52,7 +51,8 @@ Use this checklist before finalizing workflow JSON.
 - Result notification is opt-in via `noticeType: "R"` on the approve node.
 - Approval `commonly.properties.optCode` points to the approval handling page id/file option value.
 - Approval `commonly` node has `optType`, `roleType`, and the required `roleCode` or `powerExp`.
-- If the user did not specify approver assignment, ask for it before generating the `.flow`.
+- Resolve assignment from actual instance participants or organization data; clarify only missing/ambiguous mappings. Native categories are GW/XZ/BJ/RO/EN/SF; NO is an explicit no-assignment choice.
+- Set the actual owner in `attrs.moduleId`; a folder or displayed roles list does not configure native module resources.
 
 ## Workflow Instance List
 

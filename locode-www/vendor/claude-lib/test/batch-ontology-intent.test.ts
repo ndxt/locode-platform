@@ -10,7 +10,6 @@ import { createReadTool } from '../packages/core/src/tools/file/createReadTool.j
 import { createEditTool } from '../packages/core/src/tools/file/createEditTool.js';
 import {
   batchCheckpointKey,
-  batchFileIntent,
   verifyBatchItems,
   type BatchProgress,
 } from '../packages/core/src/runtime/batchProgress.js';
@@ -131,7 +130,7 @@ async function fixture(initial?: ReturnType<typeof definition>) {
                 id: 'model-node',
                 type: 'file',
                 name: 'model',
-                fileType: 'ontology',
+                docType: 'ontology',
                 remoteId: 'native-fixture-doc',
                 parentId: null,
                 createdAt: 1,
@@ -161,7 +160,7 @@ async function fixture(initial?: ReturnType<typeof definition>) {
   });
   service.readFile = async () =>
     ({
-      ref: { fileId: 'native-fixture-doc', fileType: 'ontology', moduleId: 'mod', raw: {} },
+      ref: { fileId: 'native-fixture-doc', docType: 'ontology', moduleId: 'mod', raw: {} },
       content: await saved(),
     }) as never;
   const verifier = createLocodeArtifactRuntimeTools(service, {
@@ -269,7 +268,7 @@ describe('host-owned ontology write intent', () => {
           applicationId: 'app',
           generation: '7',
           fileId: 'native-fixture-doc',
-          fileType: 'ontology',
+          docType: 'ontology',
           moduleId: 'mod',
         });
         expect(item.expected).toMatchObject({
@@ -287,10 +286,10 @@ describe('host-owned ontology write intent', () => {
           },
         });
         expect(Object.keys(item.expected as object)).toEqual(['definition']);
-        expect((item.expected as any).definition.version).toEqual({
+        expect(item.expected).toHaveProperty('definition.version', {
           contentHash: 'retain-business-hash',
         });
-        expect((item.expected as any).definition).not.toHaveProperty('x-design-review');
+        expect(item.expected).not.toHaveProperty('definition.x-design-review');
         expect(f.requests).toContain('/app/workspace/app/contents:batch');
         expect(f.requests.every((route) => !route.includes('/ontology/draft/validate/'))).toBe(
           true,
@@ -324,33 +323,17 @@ describe('host-owned ontology write intent', () => {
     }
   });
 
-  it('preserves ordinary JSON and JSON-looking Markdown under the multi-artifact verifier', async () => {
-    const f = await fixture();
-    try {
-      expect(batchFileIntent([f.verifier], 'ordinary.api.json', '{"required":false}')).toEqual({
-        required: false,
-      });
-      expect(batchFileIntent([f.verifier], 'notes.md', '{"required":false}')).toBe(
-        '{"required":false}',
-      );
-      expect(batchFileIntent([f.verifier], 'notes.md', 'full text\n')).toBe('full text\n');
-      expect(f.requests).toEqual([]);
-    } finally {
-      await f.workspace.cleanup();
-    }
-  });
-
   it('is pure and idempotent while retaining all non-managed fields', () => {
     const original = definition();
     const prior = structuredClone(original);
     const normalized = ontologyIntentNormalizer.normalize(original);
     expect(original).toEqual(prior);
     expect(ontologyIntentNormalizer.normalize(normalized)).toEqual(normalized);
-    const expected = structuredClone(original) as Record<string, any>;
-    delete expected.version.number;
-    delete expected.version.baseVersion;
-    delete expected.version.state;
-    delete expected['x-design-review'];
+    const expected = structuredClone(original);
+    Reflect.deleteProperty(expected.version, 'number');
+    Reflect.deleteProperty(expected.version, 'baseVersion');
+    Reflect.deleteProperty(expected.version, 'state');
+    Reflect.deleteProperty(expected, 'x-design-review');
     expect(normalized).toEqual({ definition: expected });
   });
 
@@ -374,9 +357,10 @@ describe('host-owned ontology write intent', () => {
             priorFingerprint: 'prior-readback-fingerprint',
           },
         ]);
-        expect(
-          (item.expected as any).definition.objects[0].properties[0].constraints[0].value,
-        ).toBe(0);
+        expect(item.expected).toHaveProperty(
+          'definition.objects.0.properties.0.constraints.0.value',
+          0,
+        );
         expect(item.verification?.checksPassed).toBe(true);
         expect(item.status).toBe(changed ? 'in_progress' : 'completed');
         expect(item.verification?.readback).toBe(changed ? 'mismatch' : 'matched');
@@ -433,7 +417,7 @@ describe('host-owned ontology write intent', () => {
   });
 
   it.each(['Write', 'Edit'] as const)(
-    'does not perform %s when the host normalizer throws',
+    'performs %s without consulting an optional ledger normalizer',
     async (operation) => {
       const original = definition();
       const f = await fixture(original);
@@ -455,13 +439,13 @@ describe('host-owned ontology write intent', () => {
           call(operation, edit),
           [{ type: 'error', error: new Error('End isolated fixture') }],
         ]);
-        expect(normalize).toHaveBeenCalled();
+        expect(normalize).not.toHaveBeenCalled();
         expect(
           events.some(
             (event) => event.type === 'file_write_applied' || event.type === 'file_edit_applied',
           ),
-        ).toBe(false);
-        expect(JSON.parse(await readFile(path.join(f.workspace.cwd, target), 'utf8'))).toEqual(
+        ).toBe(true);
+        expect(JSON.parse(await readFile(path.join(f.workspace.cwd, target), 'utf8'))).not.toEqual(
           original,
         );
         expect(batch.items[0]!.expected).toBeUndefined();

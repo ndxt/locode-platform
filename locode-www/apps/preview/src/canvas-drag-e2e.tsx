@@ -22,7 +22,7 @@ const tabs = [
     kind: 'file' as const,
     fileId: 'drag-page',
     filePath: '/drag.page.json',
-    fileType: 'page' as const,
+    docType: 'page' as const,
     fileName: '拖拽验收',
     schema: pageSchema,
     isDirty: false,

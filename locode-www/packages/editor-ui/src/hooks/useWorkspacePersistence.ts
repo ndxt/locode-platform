@@ -5,7 +5,7 @@ import type {
   TabManagerSnapshot,
   VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
-import { isFileTabUnavailable, isPageSchemaFileType, type FileContent } from '@shenbi/editor-core';
+import { isFileTabUnavailable, isPageSchemaDocType, type FileContent } from '@shenbi/editor-core';
 import type { PageSchema } from '@shenbi/schema';
 
 export interface WorkspacePersistenceService {
@@ -273,6 +273,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
           if (!liveNode || liveNode.type !== 'file') {
             continue;
           }
+          const docType = liveNode.docType ?? persistedTab.docType;
 
           if (pendingFileIds.has(persistedTab.fileId) || isFileTabUnavailable(persistedTab)) {
             restoredTabs.push({
@@ -280,6 +281,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
               kind: 'file',
               fileName: liveNode.name,
               filePath: liveNode.path,
+              docType,
               isDirty: false,
               isGenerating: false,
               loadState: 'loading',
@@ -291,11 +293,17 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
             continue;
           }
 
-          let schema: FileContent | undefined =
-            storedSession.dirtyContents?.[persistedTab.fileId] ??
-            (persistedTab as unknown as { schema?: FileContent }).schema;
-          const shouldRestoreFromFile = persistedTab.fileType === 'api' || !persistedTab.isDirty;
-          if (shouldRestoreFromFile || !schema) {
+          const hasDirtyContent = Boolean(
+            persistedTab.isDirty &&
+            storedSession.dirtyContents &&
+            Object.hasOwn(storedSession.dirtyContents, persistedTab.fileId),
+          );
+          let schema: FileContent | undefined = hasDirtyContent
+            ? storedSession.dirtyContents![persistedTab.fileId]
+            : (persistedTab as unknown as { schema?: FileContent }).schema;
+          const shouldRestoreFromFile =
+            !hasDirtyContent && (docType === 'api' || !persistedTab.isDirty);
+          if (shouldRestoreFromFile || schema === undefined) {
             try {
               schema = (await vfs.readFile(activeProjectId, persistedTab.fileId)) as FileContent;
             } catch {
@@ -303,13 +311,14 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
             }
           }
 
+          const dirty = hasDirtyContent || (docType !== 'api' && persistedTab.isDirty);
           // Seed DocumentSessionManager with the loaded content
           if (cancelled) return;
           sessions.ensureSession({
             fileId: persistedTab.fileId,
-            fileType: persistedTab.fileType,
+            docType,
             content: schema,
-            dirty: persistedTab.fileType === 'api' ? false : persistedTab.isDirty,
+            dirty,
           });
 
           restoredTabs.push({
@@ -317,8 +326,8 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
             kind: 'file',
             fileName: liveNode.name,
             filePath: liveNode.path,
-            fileType: (liveNode.fileType ?? persistedTab.fileType) as typeof persistedTab.fileType,
-            isDirty: persistedTab.fileType === 'api' ? false : persistedTab.isDirty,
+            docType,
+            isDirty: dirty,
             isGenerating: false,
             loadState: 'ready',
             loadError: undefined,
@@ -367,7 +376,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
                   schema: createEmptySchema(),
                   isDirty: false,
                 }
-              : !isPageSchemaFileType(activeTab.fileType)
+              : !isPageSchemaDocType(activeTab.docType)
                 ? {
                     schema: createEmptySchema(),
                     currentFileId: activeTab.fileId,

@@ -1,4 +1,24 @@
-import type { FileContent, FileType, FSNodeMetadata } from './adapters/file-storage';
+import type { FileContent, DocType, FSNodeMetadata } from './adapters/file-storage';
+
+const workspaceSyncedDocTypes = [
+  'page',
+  'mobile',
+  'api',
+  'flow',
+  'react-page',
+  'requirement',
+  'tableDesign',
+  'ontology',
+  'ontoCandidate',
+  'plan',
+] as const satisfies readonly DocType[];
+
+export type WorkspaceSyncedDocType = (typeof workspaceSyncedDocTypes)[number];
+
+/** One capability definition for synchronization, comparison and recoverable draft copies. */
+export function isWorkspaceSyncedDocType(docType: unknown): docType is WorkspaceSyncedDocType {
+  return workspaceSyncedDocTypes.some((type) => type === docType);
+}
 
 export type WorkspaceFileSyncStatus =
   | 'local-only'
@@ -13,7 +33,7 @@ export type WorkspaceFileSyncStatus =
 export interface WorkspaceFileSyncState {
   /** Remote object cached locally without a workspace directory reference. */
   fileId: string;
-  fileType?: FileType | undefined;
+  docType?: DocType | undefined;
   remoteId?: string | undefined;
   status: WorkspaceFileSyncStatus;
   /** Pending directory edits do not change the business draft. Missing on legacy dirty states means content. */
@@ -38,6 +58,8 @@ export interface VersionedFileContent {
   node: FSNodeMetadata;
   content: FileContent;
   localRevision: number;
+  /** Exact submitted predecessor of this still-current server-normalized save. */
+  acknowledgedNormalization?: { submittedContent: FileContent };
 }
 
 export interface WorkspaceAtomicWriteOptions {
@@ -61,6 +83,20 @@ export interface WorkspaceCleanRemoteFileReplacement {
   beforeApply?: () => void;
   /** Durable follow-up metadata to repair when an external store cannot share this transaction. */
   repairMarker?: WorkspaceMetaRecord;
+}
+
+/** Cache files derived from a remotely loaded owner without replacing local bodies. */
+export interface WorkspaceDerivedFilesCacheRequest {
+  expectedGeneration: string;
+  ownerId: string;
+  expectedOwnerNode: FSNodeMetadata;
+  expectedOwnerState: WorkspaceFileSyncState;
+  entries: Array<{ node: FSNodeMetadata; content?: FileContent }>;
+}
+
+export interface WorkspaceDerivedFilesCacheResult {
+  hydratedFileIds: string[];
+  skippedFileIds: string[];
 }
 
 export interface WorkspaceSyncSummary {
@@ -89,6 +125,11 @@ export interface WorkspaceSyncFileIssue {
   remoteIdentityKnown: boolean;
 }
 
+export interface WorkspaceSyncRecoveryInspectionOptions {
+  /** Read persisted local bodies only; never wait for synchronization or the network. */
+  localOnly?: boolean;
+}
+
 export interface WorkspaceSyncRecoveryPreview {
   fileId: string;
   ownerFileId?: string;
@@ -97,6 +138,27 @@ export interface WorkspaceSyncRecoveryPreview {
   conflicts: WorkspaceConflictRecord[];
   unknownOperationIds: string[];
   fileNames?: Record<string, string>;
+  /** Ephemeral inspection bodies shared with comparison; never persisted as another sync state. */
+  localContent?: FileContent;
+  remoteContent?: FileContent;
+  /** Available local bundle members, so working copies can complete a partial React cache. */
+  localContents?: Record<string, FileContent>;
+  /** Selected local version; absent fields remain unknown rather than implying empty content. */
+  localVersion?: {
+    available: boolean;
+    updatedAt?: number;
+    byteSize?: number;
+    reason?: string;
+  };
+  /** Canonical remote version, verified against remoteRevisions when available is true. */
+  remoteVersion?: {
+    available: boolean;
+    updatedAt?: number;
+    byteSize?: number;
+    reason?: string;
+  };
+  /** All affected remote entries and bodies were verified for explicit remote recovery. */
+  restore?: { allowed: boolean; reason: string };
   /** Explicit local cleanup is separate from restoring a remote draft. */
   deletion?: { allowed: boolean; reason: string };
   remoteRevisions?: Record<
@@ -145,6 +207,14 @@ export interface WorkspaceSyncRecoveryOptions {
   beforeApply?: () => void;
 }
 
+export type WorkspaceRebuildOptions = Pick<
+  WorkspaceSyncRecoveryOptions,
+  'localContents' | 'beforeApply' | 'signal'
+> & {
+  source: 'local' | 'remote';
+  fileIds?: string[];
+};
+
 /** One durable decision: backup, replace content/queue and clear covered conflicts together. */
 export interface WorkspaceRecoveryTransaction {
   beforeApply?: () => void;
@@ -168,6 +238,10 @@ export interface WorkspaceRecoveryTransaction {
   backup: WorkspaceSyncRecoveryBackup;
   files: Array<{
     fileId: string;
+    /** Independent editable copy with a fresh identity; never a new-generation remote baseline. */
+    localCopy?: true;
+    /** Plan-only owner of a fresh derived directory/module; derived cache nodes have no sync state. */
+    derivedFrom?: string;
     node?: FSNodeMetadata;
     content?: FileContent;
     state?: WorkspaceFileSyncState;
@@ -255,7 +329,7 @@ export interface WorkspaceConflictRecord {
   /** Display metadata only; never load document contents for the conflict list. */
   fileName?: string | undefined;
   filePath?: string | undefined;
-  fileType?: FileType | undefined;
+  docType?: DocType | undefined;
   remoteFilePath?: string | undefined;
   /** Remote node involved when a local path is occupied by a different node id. */
   remoteFileId?: string | undefined;
@@ -301,7 +375,7 @@ export interface WorkspaceMetadataAliasArchiveRequest {
   fileId: string;
   remoteFileId: string;
   remoteId: string;
-  fileType: FileType;
+  docType: DocType;
   /** Compare against the alias's local sync revision. */
   expectedLocalRevision?: number | undefined;
   /** Compare against the canonical file's remote node revision. */
@@ -313,7 +387,7 @@ export interface WorkspaceArchivedAliasMarker {
   fileId: string;
   remoteFileId: string;
   remoteId: string;
-  fileType: FileType;
+  docType: DocType;
   archivedAt: number;
 }
 
@@ -356,7 +430,7 @@ export interface WorkspaceRemoteMetadataApplyOptions {
 export interface WorkspaceSearchQuery {
   kind: 'path' | 'text' | 'regex';
   query: string;
-  fileTypes?: FileType[] | undefined;
+  docTypes?: DocType[] | undefined;
   /** Limit the query to the files visible in the current workspace selection. */
   fileIds?: string[] | undefined;
   /** Read-only working document snapshots; own keys override persisted content, including empty text. */
@@ -390,7 +464,19 @@ export interface WorkspaceSyncPersistenceCapability {
     revisions: Array<{ fileId: string; nodeRevision?: string; contentRevision?: string }>,
     bases: Record<string, FileContent>,
     workspaceRevision?: string,
-    options?: { deletedFileIds?: string[]; modules?: Record<string, string> },
+    options?: {
+      deletedFileIds?: string[];
+      modules?: Record<string, string>;
+      /** Server-confirmed bodies; adopt only while the acknowledged local revision is current. */
+      committedContents?: Record<
+        string,
+        {
+          content: FileContent;
+          submittedContent: FileContent;
+          lastSyncedDigest: string;
+        }
+      >;
+    },
   ): Promise<void>;
   applyWorkspaceRecovery?(projectId: string, request: WorkspaceRecoveryTransaction): Promise<void>;
   listSyncRecoveryBackups?(projectId: string): Promise<WorkspaceSyncRecoveryBackup[]>;
@@ -407,8 +493,14 @@ export interface WorkspaceSyncPersistenceCapability {
     fileId: string,
     content: FileContent,
     state: WorkspaceFileSyncState,
+    /** Frozen before fetching the remote body; never adopt a newer epoch at cache-write time. */
+    expectedGeneration: string,
     baseContent?: FileContent,
   ): Promise<VersionedFileContent>;
+  cacheDerivedFilesAtomic?(
+    projectId: string,
+    request: WorkspaceDerivedFilesCacheRequest,
+  ): Promise<WorkspaceDerivedFilesCacheResult>;
   replaceCleanRemoteFileAtomic?(
     projectId: string,
     fileId: string,

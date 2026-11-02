@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { ClaudeCodeRuntime } from '../packages/core/src/runtime/ClaudeCodeRuntime.js';
 import { ToolLoopGuard } from '../packages/core/src/runtime/toolLoopGuard.js';
 import type { BatchProgress } from '../packages/core/src/runtime/batchProgress.js';
+import { createToolSearchTool } from '../packages/core/src/tools/toolSearch.js';
+import type { RuntimeTool, ToolExecutionContext } from '../packages/core/src/tools/types.js';
 import { verifyContinuousToolLoop } from './continuous-tool-loop-scenario.js';
 
 for (const mode of [
@@ -11,6 +13,8 @@ for (const mode of [
   'queued-input',
   'artifact-churn',
   'artifact-content-change',
+  'file-problems-churn',
+  'file-problems-change',
 ] as const)
   it(`Max continuous loop: ${mode}`, async () =>
     verifyContinuousToolLoop((options) => new ClaudeCodeRuntime(options), mode));
@@ -25,7 +29,7 @@ describe('continuous semantic progress boundaries', () => {
     committed: [
       {
         fileId,
-        fileType: 'flow',
+        docType: 'flow',
         name: 'Approval',
         moduleId: 'flow-module',
         path: '/approval.flow.json',
@@ -42,7 +46,7 @@ describe('continuous semantic progress boundaries', () => {
             { id: 'node-1', remoteId: fileId, nodeRevision: String(i), contentRevision: String(i) },
           ],
           artifacts: [
-            { nodeId: 'node-1', remoteId: fileId, fileType: 'flow', moduleId: 'flow-module' },
+            { nodeId: 'node-1', remoteId: fileId, docType: 'flow', moduleId: 'flow-module' },
           ],
         },
       },
@@ -67,7 +71,7 @@ describe('continuous semantic progress boundaries', () => {
   const diffReceipt = (i: number, proposedDigest = 'b'.repeat(64)) => [
     {
       artifactIndex: 0,
-      fileType: 'flow',
+      docType: 'flow',
       fileId: 'flow-1',
       name: 'Approval',
       path: '/approval.flow.json',
@@ -103,6 +107,72 @@ describe('continuous semantic progress boundaries', () => {
     expect(guard.continuation()?.action).toBe('diagnose');
     for (let i = 13; i < 25; i++) observation(guard, i, i % 2 ? 'A' : 'B');
     expect(guard.continuation()?.action).toBe('stalled');
+  });
+  const contractReader: RuntimeTool = {
+    name: 'ContractReader',
+    description: 'Read a contract.',
+    inputSchema: { type: 'object' },
+    effects: { workspace: 'read' },
+    async *execute() {
+      yield* [];
+      return { content: 'unused' };
+    },
+  };
+  const searchObservation = async (
+    guard: ToolLoopGuard,
+    tool: RuntimeTool,
+    input: Record<string, unknown>,
+    i: number,
+  ) => {
+    const step = await tool.execute(input, {} as ToolExecutionContext).next();
+    if (!step.done) throw new Error('ToolSearch unexpectedly streamed a domain event');
+    const retained = structuredClone(step.value);
+    const output = guard.after({ id: `search-${i}`, name: tool.name, input }, step.value, tool);
+    expect(output.result).toBe(step.value);
+    expect(output.result).toEqual(retained);
+    return step.value;
+  };
+  for (const existing of [false, true])
+    it(`does not count changed search wording with ${existing ? 'the same available tool' : 'no matches'} as progress`, async () => {
+      const guard = new ToolLoopGuard();
+      const tool = createToolSearchTool({
+        tools: () => (existing ? [contractReader] : []),
+        isActive: () => true,
+        activate: () => {},
+      });
+      for (let i = 0; i < 25; i++) {
+        await searchObservation(
+          guard,
+          tool,
+          { query: `wording-${i}`, ...(existing ? { names: [contractReader.name] } : {}) },
+          i,
+        );
+        if (i === 12) expect(guard.continuation()?.action).toBe('diagnose');
+      }
+      expect(guard.continuation()?.action).toBe('stalled');
+    });
+  it('retains real tool discovery and activation as new evidence', async () => {
+    const guard = new ToolLoopGuard();
+    const candidates: RuntimeTool[] = [];
+    const active = new Set<string>();
+    const tool = createToolSearchTool({
+      tools: () => candidates,
+      isActive: (candidate) => active.has(candidate.name),
+      activate: (names) => names.forEach((name) => active.add(name)),
+    });
+    for (let i = 0; i < 13; i++) await searchObservation(guard, tool, { query: `wording-${i}` }, i);
+    expect(guard.continuation()?.action).toBe('diagnose');
+    candidates.push(contractReader);
+    await searchObservation(guard, tool, { names: [contractReader.name] }, 13);
+    expect(active.has(contractReader.name)).toBe(true);
+    expect(guard.continuation()).toBeUndefined();
+  });
+  it('retains meaningful query fields from other tools', () => {
+    const guard = new ToolLoopGuard();
+    for (let i = 0; i < 30; i++) {
+      observation(guard, i, 'BusinessRead', { query: `business-query-${i}` });
+      expect(guard.continuation()).toBeUndefined();
+    }
   });
   it('does not count artifact receipt IDs, expiry or native revisions as substantive progress', () => {
     const guard = new ToolLoopGuard();

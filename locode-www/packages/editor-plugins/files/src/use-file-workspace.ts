@@ -1,7 +1,7 @@
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PrimaryPanelContribution, SidebarTabContribution } from '@shenbi/editor-plugin-api';
-import { i18n, useCurrentLocale, useTranslation } from '@shenbi/i18n';
-import { getEditorCoreDisplayMessage } from '@shenbi/editor-core';
+import { createDisplayError, i18n, useCurrentLocale, useTranslation } from '@shenbi/i18n';
+import { getEditorCoreDisplayMessage, isFileSaveConflict } from '@shenbi/editor-core';
 import type { FilePanelFileItem } from './FilePanel';
 import { FilePanel } from './FilePanel';
 import { createFilesSidebarTab, type CreateFilesSidebarTabOptions } from './sidebar-tab';
@@ -11,7 +11,8 @@ export type EditorMode = 'shell' | 'scenarios';
 
 export interface FileWorkspaceSnapshot {
   currentFileId: string | undefined;
-  activeFileType?: string | undefined;
+  fileName?: string | undefined;
+  activeDocType?: string | undefined;
   schemaName: string | undefined;
   isDirty: boolean;
   canUndo: boolean;
@@ -51,7 +52,7 @@ export interface UseFileWorkspaceResult {
   canUndo: boolean;
   canRedo: boolean;
   fileStatus: string;
-  activeFileType: string | undefined;
+  activeDocType: string | undefined;
   showPageContextPanel: boolean;
   filesPrimaryPanel: PrimaryPanelContribution | undefined;
   filesPrimaryPanelOptions: CreateFilesSidebarTabOptions | undefined;
@@ -67,7 +68,7 @@ type FileStatusState =
   | { kind: 'idle' }
   | { kind: 'saved'; fileId: string }
   | { kind: 'opened'; fileId: string }
-  | { kind: 'error'; translationKey: string; message?: string | (() => string) };
+  | { kind: 'error'; translationKey: string; message?: string | (() => string); file?: string };
 
 function getErrorMessage(error: unknown): string {
   const displayMessage = getEditorCoreDisplayMessage(error);
@@ -116,13 +117,15 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
   const currentLocale = useCurrentLocale();
 
   const activeFileId = mode === 'shell' ? snapshot.currentFileId : undefined;
-  const activeFileType = mode === 'shell' ? snapshot.activeFileType : undefined;
+  const activeDocType = mode === 'shell' ? snapshot.activeDocType : undefined;
   const isDirty = mode === 'shell' ? (documentState?.isDirty ?? snapshot.isDirty) : false;
   const canUndo = mode === 'shell' ? (documentState?.canUndo ?? snapshot.canUndo) : false;
   const canRedo = mode === 'shell' ? (documentState?.canRedo ?? snapshot.canRedo) : false;
 
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
+  const storedFilesRef = useRef(storedFiles);
+  storedFilesRef.current = storedFiles;
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
   const promptFileNameRef = useRef(promptFileName);
@@ -149,6 +152,7 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
       return t('status.opened', { fileId: statusState.fileId });
     }
     return t(statusState.translationKey, {
+      file: statusState.file,
       message:
         typeof statusState.message === 'function'
           ? statusState.message()
@@ -156,16 +160,24 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
     });
   }, [currentLocale, statusState, t]);
 
-  const reportError = useCallback((translationKey: string, error: unknown) => {
+  const reportError = useCallback((translationKey: string, error: unknown, file?: string) => {
     const nextStatus: FileStatusState = {
       kind: 'error',
-      translationKey,
+      translationKey:
+        translationKey === 'status.saveFailed' && isFileSaveConflict(error)
+          ? 'status.saveConflict'
+          : translationKey,
       message: () => getErrorMessage(error),
+      ...(file ? { file } : {}),
     };
     setStatusState(nextStatus);
     onErrorRef.current?.(
       String(
-        i18n.t(nextStatus.translationKey, { ns: 'pluginFiles', message: getErrorMessage(error) }),
+        i18n.t(nextStatus.translationKey, {
+          ns: 'pluginFiles',
+          message: getErrorMessage(error),
+          file,
+        }),
       ),
     );
   }, []);
@@ -218,16 +230,23 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
   );
 
   const handleSave = useCallback(async () => {
+    const savingFileId = activeFileIdRef.current;
+    const savingFile =
+      snapshotRef.current.fileName ||
+      storedFilesRef.current.find((file) => file.id === savingFileId)?.name ||
+      snapshotRef.current.schemaName ||
+      savingFileId ||
+      t('status.noActiveFile');
     if (mode === 'shell') {
       if (documentActionsRef.current) {
         try {
           await Promise.resolve(documentActionsRef.current.save());
-          if (activeFileIdRef.current) {
-            setStatusState({ kind: 'saved', fileId: activeFileIdRef.current });
+          if (savingFileId) {
+            setStatusState({ kind: 'saved', fileId: savingFileId });
           }
           refreshFiles();
         } catch (error) {
-          reportError('status.saveFailed', error);
+          reportError('status.saveFailed', error, savingFile);
         }
         return;
       }
@@ -238,11 +257,15 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
         return;
       }
       try {
-        await commandsRef.current.execute('tab.save');
-        setStatusState({ kind: 'saved', fileId: activeFileIdRef.current! });
+        const result = await commandsRef.current.execute('tab.save');
+        if (result && typeof result === 'object' && 'saved' in result && result.saved === false)
+          throw createDisplayError(() =>
+            String(i18n.t('status.saveNotConfirmed', { ns: 'pluginFiles' })),
+          );
+        setStatusState({ kind: 'saved', fileId: savingFileId! });
         refreshFiles();
       } catch (error) {
-        reportError('status.saveFailed', error);
+        reportError('status.saveFailed', error, savingFile);
       }
       return;
     }
@@ -253,10 +276,10 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
     }
     try {
       await commandsRef.current.execute('file.saveSchema');
-      setStatusState({ kind: 'saved', fileId: activeFileIdRef.current! });
+      setStatusState({ kind: 'saved', fileId: savingFileId! });
       refreshFiles();
     } catch (error) {
-      reportError('status.saveFailed', error);
+      reportError('status.saveFailed', error, savingFile);
     }
   }, [mode, refreshFiles, reportError, requestSaveAs, t]);
 
@@ -365,8 +388,8 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
     if (!activeFileId) {
       return undefined;
     }
-    return storedFiles.find((file) => file.id === activeFileId)?.name;
-  }, [activeFileId, storedFiles]);
+    return snapshot.fileName || storedFiles.find((file) => file.id === activeFileId)?.name;
+  }, [activeFileId, snapshot.fileName, storedFiles]);
 
   const filesSidebarTab = useMemo<SidebarTabContribution | undefined>(() => {
     if (mode !== 'shell') {
@@ -444,12 +467,12 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
   return {
     activeFileId,
     activeFileName,
-    activeFileType,
+    activeDocType,
     isDirty,
     canUndo,
     canRedo,
     fileStatus,
-    showPageContextPanel: activeFileType === 'page' || activeFileType === 'mobile',
+    showPageContextPanel: activeDocType === 'page' || activeDocType === 'mobile',
     filesPrimaryPanel,
     filesPrimaryPanelOptions: filesSidebarTabOptions,
     filesSidebarTab,

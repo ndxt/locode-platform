@@ -2,312 +2,306 @@ package net.locode.platform.dde.engine.bizopt.workflow;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.FieldType;
-import net.locode.platform.dde.engine.bizopt.data.DdeMysqlIntegrationTestBase;
+import jakarta.persistence.Column;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import net.locode.platform.dde.engine.bizopt.data.RunSqlOperation;
 import net.locode.platform.dde.engine.bizopt.data.WriteSqlOperation;
 import net.locode.platform.dde.engine.impl.BizOptFlowImpl;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.resource.po.DataService;
+import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaTable;
+import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
+import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.po.FlowInstance;
+import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.service.FlowRuntimeQueryService;
 import net.locode.platform.workflow.service.FlowViewService;
+import net.locode.platform.workflow.service.impl.FlowRuntimeQueryServiceImpl;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.MessageSource;
+import org.mockito.Mockito;
+import org.springframework.context.support.ResourceBundleMessageSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.Statement;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-
-/**
- * 待办同步模板（locode-platform-core/src/test/resources/workflow/business-integration/flows/todo-sync-demo.json）
- * 的流程级集成测试。
- *
- * <p>加载 demo flow JSON（defineData 模拟流程操作输出 → viewFlow(lastUpdateNode) →
- * sqlWrite(merge upsert) → sqlRun(孤儿收敛置 F)），真实 MySQL test 库建业务待办表执行，
- * 验证对账语义三场景：全量同步含关闭态、SYNC_BATCH 孤儿收敛、同批次幂等；
- * 并验证 OPT_PARAMS 列落 optParamsJson（页面绑定 + 审批摘要）的 JSON 字符串。</p>
- *
- * <p>viewFlow 依赖的 FlowRuntimeQueryService 用 Mockito stub（平台库不在本测试连库范围），
- * sqlWrite/sqlRun 走真实库。</p>
- */
-class TodoSyncFlowDemoTest extends DdeMysqlIntegrationTestBase {
-
-    private static final String FLOW_TABLE = "biz_flow_task_test";
+/** Real native node queries and DDE/SQL graphs against private H2 only. No configured application DB. */
+class TodoSyncFlowDemoTest {
+    private static final String TODO_TABLE = "biz_flow_task_test";
     private static final String FLOW_INST_ID = "FI-SYNC-001";
-
-    private static final String[] FLOW_ROOTS = {
-        "locode-platform-core/src/test/resources/workflow/business-integration/flows/",
-        "../locode-platform-core/src/test/resources/workflow/business-integration/flows/",
-        "../../locode-platform-core/src/test/resources/workflow/business-integration/flows/"
-    };
-
-    private BizOptFlowImpl bizOptFlow;
-    private FlowRuntimeQueryService runtimeQueryService;
+    private SingleConnectionDataSource database;
+    private JdbcTemplate jdbc;
+    private DataService service;
+    private BizOptFlowImpl engine;
+    private FlowRuntimeQueryServiceImpl runtimeQueries;
 
     @BeforeEach
-    void setUpSyncFlow() throws Exception {
-        createTodoTable();
-        bizOptFlow = new BizOptFlowImpl();
-        inject(bizOptFlow, "messageSource", messageSource());
-        bizOptFlow.init();
+    void setup() throws Exception {
+        service = new DataService();
+        service.setServiceId("todo-sync-" + UUID.randomUUID());
+        service.setServiceName(service.getServiceId());
+        service.setServiceType(DataService.TYPE_DATABASE);
+        service.setServiceUrl("jdbc:h2:mem:" + service.getServiceId()
+            + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
+        service.setUsername("sa");
+        service.setPassword("");
+        service.setExtProps(JSONObject.of("minIdle", 0, "maxActive", 2));
+        database = new SingleConnectionDataSource(service.getServiceUrl(), "sa", "", true);
+        jdbc = new JdbcTemplate(database);
+        createNativeTable(NodeInstance.class);
+        createNativeTable(NodeInfo.class);
+        jdbc.execute("create table " + TODO_TABLE + " (NODE_INST_ID varchar(32) primary key,"
+            + " FLOW_INST_ID varchar(32),"
+            + " NODE_NAME varchar(200), USER_CODE varchar(32), UNIT_CODE varchar(32),"
+            + " ROLE_TYPE varchar(10), ROLE_CODE varchar(100), TASK_ASSIGNED varchar(1),"
+            + " GRANTOR varchar(32), NODE_STATE varchar(1), CREATE_TIME timestamp,"
+            + " DEADLINE_TIME timestamp, TIMER_STATUS varchar(1), OPT_PARAMS varchar(4096),"
+            + " SYNC_BATCH varchar(64), BUSINESS_NOTE varchar(200))");
+        jdbc.update("insert into F_FLOW_NODE_INFO(NODE_ID,NODE_CODE,NODE_NAME,OPT_CODE,OPT_PARAM)"
+            + " values('definition','review','Review','page-approve',?)",
+            "{\"viewPageId\":\"page-view\",\"mode\":\"form\",\"approve\":{\"mode\":\"S\",\"reject\":\"end\"}}");
+        NodeInstanceDao nodes = new NodeInstanceDao();
+        nodes.setDataSource(database);
+        runtimeQueries = Mockito.spy(new FlowRuntimeQueryServiceImpl());
+        ReflectionTestUtils.setField(runtimeQueries, "nodeInstanceDao", nodes);
+        FlowInstance instance = new FlowInstance();
+        instance.setFlowInstId(FLOW_INST_ID);
+        instance.setTopUnit("system");
+        Mockito.doReturn(instance).when(runtimeQueries).getFlowInstById(FLOW_INST_ID);
 
-        MessageSource ms = messageSource();
-
-        // ---- viewFlow 组件：stub 平台侧查询（引擎真库不在本测试范围），落库走真实 test 库 ----
-        runtimeQueryService = mock(FlowRuntimeQueryService.class);
-        FlowInstance flowInstance = new FlowInstance();
-        flowInstance.setFlowInstId(FLOW_INST_ID);
-        flowInstance.setTopUnit("system");
-        when(runtimeQueryService.getFlowInstById(FLOW_INST_ID)).thenReturn(flowInstance);
-        ViewFlowOperation viewFlow = new ViewFlowOperation();
-        inject(viewFlow, "flowRuntimeQueryService", runtimeQueryService);
-        inject(viewFlow, "flowViewService", mock(FlowViewService.class));
-        inject(viewFlow, "messageSource", ms);
-        bizOptFlow.registerOperation("viewFlow", viewFlow);
-
-        // ---- defineData / sqlWrite / sqlRun（results 为引擎内建节点） ----
-        Object defineData = Class.forName(
+        var messages = new ResourceBundleMessageSource();
+        messages.setBasename("i18n/dde");
+        messages.setDefaultEncoding("UTF-8");
+        engine = new BizOptFlowImpl();
+        ReflectionTestUtils.setField(engine, "messageSource", messages);
+        engine.init();
+        ViewFlowOperation view = new ViewFlowOperation();
+        ReflectionTestUtils.setField(view, "flowRuntimeQueryService", runtimeQueries);
+        ReflectionTestUtils.setField(view, "flowViewService", Mockito.mock(FlowViewService.class));
+        ReflectionTestUtils.setField(view, "messageSource", messages);
+        engine.registerOperation("viewFlow", view);
+        var define = (net.locode.platform.dde.engine.BizOperation) Class.forName(
             "net.locode.platform.dde.engine.bizopt.logic.DefineDataOperation").getDeclaredConstructor().newInstance();
-        inject(defineData, "messageSource", ms);
-        bizOptFlow.registerOperation("defineData", (net.locode.platform.dde.engine.BizOperation) defineData);
+        ReflectionTestUtils.setField(define, "messageSource", messages);
+        engine.registerOperation("defineData", define);
 
-        WriteSqlOperation sqlWrite = new WriteSqlOperation();
-        inject(sqlWrite, "metaDataCache", singleTableCache(todoTableMeta(), dataService()));
-        inject(sqlWrite, "messageSource", ms);
-        bizOptFlow.registerOperation("sqlWrite", sqlWrite);
-
-        RunSqlOperation sqlRun = new RunSqlOperation();
-        inject(sqlRun, "metaDataCache", singleTableCache(todoTableMeta(), dataService()));
-        inject(sqlRun, "messageSource", ms);
-        bizOptFlow.registerOperation("sqlRun", sqlRun);
+        MetaDataCache cache = Mockito.mock(MetaDataCache.class);
+        MetaTable metadata = todoMetadata();
+        Mockito.when(cache.getDataService(service.getServiceId())).thenReturn(service);
+        Mockito.when(cache.getTableInfo(TODO_TABLE)).thenReturn(metadata);
+        Mockito.when(cache.getTableInfoAll(TODO_TABLE)).thenReturn(metadata);
+        Mockito.when(cache.getTableInfoWithRelations(TODO_TABLE)).thenReturn(metadata);
+        Mockito.when(cache.getTableInfoWithParents(TODO_TABLE)).thenReturn(metadata);
+        WriteSqlOperation write = new WriteSqlOperation();
+        ReflectionTestUtils.setField(write, "metaDataCache", cache);
+        ReflectionTestUtils.setField(write, "messageSource", messages);
+        engine.registerOperation("sqlWrite", write);
+        RunSqlOperation run = new RunSqlOperation();
+        ReflectionTestUtils.setField(run, "metaDataCache", cache);
+        ReflectionTestUtils.setField(run, "messageSource", messages);
+        engine.registerOperation("sqlRun", run);
     }
 
     @AfterEach
-    void cleanTodoTable() {
-        execSql("DROP TABLE IF EXISTS " + FLOW_TABLE);
+    void close() {
+        if (service != null) AbstractDBConnectPools.delDataSource(service);
+        if (jdbc != null) jdbc.execute("shutdown");
+        if (database != null) database.destroy();
     }
 
     @Test
-    void fullSyncUpsertsActiveAndClosedRows() throws Exception {
-        // 平台侧 3 行变动：2 活动 + 1 关闭（关闭态随 upsert 同步关闭本地）
-        when(runtimeQueryService.listRecentlyUpdatedNodes(eq(FLOW_INST_ID), any()))
-            .thenReturn(List.of(
-                node("NI-1", "N", "u1"),
-                node("NI-2", "N", "u2"),
-                node("NI-3", "C", "u1")));
-
-        DataOptResult result = runFlow("BATCH-1");
-
-        assertFalse(result.hasErrors(), () -> "同步流程不应有错误: " + result);
-        assertEquals(3, countTodoRows(null), "应 upsert 3 行");
-        assertEquals("N", queryField("NI-1", "NODE_STATE"), "NI-1 应为活动态");
-        assertEquals("N", queryField("NI-2", "NODE_STATE"), "NI-2 应为活动态");
-        assertEquals("C", queryField("NI-3", "NODE_STATE"), "NI-3 关闭态应随 upsert 同步到本地");
-        assertEquals("u1", queryField("NI-1", "USER_CODE"), "办理人应映射");
-        assertEquals("BATCH-1", queryField("NI-1", "SYNC_BATCH"), "批次号应写入");
-        // OPT_PARAMS：行内 optParamsJson（JSONObject）经 TEXT 列 castObjectToString → JSON 字符串
-        String optParams = queryField("NI-1", "OPT_PARAMS");
-        JSONObject optParamsJson = JSONObject.parseObject(optParams);
-        assertEquals("page-approve", optParamsJson.getString("viewPageId"), "页面绑定应随行落库");
-        assertEquals("同意，材料齐全", optParamsJson.getJSONObject("approveSummary").getString("comment"),
-            "审批摘要应随行落库");
+    void completeSnapshotKeepsActiveNodesOutsideIncrementalWindowAndParallelBranches() throws Exception {
+        nativeNode("old-active", "N", "u1", 60);
+        nativeNode("new-branch", "N", "u2", 1);
+        localNode("old-active", "N");
+        jdbc.update("update " + TODO_TABLE + " set BUSINESS_NOTE='preserve business extension' where NODE_INST_ID='old-active'");
+        Assertions.assertEquals(List.of("new-branch"), runtimeQueries.listRecentlyUpdatedNodes(FLOW_INST_ID, "30m")
+            .stream().map(NodeInstance::getNodeInstId).toList());
+        Assertions.assertEquals(2, runtimeQueries.listFlowInstNodes(FLOW_INST_ID).size());
+        success("todo-sync-demo.json", "B1");
+        Assertions.assertEquals(FLOW_INST_ID, field("old-active", "FLOW_INST_ID"));
+        Assertions.assertEquals("Review", field("old-active", "NODE_NAME"));
+        Assertions.assertEquals("u1", field("old-active", "USER_CODE"));
+        Assertions.assertEquals("u2", field("new-branch", "USER_CODE"));
+        Assertions.assertEquals("S", field("old-active", "TASK_ASSIGNED"));
+        Assertions.assertEquals("N", field("old-active", "NODE_STATE"));
+        Assertions.assertEquals("N", field("new-branch", "NODE_STATE"));
+        Assertions.assertEquals("B1", field("old-active", "SYNC_BATCH"));
+        Assertions.assertEquals("preserve business extension", field("old-active", "BUSINESS_NOTE"));
+        JSONObject binding = JSON.parseObject(field("old-active", "OPT_PARAMS"));
+        Assertions.assertEquals("page-view", binding.getString("viewPageId"));
+        Assertions.assertEquals(2, binding.getJSONObject("approveSummary").getIntValue("pendingCount"));
     }
 
     @Test
-    void staleActiveRowOutsideInputIsClosed() throws Exception {
-        // 预置 1 行上一批次的旧活动行（平台侧窗口外已关闭，不在本次输入中）
-        execSql(String.format(
-            "INSERT INTO %s (NODE_INST_ID, FLOW_INST_ID, NODE_STATE, USER_CODE, SYNC_BATCH) "
-                + "VALUES ('NI-OLD', '%s', 'N', 'u9', 'BATCH-0')", FLOW_TABLE, FLOW_INST_ID));
-
-        when(runtimeQueryService.listRecentlyUpdatedNodes(eq(FLOW_INST_ID), any()))
-            .thenReturn(List.of(node("NI-1", "N", "u1")));
-
-        DataOptResult result = runFlow("BATCH-1");
-
-        assertFalse(result.hasErrors(), () -> "同步流程不应有错误: " + result);
-        assertEquals("N", queryField("NI-1", "NODE_STATE"), "本批输入行应保持活动");
-        assertEquals("F", queryField("NI-OLD", "NODE_STATE"), "窗口外旧活动行应被收敛置 F（不物理删除）");
-        assertEquals(2, countTodoRows(null), "不应物理删除任何行");
+    void completeSnapshotUpsertsExplicitClosedStateAndConvergesActuallyAbsentLocalRow() throws Exception {
+        nativeNode("closed", "C", "u1", 60);
+        localNode("closed", "N");
+        localNode("absent", "N");
+        jdbc.update("update " + TODO_TABLE + " set SYNC_BATCH=null where NODE_INST_ID='absent'");
+        success("todo-sync-demo.json", "B1");
+        Assertions.assertEquals("C", field("closed", "NODE_STATE"));
+        Assertions.assertEquals("F", field("absent", "NODE_STATE"));
+        Assertions.assertEquals(2, jdbc.queryForObject("select count(*) from " + TODO_TABLE, Integer.class));
     }
 
     @Test
-    void rerunSameBatchIsIdempotent() throws Exception {
-        when(runtimeQueryService.listRecentlyUpdatedNodes(eq(FLOW_INST_ID), any()))
-            .thenReturn(List.of(node("NI-1", "N", "u1"), node("NI-2", "C", "u2")));
-
-        assertFalse(runFlow("BATCH-1").hasErrors());
-        assertFalse(runFlow("BATCH-1").hasErrors(), "同批次重复执行应成功");
-
-        assertEquals(2, countTodoRows(null), "幂等：仍 2 行");
-        assertEquals("N", queryField("NI-1", "NODE_STATE"));
-        assertEquals("C", queryField("NI-2", "NODE_STATE"));
+    void incrementalUpdateNeverClosesAnUnchangedActiveNodeOutsideWindow() throws Exception {
+        nativeNode("old-active", "N", "u1", 60);
+        nativeNode("changed", "C", "u2", 1);
+        localNode("old-active", "N");
+        localNode("changed", "N");
+        success("todo-increment-sync-demo.json", "B1");
+        Assertions.assertEquals("N", field("old-active", "NODE_STATE"));
+        Assertions.assertEquals("B0", field("old-active", "SYNC_BATCH"));
+        Assertions.assertEquals("C", field("changed", "NODE_STATE"));
     }
 
-    // ==== 设施 ====
-
-    private MetaTable todoTableMeta() {
-        // 与建表 SQL 同构的元数据（tableId=测试表名，供 sqlWrite/sqlRun 元数据校验）
-        return metaTable(FLOW_TABLE, FLOW_TABLE, dataService().getServiceId(),
-            column("NODE_INST_ID", FieldType.STRING, true, null),
-            column("FLOW_INST_ID", FieldType.STRING, false, null),
-            column("FLOW_CODE", FieldType.STRING, false, null),
-            column("NODE_CODE", FieldType.STRING, false, null),
-            column("NODE_NAME", FieldType.STRING, false, null),
-            column("USER_CODE", FieldType.STRING, false, null),
-            column("UNIT_CODE", FieldType.STRING, false, null),
-            column("ROLE_TYPE", FieldType.STRING, false, null),
-            column("ROLE_CODE", FieldType.STRING, false, null),
-            column("TASK_ASSIGNED", FieldType.STRING, false, null),
-            column("GRANTOR", FieldType.STRING, false, null),
-            column("NODE_STATE", FieldType.STRING, false, null),
-            column("CREATE_TIME", FieldType.DATETIME, false, null),
-            column("DEADLINE_TIME", FieldType.DATETIME, false, null),
-            column("TIMER_STATUS", FieldType.STRING, false, null),
-            column("OPT_PARAMS", FieldType.TEXT, false, null),
-            column("SYNC_BATCH", FieldType.STRING, false, null));
+    @Test
+    void emptyIncrementDoesNotCloseAnyLocalNode() throws Exception {
+        nativeNode("old-active", "N", "u1", 60);
+        localNode("old-active", "N");
+        success("todo-increment-sync-demo.json", "B1");
+        Assertions.assertEquals("N", field("old-active", "NODE_STATE"));
+        Assertions.assertEquals("B0", field("old-active", "SYNC_BATCH"));
     }
 
-    private NodeInstance node(String nodeInstId, String nodeState, String userCode) {
-        NodeInstance nodeInstance = new NodeInstance();
-        nodeInstance.setNodeInstId(nodeInstId);
-        nodeInstance.setFlowInstId(FLOW_INST_ID);
-        nodeInstance.setNodeState(nodeState);
-        nodeInstance.setUserCode(userCode);
-        nodeInstance.setTaskAssigned("S");
-        nodeInstance.setNodeName("节点-" + nodeInstId);
-        nodeInstance.setCreateTime(new Date());
-        // 模拟 viewFlow 统一出参的 optParamsJson：页面绑定 + 审批摘要
-        JSONObject optParamsJson = new JSONObject();
-        optParamsJson.put("viewPageId", "page-approve");
-        optParamsJson.put("mode", "form");
-        JSONObject summary = new JSONObject();
-        summary.put("comment", "同意，材料齐全");
-        optParamsJson.put("approveSummary", summary);
-        nodeInstance.setOptParamsJson(optParamsJson);
-        return nodeInstance;
+    @Test
+    void closureOutsideIncrementalWindowIsRepairedOnlyByCompleteSnapshot() throws Exception {
+        nativeNode("old-closed", "C", "u1", 60);
+        localNode("old-closed", "N");
+        success("todo-increment-sync-demo.json", "B1");
+        Assertions.assertEquals("N", field("old-closed", "NODE_STATE"));
+        success("todo-sync-demo.json", "B2");
+        Assertions.assertEquals("C", field("old-closed", "NODE_STATE"));
     }
 
-    private DataOptResult runFlow(String syncBatch) throws Exception {
-        String flowJson = new String(Files.readAllBytes(locateFlow()), java.nio.charset.StandardCharsets.UTF_8);
-        flowJson = flowJson.replace("{{todoTableId}}", FLOW_TABLE)
-            .replace("{{todoTable}}", FLOW_TABLE)
-            .replace("{{todoServiceId}}", dataService().getServiceId())
-            .replace("{{timeSpan}}", "30m");
-
-        JSONObject apiDef = JSON.parseObject(flowJson);
-        // demo 的 defineData 模板变量直接补值（真实接入由流程操作节点输出）
-        JSONObject template = findNode(apiDef, "flowOp")
-            .getJSONObject("callParams").getJSONObject("jsonValue");
-        template.put("flowInstId", FLOW_INST_ID);
-        template.put("syncBatch", syncBatch);
-
-        OptApiInfo apiInfo = new OptApiInfo();
-        apiInfo.setOptApiId("todo-sync-test");
-        apiInfo.setTopUnit("system");
-        apiInfo.setDataOptDescJson(apiDef);
-
-        DataOptContext context = new DataOptContext(java.util.Locale.CHINA);
-        context.setOptApiInfo(apiInfo);
-        return bizOptFlow.run(apiInfo, context);
+    @Test
+    void failedNativeSnapshotNeverRunsUpsertOrMissingRowClosure() throws Exception {
+        localNode("old-active", "N");
+        jdbc.execute("drop table F_FLOW_NODE_INFO");
+        Assertions.assertThrows(ObjectException.class, () -> run("todo-sync-demo.json", "B1"),
+            "A failed source is not an empty full snapshot");
+        Assertions.assertEquals("N", field("old-active", "NODE_STATE"));
+        Assertions.assertEquals("B0", field("old-active", "SYNC_BATCH"));
     }
 
-    private JSONObject findNode(JSONObject apiDef, String nodeId) {
-        for (Object n : apiDef.getJSONArray("nodes")) {
-            JSONObject node = (JSONObject) n;
-            if (nodeId.equals(node.getString("id"))) {
-                return node;
+    @Test
+    void emptyCompleteSnapshotReconcilesOnlyTheTargetInstance() throws Exception {
+        localNode("missing", "N");
+        jdbc.update("insert into " + TODO_TABLE + " (NODE_INST_ID,FLOW_INST_ID,NODE_STATE,SYNC_BATCH)"
+            + " values('other-instance','FI-OTHER','N','B0')");
+        success("todo-sync-demo.json", "B1");
+        Assertions.assertEquals("F", field("missing", "NODE_STATE"));
+        Assertions.assertEquals("N", field("other-instance", "NODE_STATE"));
+    }
+
+    @Test
+    void completeSnapshotRerunDoesNotDuplicateRows() throws Exception {
+        nativeNode("active", "N", "u1", 60);
+        nativeNode("closed", "C", "u2", 1);
+        success("todo-sync-demo.json", "B1");
+        success("todo-sync-demo.json", "B1");
+        success("todo-sync-demo.json", "B2");
+        Assertions.assertEquals(2, jdbc.queryForObject("select count(*) from " + TODO_TABLE, Integer.class));
+        Assertions.assertEquals("N", field("active", "NODE_STATE"));
+        Assertions.assertEquals("C", field("closed", "NODE_STATE"));
+    }
+
+    private void nativeNode(String id, String state, String user, int minutesAgo) {
+        Timestamp update = new Timestamp(System.currentTimeMillis() - minutesAgo * 60_000L);
+        jdbc.update("insert into F_FLOW_NODE_INSTANCE(NODE_INST_ID,FLOW_INST_ID,NODE_ID,NODE_STATE,"
+            + "USER_CODE,TASK_ASSIGNED,CREATE_TIME,LAST_UPDATE_TIME) values(?,?,'definition',?,?,'S',?,?)",
+            id, FLOW_INST_ID, state, user, update, update);
+    }
+
+    private void localNode(String id, String state) {
+        jdbc.update("insert into " + TODO_TABLE + " (NODE_INST_ID,FLOW_INST_ID,NODE_STATE,SYNC_BATCH) values(?,?,?,'B0')",
+            id, FLOW_INST_ID, state);
+    }
+
+    private String field(String id, String column) {
+        return jdbc.queryForObject("select " + column + " from " + TODO_TABLE + " where NODE_INST_ID=?", String.class, id);
+    }
+
+    private void success(String file, String batch) throws Exception {
+        DataOptResult result = run(file, batch);
+        Assertions.assertFalse(result.hasErrors(), () -> "Unexpected graph failure: " + JSON.toJSONString(result));
+    }
+
+    private DataOptResult run(String file, String batch) throws Exception {
+        String body;
+        try (var input = getClass().getResourceAsStream("/workflow/business-integration/flows/" + file)) {
+            Assertions.assertNotNull(input, file);
+            body = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        body = body.replace("{{todoTableId}}", TODO_TABLE).replace("{{todoTable}}", TODO_TABLE)
+            .replace("{{todoServiceId}}", service.getServiceId()).replace("{{timeSpan}}", "30m");
+        JSONObject graph = JSON.parseObject(body);
+        for (JSONObject node : graph.getJSONArray("nodes").toList(JSONObject.class)) {
+            if ("flowOp".equals(node.getString("id"))) {
+                JSONObject value = node.getJSONObject("callParams").getJSONObject("jsonValue");
+                value.put("flowInstId", FLOW_INST_ID);
+                value.put("syncBatch", batch);
             }
         }
-        throw new IllegalStateException("node not found: " + nodeId);
+        OptApiInfo api = new OptApiInfo();
+        api.setOptApiId("todo-sync-isolated");
+        api.setTopUnit("system");
+        api.setDataOptDescJson(graph);
+        DataOptContext context = new DataOptContext(Locale.CHINA);
+        context.setOptApiInfo(api);
+        return engine.run(api, context);
     }
 
-    private Path locateFlow() {
-        for (String root : FLOW_ROOTS) {
-            Path p = Paths.get(root, "todo-sync-demo.json");
-            if (Files.exists(p)) {
-                return p;
-            }
+    private MetaTable todoMetadata() {
+        MetaTable table = new MetaTable();
+        table.setTableId(TODO_TABLE);
+        table.setTableName(TODO_TABLE);
+        table.setTableLabelName(TODO_TABLE);
+        table.setServiceId(service.getServiceId());
+        for (String name : List.of("NODE_INST_ID", "FLOW_INST_ID", "NODE_NAME",
+            "USER_CODE", "UNIT_CODE", "ROLE_TYPE", "ROLE_CODE", "TASK_ASSIGNED", "GRANTOR", "NODE_STATE",
+            "CREATE_TIME", "DEADLINE_TIME", "TIMER_STATUS", "OPT_PARAMS", "SYNC_BATCH")) {
+            MetaColumn column = new MetaColumn();
+            column.setColumnName(name);
+            column.setFieldType(name.endsWith("TIME") ? FieldType.DATETIME : FieldType.STRING);
+            column.setPrimaryKey("NODE_INST_ID".equals(name));
+            table.addColumn(column);
         }
-        throw new IllegalStateException("todo-sync-demo.json not found");
+        return table;
     }
 
-    private void createTodoTable() throws Exception {
-        execSql("CREATE TABLE IF NOT EXISTS " + FLOW_TABLE + " (" +
-            " NODE_INST_ID varchar(32) NOT NULL," +
-            " FLOW_INST_ID varchar(32) NOT NULL," +
-            " FLOW_CODE varchar(32) NULL," +
-            " NODE_CODE varchar(100) NULL," +
-            " NODE_NAME varchar(200) NULL," +
-            " USER_CODE varchar(32) NULL," +
-            " UNIT_CODE varchar(32) NULL," +
-            " ROLE_TYPE varchar(10) NULL," +
-            " ROLE_CODE varchar(100) NULL," +
-            " TASK_ASSIGNED varchar(1) NULL," +
-            " GRANTOR varchar(32) NULL," +
-            " NODE_STATE varchar(1) NOT NULL," +
-            " CREATE_TIME datetime NULL," +
-            " DEADLINE_TIME datetime NULL," +
-            " TIMER_STATUS varchar(1) NULL," +
-            " OPT_PARAMS text NULL," +
-            " SYNC_BATCH varchar(64) NULL," +
-            " PRIMARY KEY (NODE_INST_ID)," +
-            " KEY idx_bft_test_flow (FLOW_INST_ID, NODE_STATE, SYNC_BATCH)" +
-            ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-        execSql("DELETE FROM " + FLOW_TABLE);
-    }
-
-    private void execSql(String sql) {
-        try (Connection conn = AbstractDBConnectPools.getDbcpConnect(dataService());
-             Statement stmt = conn.createStatement()) {
-            stmt.execute(sql);
-            conn.commit();
-        } catch (Exception e) {
-            throw new IllegalStateException("SQL 执行失败: " + sql, e);
+    private void createNativeTable(Class<?> type) {
+        List<String> columns = new ArrayList<>();
+        List<String> ids = new ArrayList<>();
+        for (Field field : type.getDeclaredFields()) {
+            Column column = field.getAnnotation(Column.class);
+            if (column == null) continue;
+            String sqlType = field.getType() == Integer.class ? "int"
+                : Date.class.isAssignableFrom(field.getType()) ? "timestamp" : "varchar(4096)";
+            columns.add(column.name() + " " + sqlType);
+            if (field.getAnnotation(Id.class) != null) ids.add(column.name());
         }
-    }
-
-    /** 按 nodeInstId 过滤计数（nodeInstId 为 null 时计全表）；区别于基类 countRows(table)。 */
-    private int countTodoRows(String nodeInstId) {
-        String sql = "SELECT COUNT(*) FROM " + FLOW_TABLE + (nodeInstId == null ? "" : " WHERE NODE_INST_ID='" + nodeInstId + "'");
-        try (Connection conn = AbstractDBConnectPools.getDbcpConnect(dataService());
-             Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(sql)) {
-            rs.next();
-            return rs.getInt(1);
-        } catch (Exception e) {
-            throw new IllegalStateException("SQL 查询失败: " + sql, e);
-        }
-    }
-
-    private String queryField(String nodeInstId, String field) {
-        String sql = "SELECT " + field + " FROM " + FLOW_TABLE + " WHERE NODE_INST_ID='" + nodeInstId + "'";
-        try (Connection conn = AbstractDBConnectPools.getDbcpConnect(dataService());
-             Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(sql)) {
-            rs.next();
-            return rs.getString(1);
-        } catch (Exception e) {
-            throw new IllegalStateException("SQL 查询失败: " + sql, e);
-        }
+        if (!ids.isEmpty()) columns.add("primary key(" + String.join(",", ids) + ")");
+        jdbc.execute("create table " + type.getAnnotation(Table.class).name() + "(" + String.join(",", columns) + ")");
     }
 }

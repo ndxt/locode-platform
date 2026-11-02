@@ -71,7 +71,7 @@ class WorkspaceDocumentDependencyStartupTest {
                 Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from F_APPLICATION_DOCUMENT where DOC_ID=?", Integer.class, invalid.getDocId()));
             }
             documents.saveSingletonDocument("app", ApplicationDocument.DOC_TYPE_WORKSPACE, JSONObject.of("fileTree", JSONObject.of("nodes", JSONArray.of(
-                    JSONObject.of("id", "api-node", "remoteId", "native-api", "type", "file", "fileType", "api")))).toJSONString(), "author");
+                    JSONObject.of("id", "api-node", "remoteId", "native-api", "type", "file", "docType", "api")))).toJSONString(), "author");
             Assertions.assertEquals("native-api", identities.resolve("app", "node", "api", "api-node"));
             MockHttpServletRequest request = new MockHttpServletRequest();
             request.addHeader(ResourceIdentityManager.APPLICATION_HEADER, "app");

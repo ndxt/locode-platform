@@ -251,7 +251,7 @@ test('stage ownership rejects a commit routed to another application', async () 
     applicationId: 'app-a',
     artifacts: [
       {
-        fileType: 'page',
+        docType: 'page',
         fileId: 'page-1',
         name: '页面一',
         content: { body: { id: 'root', component: 'Container', children: [] } },
@@ -265,7 +265,7 @@ test('stage ownership rejects a commit routed to another application', async () 
     applicationId: 'app-b',
     artifacts: [
       {
-        fileType: 'page',
+        docType: 'page',
         fileId: 'page-2',
         name: '页面二',
         content: { body: { id: 'root', component: 'Container', children: [] } },
@@ -379,7 +379,7 @@ function createTwoApplicationRuntime(
         });
       }
       if (/\/app\/module\/list\/app-[ab]$/.test(parsed.pathname)) return jsonResponse([]);
-      if (/\/app\/module\/tableDesign\/app-[ab]_files$/.test(parsed.pathname)) {
+      if (/\/app\/module\/tableDesign\/app-[ab]-documents$/.test(parsed.pathname)) {
         return jsonResponse({});
       }
       return jsonResponse({});

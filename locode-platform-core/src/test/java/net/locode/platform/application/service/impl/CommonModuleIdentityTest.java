@@ -29,15 +29,13 @@ class CommonModuleIdentityTest {
     }
 
     @Test
-    void retiredContainersDoNotHideEitherPersistedCommonIdentity() {
+    void singlePersistedCommonIdentityIsReturnedWithoutRewritingIt() {
         for (String id : List.of("app_common", ModuleInfo.commonModuleId("app"))) {
             ModuleInfo common = module(id, "app", "C");
-            List<ModuleInfo> rows = List.of(module("app_db", "app", "C"), common,
-                    module("app_files", "app", "C"), module("app_flow", "app", "C"));
+            List<ModuleInfo> rows = List.of(common);
             ModuleInfoDao modules = lookup(rows);
             Assertions.assertSame(common, modules.getCommonModule("app"));
             Assertions.assertEquals(id, modules.requireCommonModuleId("app"));
-            Assertions.assertEquals(4, rows.size());
             Mockito.verify(modules, Mockito.never()).deleteModule(Mockito.anyString());
             Mockito.verify(modules, Mockito.never()).saveModuleInfo(Mockito.any());
             Mockito.verify(modules, Mockito.never()).updateModuleInfo(Mockito.any());
@@ -45,31 +43,26 @@ class CommonModuleIdentityTest {
     }
 
     @Test
-    void missingCommonIsNotReplacedByARetiredContainer() {
-        ModuleInfoDao modules = lookup(List.of(module("app_db", "app", "C"),
-                module("app_files", "app", "C"), module("app_flow", "app", "C")));
-        Assertions.assertNull(modules.getCommonModule("app"));
-        Assertions.assertThrows(com.centit.support.common.ObjectException.class,
-                () -> modules.requireCommonModuleId("app"));
+    void missingCommonIsReportedWithoutCreatingOrGuessingOne() {
         Assertions.assertNull(lookup(List.of()).getCommonModule("app"));
         Assertions.assertNull(lookup(null).getCommonModule("app"));
+        Assertions.assertThrows(com.centit.support.common.ObjectException.class,
+                () -> lookup(List.of()).requireCommonModuleId("app"));
     }
 
     @Test
-    void exclusionsAreExactAndDoNotSilenceRealAmbiguity() {
-        for (String second : List.of("another-common", "other_flow", "app_flow_extra", "app_FILES")) {
-            ModuleInfoDao modules = lookup(List.of(module("app_common", "app", "C"),
-                    module(second, "app", "C"), module("app_flow", "app", "C")));
-            Assertions.assertThrows(com.centit.support.common.ObjectException.class,
-                    () -> modules.getCommonModule("app"));
-        }
+    void multiplePersistedCommonRowsAreAlwaysAmbiguous() {
+        ModuleInfoDao modules = lookup(List.of(module("common-one", "app", "C"),
+                module("common-two", "app", "C")));
+        Assertions.assertThrows(com.centit.support.common.ObjectException.class,
+                () -> modules.getCommonModule("app"));
     }
 
     @Test
-    void ownershipAndTypeGuardsRemainAfterRetiredContainersAreExcluded() {
+    void ownershipAndTypeGuardsRemainEnforced() {
         for (ModuleInfo invalid : List.of(module("real-common", "other", "C"),
                 module("real-common", "app", "O"))) {
-            ModuleInfoDao modules = lookup(List.of(module("app_flow", "app", "C"), invalid));
+            ModuleInfoDao modules = lookup(List.of(invalid));
             Assertions.assertNull(modules.getCommonModule("app"));
             Assertions.assertThrows(com.centit.support.common.ObjectException.class,
                     () -> modules.requireCommonModuleId("app"));

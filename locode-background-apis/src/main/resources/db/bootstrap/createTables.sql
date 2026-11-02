@@ -138,19 +138,19 @@ CREATE TABLE `f_application_version` (
   `CREATE_TIME` datetime DEFAULT NULL COMMENT '创建日期',
   `CREATOR` varchar(32) DEFAULT NULL COMMENT '创建人',
   `TOP_UNIT` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
-  `PROJECT_IDENTITY` char(22) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `PROJECT_IDENTITY` char(32) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   `FORMAT_VERSION` int DEFAULT NULL,
   `CONTENT_DIGEST` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   `REPOSITORY_KEY` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   `TAG_NAME` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
   `TAG_OBJECT_ID` varchar(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   `RELEASE_STATE` varchar(16) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
-  `OPERATION_ID` char(22) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `OPERATION_ID` char(32) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   `RELEASE_TIME` datetime DEFAULT NULL,
   PRIMARY KEY (`APP_VERSION_ID`),
   UNIQUE KEY `uk_version_label` (`TOP_UNIT`,`APPLICATION_ID`,`VERSION_LABEL`),
   UNIQUE KEY `uk_version_operation` (`OPERATION_ID`),
-  UNIQUE KEY `uk_version_tag` (`REPOSITORY_KEY`,`TAG_NAME`),
+  UNIQUE KEY `uk_version_tag` (`PROJECT_IDENTITY`,`TAG_NAME`),
   KEY `idx_version_project_state` (`TOP_UNIT`,`APPLICATION_ID`,`RELEASE_STATE`,`CREATE_TIME`),
   CONSTRAINT `ck_version_release_state` CHECK (((`RELEASE_STATE` is null) or (`RELEASE_STATE` in (_ascii'PREPARING',_ascii'SYNC_PENDING',_ascii'RELEASED',_ascii'FAILED'))))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -159,10 +159,10 @@ CREATE TABLE `f_application_version` (
 -- f_application_version_operation definition
 
 CREATE TABLE `f_application_version_operation` (
-  `OPERATION_ID` char(22) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `OPERATION_ID` char(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `TOP_UNIT` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `APPLICATION_ID` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
-  `PROJECT_IDENTITY` char(22) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `PROJECT_IDENTITY` char(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `OPERATION_TYPE` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `IDEMPOTENCY_KEY` varchar(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `REQUEST_FINGERPRINT` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -188,8 +188,8 @@ CREATE TABLE `f_application_version_operation` (
   KEY `idx_operation_project_state` (`TOP_UNIT`,`APPLICATION_ID`,`OPERATION_STATE`,`CREATE_TIME`),
   CONSTRAINT `ck_operation_phase` CHECK ((`OPERATION_PHASE` in (_utf8mb4'PREPARED',_utf8mb4'ARTIFACT_READY',_utf8mb4'DB_APPLIED',_utf8mb4'LOCAL_COMMITTED',_utf8mb4'TAG_CREATED',_utf8mb4'BRANCH_PUSHED',_utf8mb4'TAG_PUSHED',_utf8mb4'REMOTE_VERIFIED',_utf8mb4'COMPLETED'))),
   CONSTRAINT `ck_operation_revision` CHECK (((`EXPECTED_REVISION` >= 0) and (`EXPECTED_GENERATION` >= 0))),
-  CONSTRAINT `ck_operation_state` CHECK ((`OPERATION_STATE` in (_utf8mb4'RUNNING',_utf8mb4'NEEDS_REVIEW',_utf8mb4'FAILED',_utf8mb4'SUCCEEDED'))),
-  CONSTRAINT `ck_operation_type` CHECK ((`OPERATION_TYPE` in (_utf8mb4'SNAPSHOT',_utf8mb4'RESTORE',_utf8mb4'RELEASE',_utf8mb4'IMPORT')))
+  CONSTRAINT `ck_operation_state` CHECK ((`OPERATION_STATE` in (_utf8mb4'RUNNING',_utf8mb4'NEEDS_REVIEW',_utf8mb4'FAILED',_utf8mb4'SUCCEEDED',_utf8mb4'ABANDONED'))),
+  CONSTRAINT `ck_operation_type` CHECK ((`OPERATION_TYPE` in (_utf8mb4'SNAPSHOT',_utf8mb4'RESTORE',_utf8mb4'RELEASE',_utf8mb4'IMPORT',_utf8mb4'GIT_SYNC')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 
@@ -229,22 +229,6 @@ CREATE TABLE `f_call_api_log` (
   KEY `idx_apilog_app_time` (`APPLICATION_ID`,`RUN_BEGIN_TIME`),
   KEY `idx_apilog_api_time` (`OPT_API_ID`,`RUN_BEGIN_TIME`),
   KEY `idx_apilog_run_id` (`RUN_ID`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-
-
--- f_compile_problems definition
-
-CREATE TABLE `f_compile_problems` (
-  `problem_id` varchar(64) NOT NULL COMMENT '主键',
-  `problem_type` varchar(1) NOT NULL COMMENT '关联表类型 1：工作流 2：页面设计 3：api网关',
-  `relation_id` varchar(32) NOT NULL COMMENT '关联表(对象)id',
-  `APPLICATION_ID` varchar(32) NOT NULL COMMENT '业务系统ID',
-  `problem_level` varchar(32) DEFAULT NULL COMMENT '问题等级',
-  `problem_location` varchar(200) NOT NULL COMMENT '问题定位',
-  `problem_content` varchar(500) NOT NULL COMMENT '问题描述',
-  `problem_state` varchar(1) DEFAULT NULL COMMENT '问题状态',
-  `check_time` datetime DEFAULT NULL COMMENT '检查时间',
-  PRIMARY KEY (`problem_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 
@@ -1690,3 +1674,26 @@ FROM `f_flow_node_instance` cc
 JOIN `f_flow_instance` aa ON aa.`FLOW_INST_ID` = cc.`FLOW_INST_ID`
 JOIN `f_flow_node_info` bb ON cc.`NODE_ID` = bb.`NODE_ID`
 GROUP BY aa.`FLOW_INST_ID`;
+
+-- Explicit migration only. This file does not publish or modify business database structures.
+CREATE TABLE IF NOT EXISTS f_application_import_session (
+  SESSION_ID varchar(22) NOT NULL,
+  TOP_UNIT varchar(32) NOT NULL,
+  APPLICATION_ID varchar(32) NOT NULL,
+  PROJECT_IDENTITY varchar(22) NOT NULL,
+  CREATOR varchar(32) NOT NULL,
+  IDEMPOTENCY_KEY varchar(64) NOT NULL,
+  REQUEST_FINGERPRINT varchar(64) NOT NULL,
+  SESSION_STATE varchar(32) NOT NULL,
+  SESSION_REVISION bigint NOT NULL,
+  CONTENT_DIGEST varchar(64) NOT NULL,
+  ARTIFACT_KEY varchar(255) NOT NULL,
+  CONTEXT_JSON longtext NOT NULL,
+  PLAN_JSON longtext,
+  RESULT_JSON longtext,
+  CREATE_TIME datetime NOT NULL,
+  LAST_UPDATE_TIME datetime NOT NULL,
+  PRIMARY KEY (SESSION_ID),
+  UNIQUE KEY uk_import_session_key (APPLICATION_ID,PROJECT_IDENTITY,CREATOR,IDEMPOTENCY_KEY),
+  KEY idx_import_session_scope (TOP_UNIT,APPLICATION_ID,CREATOR,CREATE_TIME)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

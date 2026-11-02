@@ -44,7 +44,7 @@ function fixture() {
     if (path.endsWith('/res/meta/tables/db'))
       return json({ objList: [{ tableId: 'meta-item', tableName: 'ITEM' }] });
     if (path.endsWith('/res/meta/table/meta-item'))
-      return json({ tableId: 'meta-item', tableName: 'ITEM' });
+      return json({ tableId: 'meta-item', tableName: 'ITEM', relations: null, parents: null });
     if (path.endsWith('/res/meta/columns/meta-item')) {
       columnReads++;
       const response = json({

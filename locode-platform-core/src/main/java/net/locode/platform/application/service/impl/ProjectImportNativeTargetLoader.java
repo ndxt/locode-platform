@@ -26,16 +26,15 @@ import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.ApiPublicationDigest;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.ontology.dao.OntologyDefineDao;
-import net.locode.platform.ontology.utils.OntologyIdentity;
 import net.locode.platform.page.dao.PageDefineDao;
 import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.page.po.PageDefine;
 import net.locode.platform.page.service.PagePublicationDigest;
 import net.locode.platform.resource.dao.*;
 import net.locode.platform.system.dao.RoleInfoDao;
+import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.FlowInfo;
-import net.locode.platform.workflow.service.FlowPublicationDigest;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -71,9 +70,10 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
     @Autowired private MetaRelationDao relations;
     @Autowired private OntologyDefineDao ontologies;
     @Autowired private ApplicationResourcesDao resources;
+    @Autowired private DataCatalogDao catalogs;
 
     private static final Map<String, List<String>> FIELDS = Map.ofEntries(
-            Map.entry("module", List.of("moduleId")), Map.entry("page", List.of("pageId")), Map.entry("api", List.of("optApiId")),
+            Map.entry("catalog", List.of("catalogCode")), Map.entry("module", List.of("moduleId")), Map.entry("page", List.of("pageId")), Map.entry("api", List.of("optApiId")),
             Map.entry("flow", List.of("flowCode")), Map.entry("document", List.of("docId")), Map.entry("ontology", List.of("ontologyId")),
             Map.entry("table", List.of("tableId")), Map.entry("relation", List.of("relationId")), Map.entry("role", List.of("roleCode")),
             Map.entry("data-scope", List.of("optScopeCode")), Map.entry("i18n", List.of("applicationId", "msgKey")),
@@ -82,21 +82,22 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
 
     public record NativeTarget(TypedKey key, boolean authorized, boolean keyCapacityVerified, boolean existing,
                                boolean deleted, String allowedAccess, String contentDigest,
-                               List<ProjectImportDefinition> definitions, Set<String> nativeReceipts,
+                               List<ProjectImportDefinition> definitions,
                                boolean multipleSourceBindingsAllowed) {
-        public NativeTarget { definitions = List.copyOf(definitions); nativeReceipts = Set.copyOf(nativeReceipts); }
+        public NativeTarget { definitions = List.copyOf(definitions); }
     }
 
     @Override
-    public Map<ImportMappingObjectKey, TargetProof> loadTargets(ApplicationInfo application, List<ImportMappingObjectKey> keys) {
+    public Map<ImportMappingObjectKey, TargetProof> loadTargets(ApplicationInfo application, List<ImportMappingObjectKey> keys, boolean currentRead) {
         List<TypedKey> typed = keys.stream().map(key -> new TypedKey(key.kind(), key.keyJson())).toList();
-        Map<TypedKey, NativeTarget> loaded = loadNativeTargets(application, typed); Map<ImportMappingObjectKey, TargetProof> result = new LinkedHashMap<>();
+        Map<TypedKey, NativeTarget> loaded = loadNativeTargets(application, typed, currentRead); Map<ImportMappingObjectKey, TargetProof> result = new LinkedHashMap<>();
         for (ImportMappingObjectKey key : keys) {
             NativeTarget target = loaded.get(new TypedKey(key.kind(), key.keyJson()));
-            if (target != null && target.existing() && target.authorized() && target.keyCapacityVerified() && target.contentDigest() != null)
+            if (target != null)
                 result.put(key, new TargetProof(application.getTopUnit(), application.getApplicationId(), application.getProjectIdentity(), key,
-                        target.contentDigest(), target.deleted(), target.multipleSourceBindingsAllowed(),
-                        ProjectImportSourceIdentity.actualSourceId(key.kind(), target.definitions())));
+                        target.authorized() ? target.contentDigest() : null, target.deleted(), target.multipleSourceBindingsAllowed(),
+                        target.authorized() ? ProjectImportSourceIdentity.actualSourceId(key.kind(), target.definitions()) : null,
+                        target.existing(), target.authorized() && target.keyCapacityVerified()));
         }
         return Map.copyOf(result);
     }
@@ -112,8 +113,9 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
                                                List<ProjectImportDefinition> definitions, boolean currentRead) {
         String sourceId = ProjectImportSourceIdentity.sourceId(source, definitions);
         if (sourceId == null) return null;
-        NativeTarget original = loadNativeTargets(application, List.of(source), currentRead).get(source);
-        if (original == null) throw invalid();
+        // Original global PK occupancy chooses an ID during preview only. Never lock a foreign source row while holding the target app lock.
+        NativeTarget original = currentRead ? null : loadNativeTargets(application, List.of(source), false).get(source);
+        if (!currentRead && original == null) throw invalid();
         Set<TypedKey> matches = new LinkedHashSet<>();
         String field = FIELDS.get(source.kind()).get(0);
         for (BaseDaoImpl<?, ?> dao : daos(source.kind())) {
@@ -122,9 +124,9 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             if (!ProjectImportNativeKeys.fits(dao, "sourceId", sourceId)) throw invalid();
             if ("table".equals(source.kind())) continue; // Global/shared table staging is resolved only by proved bindings.
             String table = dao.getPoClass().getAnnotation(jakarta.persistence.Table.class).name();
-            String sql = "select * from " + table + " where APPLICATION_ID=? and SOURCE_ID=?";
-            List<Object> parameters = new ArrayList<>(List.of(application.getApplicationId(), sourceId));
-            if (!"module".equals(source.kind())) { sql += " and TOP_UNIT=?"; parameters.add(application.getTopUnit()); }
+            String sql = "select * from " + table + ("catalog".equals(source.kind()) ? " where TOP_UNIT=? and SOURCE_ID=?" : " where APPLICATION_ID=? and SOURCE_ID=?");
+            List<Object> parameters = new ArrayList<>(List.of("catalog".equals(source.kind()) ? application.getTopUnit() : application.getApplicationId(), sourceId));
+            if (!Set.of("module", "catalog").contains(source.kind())) { sql += " and TOP_UNIT=?"; parameters.add(application.getTopUnit()); }
             String primary = columnName(dao, field);
             for (Object row : ProjectImportNativeKeys.safe(dao.listObjectsBySql(sql + (currentRead ? " order by " + primary + " for update" : ""), parameters.toArray()))) {
                 JSONObject body = ProjectImportNativeKeys.entity(row);
@@ -136,10 +138,10 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
         TypedKey target = matches.isEmpty() ? null : matches.iterator().next();
         if (target != null) {
             NativeTarget actual = loadNativeTargets(application, List.of(target), currentRead).get(target);
-            if (actual == null || !actual.authorized() || !actual.keyCapacityVerified() || !actual.existing() || actual.deleted()
+            if (actual == null || !actual.authorized() || !actual.keyCapacityVerified() || !actual.existing()
                     || !sourceId.equals(ProjectImportSourceIdentity.actualSourceId(source.kind(), actual.definitions()))) throw invalid();
         }
-        return new SourceIdentityTarget(new SourceIdentity(sourceId, target != null, original.existing()), target);
+        return new SourceIdentityTarget(new SourceIdentity(sourceId, target != null, original != null && original.existing()), target);
     }
 
     private static String columnName(BaseDaoImpl<?, ?> dao, String field) {
@@ -203,7 +205,6 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
         Map<TypedKey, List<ProjectImportDefinition>> sourcePowers = new LinkedHashMap<>();
         if (restoreSource != null) for (ProjectImportDefinition source : restoreSource) if (power(source.sourceKey()))
             sourcePowers.computeIfAbsent(source.sourceKey(), ignored -> new ArrayList<>()).add(source);
-        Map<TypedKey, Set<String>> receipts = mode == ProjectImportNativeKeys.ReadMode.DEFAULT ? nativeReceipts(definitions) : Map.of();
         Map<TypedKey, NativeTarget> result = new LinkedHashMap<>();
         for (TypedKey key : new LinkedHashSet<>(keys)) {
             if (Set.of("directory", "file-node").contains(key.kind())) continue;
@@ -216,11 +217,13 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
                     ? values.stream().filter(value -> "DRAFT".equals(value.state())).toList() : values;
             List<ProjectImportDefinition> current = currentDefinitions(values); boolean deleted = current.stream().anyMatch(value -> Boolean.TRUE.equals(value.body().get("deleted")) || "ontology".equals(key.kind()) && "deprecated".equals(value.body().getString("publishState")));
             String access = "table".equals(key.kind()) || "relation".equals(key.kind()) ? tableAccess(key, values, definitions, serviceAccess) : "W";
-            boolean multiple = mode == ProjectImportNativeKeys.ReadMode.DEFAULT && "module".equals(key.kind()) && owned && current.size() == 1
-                    && "C".equals(current.get(0).body().getString("moduleType"))
-                    && modules.requireCommonModuleId(application.getApplicationId()).equals(key.key().getString("moduleId"));
+            boolean multiple = mode == ProjectImportNativeKeys.ReadMode.DEFAULT && owned && (
+                    "role".equals(key.kind()) && !power(key)
+                    || "table".equals(key.kind()) && values.stream().anyMatch(value -> "FORMAL_BASELINE".equals(value.state()))
+                    || "module".equals(key.kind()) && current.size() == 1 && "C".equals(current.get(0).body().getString("moduleType"))
+                    && modules.requireCommonModuleId(application.getApplicationId()).equals(key.key().getString("moduleId")));
             result.put(key, new NativeTarget(key, owned, fits.contains(key), existing.contains(key), deleted, access,
-                    digestValues.isEmpty() ? null : portableDigest(key.kind(), digestValues), values, receipts.getOrDefault(key, Set.of()), multiple));
+                    digestValues.isEmpty() ? null : portableDigest(key.kind(), digestValues), values, multiple));
         }
         result.putAll(workspaceTargets(application, keys, currentRead));
         return Map.copyOf(result);
@@ -243,13 +246,35 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             return;
         }
         List<TypedKey> relationKeys = keys.stream().filter(key -> "relation".equals(key.kind())).toList();
-        ProjectImportNativeKeys.Loaded lockedRelations = ProjectImportNativeKeys.load(relations, relationKeys, List.of("relationId"), true);
+        ProjectImportNativeKeys.Loaded discoveredRelations = ProjectImportNativeKeys.load(relations, relationKeys, List.of("relationId"), false);
         Set<TypedKey> tableKeys = new LinkedHashSet<>(keys.stream().filter(key -> "table".equals(key.kind())).toList());
-        lockedRelations.rows().values().forEach(rows -> rows.forEach(body -> { add(tableKeys, "table", "tableId", body.getString("parentTableId")); add(tableKeys, "table", "tableId", body.getString("childTableId")); }));
+        discoveredRelations.rows().values().forEach(rows -> rows.forEach(body -> { add(tableKeys, "table", "tableId", body.getString("parentTableId")); add(tableKeys, "table", "tableId", body.getString("childTableId")); }));
+        ProjectImportNativeKeys.load(tableDrafts, tableKeys, List.of("tableId"), true);
         ProjectImportNativeKeys.load(tables, tableKeys, List.of("tableId"), true);
         Set<String> tableIds = new TreeSet<>(); tableKeys.forEach(key -> tableIds.add(key.key().getString("tableId")));
         if (!tableIds.isEmpty()) columns.listObjectsBySql("select * from F_META_COLUMN where TABLE_ID in (" + placeholders(tableIds.size()) + ") order by TABLE_ID,COLUMN_NAME for update", tableIds.toArray());
-        ProjectImportNativeKeys.load(tableDrafts, tableKeys, List.of("tableId"), true);
+        List<String> relationIds = relationKeys.stream().map(key -> key.key().getString("relationId")).distinct().sorted().toList();
+        List<String> clauses = new ArrayList<>(); List<Object> parameters = new ArrayList<>();
+        if (!relationIds.isEmpty()) { clauses.add("RELATION_ID in (" + placeholders(relationIds.size()) + ")"); parameters.addAll(relationIds); }
+        if (!tableIds.isEmpty()) {
+            clauses.add("PARENT_TABLE_ID in (" + placeholders(tableIds.size()) + ")"); parameters.addAll(tableIds);
+            clauses.add("CHILD_TABLE_ID in (" + placeholders(tableIds.size()) + ")"); parameters.addAll(tableIds);
+        }
+        Map<TypedKey, List<JSONObject>> lockedExplicit = new LinkedHashMap<>();
+        if (!clauses.isEmpty()) for (Object row : ProjectImportNativeKeys.safe(relations.listObjectsBySql(
+                "select * from F_META_RELATION where " + String.join(" or ", clauses) + " order by RELATION_ID for update", parameters.toArray()))) {
+            JSONObject body = ProjectImportNativeKeys.entity(row); TypedKey key = TypedKey.of("relation", JSONObject.of("relationId", body.getString("relationId")));
+            if (relationKeys.contains(key)) lockedExplicit.computeIfAbsent(key, ignored -> new ArrayList<>()).add(body);
+        }
+        if (!relationEndpoints(discoveredRelations.rows()).equals(relationEndpoints(lockedExplicit))) throw invalid();
+    }
+
+    private static Map<TypedKey, List<String>> relationEndpoints(Map<TypedKey, List<JSONObject>> values) {
+        Map<TypedKey, List<String>> result = new LinkedHashMap<>();
+        values.forEach((key, rows) -> result.put(key, rows.stream().map(body -> ProjectArchiveSupport.canonicalBytes(
+                JSONObject.of("relationId", body.get("relationId"), "parentTableId", body.get("parentTableId"), "childTableId", body.get("childTableId"))))
+                .map(bytes -> new String(bytes, java.nio.charset.StandardCharsets.UTF_8)).sorted().toList()));
+        return result;
     }
 
     private void loadDefinitions(Set<TypedKey> keys, Map<TypedKey, List<ProjectImportDefinition>> target, Set<TypedKey> fits, Set<TypedKey> existing,
@@ -287,7 +312,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
 
     private List<BaseDaoImpl<?, ?>> daos(String group) {
         return switch (group) {
-            case "module" -> List.of(modules); case "page" -> List.of(pageDrafts, pages); case "api" -> List.of(apiDrafts, apis); case "flow" -> List.of(flows);
+            case "catalog" -> List.of(catalogs); case "module" -> List.of(modules); case "page" -> List.of(pageDrafts, pages); case "api" -> List.of(apiDrafts, apis); case "flow" -> List.of(flows);
             case "document" -> List.of(documents); case "ontology" -> List.of(ontologies); case "table" -> List.of(tableDrafts, tables); case "relation" -> List.of(relations);
             case "role" -> List.of(roles); case "role-power" -> List.of(powers); case "data-scope" -> List.of(scopes); case "i18n" -> List.of(messages);
             case "flow-role" -> List.of(flowRoles); case "flow-organize" -> List.of(flowOrganizes); case "flow-stage" -> List.of(flowStages); case "flow-variable" -> List.of(flowVariables); default -> throw invalid();
@@ -312,9 +337,10 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
                     && (body.get("topUnit") == null || app.getTopUnit().equals(body.getString("topUnit")));
         if (restoreOwnership && "role".equals(kind) && !power(definition.sourceKey()) && StringUtils.isNotBlank(body.getString("applicationId")))
             return projectRoleOwned(app, definition);
+        if ("catalog".equals(kind)) return app.getTopUnit().equals(body.getString("topUnit"));
         if ("module".equals(kind)) return app.getApplicationId().equals(body.getString("applicationId"));
-        if ("role".equals(kind) && !power(definition.sourceKey())) return "S".equals(body.getString("roleType")) && app.getTopUnit().equals(body.getString("topUnit")) && app.getApplicationId().equals(body.getString("applicationId"))
-                || "D".equals(body.getString("roleType")) && app.getTopUnit().equals(body.getString("topUnit")) || "F".equals(body.getString("roleType")) && "system".equals(body.getString("topUnit"));
+        if ("role".equals(kind) && !power(definition.sourceKey()))
+            return body.toJavaObject(RoleInfo.class).isAssignableToApplication(app.getApplicationId(), app.getTopUnit());
         if (power(definition.sourceKey())) {
             TypedKey role = TypedKey.of("role", JSONObject.of("roleCode", body.getString("roleCode")));
             List<ProjectImportDefinition> roleRows = all.getOrDefault(role, List.of());
@@ -337,13 +363,6 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             return app.getApplicationId().equals(body.getString("applicationId"));
         if ("i18n".equals(kind)) return app.getApplicationId().equals(body.getString("applicationId"));
         if (module == null || module.isBlank()) return Set.of("document", "page").contains(kind) && app.getApplicationId().equals(body.getString("applicationId"));
-        if ("ontology".equals(kind)) {
-            JSONObject definitionJson;
-            try { definitionJson = JSON.parseObject(body.getString("definitionJson")); } catch (RuntimeException error) { return false; }
-            JSONObject scope = definitionJson == null ? null : definitionJson.getJSONObject("scope");
-            if (scope == null || !app.getTopUnit().equals(scope.getString("topUnit")) || !app.getApplicationId().equals(scope.getString("applicationId")) || !module.equals(scope.getString("moduleId"))
-                    || definitionJson.getString("ontologyId") == null || !body.getString("ontologyId").equals(OntologyIdentity.storageId(app.getTopUnit(), app.getApplicationId(), module, definitionJson.getString("ontologyId")))) return false;
-        }
         return all.getOrDefault(TypedKey.of("module", JSONObject.of("moduleId", module)), List.of()).stream().anyMatch(value -> app.getApplicationId().equals(value.body().getString("applicationId")));
     }
     private static boolean projectRoleOwned(ApplicationInfo app, ProjectImportDefinition role) {
@@ -379,7 +398,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             List<ProjectImportDefinition> result = new ArrayList<>(); for (ProjectImportDefinition definition : definitions.get(key)) {
                 JSONObject body = definition.body(); String identity = key.key().getString("flowCode") + ":" + definition.version();
                 body.put("nodeList", nodeRows.getOrDefault(identity, List.of())); body.put("transList", transitionRows.getOrDefault(identity, List.of()));
-                result.add(new ProjectImportDefinition(key, definition.state(), definition.version(), definition.scope(), definition.fileType(), JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue)));
+                result.add(new ProjectImportDefinition(key, definition.state(), definition.version(), definition.scope(), definition.docType(), JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue)));
             } definitions.put(key, result);
         }
     }
@@ -389,7 +408,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
         for (TypedKey key : new ArrayList<>(definitions.keySet())) if ("table".equals(key.kind())) {
             List<ProjectImportDefinition> result = new ArrayList<>(); for (ProjectImportDefinition definition : definitions.get(key)) {
                 JSONObject body = definition.body(); if ("FORMAL_BASELINE".equals(definition.state())) body.put("columns", rows.getOrDefault(key.key().getString("tableId"), List.of()));
-                result.add(new ProjectImportDefinition(key, definition.state(), definition.version(), definition.scope(), definition.fileType(), JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue)));
+                result.add(new ProjectImportDefinition(key, definition.state(), definition.version(), definition.scope(), definition.docType(), JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue)));
             } definitions.put(key, result);
         }
     }
@@ -401,31 +420,13 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
         return result;
     }
 
-    private Map<TypedKey, Set<String>> nativeReceipts(Map<TypedKey, List<ProjectImportDefinition>> definitions) {
-        Map<TypedKey, Set<String>> result = new LinkedHashMap<>();
-        definitions.forEach((key, values) -> { Set<String> receipts = new LinkedHashSet<>(); for (ProjectImportDefinition value : values) {
-            if (!"PUBLISHED".equals(value.state()) || Boolean.TRUE.equals(value.body().get("deleted"))) continue;
-            boolean valid = switch (key.kind()) {
-                case "page" -> PagePublicationDigest.hasDefinition(value.body().toJavaObject(PageDefine.class));
-                case "api" -> ApiPublicationDigest.hasDefinition(value.body().toJavaObject(OptApiInfo.class));
-                case "flow" -> FlowPublicationDigest.hasRunnableDefinition(value.body().toJavaObject(FlowInfo.class));
-                case "ontology" -> "published".equals(value.body().getString("publishState"));
-                default -> true;
-            };
-            if (!valid) continue;
-            if (value.version() != null) receipts.add(value.version());
-            if (Set.of("api", "page").contains(key.kind()) && value.body().getLong("publishTime") != null) receipts.add(value.body().getLong("publishTime").toString());
-        } result.put(key, receipts); });
-        return result;
-    }
-
     private Map<TypedKey, NativeTarget> workspaceTargets(ApplicationInfo app, List<TypedKey> keys, boolean currentRead) {
         List<TypedKey> wanted = keys.stream().filter(key -> Set.of("directory", "file-node").contains(key.kind())).toList(); if (wanted.isEmpty()) return Map.of();
         List<ApplicationDocument> stored = ProjectImportNativeKeys.safe(documents.listObjectsBySql("select * from F_APPLICATION_DOCUMENT where APPLICATION_ID=? and DOC_TYPE=?" + (currentRead ? " order by DOC_ID for update" : ""), new Object[]{app.getApplicationId(), ApplicationDocument.DOC_TYPE_WORKSPACE}));
         if (stored.isEmpty()) {
             Map<TypedKey, NativeTarget> absent = new LinkedHashMap<>();
             for (TypedKey key : wanted) { String id = key.key().getString("id"); boolean fits = id.codePointCount(0, id.length()) <= 160 && java.nio.charset.StandardCharsets.UTF_8.newEncoder().canEncode(id);
-                absent.put(key, new NativeTarget(key, true, fits, false, false, "W", null, List.of(), Set.of(), false)); }
+                absent.put(key, new NativeTarget(key, true, fits, false, false, "W", null, List.of(), false)); }
             return Map.copyOf(absent); // Actual scoped query proved absence; the normal writer may create the singleton with the new nodes.
         }
         if (stored.size() != 1 || Boolean.TRUE.equals(stored.get(0).isDeleted())) return Map.of();
@@ -439,8 +440,8 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             boolean tombstone = tombstones.containsKey(id); if (row != null && tombstone) continue;
             if (tombstone) row = tombstones.get(id);
             boolean authorized = row == null || ("directory".equals(key.kind()) ? "directory".equals(row.getString("type")) : "file".equals(row.getString("type")));
-            List<ProjectImportDefinition> definitions = row == null ? List.of() : List.of(new ProjectImportDefinition(key, "CURRENT", null, "PROJECT", row.getString("fileType"), JSON.toJSONString(row, JSONWriter.Feature.WriteMapNullValue)));
-            result.put(key, new NativeTarget(key, authorized, fit, row != null, tombstone || row != null && Boolean.TRUE.equals(row.get("deleted")), "W", definitions.isEmpty() ? null : portableDigest(key.kind(), definitions), definitions, Set.of(), false));
+            List<ProjectImportDefinition> definitions = row == null ? List.of() : List.of(new ProjectImportDefinition(key, "CURRENT", null, "PROJECT", row.getString("docType"), JSON.toJSONString(row, JSONWriter.Feature.WriteMapNullValue)));
+            result.put(key, new NativeTarget(key, authorized, fit, row != null, tombstone || row != null && Boolean.TRUE.equals(row.get("deleted")), "W", definitions.isEmpty() ? null : portableDigest(key.kind(), definitions), definitions, false));
         } return result;
     }
 

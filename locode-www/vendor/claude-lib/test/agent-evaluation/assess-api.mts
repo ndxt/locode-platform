@@ -4,18 +4,16 @@ import {
   readCanonicalApiMetadata,
   readReviewedApiMetadata,
 } from '../../packages/locode-mcp/src/apiDocumentation.js';
-// The schema workspace currently compiles this source as CommonJS. tsx registers the
-// trusted source loader; requiring it avoids a nonexistent ESM default export contract.
-const { validateGatewayApiPersistedShape } = createRequire(import.meta.url)(
-  '../../../../packages/schema/contracts/gateway/static-validation.ts',
-) as typeof import('../../../../packages/schema/contracts/gateway/static-validation.js');
+const { validateGateway } = createRequire(import.meta.url)(
+  '../../../../packages/schema/validation/gateway.ts',
+) as typeof import('../../../../packages/schema/validation/gateway.js');
 import type { LocodeApiWriterWorkOrder } from '../../packages/locode-mcp/src/apiWriterWorkOrder.js';
 
 // Independent observations only. Never mutate or normalize a generated document into a passing result.
 export function assessApi(api: any, order: LocodeApiWriterWorkOrder, validation: any) {
   const nodes = Array.isArray(api.nodes) ? api.nodes : [];
   const edges = Array.isArray(api.edges) ? api.edges : [];
-  const persistedShape = validateGatewayApiPersistedShape(api).length === 0;
+  const persistedShape = !validateGateway(api).some((issue) => issue.level === 'error');
   const start = nodes.find((node: any) => node.kind === 'start');
   const scripts = nodes.filter((node: any) => node.kind === 'script');
   const end = nodes.find((node: any) => node.kind === 'end');

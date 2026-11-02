@@ -1,0 +1,394 @@
+{
+  "evidenceType": "comparison of UI-captured preflight bindings and design/metadata verification text",
+  "date": "2026-10-29",
+  "sourceApplication": "TestOnt02",
+  "targetApplication": "TestImport01",
+  "method": {
+    "sourceIdentity": "kind plus complete source.key; recursively sorted JSON object keys",
+    "targetEquality": "kind plus complete target.key; case, JSON scalar types, and composite key fields preserved",
+    "ignored": "pagination order, binding row order, and JSON object property order",
+    "scope": "All bindings displayed in the two captured final preflight tables, correlated with UI-captured successful content-import receipts. This is UI evidence and offline evidence comparison, not an independent database query, physical-schema audit, or business-runtime test.",
+    "capturedTextFormatting": "Trailing whitespace removed from captured UI text; displayed wording and IDs preserved."
+  },
+  "inputs": [
+    {
+      "file": "first-final-bindings.json",
+      "sha256": "e19ab289da36755d58213b15b29f9f391e94a4104f7045cacae95b98663a6929",
+      "bytes": 30805
+    },
+    {
+      "file": "second-final-bindings.json",
+      "sha256": "e19ab289da36755d58213b15b29f9f391e94a4104f7045cacae95b98663a6929",
+      "bytes": 30805
+    },
+    {
+      "file": "first-design-preview.txt",
+      "sha256": "7854049cc099c2daed4abe33212d8483267684a426ee01a504d4d0524df77621",
+      "bytes": 762
+    },
+    {
+      "file": "second-design-preview.txt",
+      "sha256": "7854049cc099c2daed4abe33212d8483267684a426ee01a504d4d0524df77621",
+      "bytes": 762
+    },
+    {
+      "file": "first-metadata-verification.txt",
+      "sha256": "770772ccd18adc1ed0511bb4eaded5689fd1d94ea7b25d8135cf5ce402857422",
+      "bytes": 6823
+    },
+    {
+      "file": "second-metadata-verification.txt",
+      "sha256": "b10abfcc5e89c92ac1513256d85def8d64b4d8d5b789231d4ecf5fad0b9c6a28",
+      "bytes": 6823
+    },
+    {
+      "file": "first-preflight-confirmed.txt",
+      "sha256": "74b1e59bdd5b7c87ddcbe4ffcfcf5c7efa2073995f4adcd69faa5032cd75a87b",
+      "bytes": 11307
+    },
+    {
+      "file": "second-preflight.txt",
+      "sha256": "85edc86a851f8b4edbd630d6783eb56495bbcab0423a076918944be81f51d97f",
+      "bytes": 11307
+    },
+    {
+      "file": "first-completed.txt",
+      "sha256": "6a5b08ab5dfe2216af583d2e0ce0e08df8ce5cff2f8b4cef61a98e295e259f96",
+      "bytes": 11460
+    },
+    {
+      "file": "first-completed.jpg",
+      "sha256": "3779ccda6212aa46c544b9ebd40698c6db155f28727de1d2705219eb77bcfe69",
+      "bytes": 101123
+    },
+    {
+      "file": "second-completed.txt",
+      "sha256": "b88f00668e7afba6973b0dccb6ad4631fc7f6b723cae321efa6ec151f1a89c48",
+      "bytes": 11516
+    },
+    {
+      "file": "second-completed.jpg",
+      "sha256": "26983e5eb994d0121870783a680c8677d2645c2437a984c27749051aea57ce59",
+      "bytes": 96905
+    }
+  ],
+  "bindingIntegrity": [
+    {
+      "file": "first-final-bindings.json",
+      "bindingCount": 108,
+      "uniqueTypedSourceCount": 108,
+      "duplicateTypedSourceCount": 0,
+      "uniqueTypedTargetCount": 108,
+      "duplicateTypedTargetCount": 0,
+      "sourceTargetKindMismatchCount": 0,
+      "pageCount": 14,
+      "sumOfPageRows": 108
+    },
+    {
+      "file": "second-final-bindings.json",
+      "bindingCount": 108,
+      "uniqueTypedSourceCount": 108,
+      "duplicateTypedSourceCount": 0,
+      "uniqueTypedTargetCount": 108,
+      "duplicateTypedTargetCount": 0,
+      "sourceTargetKindMismatchCount": 0,
+      "pageCount": 14,
+      "sumOfPageRows": 108
+    }
+  ],
+  "bindingComparison": {
+    "firstBindingCount": 108,
+    "secondBindingCount": 108,
+    "sameTargetCount": 108,
+    "missingSourceCount": 0,
+    "addedSourceCount": 0,
+    "changedTargetCount": 0,
+    "allTypedBindingsEqual": true,
+    "perKind": [
+      {
+        "kind": "api",
+        "firstCount": 10,
+        "secondCount": 10,
+        "sameTargetCount": 10,
+        "missingSourceCount": 0,
+        "addedSourceCount": 0,
+        "changedTargetCount": 0
+      },
+      {
+        "kind": "directory",
+        "firstCount": 14,
+        "secondCount": 14,
+        "sameTargetCount": 14,
+        "missingSourceCount": 0,
+        "addedSourceCount": 0,
+        "changedTargetCount": 0
+      },
+      {
+        "kind": "document",
+        "firstCount": 7,
+        "secondCount": 7,
+        "sameTargetCount": 7,
+        "missingSourceCount": 0,
+        "addedSourceCount": 0,
+        "changedTargetCount": 0
+      },
+      {
+        "kind": "file-node",
+        "firstCount": 28,
+        "secondCount": 28,
+        "sameTargetCount": 28,
+        "missingSourceCount": 0,
+        "addedSourceCount": 0,
+        "changedTargetCount": 0
+      },
+      {
+        "kind": "flow",
+        "firstCount": 3,
+        "secondCount": 3,
+        "sameTargetCount": 3,
+        "missingSourceCount": 0,
+        "addedSourceCount": 0,
+        "changedTargetCount": 0
+      },
+      {
+        "kind": "module",
+        "firstCount": 9,
+        "secondCount": 9,
+        "sameTargetCount": 9,
+        "missingSourceCount": 0,
+        "addedSourceCount": 0,
+        "changedTargetCount": 0
+      },
+      {
+        "kind": "page",
+        "firstCount": 8,
+        "secondCount": 8,
+        "sameTargetCount": 8,
+        "missingSourceCount": 0,
+        "addedSourceCount": 0,
+        "changedTargetCount": 0
+      },
+      {
+        "kind": "role",
+        "firstCount": 25,
+        "secondCount": 25,
+        "sameTargetCount": 25,
+        "missingSourceCount": 0,
+        "addedSourceCount": 0,
+        "changedTargetCount": 0
+      },
+      {
+        "kind": "service",
+        "firstCount": 1,
+        "secondCount": 1,
+        "sameTargetCount": 1,
+        "missingSourceCount": 0,
+        "addedSourceCount": 0,
+        "changedTargetCount": 0
+      },
+      {
+        "kind": "table",
+        "firstCount": 3,
+        "secondCount": 3,
+        "sameTargetCount": 3,
+        "missingSourceCount": 0,
+        "addedSourceCount": 0,
+        "changedTargetCount": 0
+      }
+    ],
+    "missingSources": [],
+    "addedSources": [],
+    "changedTargets": []
+  },
+  "designTableComparison": {
+    "first": [
+      {
+        "tableName": "LEAVE_APPROVAL_RECORD",
+        "targetServiceId": "TestImport01:H2",
+        "targetDraftId": "jgi0wOiFQ42krpZ5oPkSlg",
+        "action": "按来源覆盖已有草稿"
+      },
+      {
+        "tableName": "LEAVE_FLOW_OPERATION",
+        "targetServiceId": "TestImport01:H2",
+        "targetDraftId": "3gBrpERnRya4xqxbpN_QeA",
+        "action": "按来源覆盖已有草稿"
+      },
+      {
+        "tableName": "LEAVE_REQUEST",
+        "targetServiceId": "TestImport01:H2",
+        "targetDraftId": "tp7WGuKkS-SrBU3tjTMLyw",
+        "action": "按来源覆盖已有草稿"
+      }
+    ],
+    "second": [
+      {
+        "tableName": "LEAVE_APPROVAL_RECORD",
+        "targetServiceId": "TestImport01:H2",
+        "targetDraftId": "jgi0wOiFQ42krpZ5oPkSlg",
+        "action": "按来源覆盖已有草稿"
+      },
+      {
+        "tableName": "LEAVE_FLOW_OPERATION",
+        "targetServiceId": "TestImport01:H2",
+        "targetDraftId": "3gBrpERnRya4xqxbpN_QeA",
+        "action": "按来源覆盖已有草稿"
+      },
+      {
+        "tableName": "LEAVE_REQUEST",
+        "targetServiceId": "TestImport01:H2",
+        "targetDraftId": "tp7WGuKkS-SrBU3tjTMLyw",
+        "action": "按来源覆盖已有草稿"
+      }
+    ],
+    "sameCount": 3,
+    "missing": [],
+    "added": [],
+    "changed": []
+  },
+  "erDocumentComparison": {
+    "first": [
+      {
+        "docName": "考勤管理系统【内置文件数据库】",
+        "targetDocId": "8u8bz7zST2aX9X4f8vnjxw",
+        "action": "替换文件内容"
+      }
+    ],
+    "second": [
+      {
+        "docName": "考勤管理系统【内置文件数据库】",
+        "targetDocId": "8u8bz7zST2aX9X4f8vnjxw",
+        "action": "替换文件内容"
+      }
+    ],
+    "sameCount": 1,
+    "missing": [],
+    "added": [],
+    "changed": []
+  },
+  "verifiedMetadataComparison": {
+    "first": [
+      {
+        "tableName": "LEAVE_APPROVAL_RECORD",
+        "targetServiceId": "TestImport01:H2",
+        "action": "按来源覆盖已有草稿",
+        "targetDraftId": "jgi0wOiFQ42krpZ5oPkSlg",
+        "targetMetadataTableId": "0vDHnxcslH4fWi4Zlz8rbg"
+      },
+      {
+        "tableName": "LEAVE_FLOW_OPERATION",
+        "targetServiceId": "TestImport01:H2",
+        "action": "按来源覆盖已有草稿",
+        "targetDraftId": "3gBrpERnRya4xqxbpN_QeA",
+        "targetMetadataTableId": "AA_2SJ89fmujVlR5yA32sA"
+      },
+      {
+        "tableName": "LEAVE_REQUEST",
+        "targetServiceId": "TestImport01:H2",
+        "action": "按来源覆盖已有草稿",
+        "targetDraftId": "tp7WGuKkS-SrBU3tjTMLyw",
+        "targetMetadataTableId": "8GQnc9ThJM1m7HnXhRLcjg"
+      }
+    ],
+    "second": [
+      {
+        "tableName": "LEAVE_APPROVAL_RECORD",
+        "targetServiceId": "TestImport01:H2",
+        "action": "按来源覆盖已有草稿",
+        "targetDraftId": "jgi0wOiFQ42krpZ5oPkSlg",
+        "targetMetadataTableId": "0vDHnxcslH4fWi4Zlz8rbg"
+      },
+      {
+        "tableName": "LEAVE_FLOW_OPERATION",
+        "targetServiceId": "TestImport01:H2",
+        "action": "按来源覆盖已有草稿",
+        "targetDraftId": "3gBrpERnRya4xqxbpN_QeA",
+        "targetMetadataTableId": "AA_2SJ89fmujVlR5yA32sA"
+      },
+      {
+        "tableName": "LEAVE_REQUEST",
+        "targetServiceId": "TestImport01:H2",
+        "action": "按来源覆盖已有草稿",
+        "targetDraftId": "tp7WGuKkS-SrBU3tjTMLyw",
+        "targetMetadataTableId": "8GQnc9ThJM1m7HnXhRLcjg"
+      }
+    ],
+    "sameCount": 3,
+    "missing": [],
+    "added": [],
+    "changed": []
+  },
+  "withinRunCrossChecks": {
+    "designDraftIdsMatchMetadataRows": true,
+    "erDocumentIdsMatchBetweenPreviewAndVerification": true,
+    "verifiedMetadataIdsAppearAsFinalTableBindingTargets": true,
+    "erDocumentIdsAppearAsFinalDocumentBindingTargets": true
+  },
+  "preflightCounts": [
+    {
+      "file": "first-preflight-confirmed.txt",
+      "counts": {
+        "CREATE": 0,
+        "UPDATE": 18,
+        "REUSE": 87,
+        "KEEP_TARGET": 7,
+        "SKIP": 0
+      },
+      "objectCount": 112
+    },
+    {
+      "file": "second-preflight.txt",
+      "counts": {
+        "CREATE": 0,
+        "UPDATE": 0,
+        "REUSE": 105,
+        "KEEP_TARGET": 7,
+        "SKIP": 0
+      },
+      "objectCount": 112
+    }
+  ],
+  "metadataVerificationLimitations": {
+    "bothRuns": "PARTIALLY_VERIFIED",
+    "reportedUnverified": "check constraints, triggers and runtime behavior",
+    "interpretation": "Identity equality does not upgrade partial schema verification into a full physical-schema or runtime guarantee."
+  },
+  "uiCompletionReceipts": [
+    {
+      "run": "first",
+      "textEvidence": "first-completed.txt",
+      "screenshotEvidence": "first-completed.jpg",
+      "operationId": "UoE6UEk4R1u0kzRyzNMhqw",
+      "sessionId": "PYXyhfZiRLCipdIZJCu6Lg",
+      "uiOperationState": "已完成",
+      "uiSessionState": "导入完成",
+      "counts": {
+        "CREATE": 0,
+        "UPDATE": 18,
+        "REUSE": 87,
+        "KEEP_TARGET": 7,
+        "SKIP": 0
+      },
+      "uiReportsProjectContentUnchanged": false,
+      "screenshotScope": "post-import retained-target notices"
+    },
+    {
+      "run": "second",
+      "textEvidence": "second-completed.txt",
+      "screenshotEvidence": "second-completed.jpg",
+      "operationId": "pNtCiOwbQuCoYqhw12K57g",
+      "sessionId": "pmrPKsL6QsSf3ifGGl5xgA",
+      "uiOperationState": "已完成",
+      "uiSessionState": "导入完成",
+      "counts": {
+        "CREATE": 0,
+        "UPDATE": 0,
+        "REUSE": 105,
+        "KEEP_TARGET": 7,
+        "SKIP": 0
+      },
+      "uiReportsProjectContentUnchanged": true,
+      "screenshotScope": "completion receipt"
+    }
+  ]
+}

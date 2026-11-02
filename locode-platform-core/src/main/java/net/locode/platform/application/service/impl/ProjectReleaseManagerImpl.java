@@ -57,8 +57,7 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
             throw error("invalid_command");
         ApplicationInfo before = app(appId, user);
         JSONObject configuration = config(before);
-        if (!configuration.getBooleanValue("enabled")) throw error("remote_required");
-        String tag = configuration.getString("tagPrefix") + label;
+        String tag = GitConfigValidator.TAG_PREFIX + label;
         if (tag.length() > 240 || !Repository.isValidRefName("refs/tags/" + tag)) throw error("tag_invalid");
         if (versionDao.findByLabel(before.getTopUnit(), before.getApplicationId(), label) != null) throw error("label_conflict");
         ProjectArchivePackage archive = snapshotManager.capture(before.getApplicationId(), new ProjectSnapshotRequest(
@@ -68,8 +67,9 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
         if (!Objects.equals(before.getProjectRevision(), current.getProjectRevision()) || !Objects.equals(before.getGeneration(), current.getGeneration())
                 || !Objects.equals(before.getGitConfigRevision(), current.getGitConfigRevision())
                 || !current.getProjectRevision().toString().equals(archive.manifest().getString("captureRevision"))) throw error("stale_plan");
-        String branch = configuration.getString("releaseBranch");
-        JSONObject local = gitRepoManager.getRepositoryStatus(current, branch), remote = gitRepoManager.getRemoteStatus(current);
+        String branch = GitConfigValidator.RELEASE_BRANCH;
+        JSONObject local = gitRepoManager.getRepositoryStatus(current, branch);
+        JSONObject remote = configuration.getBooleanValue("enabled") ? gitRepoManager.getRemoteStatus(current) : new JSONObject();
         if (gitRepoManager.readTag(current, tag) != null) throw error("tag_conflict");
         JSONObject publicConfig = copy(configuration); publicConfig.remove("tokenCiphertext"); publicConfig.remove("encryptionVersion");
         JSONObject facts = JSONObject.of("planId", UuidOpt.getUuidAsString22(), "applicationId", current.getApplicationId(), "topUnit", current.getTopUnit(),
@@ -110,6 +110,7 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
             ApplicationInfo locked = app(appId, user); assertFrozen(locked, plan.facts(), true);
             if (!Objects.equals(gitRepoManager.getRepositoryStatus(locked, plan.facts().getString("branch")).get("head"), plan.facts().get("expectedHead"))) throw error("stale_plan");
             JSONObject frozen = copy(plan.facts()); frozen.put("versionId", UuidOpt.getUuidAsString22());
+            frozen.put("tracking", JSONObject.of("kind", "release", "command", copy(command)));
             OperationBeginResult begin = transaction().execute(status -> {
                 ApplicationInfo actual = applicationInfoDao.getApplicationForUpdate(appId); assertFrozen(actual, frozen, true);
                 OperationBeginResult created = operationManager.beginInTransaction(appId, ApplicationVersionOperation.Type.RELEASE,
@@ -126,7 +127,7 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
     public JSONObject retry(String appId, String id, UserInfo user) throws Exception {
         ApplicationVersionOperation original = operationManager.getInternal(appId, id, user);
         if (original.getType() != ApplicationVersionOperation.Type.RELEASE) throw error("operation_type");
-        if (original.getState() == ApplicationVersionOperation.State.SUCCEEDED) return operationManager.getOperation(appId, id, user);
+        if (Set.of(ApplicationVersionOperation.State.SUCCEEDED, ApplicationVersionOperation.State.ABANDONED).contains(original.getState())) return operationManager.getOperation(appId, id, user);
         if (original.getState() == ApplicationVersionOperation.State.RUNNING || original.getPhase() == ApplicationVersionOperation.Phase.PREPARED) throw error("review_required");
         ApplicationInfo current = app(appId, user); assertFrozen(current, original.getFrozenInputJson(), false);
         return gitRepoManager.withRepositoryLock(current, () -> {
@@ -166,38 +167,43 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
                 JSONObject tag = gitRepoManager.createAnnotatedTag(current, frozen.getString("tagName"), commit, operation.getOperationId(), frozen.getString("note"));
                 operation = operationManager.recordPhase(appId, operation.getOperationId(), operation.getPhase(), ApplicationVersionOperation.Phase.TAG_CREATED,
                         JSONObject.of("tagName", tag.getString("tagName"), "tagObjectId", tag.getString("tagObjectId")), null, null, null, user);
-                updateVersion(operation, "SYNC_PENDING"); uncertain = false;
+                updateVersion(operation, remoteEnabled(frozen) ? "SYNC_PENDING" : "PREPARING"); uncertain = false;
             }
             verifyTag(current, operation);
-            if (operation.getPhase() == ApplicationVersionOperation.Phase.TAG_CREATED) {
+            boolean remoteEnabled = remoteEnabled(frozen);
+            if (remoteEnabled && operation.getPhase() == ApplicationVersionOperation.Phase.TAG_CREATED) {
                 assertFrozen(app(appId, user), frozen, false); uncertain = true;
                 gitRepoManager.pushBranch(current, frozen.getString("branch"), commit, frozen.getString("expectedRemoteHead"));
                 operation = operationManager.recordPhase(appId, operation.getOperationId(), operation.getPhase(), ApplicationVersionOperation.Phase.BRANCH_PUSHED,
                         JSONObject.of("remoteCommitId", commit), null, null, null, user); uncertain = false;
             }
-            if (operation.getPhase() == ApplicationVersionOperation.Phase.BRANCH_PUSHED) {
+            if (remoteEnabled && operation.getPhase() == ApplicationVersionOperation.Phase.BRANCH_PUSHED) {
                 assertFrozen(app(appId, user), frozen, false); uncertain = true;
                 gitRepoManager.pushTag(current, frozen.getString("tagName"), operation.getCheckpointJson().getString("tagObjectId"), commit);
                 operation = operationManager.recordPhase(appId, operation.getOperationId(), operation.getPhase(), ApplicationVersionOperation.Phase.TAG_PUSHED,
                         null, null, null, null, user); uncertain = false;
             }
-            if (operation.getPhase() == ApplicationVersionOperation.Phase.TAG_PUSHED) {
+            if (remoteEnabled && operation.getPhase() == ApplicationVersionOperation.Phase.TAG_PUSHED) {
                 assertFrozen(app(appId, user), frozen, false); uncertain = true;
                 if (!commit.equals(gitRepoManager.getRemoteStatus(current).getString("releaseHead"))) throw error("remote_not_verified");
                 verifyRemoteTag(current, operation);
                 operation = operationManager.recordPhase(appId, operation.getOperationId(), operation.getPhase(), ApplicationVersionOperation.Phase.REMOTE_VERIFIED,
                         JSONObject.of("remoteVerified", true), null, null, null, user); uncertain = false;
             }
-            verifyRemoteTag(current, operation);
+            ApplicationVersionOperation.Phase completedPhase = remoteEnabled ? ApplicationVersionOperation.Phase.REMOTE_VERIFIED
+                    : ApplicationVersionOperation.Phase.TAG_CREATED;
+            if (operation.getPhase() != completedPhase) throw error("review_required");
+            if (remoteEnabled) verifyRemoteTag(current, operation);
             ApplicationVersionOperation finalOperation = operation;
             transaction().executeWithoutResult(status -> {
                 ApplicationInfo actual = applicationInfoDao.getApplicationForUpdate(appId); assertFrozen(actual, finalOperation.getFrozenInputJson(), false);
                 ApplicationVersion version = versionForOperation(finalOperation, true); applyEvidence(version, finalOperation);
                 String expected = version.getReleaseState(); version.setReleaseState("RELEASED"); version.setReleaseTime(new Date());
                 if (versionDao.compareAndSet(version, expected) != 1) throw error("version_conflict");
-                operationManager.markSucceededInTransaction(appId, finalOperation.getOperationId(), ApplicationVersionOperation.Phase.REMOTE_VERIFIED,
+                operationManager.markSucceededInTransaction(appId, finalOperation.getOperationId(), completedPhase,
                         JSONObject.of("versionId", version.getAppVersionId(), "commitId", version.getGitCommitId(), "tagName", version.getTagName(),
-                                "tagObjectId", version.getTagObjectId(), "contentDigest", version.getContentDigest(), "remoteVerified", true,
+                                "tagObjectId", version.getTagObjectId(), "contentDigest", version.getContentDigest(), "remoteVerified", remoteEnabled,
+                                "syncStatus", remoteEnabled ? "REMOTE_VERIFIED" : "LOCAL_ONLY",
                                 "noChange", finalOperation.getCheckpointJson().getBooleanValue("noChange")), user);
             });
         } catch (Exception failure) {
@@ -247,7 +253,9 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
 
     private void verifyCommit(ApplicationInfo app, ApplicationVersionOperation operation, ProjectArchivePackage archive) throws Exception {
         String commit = operation.getCheckpointJson().getString("commitId");
-        if (commit == null || operation.getPhase() != ApplicationVersionOperation.Phase.REMOTE_VERIFIED
+        boolean gitComplete = operation.getPhase() == ApplicationVersionOperation.Phase.REMOTE_VERIFIED
+                || !remoteEnabled(operation.getFrozenInputJson()) && operation.getPhase() == ApplicationVersionOperation.Phase.TAG_CREATED;
+        if (commit == null || !gitComplete
                 && !commit.equals(gitRepoManager.getRepositoryStatus(app, operation.getFrozenInputJson().getString("branch")).getString("head"))
                 || !archive.manifest().getString("contentDigest").equals(readArchive(app, commit).manifest().getString("contentDigest"))) throw error("review_required");
     }
@@ -285,6 +293,13 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
         ApplicationInfo historical = new ApplicationInfo(); historical.setApplicationId(current.getApplicationId()); historical.setTopUnit(current.getTopUnit());
         historical.setProjectIdentity(current.getProjectIdentity()); historical.setGitConfig(copy(operation.getFrozenInputJson().getJSONObject("repository")));
         if (!version.getRepositoryKey().equals(gitRepoManager.repositoryKey(historical))) throw error("version_conflict");
+        // Local objects are always authoritative. Only a missing historical object may use the
+        // current credential, and only while it still belongs to that exact frozen remote.
+        JSONObject currentConfig = config(current);
+        if (currentConfig.getBooleanValue("enabled") && version.getRepositoryKey().equals(gitRepoManager.repositoryKey(current))) {
+            for (String field : List.of("tokenCiphertext", "encryptionVersion"))
+                if (currentConfig.get(field) != null) historical.getGitConfig().put(field, currentConfig.get(field));
+        }
         return gitRepoManager.withRepositoryLock(historical, () -> {
             verifyTag(historical, operation); ProjectArchivePackage archive = readArchive(historical, version.getGitCommitId());
             if (!version.getContentDigest().equals(archive.manifest().getString("contentDigest"))) throw error("version_conflict"); return archive;
@@ -299,6 +314,10 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
         return JSONObject.of("versionId", version.getAppVersionId(), "versionLabel", version.getVersionLabel(), "state", version.getReleaseState(),
                 "contentDigest", version.getContentDigest(), "commitId", version.getGitCommitId(), "tagName", version.getTagName(), "tagObjectId", version.getTagObjectId(),
                 "operationId", version.getOperationId(), "note", version.getNoteInfo(), "createdAt", version.getCreateTime(), "createdBy", version.getCreator(), "releasedAt", version.getReleaseTime());
+    }
+    private static boolean remoteEnabled(JSONObject facts) {
+        JSONObject repository = facts.getJSONObject("repository");
+        return repository != null && repository.getBooleanValue("enabled");
     }
     private ProjectArchivePackage readArchive(ApplicationInfo app, String commit) throws Exception {
         ProjectArchivePackage archive = ProjectArchiveIO.readTree(gitRepoManager.readCommit(app, commit)); assertArchive(app, archive); return archive;

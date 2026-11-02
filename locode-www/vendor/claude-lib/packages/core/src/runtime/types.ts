@@ -81,13 +81,9 @@ export interface SubagentRuntimeOptions {
   delegationMode?: 'explicit' | 'assist' | 'auto';
   maxConcurrent?: number;
   maxQueued?: number;
-  maxTotalPerRoot?: number;
-  maxDepth?: number;
   maxRunMs?: number;
   defaultAccess?: SubagentAccess;
-  roleModels?: Partial<
-    Record<'explore' | 'review' | 'test' | 'writer' | 'plan' | 'general-purpose', string>
-  >;
+  roleModels?: Partial<Record<'analyze' | 'implement' | 'verify', string>>;
   availableModels?: string[];
 }
 

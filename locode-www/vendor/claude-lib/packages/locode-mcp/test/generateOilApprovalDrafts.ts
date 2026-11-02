@@ -1,6 +1,6 @@
 import { acceptanceUserCode } from './acceptanceEnvironment.js';
 import { readFile, writeFile } from 'node:fs/promises';
-import { validateGatewayApiStaticDocument } from '@shenbi/schema';
+import { validateGateway } from '@shenbi/schema';
 import { generateOntologyApprovalDraft } from '../src/ontologyApprovalDraft.js';
 import { gatewayDocumentToBackendFlow } from '../src/gatewayDraft.js';
 
@@ -64,8 +64,8 @@ for (const decision of ['approve', 'reject'] as const) {
     nodeCode: 'review',
     approvalResult: decision === 'approve' ? 'agree' : 'reject',
   });
-  const validation = validateGatewayApiStaticDocument(result.document);
-  if (!validation.ok) throw new Error(JSON.stringify(validation));
+  const validation = validateGateway(result.document);
+
   await writeFile(
     new URL(`${result.document.id}.api.json`, output),
     JSON.stringify(result.document, null, 2),

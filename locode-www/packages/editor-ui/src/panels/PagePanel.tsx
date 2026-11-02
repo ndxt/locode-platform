@@ -45,7 +45,6 @@ import {
 } from '@shenbi/schema';
 import { usePageDebugStore } from '../store/pageDebugStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
-import { getPresentedFileProjection } from '../diagnostics/diagnostic-presentation';
 import { createContextSchemaForKind, getContextSchemaSummary } from '../context-schema-editor';
 import { mergePageContextValueSchemaWithDefaultValue } from './page-context-schema-merge';
 import { analyzePageContextReferences } from './context-reference-count';
@@ -314,9 +313,9 @@ export function PagePanel({
     if (!diagnosticFileId) {
       return undefined;
     }
-    return getPresentedFileProjection(diagnosticFileId, 'page');
+    return useDiagnosticStore.getState().getFileProjection(diagnosticFileId);
   }, [diagnosticFileId, diagnosticFiles]);
-  const methodErrorCount = diagnosticProjection?.methodErrorCount ?? {};
+  const methodIssueCount = diagnosticProjection?.methodIssueCount ?? {};
   const contextReferenceReport = useMemo(
     () => (schema ? analyzePageContextReferences(schema) : undefined),
     [schema],
@@ -672,7 +671,7 @@ export function PagePanel({
                     isFunction={true}
                     type={formatActionCount(def.body?.length ?? 0)}
                     value={formatMethodIo(def)}
-                    errorCount={methodErrorCount[name] ?? 0}
+                    issueCount={methodIssueCount[name] ?? 0}
                     onClick={() => handleOpenOverlay('method', name)}
                     onDelete={onPatchSchema ? () => handleDeleteMethod(name) : undefined}
                     refCount={contextReferenceReport?.counts.method[name] ?? 0}
@@ -853,9 +852,9 @@ export function PagePanel({
                 selectedId={activeMethodId}
                 onClose={handleCloseOverlay}
                 diagnostics={{
-                  methodErrorCount: diagnosticProjection?.methodErrorCount,
-                  actionErrorCount: diagnosticProjection?.actionErrorCount,
-                  fieldErrorCount: diagnosticProjection?.fieldErrorCount,
+                  methodIssueCount: diagnosticProjection?.methodIssueCount,
+                  actionIssueCount: diagnosticProjection?.actionIssueCount,
+                  fieldIssueCount: diagnosticProjection?.fieldIssueCount,
                   fieldFirstMessage: diagnosticProjection?.fieldFirstMessage,
                   firstActionPathByMethod: diagnosticProjection?.firstActionPathByMethod,
                 }}
@@ -1544,7 +1543,7 @@ function DataItem({
   name,
   type,
   value,
-  errorCount = 0,
+  issueCount = 0,
   isFunction = false,
   refCount,
   onClick,
@@ -1553,7 +1552,7 @@ function DataItem({
   name: string;
   type: string;
   value: string;
-  errorCount?: number | undefined;
+  issueCount?: number | undefined;
   isFunction?: boolean | undefined;
   refCount?: number | undefined;
   onClick?: (() => void) | undefined;
@@ -1562,7 +1561,7 @@ function DataItem({
   useCurrentLocale();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const showValue = value && value !== '—';
-  const hasError = errorCount > 0;
+  const hasIssue = issueCount > 0;
   const refCountValue = refCount ?? 0;
   const showRefCount = typeof refCount === 'number';
   const refCountLabel = refCountValue > 99 ? '99+' : String(refCountValue);
@@ -1572,7 +1571,7 @@ function DataItem({
       : i18n.t('contextUi.variables.references', { ns: 'editorUi', count: refCountValue });
   return (
     <div
-      className={`group relative flex min-h-[28px] flex-col rounded-md border border-transparent px-2 py-1.5 text-[11px] text-text-secondary transition-colors ${onClick ? 'cursor-pointer hover:border-primary/30 hover:bg-primary/5' : 'hover:border-border-ide/30 hover:bg-text-primary/5'} ${hasError ? 'border-red-500/50 bg-red-500/5' : ''}`}
+      className={`group relative flex min-h-[28px] flex-col rounded-md border border-transparent px-2 py-1.5 text-[11px] text-text-secondary transition-colors ${onClick ? 'cursor-pointer hover:border-primary/30 hover:bg-primary/5' : 'hover:border-border-ide/30 hover:bg-text-primary/5'} ${hasIssue ? 'border-red-500/50 bg-red-500/5' : ''}`}
       onClick={confirmingDelete ? undefined : onClick}
     >
       <div
@@ -1580,15 +1579,15 @@ function DataItem({
       >
         <div className="flex items-center gap-2 overflow-hidden flex-1">
           <span
-            className={`text-[12px] font-mono font-medium ${hasError ? 'text-red-500' : isFunction ? 'text-yellow-600 dark:text-yellow-400' : 'text-primary'} truncate`}
+            className={`text-[12px] font-mono font-medium ${hasIssue ? 'text-red-500' : isFunction ? 'text-yellow-600 dark:text-yellow-400' : 'text-primary'} truncate`}
             title={name}
           >
             {name}
           </span>
           <span className="text-[10px] text-text-secondary/60 shrink-0">{type}</span>
-          {hasError ? (
+          {hasIssue ? (
             <span className="inline-flex h-[14px] min-w-[14px] items-center justify-center rounded-full border border-red-500/40 bg-red-500/20 px-1 text-[10px] text-red-500">
-              {errorCount > 99 ? '99+' : errorCount}
+              {issueCount > 99 ? '99+' : issueCount}
             </span>
           ) : null}
           {showRefCount ? (

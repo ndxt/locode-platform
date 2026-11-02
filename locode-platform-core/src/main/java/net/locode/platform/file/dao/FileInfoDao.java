@@ -63,7 +63,7 @@ public class FileInfoDao extends BaseDaoImpl<FileInfo, String> {
                         "libraryId", libraryId,
                         "folderId", folderId,
                         "fileName", fileName,
-                        GeneralJsonObjectDao.SELF_ORDER_BY, "create_time desc"
+                        GeneralJsonObjectDao.SELF_ORDER_BY, "create_time desc, file_id asc"
                 )
         );
         if(fileInfoLis!=null && !fileInfoLis.isEmpty()){

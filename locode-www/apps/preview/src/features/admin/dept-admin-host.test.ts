@@ -6,14 +6,14 @@ import {
 } from './dept-admin-host';
 
 describe('dept-admin-host', () => {
-  it('flattens scoped unit user filters and pagination', async () => {
+  it('filters the full organization membership response by name', async () => {
     const pageModule = getAdminPageModule('admin.dept.unit');
     expect(pageModule).toBeDefined();
 
-    const executeCommand = vi.fn(async () => ({
-      objList: [{ userUnitId: 'rel-1', userCode: 'u-1', userName: '张三' }],
-      pageDesc: { totalRows: 1 },
-    }));
+    const executeCommand = vi.fn(async () => [
+      { userUnitId: 'rel-1', userCode: 'u-1', userName: '张三' },
+      { userUnitId: 'rel-2', userCode: 'u-2', userName: '李四' },
+    ]);
     const adapter = createLocodeDeptUnitAdminHostAdapter({ executeCommand });
     const runtimeContext = {
       topUnit: 'tenant-a',
@@ -33,7 +33,7 @@ describe('dept-admin-host', () => {
           scope: 'unitUsers',
           record: { unitCode: 'UNIT_A' },
           query: { userName: '张' },
-          page: { pageNo: 2, pageSize: 10 },
+          page: { pageNo: 1, pageSize: 10 },
         },
       },
       runtimeContext,
@@ -42,9 +42,6 @@ describe('dept-admin-host', () => {
     expect(executeCommand).toHaveBeenCalledWith(LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.listUnitUsers, {
       topUnit: 'tenant-a',
       unitCode: 'UNIT_A',
-      '(like)userName_lk': '张',
-      pageNo: 2,
-      pageSize: 10,
     });
     expect(result).toMatchObject({
       ok: true,

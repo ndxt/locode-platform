@@ -20,7 +20,7 @@ Source: `packages/schema/contracts/gateway`
 - `flowOptTag`: string; expression; default==; setter=expression - 业务标签，用于查询，非必填
 - `flowOptName`: string; expression; default==; setter=expression - 业务名称，用于显示在待办列表中，非必填
 - `unitCode`: string; expression; default==; setter=expression - 业务所属机构、单位，非必填
-- `userCode`: string; required; expression; default==; setter=expression - 创建人员，必填
+- `userCode`: string; required; expression; default==; setter=expression - 本次提交的实际办理人员，必填；取自合法办理上下文，不是固定的流程创建人
 - `grantorUser`: string; expression; default==; setter=expression - 授权用户 userCode，非必填
 - `variables`: object; default={}; setter=mapTable, valueKinds=constant|template - 流程变量
 - `globalVariables`: object; default={}; setter=mapTable, valueKinds=constant|template - 流程全局变量
@@ -39,8 +39,8 @@ Source: `packages/schema/contracts/gateway`
 
 ### Inputs
 
-- `flowId`: 流程 ID; string
+- `input`: 执行输入; any - 确定执行先后；nodeInstId 等业务参数从 config 读取
 
 ### Outputs
 
-- `result`: 结果; object
+- `nextNodeInstIds`: 下一节点实例 ID 列表; array - 正常提交的数据集直接为下一节点实例 ID 的 List<String>；端口不增加包装字段

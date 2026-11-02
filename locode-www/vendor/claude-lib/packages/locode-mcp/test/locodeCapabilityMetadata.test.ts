@@ -89,8 +89,8 @@ test('publication preview includes workflow and never classifies malformed confi
   assert.equal(metadata.effects.external, 'write');
   assert.equal(metadata.effects.observationMode, 'input-dependent');
   const effects = locodeToolEffects(LOCODE_ARTIFACT_PUBLISH_TOOL_NAME);
-  for (const fileType of ['api', 'page', 'mobile', 'flow']) {
-    const input = { fileId: 'saved-id', fileType };
+  for (const docType of ['api', 'page', 'mobile', 'flow']) {
+    const input = { fileId: 'saved-id', docType };
     assert.equal(effects.observationOnly!(input), true);
     assert.equal(effects.observationOnly!({ ...input, confirmPublish: false }), true);
     assert.equal(effects.observationOnly!({ ...input, confirmPublish: true }), false);
@@ -100,8 +100,8 @@ test('publication preview includes workflow and never classifies malformed confi
     null,
     [],
     {},
-    { fileId: ' ', fileType: 'flow' },
-    { fileId: 'x', fileType: 'react-page' },
+    { fileId: ' ', docType: 'flow' },
+    { fileId: 'x', docType: 'react-page' },
   ])
     assert.equal(effects.observationOnly!(input), false);
 });
@@ -193,13 +193,13 @@ test('actual MCP discovery and embedded tool pool share identities/effects while
     assert.ok(embeddedStage.inputSchema.properties?.paths);
     const publication = embedded.find((t) => t.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME)!;
     assert.equal(
-      publication.effects?.observationOnly?.({ fileId: 'flow1', fileType: 'flow' }),
+      publication.effects?.observationOnly?.({ fileId: 'flow1', docType: 'flow' }),
       true,
     );
     assert.equal(
       publication.effects?.observationOnly?.({
         fileId: 'flow1',
-        fileType: 'flow',
+        docType: 'flow',
         confirmPublish: true,
       }),
       false,

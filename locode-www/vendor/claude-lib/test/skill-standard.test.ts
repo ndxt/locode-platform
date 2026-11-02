@@ -529,7 +529,7 @@ describe('standard Skill support', () => {
       );
       let childTurns = 0;
       const model = new ScriptedModel(async (request) => {
-        if (request.metadata?.agentType === 'general-purpose') {
+        if (request.metadata?.agentType === 'analyze') {
           childTurns += 1;
           if (childTurns === 1) {
             expect(request.tools.map((tool) => tool.name)).not.toContain('Write');
@@ -553,7 +553,7 @@ describe('standard Skill support', () => {
         }
         return streamEvents(
           modelToolCall('delegate_read_child', 'Agent', {
-            subagent_type: 'general-purpose',
+            subagent_type: 'analyze',
             description: 'verify Skill permissions',
             prompt: 'Load the write-heavy Skill, but do not modify files.',
             access: 'read',

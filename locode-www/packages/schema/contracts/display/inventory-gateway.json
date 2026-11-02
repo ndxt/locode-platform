@@ -126,7 +126,6 @@
     "gateway/Gateway.UserRoleM#props/name/description",
     "gateway/Gateway.UserUnitM#props/name/description",
     "gateway/Gateway.UserRoleQ#props/name/description",
-    "gateway/Gateway.BasicDataMigration#props/name/description",
     "gateway/Gateway.UserUnitQ#props/name/description",
     "gateway/Gateway.Dictionary#props/name/description",
     "gateway/Gateway.Notice#props/name/description",
@@ -227,7 +226,6 @@
     "gateway/Gateway.UserRoleM#props/description/description",
     "gateway/Gateway.UserUnitM#props/description/description",
     "gateway/Gateway.UserRoleQ#props/description/description",
-    "gateway/Gateway.BasicDataMigration#props/description/description",
     "gateway/Gateway.UserUnitQ#props/description/description",
     "gateway/Gateway.Dictionary#props/description/description",
     "gateway/Gateway.Notice#props/description/description",
@@ -328,7 +326,6 @@
     "gateway/Gateway.UserRoleM#props/exceptionAsError/description",
     "gateway/Gateway.UserUnitM#props/exceptionAsError/description",
     "gateway/Gateway.UserRoleQ#props/exceptionAsError/description",
-    "gateway/Gateway.BasicDataMigration#props/exceptionAsError/description",
     "gateway/Gateway.UserUnitQ#props/exceptionAsError/description",
     "gateway/Gateway.Dictionary#props/exceptionAsError/description",
     "gateway/Gateway.Notice#props/exceptionAsError/description",
@@ -429,7 +426,6 @@
     "gateway/Gateway.UserRoleM#props/logLevel/description",
     "gateway/Gateway.UserUnitM#props/logLevel/description",
     "gateway/Gateway.UserRoleQ#props/logLevel/description",
-    "gateway/Gateway.BasicDataMigration#props/logLevel/description",
     "gateway/Gateway.UserUnitQ#props/logLevel/description",
     "gateway/Gateway.Dictionary#props/logLevel/description",
     "gateway/Gateway.Notice#props/logLevel/description",
@@ -529,7 +525,6 @@
     "gateway/Gateway.UserRoleM#props/retryCount/description",
     "gateway/Gateway.UserUnitM#props/retryCount/description",
     "gateway/Gateway.UserRoleQ#props/retryCount/description",
-    "gateway/Gateway.BasicDataMigration#props/retryCount/description",
     "gateway/Gateway.UserUnitQ#props/retryCount/description",
     "gateway/Gateway.Dictionary#props/retryCount/description",
     "gateway/Gateway.Notice#props/retryCount/description",
@@ -630,7 +625,6 @@
     "gateway/Gateway.UserRoleM#props/retryInterval/description",
     "gateway/Gateway.UserUnitM#props/retryInterval/description",
     "gateway/Gateway.UserRoleQ#props/retryInterval/description",
-    "gateway/Gateway.BasicDataMigration#props/retryInterval/description",
     "gateway/Gateway.UserUnitQ#props/retryInterval/description",
     "gateway/Gateway.Dictionary#props/retryInterval/description",
     "gateway/Gateway.Notice#props/retryInterval/description",
@@ -731,7 +725,6 @@
     "gateway/Gateway.UserRoleM#props/retryBackoff/description",
     "gateway/Gateway.UserUnitM#props/retryBackoff/description",
     "gateway/Gateway.UserRoleQ#props/retryBackoff/description",
-    "gateway/Gateway.BasicDataMigration#props/retryBackoff/description",
     "gateway/Gateway.UserUnitQ#props/retryBackoff/description",
     "gateway/Gateway.Dictionary#props/retryBackoff/description",
     "gateway/Gateway.Notice#props/retryBackoff/description",
@@ -774,9 +767,6 @@
   "返回值": [
     "gateway/Gateway.End#ports/inputs/result/label"
   ],
-  "执行 SQL 查询语句": [
-    "gateway/Gateway.SqlQuery#description"
-  ],
   "数据库ID, 必填": [
     "gateway/Gateway.SqlQuery#props/databaseId/description"
   ],
@@ -785,9 +775,6 @@
   ],
   "是否将 HTTP 请求参数整体追加到 SQL 参数 Map，默认false；建议显式配置 queryParams": [
     "gateway/Gateway.SqlQuery#props/isAppendRequestParams/description"
-  ],
-  "SQL 查询参数 Map。key 包含条件/片段源参数和直接绑定参数，例如 userName/status/pageNo/pageSize；value/template 可从 __request_params 映射。预处理别名 userNameLike 由翻译生成，不再配置同名值，避免最终合并冲突。仅配置别名会使读取源 key 的条件失效。分页 SQL 当前需显式提供 pageNo/pageSize。": [
-    "gateway/Gateway.SqlQuery#props/queryParams/description"
   ],
   "参数名": [
     "gateway/Gateway.SqlQuery#props/queryParams/setter/keyLabel",
@@ -827,12 +814,6 @@
   ],
   "是否按分页查询，默认false": [
     "gateway/Gateway.SqlQuery#props/isPaging/description"
-  ],
-  "页码，默认1；当前 SQL query 后台分页读取最终参数 Map，生成配置时也要写 queryParams.pageNo": [
-    "gateway/Gateway.SqlQuery#props/pageNo/description"
-  ],
-  "每页数量，默认20；当前 SQL query 后台分页读取最终参数 Map，生成配置时也要写 queryParams.pageSize": [
-    "gateway/Gateway.SqlQuery#props/pageSize/description"
   ],
   "是否返回分页数据，仅分页查询时有效，默认false": [
     "gateway/Gateway.SqlQuery#props/isReturnPageInfo/description"
@@ -914,15 +895,6 @@
     "gateway/Gateway.Notice#props/subject/setter/placeholder",
     "gateway/Gateway.Notice#props/content/setter/placeholder",
     "gateway/Gateway.Notice#props/optTag/setter/placeholder"
-  ],
-  "range 起始值，默认0": [
-    "gateway/Gateway.LoopStart#props/rangeBegin/description"
-  ],
-  "range 结束值（不包含），默认0": [
-    "gateway/Gateway.LoopStart#props/rangeEnd/description"
-  ],
-  "range 步长，默认1": [
-    "gateway/Gateway.LoopStart#props/rangeStep/description"
   ],
   "traverseTree 遍历方式：depthFirst|breadthFirst，默认depthFirst": [
     "gateway/Gateway.LoopStart#props/traverseType/description"
@@ -1448,9 +1420,6 @@
   "将指定的数据写入到关系型数据库的特定表中": [
     "gateway/Gateway.SqlWrite#description"
   ],
-  "数据库中的字段": [
-    "gateway/Gateway.SqlWrite#props/fieldMap/setter/keyLabel"
-  ],
   "整体提交时的 JDBC batch 大小，默认 1000，范围 1-10000": [
     "gateway/Gateway.SqlWrite#props/batchSize/description"
   ],
@@ -1656,12 +1625,6 @@
   ],
   "子 API 的 ID": [
     "gateway/Gateway.CallModule#props/optApiId/description"
-  ],
-  "传给子 API 的请求参数对象": [
-    "gateway/Gateway.CallModule#props/requestParams/description"
-  ],
-  "调用参数": [
-    "gateway/Gateway.CallModule#ports/inputs/params/label"
   ],
   "返回结果": [
     "gateway/Gateway.CallModule#ports/outputs/result/label"
@@ -2763,8 +2726,7 @@
     "gateway/Gateway.SubmitFlow#props/unitCode/description"
   ],
   "创建人员，必填": [
-    "gateway/Gateway.CreateFlow#props/userCode/description",
-    "gateway/Gateway.SubmitFlow#props/userCode/description"
+    "gateway/Gateway.CreateFlow#props/userCode/description"
   ],
   "流程变量": [
     "gateway/Gateway.CreateFlow#props/variables/description",
@@ -2857,7 +2819,6 @@
     "gateway/Gateway.SubmitFlow#props/grantorUser/description"
   ],
   "流程 ID": [
-    "gateway/Gateway.SubmitFlow#ports/inputs/flowId/label",
     "gateway/Gateway.FlowRuntime#ports/inputs/flowId/label",
     "gateway/Gateway.FlowStatus#ports/inputs/flowId/label",
     "gateway/Gateway.FlowDispatch#ports/inputs/flowId/label"
@@ -3242,9 +3203,6 @@
   "降序": [
     "gateway/Gateway.FlowQuery#props/sortOrder/enum/string:\"desc\"/label"
   ],
-  "查询条件": [
-    "gateway/Gateway.FlowQuery#ports/inputs/params/label"
-  ],
   "按业务、时间、节点、状态、应用和部门统计当前租户的流程或节点数量": [
     "gateway/Gateway.FlowStats#description"
   ],
@@ -3298,12 +3256,6 @@
   ],
   "时间段（lastUpdateNode 可选，如 30m / 1h / 2d12h，默认 30m）": [
     "gateway/Gateway.FlowView#props/timeSpan/description"
-  ],
-  "流程实例 ID": [
-    "gateway/Gateway.FlowView#ports/inputs/flowId/label"
-  ],
-  "流程视图": [
-    "gateway/Gateway.FlowView#ports/outputs/view/label"
   ],
   "按单位筛选": [
     "gateway/Gateway.UnitFilter#description"
@@ -3471,90 +3423,6 @@
   ],
   "角色列表": [
     "gateway/Gateway.UserRoleQ#ports/outputs/roles/label"
-  ],
-  "按对象、目录及筛选范围预览和异步迁移，自动补齐前置；scope + planDigest 绑定预检，展示预测与实际快照；rulesPreview/rulesSave 支持 presets + decisions，返回目录/明细模拟统计及数据版本绑定 receipt，保存后统一预检；pause/resume/stop 使用 runId + controlVersion + commandId；configure: rootPlacements[源根]={mode:ROOT} 表示无父机构迁入，{mode:PARENT,parentUnit:目标编码} 表示迁入已有机构下；roots 为原有显式绑定，preserveRootAttributes=true 保留绑定目标资料；仅目标租户管理员可用": [
-    "gateway/Gateway.BasicDataMigration#description"
-  ],
-  "迁移操作": [
-    "gateway/Gateway.BasicDataMigration#props/action/description"
-  ],
-  "迁移总览": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"overview\"/label"
-  ],
-  "配置机构迁入位置与对应关系": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"configure\"/label"
-  ],
-  "发起只读比对": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"compare\"/label"
-  ],
-  "读取差异列表": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"differences\"/label"
-  ],
-  "读取逐字段详情": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"detail\"/label"
-  ],
-  "保存匹配与冲突决议": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"decide\"/label"
-  ],
-  "预览同步范围": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"preview\"/label"
-  ],
-  "启动同步任务": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"synchronize\"/label"
-  ],
-  "同步记录": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"runs\"/label"
-  ],
-  "任务进度": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"run\"/label"
-  ],
-  "安全暂停任务": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"pause\"/label"
-  ],
-  "校验后继续任务": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"resume\"/label"
-  ],
-  "停止并保留已提交数据": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"stop\"/label"
-  ],
-  "逐项结果": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"results\"/label"
-  ],
-  "重新比对后重试": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"retry\"/label"
-  ],
-  "对象与目录汇总": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"workspace\"/label"
-  ],
-  "迁移前后效果": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"effects\"/label"
-  ],
-  "预览多个问题组规则": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"rulesPreview\"/label"
-  ],
-  "保存多个问题组规则": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"rulesSave\"/label"
-  ],
-  "迁移问题分组": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"groups\"/label"
-  ],
-  "预览整组决议": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"groupPreview\"/label"
-  ],
-  "保存整组决议": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"groupDecide\"/label"
-  ],
-  "导出迁移报告": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"report\"/label"
-  ],
-  "迁移SQL定义（禁止直接执行）": [
-    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"script-definition\"/label"
-  ],
-  "迁移请求对象；应用、租户与来源由服务端确定": [
-    "gateway/Gateway.BasicDataMigration#props/input/description"
-  ],
-  "迁移结果": [
-    "gateway/Gateway.BasicDataMigration#ports/outputs/result/label"
   ],
   "查询用户单位": [
     "gateway/Gateway.UserUnitQ#description"

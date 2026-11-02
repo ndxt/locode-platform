@@ -23,7 +23,7 @@ function Harness({
 }) {
   const { context, dispatch } = useCanvasDocumentContext({
     fileId: 'file',
-    fileType: 'ontology',
+    docType: 'ontology',
     onDirtyChange,
     onUndoRedoStateChange,
   });
@@ -34,7 +34,15 @@ function Harness({
         document={context}
         readOnlyReason={busy ? '正在核对后台草稿' : undefined}
       />
-      <button onClick={() => void dispatch.save()}>保存</button>
+      <button
+        onClick={async () => {
+          await dispatch.save();
+          const persisted = context.getDocument!()!;
+          dispatch.notifySaved(persisted, persisted);
+        }}
+      >
+        保存
+      </button>
     </>
   );
 }
@@ -83,7 +91,7 @@ describe('useCanvasDocumentContext dirty dispatch', () => {
     expect(onDirtyChange).toHaveBeenCalledTimes(1);
 
     // Host saves (persistFileTab acknowledges on its side) and then notifies
-    // the renderer, whose dispatch.save() flushes and clears the mirror.
+    // the renderer with the actual persisted body to clear the mirror.
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '保存' }));
     });
@@ -151,13 +159,45 @@ describe('useCanvasDocumentContext dirty dispatch', () => {
 });
 
 describe('useCanvasDocumentContext document isolation', () => {
+  it('keeps newer working edits dirty when an earlier save is acknowledged', async () => {
+    const onDirtyChange = vi.fn();
+    const onSchemaChange = vi.fn();
+    const hook = renderHook(() =>
+      useCanvasDocumentContext({
+        fileId: 'file',
+        docType: 'ontology',
+        onDirtyChange,
+        onSchemaChange,
+        onUndoRedoStateChange: () => {},
+      }),
+    );
+    act(() => {
+      hook.result.current.context.replaceDocument?.({ name: 'submitted' });
+      hook.result.current.context.markDirty(true);
+    });
+    await act(() => hook.result.current.dispatch.save());
+    expect(hook.result.current.provider.getState().isDirty).toBe(true);
+    act(() => {
+      hook.result.current.context.replaceDocument?.({ name: 'newer' });
+      hook.result.current.dispatch.notifySaved({ name: 'submitted' }, { name: 'newer' });
+    });
+    expect(hook.result.current.provider.getDocument()).toEqual({ name: 'newer' });
+    expect(hook.result.current.provider.getState().isDirty).toBe(true);
+    expect(onDirtyChange).toHaveBeenCalledTimes(1);
+    expect(onSchemaChange).toHaveBeenLastCalledWith({ name: 'newer' });
+    act(() => hook.result.current.dispatch.notifySaved({ name: 'newer' }, { name: 'newer' }));
+    expect(hook.result.current.provider.getState().isDirty).toBe(false);
+    act(() => hook.result.current.context.markDirty(true));
+    expect(onDirtyChange).toHaveBeenCalledTimes(2);
+  });
+
   it('reports the first edit after switching from another dirty file', () => {
     const onDirtyChange = vi.fn();
     const hook = renderHook(
       ({ fileId }) =>
         useCanvasDocumentContext({
           fileId,
-          fileType: 'ontology',
+          docType: 'ontology',
           onDirtyChange,
           onUndoRedoStateChange: () => {},
         }),
@@ -177,7 +217,7 @@ describe('useCanvasDocumentContext document isolation', () => {
     const hook = renderHook(() =>
       useCanvasDocumentContext({
         fileId: 'file',
-        fileType: 'ontology',
+        docType: 'ontology',
         onDirtyChange,
         onUndoRedoStateChange: () => {},
       }),
@@ -201,7 +241,7 @@ describe('useCanvasDocumentContext document isolation', () => {
       ({ fileId }) =>
         useCanvasDocumentContext({
           fileId,
-          fileType: 'ontology',
+          docType: 'ontology',
           onDirtyChange,
           onUndoRedoStateChange: () => {},
         }),

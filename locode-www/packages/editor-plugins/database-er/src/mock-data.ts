@@ -9,7 +9,6 @@ const MOCK_DATABASE_PRESETS: Array<{
   key: MockDatabasePresetKey;
   name: string;
   type: DatabaseType;
-  legacyNames?: string[];
   createContent?: (name: string, type: DatabaseType) => DatabaseERDocument;
 }> = [
   { key: 'local-postgresql', name: '本地 PostgreSQL', type: 'postgresql' },
@@ -17,7 +16,6 @@ const MOCK_DATABASE_PRESETS: Array<{
     key: 'production-mysql',
     name: '测试 MySQL',
     type: 'mysql',
-    legacyNames: ['生产 MySQL'],
     createContent: createEmptyDatabaseDocument,
   },
   { key: 'integration-oracle', name: '集成 Oracle', type: 'oracle' },
@@ -50,39 +48,33 @@ function createMockResource(
   };
 }
 
-function normalizeMockName(value: string) {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/[\s_-]+/g, '');
-}
-
 function findMockPreset(key: string) {
   return MOCK_DATABASE_PRESETS.find((preset) => preset.key === key);
 }
 
-function inferMockPreset(
-  document: Pick<DatabaseERDocument, 'name' | 'databaseType' | 'mockResourceKey'>,
-) {
-  if (document.mockResourceKey) {
-    return findMockPreset(document.mockResourceKey);
-  }
-
-  const normalizedName = normalizeMockName(document.name);
-  return MOCK_DATABASE_PRESETS.find(
-    (preset) =>
-      [preset.name, ...(preset.legacyNames ?? [])].some(
-        (candidate) => normalizeMockName(candidate) === normalizedName,
-      ) && (document.databaseType ? preset.type === document.databaseType : true),
+export function hasDatabaseResourceBinding(document: DatabaseERDocument): boolean {
+  return Boolean(
+    document.docId ||
+    document.locodeResource ||
+    document.resources?.length ||
+    document.tableDesignSource ||
+    document.nodes.some(
+      (node) => node.data.resourceId || node.data.draftTableId || node.data.metadataTableId,
+    ),
   );
 }
 
+function resolveMockPreset(document: DatabaseERDocument) {
+  if (!document.mockResourceKey || hasDatabaseResourceBinding(document)) return undefined;
+  return findMockPreset(document.mockResourceKey);
+}
+
 export function isMockDatabaseDocument(document: DatabaseERDocument | undefined): boolean {
-  return Boolean(document && inferMockPreset(document));
+  return Boolean(document && resolveMockPreset(document));
 }
 
 export function rehydrateMockDatabaseDocument(document: DatabaseERDocument): DatabaseERDocument {
-  const preset = inferMockPreset(document);
+  const preset = resolveMockPreset(document);
   if (!preset) {
     return document;
   }

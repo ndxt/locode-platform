@@ -1,5 +1,5 @@
 {
-  "description": "M3.1 外键关系闭环：schemaInspect(flattenDetails=true) → foreignKeyRelations 扁平数组 → map → sqlWrite。物理 FK 与 SQL 血缘分开保存。",
+  "description": "M3.1 外键关系采集：schemaInspect(flattenDetails=true) → foreignKeyRelations → map → sqlWrite(merge)。允许追加已观察的部分结果，不删除缺席记录；返回实际范围、SUCCEEDED/PARTIAL、原生summary和截断标志，不作为完整目录发布或退休依据。物理 FK 与 SQL 血缘分开保存。",
   "nodes": [
     {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
     {"id":"inspect","type":"schemaInspect","name":"探查外键","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{sourceDatabaseId}}","catalog":"{{catalog}}","schema":"{{schema}}","objectName":"{{objectName}}","objectTypes":"TABLE,VIEW","maxObjects":"{{maxObjects}}","maxDetailsPerObject":"{{maxDetailsPerObject}}","maxFlatDetails":"{{maxFlatDetails}}","includeColumns":false,"includeIndexes":false,"includeForeignKeys":true,"includeSystemSchema":false,"flattenDetails":true}},
@@ -11,7 +11,17 @@
       {"key":"relation_id","value":"${relation_id}"},{"key":"source_id","value":"${source_id}"},{"key":"relation_key","value":"${relation_key}"},{"key":"relation_type","value":"${relation_type}"},{"key":"child_object_key","value":"${child_object_key}"},{"key":"child_column_name","value":"${child_column_name}"},{"key":"parent_object_key","value":"${parent_object_key}"},{"key":"parent_column_name","value":"${parent_column_name}"},{"key":"constraint_name","value":"${constraint_name}"},{"key":"confidence","value":"${confidence}"},{"key":"status","value":"${status}"},{"key":"last_scan_run_id","value":"${last_scan_run_id}"},{"key":"observed_at","value":"${observed_at}"}
     ]}}},
     {"id":"finishForeignKey","type":"finishCycle","name":"结束外键循环","exceptionAsError":false,"logLevel":"info","callParams":{}},
-    {"id":"results","type":"results","name":"返回关系状态","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+    {"id":"results","type":"results","name":"返回外键采集范围与完整性","exceptionAsError":false,"logLevel":"info","callParams":{
+      "resultType":"data",
+      "returnData":{"__type__":"template","value":{
+        "scanRunId":"{{scanRunId}}",
+        "status":"=if(inspect.summary.totalKnown == true && inspect.truncated == false && inspect.summary.inaccessibleCount == 0 && inspect.summary.objectDetailTruncated == 0, 'SUCCEEDED', 'PARTIAL')",
+        "scope":{"databaseId":"{{sourceDatabaseId}}","catalog":"{{catalog}}","schema":"{{schema}}","objectName":"{{objectName}}","objectTypes":"TABLE,VIEW"},
+        "summary":"=inspect.summary",
+        "truncated":"=inspect.truncated",
+        "flatTruncated":"=inspect.flatTruncated"
+      }}
+    }}
   ],
   "edges": [
     {"id":"e1","sourceNodeId":"start","targetNodeId":"inspect","stepOrder":"1","edgeType":"T"},

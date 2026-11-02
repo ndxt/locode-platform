@@ -1,5 +1,9 @@
+import { formatValidationIssue } from '../diagnostics/validation-message';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { PluginFileSystemService } from '@shenbi/editor-plugin-api';
+import type {
+  BottomPanelTabRenderContext,
+  PluginFileSystemService,
+} from '@shenbi/editor-plugin-api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Console } from './Console';
 import { DEFAULT_GATEWAY_DEBUG_DRAFT, useExecutionStore } from '../store/executionStore';
@@ -38,6 +42,44 @@ describe('Console', () => {
     resetStores();
   });
 
+  it('passes only existing current-file diagnostics to contributed problems content and badge', () => {
+    const diagnostic = {
+      level: 'error' as const,
+      code: 'INVALID_FILE',
+      messageKey: 'validation.reportText',
+      params: { text: '保留的文件问题' },
+      target: { path: '' },
+    };
+    useDiagnosticStore.getState().replaceFileDiagnostics('db-1', { generic: [diagnostic] });
+    useDiagnosticStore.getState().replaceFileDiagnostics('other-db', {
+      generic: [
+        {
+          ...diagnostic,
+          id: 'other-error',
+          file: { id: 'other-db', type: 'tableDesign' },
+        },
+      ],
+    });
+    const renderProblems = vi.fn((context: BottomPanelTabRenderContext) => (
+      <div>{context.diagnostics?.[0] ? formatValidationIssue(context.diagnostics[0]) : null}</div>
+    ));
+    const badgeCount = vi.fn(
+      (context: BottomPanelTabRenderContext) => context.diagnostics?.length ?? 0,
+    );
+    render(
+      <Console
+        activeFile={{ fileId: 'db-1', docType: 'tableDesign' }}
+        panelContext={{ file: { id: 'db-1', type: 'tableDesign' } }}
+        selectedTab="problems"
+        tabs={[{ id: 'problems', label: '问题', render: renderProblems, badgeCount }]}
+      />,
+    );
+    expect(screen.getByRole('tab', { name: '问题 1' })).toBeInTheDocument();
+    expect(screen.getByText('保留的文件问题')).toBeInTheDocument();
+    expect(renderProblems.mock.calls.at(-1)?.[0].diagnostics).toEqual([diagnostic]);
+    expect(badgeCount.mock.calls.at(-1)?.[0].diagnostics).toEqual([diagnostic]);
+  });
+
   it('没有活动文件和插件标签时只展示文件资源', () => {
     render(<Console />);
 
@@ -58,7 +100,7 @@ describe('Console', () => {
   });
 
   it('Debug 页在 page 文件下渲染页面调试视图', () => {
-    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+    render(<Console activeFile={{ fileId: 'page-1', docType: 'page', fileName: 'Page 1' }} />);
 
     fireEvent.click(screen.getByText('调试'));
     expect(screen.getByText(/No action trace yet.|暂无动作轨迹/)).toBeInTheDocument();
@@ -73,7 +115,7 @@ describe('Console', () => {
     render(
       <Console
         selectedTab="resources"
-        activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }}
+        activeFile={{ fileId: 'page-1', docType: 'page', fileName: 'Page 1' }}
         resourceCommandExecutor={execute}
       />,
     );
@@ -83,7 +125,7 @@ describe('Console', () => {
   });
 
   it('Debug 页在 api 文件下沿用网关执行视图', () => {
-    render(<Console activeFile={{ fileId: 'api-1', fileType: 'api', fileName: 'API 1' }} />);
+    render(<Console activeFile={{ fileId: 'api-1', docType: 'api', fileName: 'API 1' }} />);
 
     fireEvent.click(screen.getByText('调试'));
     expect(screen.getByRole('toolbar', { name: '调试控制栏' })).toBeInTheDocument();
@@ -91,7 +133,7 @@ describe('Console', () => {
   });
 
   it('网关执行开始时会自动切换到 Debug 页', () => {
-    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+    render(<Console activeFile={{ fileId: 'page-1', docType: 'page', fileName: 'Page 1' }} />);
 
     act(() => {
       useExecutionStore.setState({ isRunning: true });
@@ -100,63 +142,25 @@ describe('Console', () => {
     expect(screen.getByText(/No action trace yet.|暂无动作轨迹/)).toBeInTheDocument();
   });
 
-  it('页面问题标签保持可见，静态诊断列表隐藏且原始诊断保留', () => {
-    useDiagnosticStore.getState().replaceFileDiagnostics('page-1', {
-      'provider.page': [
-        {
-          id: 'diag-1',
-          level: 'error',
-          code: 'SET_STATE_KEY_NOT_FOUND',
-          message: 'setState key does not exist: loadingX',
-          file: {
-            id: 'page-1',
-            type: 'page',
-            name: 'Page 1',
-          },
-          schemaPath: 'methods.query.body[0].key',
-          chain: {
-            reference: 'state.loadingX',
-            scope: 'method:query',
-            page: 'Page 1',
-          },
-        },
-      ],
-    });
-
-    render(
-      <Console
-        selectedTab="problems"
-        problemFocusTick={1}
-        activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }}
-      />,
-    );
-
-    expect(screen.getByRole('tab', { name: /^问题/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByText('setState key does not exist: loadingX')).not.toBeInTheDocument();
-    expect(screen.queryByText('methods.query.body[0].key')).not.toBeInTheDocument();
-    expect(screen.getByText('当前文件没有问题。')).toBeInTheDocument();
-    expect(useDiagnosticStore.getState().getFileDiagnostics('page-1')).toHaveLength(1);
-  });
-
   it('日志与状态页由插件展示后台日志，宿主不生成模拟记录', () => {
     const context = { file: { id: 'api-1', type: 'api', name: 'API 1' } };
     const renderLogs = vi.fn(() => <div>后台接口日志</div>);
     render(
       <Console
         selectedTab="output"
-        activeFile={{ fileId: 'api-1', fileType: 'api', fileName: 'API 1' }}
+        activeFile={{ fileId: 'api-1', docType: 'api', fileName: 'API 1' }}
         panelContext={context}
-        tabs={[{ id: 'output', label: '日志与状态', fileTypes: ['api'], render: renderLogs }]}
+        tabs={[{ id: 'output', label: '日志与状态', docTypes: ['api'], render: renderLogs }]}
       />,
     );
     expect(screen.getByText('后台接口日志')).toBeInTheDocument();
-    expect(renderLogs).toHaveBeenCalledWith(context);
+    expect(renderLogs).toHaveBeenCalledWith({ ...context, diagnostics: [] });
     expect(screen.queryByText('获取用户信息')).not.toBeInTheDocument();
     expect(screen.queryByText('超时')).not.toBeInTheDocument();
   });
 
   it('缺少日志插件时提示连接后台且不展示模拟日志', () => {
-    render(<Console selectedTab="output" activeFile={{ fileId: 'api-1', fileType: 'api' }} />);
+    render(<Console selectedTab="output" activeFile={{ fileId: 'api-1', docType: 'api' }} />);
     expect(screen.getByText('请启用运行与监控插件并连接后台后查看接口日志。')).toBeInTheDocument();
     expect(screen.queryByText('获取用户信息')).not.toBeInTheDocument();
   });
@@ -166,7 +170,7 @@ describe('Console', () => {
     render(
       <Console
         selectedTab="output"
-        activeFile={{ fileId: 'local-api-file', fileType: 'api', taskType: 'T' }}
+        activeFile={{ fileId: 'local-api-file', docType: 'api', taskType: 'T' }}
         panelContext={{
           environment: {
             pluginContext: {
@@ -187,4 +191,32 @@ describe('Console', () => {
     expect(screen.getByText('任务状态')).toBeInTheDocument();
     expect(listRuns).not.toHaveBeenCalledWith('local-api-file');
   });
+  it.each(['page', 'mobile', 'api', 'flow'])(
+    'shows every %s issue and routes its exact target',
+    async (type) => {
+      const issues = ['error', 'warning', 'info'].map((level, index) => ({
+        level: level as 'error' | 'warning' | 'info',
+        code: `rule.${index}`,
+        messageKey: 'validation.reportText',
+        params: { text: `problem ${index}` },
+        target: { path: `/nodes/${index}`, nodeId: `node-${index}` },
+      }));
+      useDiagnosticStore.getState().replaceFileDiagnostics('current', { document: issues });
+      useDiagnosticStore.getState().replaceFileDiagnostics('elsewhere', {
+        document: [{ ...issues[0]!, params: { text: 'unrelated' } }],
+      });
+      const locate = vi.fn();
+      render(
+        <Console
+          activeFile={{ fileId: 'current', docType: type }}
+          selectedTab="problems"
+          onLocateDiagnostic={locate}
+        />,
+      );
+      expect(screen.getAllByRole('row')).toHaveLength(4);
+      expect(screen.queryByText('unrelated')).not.toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole('button', { name: '定位' })[1]!);
+      expect(locate).toHaveBeenCalledWith(issues[1]);
+    },
+  );
 });

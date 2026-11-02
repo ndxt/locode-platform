@@ -5,12 +5,22 @@
 `@shenbi/editor-ui` 是编辑器宿主层。它负责壳层 UI、扩展点容器、宿主桥接和可复用的 host hooks，不应该再承载 Files / Setter / AI 的主业务实现。
 
 `useWorkspaceHost` 只在 VFS 提供 `reloadRemoteFile` 时兑现插件的单件 `filesystem.reloadFile`。
-它在读取前及基线提交前检查目标编辑 session、版本、dirty、保存、生成和工作区归属，
-原生通知期间抑制该件自动重载，完成后以 `expectedSessionRevision` 和 `expectedSessionDirty: false`
+它在读取前及基线提交前检查目标编辑 session、正文、dirty、保存、生成和工作区归属，
+原生通知期间抑制该件自动重载，完成后以 `expectedSessionContent`
 调用 `tab.reloadFromVfs`。该桥不使用 `force`，不提交其他同步项，也不丢弃脏工作副本。
 同一挂载工作区/VFS 的同一目标并发读取共用在途原生读取与基线采用；请求结束后再次读取会重新加载。
 React effect 重播不将第二个只读请求误判为恢复写入，真正卸载或切换应用/VFS 时旧请求仍拒绝采用正文。
-恢复和写入操作不参与合并，原 dirty、session 版本及维护门禁继续生效。
+恢复和写入操作不参与合并，原 dirty、工作正文及维护门禁继续生效。
+
+文件冲突恢复统一执行用户选择：使用服务器内容替换本地工作副本，或把当前本地工作副本覆盖到服务器。
+恢复前后比较实际正文，不因修订号增长或 dirty 镜像回显而要求重复确认；已完成 VFS 恢复后，
+将实际采用的正文同步回打开的编辑器并清除旧历史。若等待期间确有新正文，则保留该编辑并单独报告，
+不会自动合并，也不会将已应用的恢复误报为未执行。
+
+保存前 `onSaveRequest` 只整理编辑正文；实际持久化成功才按文件 ID 分发 `onDidSave`。
+宿主先让渲染器接收确认后的工作正文，再通知其更新历史基线，不重跑保存回调。
+保存期间切换页签仍保存原文件，迟到回执不影响新页签；有后续编辑时保留当前工作正文。
+需求和计划共用 Markdown 编辑器，dirty 标记更新不重放旧正文；本体共用 JSON 编辑器。
 
 AppShell 的二次插件上下文包装保持同一工作区及服务身份下的对象稳定。
 树和标签通知造成命令表或回调变化时，命令分发从 ref 读取最新值，不重建插件上下文，
@@ -21,6 +31,10 @@ AppShell 的二次插件上下文包装保持同一工作区及服务身份下�
 `@shenbi/editor-ui/json-document-editor` 提供 JSON 文档生命周期，可通过 `renderForm` 接入插件自己的表单。表单和 JSON 共用内容及 `editor-core` 的 History，保存/撤销/重做使用 `CanvasRendererDocumentContext`；插件不另建一份正文。可递增 `formActivation` 请求切入表单以定位诊断，不改变正文或撤销历史。无效 JSON 保留为宿主工作副本，但保存回调抛错。JSON 和 Markdown 编辑器通过 `registerWorkingDocumentHandlers` 提供实时正文读取和可撤销替换，供控制台单文件导入/历史恢复使用；宿主内容回显保留这次编辑的历史，独立远端替换仍重置历史。领域 Schema、业务规则及审批仍由插件和原有后台负责。
 
 ## 这个包负责什么
+
+`@shenbi/editor-ui/workbench-navigation` 提供 `WorkbenchNavigation`，统一版本与发布、运行与监控、配置与管理的主侧栏外观。组件只渲染标题、图标、说明和选中项；打开页面、默认入口和业务状态仍由各插件管理。样式随轻量入口加载，不复制到各插件。
+
+`WorkbenchViewHost` 统一兑现工作台页签的可选 `keepAlive`：已激活且仍打开的页面在切换页签时隐藏保留，关闭、临时替换、移除插件贡献或切换工作区/项目身份时释放。未访问的后台页签不会提前执行加载，未声明该选项的页面沿用原有卸载行为。每个保留页有独立的弹层容器，隐藏页的 Modal、确认框和选择下拉不遮挡当前文件；页面后台回调不能接管当前画布或 Inspector。它不修改 TabManager 的临时/固定规则，也不另建持久状态仓库。
 
 `SidebarSearch` 统一组件面板及流程、接口大纲的搜索栏外观。它保留 Palette 的 sidebar/overlay
 密度、输入框引用与原生输入事件，并通过 `addonAfter` 提供右侧扩展区，供大纲显示节点统计。
@@ -62,6 +76,8 @@ JSON renderer 跨文件历史通过 AppShell 的 `getRendererHistory` / `setRend
 `useWorkspaceHost.withProjectReplacement` 兑现原生 VFS 的干净项目替换能力：检查所有 dirty 标签及会话、加载和保存状态，冻结画布操作；VFS以原代数冻结并执行版本请求、原子重建缓存后，宿主关闭旧资源标签与历史并保留工作台。实际存储、outbox 及回执核对由 VFS 实现；缺此能力的宿主明确拒绝导入。
 
 `useWorkspaceHost.reloadWorkspace` 为版本工作台提供干净编辑器重载：冻结操作并核对全部标签、会话、保存/恢复状态和持久同步队列，等待期间再次核对项目作用域与本地改动，最后执行宿主的原操作跟踪检查和页面重载。纯项目代数阻塞且没有待处理内容时可重新进入工作区；未保存、待同步、冲突或恢复内容必须先处理。不清缓存、不重置后台计数，也不为旧任务改写代数。
+
+工作区兜底成功后，恢复面板将已落盘的备份交给 `reloadRecoveredWorkspace` 收尾：只关闭当前正文与备份 `working` 完全一致的未保存会话，使用会话 revision 检查关闭期间的新编辑，并在 React 提交干净状态、移除文件编辑的卸载提示后冷重载。备份缺少正文或编辑又发生变化时保留当前会话并提示；其他页面及独立业务数据的卸载保护继续生效。
 
 `editor-ui` 当前只承接三类职责：
 
@@ -140,11 +156,11 @@ IDE 一级导航及主面板由当前插件贡献，宿主不内置“配置与�
 - State：保留 `type/default`，同时维护 `StateFieldDef.schema`。
 - Method：保留旧 `params` 顺序，同时维护 `paramSchema` 和 `returnSchema`。
 
-页面诊断使用结构化 schema 校验 `params.*`、`state.*`、Method 入参等引用路径。缺少结构化 schema 的旧数据会保留根级兼容，但无法提供精确子字段校验。
+页面、接口、流程的必要静态检查统一调用 schema 的 validateDocument；复杂类型推导、跨文件引用扫描、unused 与预留语义检查已删除，不保留兼容检查器。
 
 Gateway 接口上下文不在 `editor-ui` 实现，属于 `packages/editor-plugins/gateway`；两侧通过 `ContextValueSchema` 保持同一套设计语言。
 
-页面（page/mobile/react-page）与 API 的静态诊断暂不展示。文件徽标、侧栏、节点、字段及 Problems 面板统一消费 `diagnostic-presentation` 展示投影；诊断 provider、原始 store 和校验结果保持不变。保存、解析、运行、加载及同步失败仍正常提示。
+宿主按当前文件/内容版本调度一次检查，useDiagnosticStore 保存一份报告；问题列表全量展示，节点、侧栏与属性从同一报告派生。隐藏层已删除；保存和发布不消费报告作为允许条件，检查失败也不阻断。定位复用真实选择/画布能力，不可直接显示的目标进入 JSON Pointer 对应的可编辑条目。轻量格式化入口为 @shenbi/editor-ui/validation，避免报告适配器加载整个宿主。
 
 ## 何时放进这个包
 
@@ -167,7 +183,9 @@ trace 每文件最多 500 条/8 MiB，请求日志最多 200 条/4 MiB，单条�
 
 ## 普通文档编辑
 
-`md` 使用 Markdown 编辑器；`document` 使用通用 JSON 编辑器，通过宿主文档上下文保存，保留未知 JSON 字段。JSON 格式错误时阻止保存，不把普通文档解释为页面或接口。具体文档类型由文件元数据 `docType` 标识。
+`docType` 是文件节点、标签和会话的唯一类型。`requirement`（需求）与 `plan`（计划）使用 Markdown 编辑器；`tableDesign`、`ontology`、`page`、`mobile`、`api`、`flow` 使用各自的 JSON 设计编辑器；`ontoCandidate`（本体候选）使用 JSON 文本编辑器，React 页面及辅助模块保留 TSX。格式与扩展名由 `@shenbi/schema` 的 `DOC_TYPE_DEFINITIONS` 推导，未知类型不能作为通用 JSON 或 Markdown 文档打开。
+
+持久化标签恢复时使用当前文件节点的 `docType`，保留未保存正文（包括空正文）与待加载标识。不单独升级旧字段，损坏的本地元数据使用现有同步/恢复入口处理。
 
 JSON 文档编辑原语通过 `@shenbi/editor-ui/json-document-editor` 导出，插件复用保存、正文替换与只读行为，不复制编辑器。
 
@@ -197,6 +215,10 @@ Inspector 与 AI 智能助手使用独立显示开关。打开、关闭或切换
 
 文件资源通过宿主命令访问当前项目关联的文件库，`ResourcePanel` 只呈现当前目录中的子目录和文件，以顶部路径导航。右键 `属性` 统一查看信息和修改名称；目录读写权限分别配置，访问判断由后台负责。同目录中完整名称相同的文件仅在前端合并展示，各记录仍以独立文件 ID 下载、改名、移动或删除，不引入后台版本模型。文件服务器资源确认后直接删除，不使用工作区对象的软删除或回收站流程。
 
+资源工具栏以单行展示：左侧为目录路径和项目数量，右侧为新建文件夹、上传、ZIP 批量上传、打包下载、刷新与视图切换图标，图标提供悬停说明和可访问名称。工具栏不显示操作状态文字；操作失败仍通过错误提示或对话框反馈。
+
+文件资源的“打包下载”对当前目录递归导出 latest ZIP，目录右键下载使用相同参数；下载设置目录名 `.zip`。“批量上传（ZIP）”通过 `locode.projectFiles.uploadZip` 传当前 folderId，完成后刷新当前目录，失败保留错误原因。文件属性和移动确认提示开发人员维护路径引用。普通多文件上传继续支持当前授权目录，设计器 static 限制不下沉到所有控制台上传。
+
 领域正文、历史与异步控制器继续由 renderer 持有，底部标签只呈现领域视图。标签 `subscribe` 应仅通知标签可见性/徽标变化，内容订阅留在标签自身，避免内容更新反复触发宿主布局。最大化层级低于 Ant Design 弹框，底部高度可鼠标拖动或聚焦分隔线后使用上下键调整。本体与 ER 均接入该扩展点。ER 使用 renderer 持有的稳定 portal 展示容器，控制台标签仅挂载或隐藏容器，切换或关闭控制台不会卸载表数据暂存与关联编辑状态。
 
 ## 应用操作与文件元信息扩展
@@ -218,6 +240,8 @@ Locode 页面发布在 `apps/locode-shell` 接入后端，在 `apps/preview` 编
 `useWorkspaceHost.handleResolveFileConflict` 是文件面板、编辑器冲突栏、MCP 活动与发布中心的统一恢复桥。它读取 `inspectSyncRecovery` 的完整影响范围，冻结所有涉及文件的未保存会话，在原子恢复前再次检查工作区和会话版本；取消、版本变化或备份失败不会强行覆盖。通过 `expectedRemoteRevisions` 保留用户比较时的远端版本，避免比较后又接受了其他版本。
 
 VFS 的 `resolveFileConflict` 负责事务内保存已有本地/远端正文及可用基线、替换待同步任务与清理已解决冲突；缺少本地正文时仍保存已有元数据，不伪造正文副本。宿主只在恢复应用后按会话版本重载或关闭标签；保留本地必须等待后台确认。`handleOpenSyncRecovery(fileId)` 打开 preview 提供的恢复面板，候选包含队列、冲突和 `WorkspaceSyncDetails.fileIssues` 中没有队列的残留状态；缺正文时禁用保留/导出本地，提供从远端恢复。恢复不会自动发布，发布面板保持原选择供用户重试。
+
+正文保存冲突统一通过 `file:saveConflict`（专用表结构保存也使用此事件）和既有 `file:externalConflict` 打开当前文件的简洁对话框。用户明确选择“使用服务器内容”或“保留本地并覆盖”，也可暂不处理、展开比较或导出本地原文；遮罩点击不关闭。选择复用同一恢复事务、备份与预检版本，不再弹第二次确认；失败保留对话框和编辑，刷新核对后重新选择。多个文件按顺序展示，同文件事件去重，切换项目清空待处理入口。异步同步仅在存在待提交操作及明确文件版本冲突证据时打开此入口；正常干净文件远端更新仍自动读取，不因计数变化弹窗。
 
 `handleResolveFileConflicts(fileIds, resolution)` 批量恢复前只确认一次完整原子影响范围，并冻结当时的本地、远端和会话版本。逐组处理时跳过正在编辑、生成、保存、版本变化或提交结果未知的文件，返回明确的成功、跳过和失败结果；关联文件不能拆分恢复，已处理范围不会重复提交。
 

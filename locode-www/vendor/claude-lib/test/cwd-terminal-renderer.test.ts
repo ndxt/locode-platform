@@ -3,6 +3,7 @@ import type { AgentStreamEvent } from '@local/claude-code-agent-runtime';
 import { renderEvent } from '../apps/cwd/src/terminalRenderer.js';
 
 type SchedulerEvent = Extract<AgentStreamEvent, { type: 'scheduler_status' }>;
+type UserInputEvent = Extract<AgentStreamEvent, { type: 'user_input_status' }>;
 
 function renderer() {
   const activity = { clear: vi.fn(), start: vi.fn(), update: vi.fn(), stop: vi.fn() };
@@ -24,6 +25,35 @@ function renderer() {
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+describe('cwd queued input rendering', () => {
+  it.each<UserInputEvent['status']>(['queued', 'applied'])(
+    'acknowledges %s input without dispatching a permission request or assistant text',
+    async (status) => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const run = renderer();
+      await expect(
+        run.render({
+          type: 'user_input_status',
+          id: 'input-1',
+          sessionId: 'terminal-session',
+          engineId: 'claude',
+          status,
+          queuedAt: 1,
+          message: { id: 'message-1', role: 'user', content: 'Additional instructions' },
+        }),
+      ).resolves.toBe(false);
+      expect(log).toHaveBeenCalledWith(`  [user_input] ${status}: input-1`);
+      expect(run.output.ensureNewline).toHaveBeenCalledOnce();
+      expect(run.output.write).not.toHaveBeenCalled();
+      expect(run.resolvePermission).not.toHaveBeenCalled();
+      expect(run.activity.update).toHaveBeenCalledWith(
+        status === 'queued' ? 'Input queued' : 'Input applied',
+        'input-1',
+      );
+    },
+  );
+});
 
 describe('cwd scheduler status rendering', () => {
   it.each<SchedulerEvent['phase']>([

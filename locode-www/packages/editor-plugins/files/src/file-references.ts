@@ -14,7 +14,7 @@ import type { FSTreeNode } from '@shenbi/editor-core';
  */
 
 /** 可作为引用来源/目标的文件类型（react-page 需文本扫描，暂不纳入）。 */
-const REFERENCEABLE_FILE_TYPES = new Set(['page', 'mobile', 'api', 'flow']);
+const REFERENCEABLE_DOC_TYPES = new Set(['page', 'mobile', 'api', 'flow']);
 
 export type FileReferenceKind =
   | 'model-embed'
@@ -41,7 +41,7 @@ export interface FileReferenceEntry {
 export interface FileReferenceSourceGroup {
   fileId: string;
   name: string;
-  fileType?: string | undefined;
+  docType?: string | undefined;
   path?: string | undefined;
   refs: FileReferenceEntry[];
 }
@@ -61,8 +61,8 @@ export interface CollectFileReferencesInput {
 }
 
 /** 该文件类型是否支持「引用来源」菜单。 */
-export function supportsFileReferences(fileType: string | undefined | null): boolean {
-  return typeof fileType === 'string' && REFERENCEABLE_FILE_TYPES.has(fileType);
+export function supportsFileReferences(docType: string | undefined | null): boolean {
+  return typeof docType === 'string' && REFERENCEABLE_DOC_TYPES.has(docType);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -104,7 +104,7 @@ function normalizeRoutePath(value: string): string {
 function flattenFiles(nodes: readonly FSTreeNode[]): FSTreeNode[] {
   const result: FSTreeNode[] = [];
   const visit = (node: FSTreeNode): void => {
-    if (node.type === 'file' && REFERENCEABLE_FILE_TYPES.has(node.fileType ?? '')) {
+    if (node.type === 'file' && REFERENCEABLE_DOC_TYPES.has(node.docType ?? '')) {
       result.push(node);
     }
     for (const child of node.children ?? []) visit(child);
@@ -132,8 +132,8 @@ const DEPENDENCY_KINDS: Record<FileDependencyType, readonly FileReferenceKind[]>
   flow: ['flow-start', 'sub-flow'],
 };
 
-function matchesDependencyType(fileType: string | undefined, type: FileDependencyType): boolean {
-  return fileType === type || (type === 'page' && fileType === 'mobile');
+function matchesDependencyType(docType: string | undefined, type: FileDependencyType): boolean {
+  return docType === type || (type === 'page' && docType === 'mobile');
 }
 
 class ReportBuilder {
@@ -176,11 +176,11 @@ class ReportBuilder {
     for (const entry of this.entries.get(sourceFileId) ?? []) {
       if (!kinds.includes(entry.kind)) continue;
       const file = entry.targetFileId ? this.fileById.get(entry.targetFileId) : undefined;
-      if (file && matchesDependencyType(file.fileType, dependencyType)) {
+      if (file && matchesDependencyType(file.docType, dependencyType)) {
         const group: FileReferenceSourceGroup = groups.get(file.id) ?? {
           fileId: file.id,
           name: file.name,
-          fileType: file.fileType,
+          docType: file.docType,
           path: file.path,
           refs: [],
         };
@@ -214,7 +214,7 @@ class ReportBuilder {
         groups.push({
           fileId: sourceFileId,
           name: file.name,
-          ...(file.fileType ? { fileType: file.fileType } : {}),
+          ...(file.docType ? { docType: file.docType } : {}),
           ...(file.path ? { path: file.path } : {}),
           refs: hits.map(({ kind, schemaPath }) => ({ kind, schemaPath, targetFileId })),
         });
@@ -507,7 +507,7 @@ async function scanFileReferences(
 ): Promise<FileReferenceReport> {
   const files = flattenFiles(tree).filter(
     (file) =>
-      !outgoing || file.id === targetFileId || matchesDependencyType(file.fileType, outgoing),
+      !outgoing || file.id === targetFileId || matchesDependencyType(file.docType, outgoing),
   );
   const builder = new ReportBuilder(files);
 
@@ -534,11 +534,11 @@ async function scanFileReferences(
   const apiRoutesByFileId = new Map<string, string[]>();
   for (const { file, content } of contents) {
     if (!content) continue;
-    if (file.fileType === 'api') {
+    if (file.docType === 'api') {
       const docId = text(content.id);
       if (docId) apiIdToFileId.set(docId, file.id);
       apiRoutesByFileId.set(file.id, collectApiRoutes(content));
-    } else if (file.fileType === 'flow') {
+    } else if (file.docType === 'flow') {
       const attrs = isRecord(content.attrs) ? content.attrs : {};
       const flowCode = text(attrs.moduleId) ?? text(content.id);
       if (flowCode) flowCodeToFileId.set(flowCode, file.id);
@@ -548,13 +548,13 @@ async function scanFileReferences(
   for (const { file, content } of contents) {
     if (!content) continue;
     if (outgoing && file.id !== targetFileId) continue;
-    if (file.fileType === 'page' || file.fileType === 'mobile') {
+    if (file.docType === 'page' || file.docType === 'mobile') {
       const moduleFileIdByNodeId = new Map<string, string>();
       collectPageModelMap(content, moduleFileIdByNodeId);
       walkPageDocument({ builder, sourceFileId: file.id, moduleFileIdByNodeId }, content, '$');
-    } else if (file.fileType === 'api') {
+    } else if (file.docType === 'api') {
       walkApiDocument(builder, file.id, content);
-    } else if (file.fileType === 'flow') {
+    } else if (file.docType === 'flow') {
       walkFlowDocument(builder, file.id, content);
     }
   }
@@ -580,13 +580,13 @@ async function scanFileReferences(
     if (entry.kind === 'api-sub-call' || entry.kind === 'flow-api-call') {
       return (
         apiIdToFileId.get(rawValue) ??
-        files.find((file) => file.id === rawValue && file.fileType === 'api')?.id
+        files.find((file) => file.id === rawValue && file.docType === 'api')?.id
       );
     }
     if (entry.kind === 'flow-start' || entry.kind === 'sub-flow') {
       return (
         flowCodeToFileId.get(rawValue) ??
-        files.find((file) => file.id === rawValue && file.fileType === 'flow')?.id
+        files.find((file) => file.id === rawValue && file.docType === 'flow')?.id
       );
     }
     return undefined;

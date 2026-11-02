@@ -93,9 +93,9 @@ public final class ProjectArchiveIO {
         ProjectArchiveSchema.validate(manifest);
         try { GitConfigValidator.parseRevision(manifest.getString("captureRevision")); }
         catch (ObjectException error) { throw invalid("schema", "captureRevision"); }
-        if (files.size() + 1 > limits.maxEntries()) throw invalid("limits", "entries");
+        if (files.size() + 1 > limits.maxEntries()) throw capacity("entries", files.size() + 1L, limits.maxEntries());
         long total = ProjectArchiveSupport.canonicalBytes(manifest).length;
-        if (total > limits.maxFileBytes()) throw invalid("limits", MANIFEST_PATH);
+        if (total > limits.maxFileBytes()) throw capacity(MANIFEST_PATH + " bytes", total, limits.maxFileBytes());
         Map<String, JSONObject> listed = new LinkedHashMap<>();
         Set<String> folded = new HashSet<>();
         for (Object value : manifest.getJSONArray("files")) {
@@ -146,6 +146,10 @@ public final class ProjectArchiveIO {
                 Object nativeBody = pointer(json.get(path), location.getString("pointer"), path);
                 if (!(nativeBody instanceof JSONObject body)) throw invalid("json", path);
                 for (String field : sourceKey.keySet()) if (!sourceKey.get(field).equals(body.get(field))) throw invalid("source_key", kind);
+                if ("RELEASE".equals(manifest.getString("snapshotType")) && "DRAFT".equals(definition.getString("state"))
+                        && !("flow".equals(kind) && "0".equals(definition.getString("version"))
+                        && body.get("flowVersion") instanceof Number && "0".equals(body.getString("flowVersion"))
+                        && object.getJSONArray("definitions").size() == 1)) throw invalid("scope", "DRAFT");
                 if ("document".equals(kind)) {
                     ProjectDocumentArchiveFormat.validateArchive(body);
                 }
@@ -154,7 +158,8 @@ public final class ProjectArchiveIO {
         for (String path : listed.keySet()) if (!CONTEXT_FILES.contains(path) && !locationOwners.containsKey(path)) throw invalid("extra_entry", path);
         validateInventory(manifest, objects);
         if (!ProjectArchiveSupport.contentDigest(manifest).equals(manifest.getString("contentDigest"))) throw invalid("content_digest", "");
-        if ((long) files.size() + 1 + directories(files.keySet()).size() > limits.maxEntries()) throw invalid("limits", "entries");
+        long entries = (long) files.size() + 1 + directories(files.keySet()).size();
+        if (entries > limits.maxEntries()) throw capacity("entries", entries, limits.maxEntries());
         return new ValidatedArchive(manifest, json);
     }
 
@@ -184,7 +189,8 @@ public final class ProjectArchiveIO {
 
     /** Git trees use the same bounded byte-level manifest and whole-package checks as ZIP input. */
     public static ProjectArchivePackage readTree(Map<String, byte[]> source) {
-        if (source == null || source.size() > DEFAULT_LIMITS.maxEntries()) throw invalid("limits", "entries");
+        if (source == null) throw invalid("context", "entries");
+        if (source.size() > DEFAULT_LIMITS.maxEntries()) throw capacity("entries", source.size(), DEFAULT_LIMITS.maxEntries());
         Map<String, byte[]> files = new LinkedHashMap<>(); Set<String> folded = new HashSet<>(); long total = 0;
         for (Map.Entry<String, byte[]> entry : source.entrySet()) {
             validatePath(entry.getKey());
@@ -207,7 +213,7 @@ public final class ProjectArchiveIO {
             for (var iterator = paths.iterator(); iterator.hasNext();) {
                 Path path = iterator.next();
                 if (path.equals(root)) continue;
-                if (++count > limits.maxEntries()) throw invalid("limits", "entries");
+                if (++count > limits.maxEntries()) throw capacity("entries", count, limits.maxEntries());
                 String relative = root.relativize(path).toString().replace('\\', '/');
                 validatePath(relative);
                 if (isLinkOrSpecial(path)) throw invalid("link", relative);
@@ -235,14 +241,15 @@ public final class ProjectArchiveIO {
             }
         }
         byte[] bytes = output.toByteArray();
-        if (bytes.length > DEFAULT_LIMITS.maxZipBytes()) throw invalid("limits", "zip");
+        if (bytes.length > DEFAULT_LIMITS.maxZipBytes()) throw capacity("zip bytes", bytes.length, DEFAULT_LIMITS.maxZipBytes());
         return bytes;
     }
 
     public static ProjectArchivePackage readZip(byte[] bytes) throws IOException { return readZip(bytes, DEFAULT_LIMITS); }
 
     public static ProjectArchivePackage readZip(byte[] bytes, Limits limits) throws IOException {
-        if (bytes == null || bytes.length > limits.maxZipBytes()) throw invalid("limits", "zip");
+        if (bytes == null) throw invalid("context", "zip");
+        if (bytes.length > limits.maxZipBytes()) throw capacity("zip bytes", bytes.length, limits.maxZipBytes());
         Map<String, ZipFact> central = zipDirectory(bytes, limits);
         Map<String, byte[]> files = new LinkedHashMap<>();
         Set<String> seen = new HashSet<>();
@@ -273,6 +280,11 @@ public final class ProjectArchiveIO {
         return decodeDefinitions(validatedArchive(archive, DEFAULT_LIMITS));
     }
 
+    /** Reads the current docType contract from a previously validated archive. */
+    public static JSONArray workspaceNodes(ProjectArchivePackage archive) {
+        return JSON.parseArray(new String(archive.files().get(".locode/workspace-nodes.json"), StandardCharsets.UTF_8));
+    }
+
     private static List<DecodedDefinition> decodeDefinitions(ValidatedArchive validated) {
         List<DecodedDefinition> result = new ArrayList<>();
         for (Object objectValue : validated.manifest().getJSONArray("objects")) {
@@ -293,7 +305,7 @@ public final class ProjectArchiveIO {
     }
 
     public record DecodedDefinition(JSONObject objectKey, JSONObject sourceKey, String state, String version,
-            String scope, String fileType, JSONObject body) {
+            String scope, String docType, JSONObject body) {
         public DecodedDefinition {
             objectKey = copy(objectKey); sourceKey = copy(sourceKey); body = copy(body);
         }
@@ -305,14 +317,30 @@ public final class ProjectArchiveIO {
     private static void validateNativeContext(JSONObject manifest, Map<String, Object> json) {
         if (!(json.get(".locode/application.json") instanceof JSONObject application) || !manifest.get("sourceApplicationId").equals(application.get("applicationId"))
                 || !(json.get(".locode/workspace-nodes.json") instanceof JSONArray)) throw invalid("context", ".locode/application.json");
+        validateWorkspaceNodes((JSONArray) json.get(".locode/workspace-nodes.json"), ".locode/workspace-nodes.json");
         if (json.containsKey(WORKSPACE_PATH)) {
             if ("PARTIAL".equals(manifest.getString("packageScope")) || !(json.get(WORKSPACE_PATH) instanceof JSONObject workspace)
                 || !manifest.get("sourceApplicationId").equals(workspace.get("applicationId"))
                 || !ApplicationDocument.DOC_TYPE_WORKSPACE.equals(workspace.getString("docType"))
                 || !(workspace.get("docContent") instanceof JSONObject)) throw invalid("context", WORKSPACE_PATH);
+            JSONObject tree = workspace.getJSONObject("docContent").getJSONObject("fileTree");
+            if (tree != null) {
+                validateWorkspaceNodes(tree.getJSONArray("nodes"), WORKSPACE_PATH);
+                validateWorkspaceNodes(tree.getJSONArray("tombstones"), WORKSPACE_PATH);
+            }
         }
         for (String field : List.of("gitConfig", "gitConfigRevision", "projectRevision", "generation", "projectIdentity", "imGroupId")) if (application.containsKey(field)) throw invalid("context", field);
         if (application.get("appSetUp") != null && !(application.get("appSetUp") instanceof JSONObject)) throw invalid("context", "appSetUp");
+    }
+
+    private static void validateWorkspaceNodes(JSONArray nodes, String path) {
+        if (nodes == null) return;
+        for (Object value : nodes) {
+            if (!(value instanceof JSONObject node)) continue;
+            String docType = node.getString("docType");
+            if (node.containsKey("fileType") || ("file".equals(node.getString("type")) && (docType == null || docType.isBlank())))
+                throw invalid("doc_type_contract", path);
+        }
     }
 
     private static JSONObject bodyLocation(JSONObject definition) {
@@ -351,8 +379,6 @@ public final class ProjectArchiveIO {
         for (String field : List.of("requestedObjectKeys", "requiredObjectKeys")) for (Object value : selection.getJSONArray(field)) {
             if (!objects.containsKey(key(value))) throw invalid("selection", field);
         }
-        if ("RELEASE".equals(manifest.getString("snapshotType"))) for (JSONObject object : objects.values())
-            for (Object definition : object.getJSONArray("definitions")) if ("DRAFT".equals(((JSONObject) definition).getString("state"))) throw invalid("scope", "DRAFT");
         if ("FULL".equals(manifest.getString("packageScope")) && objects.values().stream().noneMatch(object -> "application".equals(object.getJSONObject("objectKey").getString("kind"))
                 && manifest.getString("sourceApplicationId").equals(object.getJSONObject("sourceKey").getString("applicationId")))) throw invalid("context", "application");
     }
@@ -444,13 +470,18 @@ public final class ProjectArchiveIO {
     }
 
     private static long boundedTotal(long total, long size, Limits limits, String path) {
-        if (size > limits.maxFileBytes() || total > limits.maxTotalBytes() - size) throw invalid("limits", path);
+        if (size > limits.maxFileBytes()) throw capacity(path + " bytes", size, limits.maxFileBytes());
+        if (total > limits.maxTotalBytes() - size) throw capacity("total bytes (" + path + ")", total + size, limits.maxTotalBytes());
         return total + size;
+    }
+
+    private static ObjectException capacity(String subject, long actual, long limit) {
+        return invalid("limits", subject + ": " + actual + " > " + limit);
     }
 
     private static byte[] readBounded(InputStream input, long max, String path) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream(); byte[] buffer = new byte[8192]; int length;
-        while ((length = input.read(buffer)) != -1) { if ((long) output.size() + length > max) throw invalid("limits", path); output.write(buffer, 0, length); }
+        while ((length = input.read(buffer)) != -1) { if ((long) output.size() + length > max) throw capacity(path + " bytes", (long) output.size() + length, max); output.write(buffer, 0, length); }
         return output.toByteArray();
     }
 

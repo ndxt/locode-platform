@@ -1857,9 +1857,29 @@ button:disabled {
   font-size: 11px;
 }
 
+.debug-filters {
+  display: grid;
+}
+
+.debug-filter-row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.debug-filter-row-primary {
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+}
+
+.debug-filter-row select {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+
 .debug-search {
-  min-width: 220px;
-  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1874,6 +1894,10 @@ button:disabled {
   flex: 1;
   border: 0;
   outline: 0;
+}
+
+.debug-search svg {
+  flex: none;
 }
 
 .inline-title {
@@ -3406,7 +3430,7 @@ button:disabled {
 
 .agent-role-model-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 7px;
 }
 
@@ -3429,6 +3453,7 @@ button:disabled {
   background: #fff;
   color: #27332d;
   font-size: 10px;
+  text-overflow: ellipsis;
 }
 
 .agent-run-row {

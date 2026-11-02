@@ -11,15 +11,25 @@
 
 通用属性表单不再附加 `p-2` 内边距，外层 Inspector 或浮动配置面板负责整体留白。
 
-宿主可通过 `SetterDiagnosticPresentationContext` 或 `SetterPanel.showStaticDiagnostics` 控制派生的静态字段诊断展示（如选项为空或旧值不在选项中）。该内部 UI 能力不修改字段值或校验结果；命令加载失败、属性解析失败仍显示，不增加插件协议。
+页面定义问题由统一校验报告呈现。属性表单保留命令加载失败、属性解析失败的就地提示。
 
 `typedValue` setter 可通过 `commandId` / `commandPayload` 为常量模式提供命令型下拉，复用 `commandEnum` 的加载、缓存和错误展示。模板、变量等动态模式不调用选项命令，继续保留原始 typed value。
+
+现有 `file` setter 默认保存 `{__type__:'filePath',value:'static/目录/文件名'}`。
+上传始终使用当前项目文件库，`defaultFolderPath` 作为 static 下的相对子目录解释，
+已有 static 前缀不重复添加；accept、资源标签和提示沿用属性合同。
+上传成功直接保存后台返回的完整 path，不从文件名重建路径。静态文件选择器以 static
+为根，默认选择保存库内相对路径，显式 fileId 模式仍可选择固定文件身份。
+路径预览/下载通过宿主文件命令读取 browse 内容，路径解析与宿主共用 schema 的
+`parseFileResourcePath` / `buildFileBrowsePath`；不在前端按同名文件列表猜测最新 ID。
 
 Calendar 的 Props tab 额外提供“日期格模板”区域：可原子应用考勤月历预设、跳转到模板
 根节点或清空模板。预设会同时补齐 Calendar props、children、事件和页面 state，避免出现
 只更新视图节点但表达式上下文缺字段的半成品。
 
 ## 当前稳定依赖契约
+
+现有文件上传 setter 默认使用 typed `filePath`，上传后将服务端返回的 `path` 原样作为 value，显式 `fileId` 仍可选。上传限定当前项目 static，原有 `defaultFolderPath` 作为 static 内的子目录解释，其余格式与显示配置保留。路径预览/下载通过宿主文件命令使用 browse 读取最新文件，不能先取某个历史 ID 代替路径语义。路径解析复用 schema 的 `parseFileResourcePath`；设计器不直接拼部署 API 前缀。
 
 Setter 插件对 schema 的写操作应统一通过 `PluginContext.document.patchSelectedNode.*` 完成：
 

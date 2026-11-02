@@ -5,7 +5,7 @@ import {
   type SidebarTabRenderContext,
 } from '@shenbi/editor-plugin-api';
 import { FolderOpen } from 'lucide-react';
-import { FILE_TYPE_EXTENSIONS } from '@shenbi/editor-core';
+import { DOC_TYPE_EXTENSIONS } from '@shenbi/editor-core';
 import { i18n } from '@shenbi/i18n';
 import type { CreateFilesSidebarTabOptions } from './sidebar-tab';
 import { FilePanel } from './FilePanel';
@@ -56,7 +56,7 @@ export function createFilesPlugin(options: CreateFilesPluginOptions): EditorPlug
           active: true,
           section: 'main',
           target: { type: 'panel', panelId },
-          relatedFileTypes: Object.keys(FILE_TYPE_EXTENSIONS),
+          relatedDocTypes: Object.keys(DOC_TYPE_EXTENSIONS),
         },
       ],
       primaryPanels: [

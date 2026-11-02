@@ -10,7 +10,7 @@ import type {
   GatewayNodeContract,
   PortDataType,
 } from '@shenbi/schema';
-import { gatewayContractByKind, PORT_TYPE_COLORS } from '@shenbi/schema';
+import { gatewayContractByKind, getGatewayPorts, PORT_TYPE_COLORS } from '@shenbi/schema';
 import { Position, type Edge, type Node } from '@xyflow/react';
 
 // Re-export shared types and constants so existing consumers keep working
@@ -199,7 +199,8 @@ export function buildGatewayNodeHandles(
   nodeHeight = DEFAULT_GATEWAY_NODE_HEIGHT,
   layoutDirection: GatewayLayoutDirection = 'horizontal',
 ): GatewayNodeHandle[] {
-  const contract = getNodeContract(kind);
+  const contract = NODE_CONTRACTS[kind];
+  if (!contract) return [];
   const inputs = getNodeInputs(kind, config, contract);
   const outputs = getNodeOutputs(kind, config, contract);
 
@@ -403,8 +404,7 @@ export function getNodeInputs(
   config?: Record<string, unknown>,
   contract = getNodeContract(kind),
 ): ContractPort[] {
-  void config;
-  return getContractInputs(contract);
+  return getGatewayPorts(kind, config, 'inputs', contract);
 }
 
 export function getNodeOutputs(
@@ -412,20 +412,7 @@ export function getNodeOutputs(
   config?: Record<string, unknown>,
   contract = getNodeContract(kind),
 ): ContractPort[] {
-  if (kind === 'branch') {
-    const dynamicOutputs = normalizeBranchConditions(config).map((condition) => ({
-      id: condition.id,
-      label: condition.name,
-      dataType: 'any' as const,
-    }));
-
-    const includeElse = config?.elseBranch !== false;
-    return includeElse
-      ? [...dynamicOutputs, { id: 'else', label: '否则', dataType: 'any' as const }]
-      : dynamicOutputs;
-  }
-
-  return getContractOutputs(contract);
+  return getGatewayPorts(kind, config, 'outputs', contract);
 }
 
 export function getGatewayDefaultMeta(

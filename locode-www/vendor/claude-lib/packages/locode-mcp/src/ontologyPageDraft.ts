@@ -1,4 +1,4 @@
-import { validatePageStaticDocument, type PageSchema, type SchemaNode } from '@shenbi/schema';
+import { validateDocument, type PageSchema, type SchemaNode } from '@shenbi/schema';
 
 export interface OntologyPageInput {
   ontologyId: string;
@@ -140,6 +140,9 @@ export function generateOntologyPageDrafts(input: OntologyPageInput) {
     pages,
     trace,
     issues,
-    validation: pages.map((page) => ({ pageId: page.id, ...validatePageStaticDocument(page) })),
+    validation: pages.map((page) => ({
+      pageId: page.id,
+      issues: validateDocument({ kind: 'page', content: page }),
+    })),
   };
 }

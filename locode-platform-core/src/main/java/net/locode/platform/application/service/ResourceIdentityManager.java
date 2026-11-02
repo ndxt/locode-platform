@@ -21,11 +21,11 @@ public class ResourceIdentityManager {
     @Autowired
     private ApplicationDocumentManager documentManager;
 
-    public String resolve(HttpServletRequest request, String fileType, String reference) {
-        return resolve(request.getHeader(APPLICATION_HEADER), request.getHeader(KIND_HEADER), fileType, reference);
+    public String resolve(HttpServletRequest request, String docType, String reference) {
+        return resolve(request.getHeader(APPLICATION_HEADER), request.getHeader(KIND_HEADER), docType, reference);
     }
 
-    public String resolve(String applicationId, String kind, String fileType, String reference) {
+    public String resolve(String applicationId, String kind, String docType, String reference) {
         if (StringUtils.isBlank(reference)) throw invalid("资源 ID 不能为空");
         String refKind = StringUtils.defaultIfBlank(kind, "legacy");
         if (!Set.of("node", "resource", "legacy").contains(refKind)) throw invalid("无效的资源引用种类");
@@ -44,7 +44,7 @@ public class ResourceIdentityManager {
             boolean matched = reference.equals(node.getString("id")) ||
                     (!"node".equals(refKind) && reference.equals(node.getString("remoteId")));
             if (!matched) continue;
-            if (!"file".equals(node.getString("type")) || !accepts(fileType, node.getString("fileType"))) {
+            if (!"file".equals(node.getString("type")) || !accepts(docType, node.getString("docType"))) {
                 wrongType = true;
                 continue;
             }

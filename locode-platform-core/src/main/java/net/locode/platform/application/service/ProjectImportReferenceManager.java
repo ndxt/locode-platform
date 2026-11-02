@@ -14,7 +14,12 @@ public interface ProjectImportReferenceManager {
     Preflight prepareReferences(String applicationId, String expectedProjectIdentity, List<ProjectImportDefinition> selectedDefinitions,
                                 ProjectImportBindingIndex index, ProjectImportBindingVerifier verifier, UserInfo user);
 
-    record Diagnostic(String code, String severity, TypedKey sourceKey, String referencePath, String message) { }
+    record Diagnostic(String code, String severity, TypedKey sourceKey, String referencePath, String message,
+                      JSONObject referenceContext) {
+        public Diagnostic(String code, String severity, TypedKey sourceKey, String referencePath, String message) {
+            this(code, severity, sourceKey, referencePath, message, null);
+        }
+    }
     /** Native conversion evidence for the planner. DRAFT_ONLY is input to a normal domain draft adapter, never permission to persist this PO directly. */
     record ConvertedDefinition(TypedKey sourceKey, TypedKey targetKey, String sourceState, String sourceVersion,
                                String disposition, String nativeType, String bodyJson) {

@@ -32,7 +32,7 @@ test('localFiles hydrates a project-root page and snapshots its content', async 
   assert.equal('localFiles' in hydrated, false);
   assert.deepEqual(hydrated.artifacts, [
     {
-      fileType: 'page',
+      docType: 'page',
       content: original,
       path: '账号管理/账号列表.page.json',
       fileId: 'page-local',
@@ -113,22 +113,20 @@ test('localFiles rejects symbolic links even when their target is readable', asy
   );
 });
 
-test('localFiles requires an explicit React Page use case', async (t) => {
+test('localFiles accepts React source without a reason token', async (t) => {
   const root = await createTempRoot(t);
   await writeFile(
     join(root, '演示.page.tsx'),
     'export default function Demo() { return null; }',
     'utf8',
   );
-  await assert.rejects(
-    () =>
-      hydrateLocodeLocalArtifactFiles(
-        LOCODE_ARTIFACT_STAGE_TOOL_NAME,
-        { localFiles: [{ path: '演示.page.tsx' }] },
-        { LOCODE_MCP_LOCAL_ARTIFACT_ROOT: root },
-      ),
-    (error: unknown) => assertLocalFileError(error, LOCODE_LOCAL_FILE_INVALID_CODE),
+  const hydrated = await hydrateLocodeLocalArtifactFiles(
+    LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+    { localFiles: [{ path: '演示.page.tsx' }] },
+    { LOCODE_MCP_LOCAL_ARTIFACT_ROOT: root },
   );
+  assert.equal(hydrated.artifacts[0]?.docType, 'react-page');
+  assert.equal(hydrated.artifacts[0]?.source, 'export default function Demo() { return null; }');
 });
 
 async function createTempRoot(t: TestContext): Promise<string> {

@@ -6,9 +6,7 @@ import {
   FLOW_BRANCH_ELSE_LABEL,
   buildFlowBranchRouteHandleId,
   buildFlowBranchEdgeDefaults,
-  collectFlowBranchRouteIssues,
   normalizeFlowBranchRoutes,
-  prepareFlowBranchRoutesForPersist,
 } from './flow-branch-routes';
 import type { FlowDocumentSchema } from './types';
 
@@ -94,8 +92,7 @@ describe('flow branch route helpers', () => {
         properties: { transCondition: "idea='F'" },
       },
     ]);
-    expect(collectFlowBranchRouteIssues(document)).toEqual([]);
-    expect(prepareFlowBranchRoutesForPersist(document)).toBe(document);
+    expect(flowDocumentToBackendFormat(document).transList).toHaveLength(2);
   });
 
   it('keeps a valid multi-outlet branch with one ELSE and one expression', () => {
@@ -114,7 +111,6 @@ describe('flow branch route helpers', () => {
       },
     ]);
 
-    expect(collectFlowBranchRouteIssues(document)).toEqual([]);
     expect(flowDocumentToBackendFormat(document).transList).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ transName: '默认', transCondition: 'else' }),
@@ -123,7 +119,7 @@ describe('flow branch route helpers', () => {
     );
   });
 
-  it('blocks a multi-outlet branch when a non-ELSE expression is missing', () => {
+  it('preserves incomplete branch conditions without blocking persistence', () => {
     const document = createBranchDocument([
       {
         id: 'edge-else',
@@ -139,11 +135,10 @@ describe('flow branch route helpers', () => {
       },
     ]);
 
-    expect(collectFlowBranchRouteIssues(document)[0]?.message).toContain('出口条件不能为空');
-    expect(() => prepareFlowBranchRoutesForPersist(document)).toThrow('出口条件不能为空');
+    expect(flowDocumentToBackendFormat(document).transList).toHaveLength(2);
   });
 
-  it('blocks a multi-outlet branch when more than one ELSE route exists', () => {
+  it('preserves authored ELSE routes without blocking persistence', () => {
     const document = createBranchDocument([
       {
         id: 'edge-else-a',
@@ -159,8 +154,7 @@ describe('flow branch route helpers', () => {
       },
     ]);
 
-    expect(collectFlowBranchRouteIssues(document)).toHaveLength(2);
-    expect(() => flowDocumentToBackendFormat(document)).toThrow('只能有一个 ELSE');
+    expect(flowDocumentToBackendFormat(document).transList).toHaveLength(2);
   });
 
   it('creates ELSE defaults only for the first branch outlet', () => {

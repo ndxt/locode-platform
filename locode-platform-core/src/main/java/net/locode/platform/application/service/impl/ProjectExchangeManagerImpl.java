@@ -14,6 +14,7 @@ import net.locode.platform.application.service.ProjectReleaseManager;
 import net.locode.platform.application.service.ProjectSnapshotManager;
 import net.locode.platform.application.utils.GitConfigValidator;
 import net.locode.platform.application.utils.ProjectArchiveIO;
+import net.locode.platform.application.utils.ProjectArchiveDatabases;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -41,7 +42,7 @@ public class ProjectExchangeManagerImpl implements ProjectExchangeManager {
         ApplicationInfo app = authorized(appId, user);
         validateSource(sourceType, versionId);
         ProjectArchivePackage archive = "CURRENT".equals(sourceType)
-                ? snapshots.capture(appId, request(ProjectSnapshotRequest.SnapshotType.DRAFT, null), user)
+                ? snapshots.capture(appId, request(ProjectSnapshotRequest.SnapshotType.CURRENT, null), user)
                 : releases.getReleasedArchive(appId, versionId, user);
         JSONObject view = preview(archive);
         view.put("sourceType", sourceType);
@@ -61,7 +62,7 @@ public class ProjectExchangeManagerImpl implements ProjectExchangeManager {
         String commit = null;
         if ("CURRENT".equals(sourceType)) {
             if (!(body.get("sourceRevision") instanceof String revision) || GitConfigValidator.parseRevision(revision) != app.getProjectRevision()) throw invalid("stale_source");
-            archive = snapshots.capture(appId, request(ProjectSnapshotRequest.SnapshotType.DRAFT, selection), user);
+            archive = snapshots.capture(appId, request(ProjectSnapshotRequest.SnapshotType.CURRENT, selection), user);
             if (!revision.equals(archive.manifest().getString("captureRevision"))
                     || !revision.equals(authorized(appId, user).getProjectRevision().toString())) throw invalid("stale_source");
         } else {
@@ -124,15 +125,22 @@ public class ProjectExchangeManagerImpl implements ProjectExchangeManager {
         return frozen;
     }
 
-    private static JSONObject preview(ProjectArchivePackage archive) {
+    static JSONObject preview(ProjectArchivePackage archive) {
         JSONObject manifest = archive.manifest();
-        byte[] nodes = archive.files().get(".locode/workspace-nodes.json");
+        List<ProjectArchiveIO.DecodedDefinition> decoded = ProjectArchiveIO.decodeDefinitions(archive);
+        JSONArray nodes = ProjectArchiveIO.workspaceNodes(archive);
         Map<String, JSONObject> serviceMetadata = new LinkedHashMap<>();
-        for (ProjectArchiveIO.DecodedDefinition definition : ProjectArchiveIO.decodeDefinitions(archive)) {
+        Map<String, String> roleNames = new LinkedHashMap<>();
+        for (ProjectArchiveIO.DecodedDefinition definition : decoded) {
             if ("service".equals(definition.objectKey().getString("kind"))) {
                 JSONObject body = definition.body();
                 serviceMetadata.put(definition.sourceKey().getString("serviceId"),
                         JSONObject.of("serviceName", body.getString("serviceName"), "serviceType", body.getString("serviceType")));
+            } else if ("role".equals(definition.objectKey().getString("kind"))
+                    && definition.sourceKey().keySet().equals(Set.of("roleCode"))
+                    && !definition.body().containsKey("optApiId")
+                    && definition.body().get("roleName") instanceof String name && !name.isBlank()) {
+                roleNames.put(definition.sourceKey().getString("roleCode"), name);
             }
         }
         // Display safe database identity from the frozen package, never connection properties.
@@ -141,13 +149,19 @@ public class ProjectExchangeManagerImpl implements ProjectExchangeManager {
             if ("service".equals(object.getJSONObject("objectKey").getString("kind"))) {
                 JSONObject metadata = serviceMetadata.get(object.getJSONObject("sourceKey").getString("serviceId"));
                 if (metadata != null) object.putAll(metadata);
+            } else if ("role".equals(object.getJSONObject("objectKey").getString("kind"))
+                    && object.getJSONObject("sourceKey").keySet().equals(Set.of("roleCode"))) {
+                String name = roleNames.get(object.getJSONObject("sourceKey").getString("roleCode"));
+                if (name != null) object.put("roleName", name);
             }
         }
+        JSONArray databases = ProjectArchiveDatabases.read(archive);
         return JSONObject.of("sourceApplicationId", manifest.getString("sourceApplicationId"), "sourceProjectIdentity", manifest.getString("sourceProjectIdentity"),
                 "packageScope", manifest.getString("packageScope"), "snapshotType", manifest.getString("snapshotType"),
-                "contentDigest", manifest.getString("contentDigest"), "nodes", nodes == null ? new JSONArray() : JSON.parseArray(new String(nodes, java.nio.charset.StandardCharsets.UTF_8)),
+                "contentDigest", manifest.getString("contentDigest"), "nodes", nodes,
                 "objects", manifest.getJSONArray("objects"), "dependencies", manifest.getJSONArray("dependencies"), "coverage", manifest.getJSONObject("coverage"),
-                "counts", JSONObject.of("objects", manifest.getJSONArray("objects").size(), "files", archive.files().size()));
+                "databases", databases, "databaseCount", databases.size(),
+                "counts", JSONObject.of("objects", manifest.getJSONArray("objects").size(), "files", archive.files().size(), "databases", databases.size()));
     }
 
     private static ProjectSnapshotRequest request(ProjectSnapshotRequest.SnapshotType type, JSONObject selection) {

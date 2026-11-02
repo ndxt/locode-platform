@@ -1,6 +1,6 @@
 import { shellText, shellError } from './i18n';
 import type { ReconciliationAction } from '@shenbi/editor-core';
-import type { FileContent, FileType, FSNodeMetadata } from '@shenbi/editor-core';
+import type { DocType, FSNodeMetadata } from '@shenbi/editor-core';
 import { DEFAULT_LOCALE, i18n } from '@shenbi/i18n';
 import { LocodeApiClient } from './client';
 
@@ -40,7 +40,7 @@ export interface WorkspaceSyncManifestNode extends Record<string, unknown> {
   type: 'file' | 'directory';
   name: string;
   parentId: string | null;
-  fileType?: FileType | undefined;
+  docType?: DocType | undefined;
   apiTaskType?: string | undefined;
   remoteId?: string | undefined;
   nodeRevision?: string | undefined;
@@ -88,7 +88,7 @@ export interface WorkspaceSyncChange {
     kind: string;
     nodeId: string;
     remoteId?: string | undefined;
-    fileType?: FileType | undefined;
+    docType?: DocType | undefined;
   }>;
 }
 
@@ -96,7 +96,7 @@ export interface WorkspaceSyncOperation {
   kind: 'upsert' | 'metadata' | 'delete' | 'restore' | 'replaceManifest';
   nodeId: string;
   remoteId?: string | undefined;
-  fileType?: FileType | undefined;
+  docType?: DocType | undefined;
   expectedNodeRevision?: string | undefined;
   expectedContentRevision?: string | undefined;
   node?: Record<string, unknown> | undefined;
@@ -130,18 +130,25 @@ export interface WorkspaceSyncCommitResponse extends WorkspaceProjectVersion {
   currentRevision?: string | undefined;
   resetRequired?: boolean | undefined;
   conflicts?: Array<Record<string, unknown>> | undefined;
-  artifacts?: Array<{ nodeId: string; remoteId: string; fileType: FileType; moduleId?: string }>;
+  artifacts?: Array<{
+    nodeId: string;
+    remoteId: string;
+    docType: DocType;
+    moduleId?: string;
+    /** The actual saved envelope when the server refreshed a table-design source snapshot. */
+    draft?: Record<string, unknown>;
+  }>;
 }
 
 export interface WorkspaceSyncContentRequest {
   remoteId: string;
-  fileType: FileType;
+  docType: DocType;
   contentRevision?: string | undefined;
 }
 
 export interface WorkspaceSyncContentResult {
   remoteId: string;
-  fileType: FileType;
+  docType: DocType;
   status: 'ok' | 'not_found' | 'version_changed';
   nodeId?: string;
   nodeRevision?: string;
@@ -157,7 +164,7 @@ export interface WorkspaceSyncContentsResponse {
 
 export interface WorkspaceReconciliationItem {
   identity: string;
-  fileType: FileType;
+  docType: DocType;
   remoteId: string;
   name: string;
   proposedName: string;
@@ -199,7 +206,7 @@ export interface WorkspaceReconciliationResult extends WorkspaceProjectVersion {
   idempotentReplay?: boolean | undefined;
   items: Array<{
     identity: string;
-    fileType: FileType;
+    docType: DocType;
     remoteId: string;
     nodeId: string;
     action?: ReconciliationAction | undefined;
@@ -220,10 +227,9 @@ export function fsNodeToWorkspaceManifestNode(
     type: node.type,
     name: node.name,
     parentId: node.parentId,
-    ...(node.fileType ? { fileType: node.fileType } : {}),
     ...(node.docType ? { docType: node.docType } : {}),
     ...(typeof node.remoteModuleId === 'string' ? { remoteModuleId: node.remoteModuleId } : {}),
-    ...(node.fileType === 'api' && node.apiTaskType ? { apiTaskType: node.apiTaskType } : {}),
+    ...(node.docType === 'api' && node.apiTaskType ? { apiTaskType: node.apiTaskType } : {}),
     ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
     createdAt: node.createdAt,
     updatedAt: node.updatedAt,

@@ -1,8 +1,11 @@
 # Standalone workflow definitions
 
-For explicit approval/workflow/pending-approval requests, produce a standalone `<业务>流程.flow.json` alongside its owning business pages/APIs/metadata, not a root technical-layer `flow/` folder unless requested. Web files use `fileType: "flow"`; JSON uses `type: "workflow-flow"` and nodes/edges, never PageSchema ActionChain arrays.
+For explicit approval/workflow/pending-approval requests, produce a standalone `<业务>流程.flow.json` in the existing project/user layout; reuse the required pages/APIs/metadata rather than creating a fixed set. Web files use `docType: "flow"`; JSON uses `type: "workflow-flow"` and nodes/edges, never PageSchema ActionChain arrays.
 
-Read `skill://locode-flow/references/flow-document-schema.md` and, for approval, `skill://locode-flow/references/approval-flow-patterns.md`. Read `skill://locode-flow/references/workflow-nodes/index.md`, then the needed `base.md` or `route.md` under that directory. The approval example is `skill://locode-flow/references/examples/approval-flow.flow.json`.
+Read `skill://locode-flow/references/flow-document-schema.md` and, for approval, `skill://locode-flow/references/approval-flow-patterns.md`. Read `skill://locode-flow/references/workflow-nodes/index.md`, then the needed `base.md` or `route.md` under that directory. The structural approval example is `skill://locode-flow/references/examples/approval-flow.flow.json`.
+Its module/page/participant-role placeholders are not live identities. Replace them from current
+native context, supply the confirmed approver variables and run the normal layout/save workflow;
+passing structural validation does not prove that its users can handle the workflow.
 
 - Allocate new document IDs through `skill://locode/references/artifact-identity.md`; preserve existing backend flowCode and graph-local IDs. Do not infer document ID length from examples.
 - Read the current application's business modules, select the owning module from the confirmed task scope, and set its real ID in `attrs.moduleId` before writing a new flow. Preserve the saved `attrs.moduleId` on update. Directories do not determine module ownership; a root `moduleId` or artifact-stage argument does not populate this field. If the owner is ambiguous, clarify only that dependent item rather than inventing or moving it to another module.
@@ -12,7 +15,11 @@ Read `skill://locode-flow/references/flow-document-schema.md` and, for approval,
   `approval-flow-patterns.md`. Read actual unit/category codes instead of treating business titles
   as application roles. Honor an explicitly confirmed different assignment rule; clarify only
   missing or ambiguous rules/mappings. `roleType: "NO"` requires an explicit no-role decision.
-- Prefer declarative `optParam.approve` modes S/O/W/L/F on commonly nodes; use the approval pattern's current contract instead of constructing a one-hop C node.
+- Read native module context through `mcp__locode_flow__read_module_context`, then use
+  `mcp__locode_flow__read_assignment_context` when unit/post/candidate evidence is required.
+  Save actual module resources through their dedicated preview/fingerprint update tool when
+  requested; a `.flow.json` roles/variables array does not perform that native configuration.
+- Prefer declarative `optParam.approve` modes S/O/W/L/F on commonly nodes. `mcp__locode_flow__build_approval_fragment` can construct the same ordinary fragment as the editor macro; supply the actual rule/bindings and connect business entry/result paths. See `approval-flow-patterns.md`; it does not save or publish.
 - Built-in approval/workflow runtime metadata and APIs already exist. Do not recreate them. Custom Gateway workflow APIs belong to `locode-api` and its gateway-workflow contracts.
 - Do not create a menu for the workflow definition. Menus point to visible todo/list/handling pages; definitions open through the workflow panel/canvas.
 
@@ -20,9 +27,9 @@ After saving, verify IDs, page/action references and all required branches again
 
 Ordinary operation nodes have at most one outgoing edge. Preserve operation bindings and add a routing node for conditional outcomes; see `workflow-nodes/route.md`. Start and end follow their entry/exit restrictions.
 
-Before submitting a new definition, read `layout-workflow.md` and run `flow_layout` with explicit
-`operation: "rearrange"`, `scope: { "type": "all" }` on the completed topology. Numeric x/y values
-alone do not establish a usable layout. Preserve returned layout and protection metadata, inspect
-quality diagnostics, then validate/diff/stage/commit within the creation task and independently
-read back. Existing flow improvements default to protected candidate previews, with application
-only in the user's authorized scope. Ordinary property edits retain saved geometry.
+For requested automatic layout or missing useful geometry, use `layout-workflow.md` and the
+available `flow_layout` candidate. A valid authored layout needs no extra layout call. Inspect its
+quality without removing business branches, then save through the active workspace/transaction
+channel; validation/diff are optional diagnostics. Existing drawings preserve protected/manual
+geometry unless the requested change covers it. A layout candidate does not itself prove saving
+or process execution.

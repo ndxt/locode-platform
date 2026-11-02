@@ -4,8 +4,16 @@ The workflow plugin owns definition/instance rendering, editing, history and bac
 It consumes the pure `@shenbi/workflow-layout` engine shared with external MCP and the built-in agent.
 Layout business rules and ELK routing must not be duplicated in this plugin.
 
-Platform labels and local validation use the shared i18n instance and the paired `workflow`
-namespace. Open canvases, palettes, inspectors, instance panels and existing local form errors
+Approval topology, rule merging, nodeCode-based result conditions and mode-family changes come
+from `@shenbi/schema`'s `workflow-approval` exports. `flow-approve-macro.ts` only adapts canonical
+fragments to canvas nodes/edges and preserves existing canvas state during a structure change.
+The Agent uses the same constructor. W/L parameters are supplied by the application; the editor
+does not insert a sample vote threshold or approver-list variable. Construction does not save,
+publish or prove that the configured participants can handle a task.
+
+Platform labels use the shared i18n instance and the paired `workflow` namespace. Definition
+diagnostics use the shared document-validation messages owned by `editorUi`. Open canvases,
+palettes, inspectors, instance panels and report-derived field messages
 update when `zh-CN/en-US` changes. Language changes do not rebuild authored document state,
 clear drafts, submit forms, or reset history. Expression custom groups use stable keys independent
 of their translated titles. Node type help is projected by `getFlowNodePresentation`; canonical
@@ -23,6 +31,21 @@ nodes. It updates as nodes are added or removed; groups, stages and edges do not
 The definition outline searches node names with the same `SidebarSearch` as the component palette,
 keeping the total count unchanged. The search stays fixed while only the node list scrolls. Clearing it restores
 all nodes, and switching files clears the query.
+
+Definition rules live only in `@shenbi/schema`'s `validation/workflow.ts`, called through
+`validateDocument`. The host checks the current working content once and stores the report;
+nodes, outline and property panels read that report, without running their own validators.
+Required properties, group/approval/branch topology and unreachable nodes use the same structured
+issues in the editor, MCP and portable checker. The problem list shows every reported issue.
+Only the console aggregates file problems. Property panels show report messages below the
+corresponding inputs; node, edge, group and workflow panels have no issue-summary block.
+Deadline fields consume the same required-property report without local fallback checks. The
+former approval threshold/participant/reminder-count validator and workspace-option reference
+warning have been deleted; external references are not inferred to be invalid from an option list.
+Errors and warnings are reminders and never block saving or publication. The renderer's
+`revealDiagnostic` selects the addressed node/group/edge or workflow properties and focuses the
+existing canvas; unsupported structural targets use the host JSON location. Reveal changes only
+selection and viewport, not document content or undo history.
 
 The instance list resolves initiator and organization codes against the existing directories.
 Its workflow version column follows the business ID and displays `v{flowVersion}_{flowPublishTime}`.
@@ -82,6 +105,15 @@ only the progress records scroll.
 
 ## Layout and persistence
 
+Save requests flush the current definition; only the host's `onDidSave` receipt acknowledges the
+saved baseline. The shared content comparison preserves newer edits when an earlier save finishes.
+Stage synchronization uses the definition's own module; a late response cannot replace an edited
+or externally replaced document. Context broadcasts apply only to the matching module. Replacing
+the definition also clears any unfinished node-drag queue, so later canvas events cannot restore
+the previous graph.
+When saving finishes while the tab is inactive, remounting uses the host's confirmed saved state
+as its baseline and preserves matching undo history instead of restoring a stale dirty flag.
+
 - `flow-layout-worker.ts` runs layout/routing in a dedicated worker. The client terminates it on cancellation or timeout. Canvas application checks both a revision and the editable graph snapshot, so an inspector edit, undo, or document replacement wins over late results.
 - Normal cards are 136×58; start, end and routing nodes are 32×32 circles. Shared geometry supplies size and perimeter anchors. Compact text sits beside vertical flows and below horizontal flows.
 - Canonical `document.layout` and `edge.layout` are presentation metadata. Backend conversion stores them as root and per-transition `editorLayout`. Edge-owned ports are authoritative; hydration reconstructs handles from the current edge ID after publishing remaps IDs.
@@ -125,6 +157,8 @@ together. The workspace filename/path is separate: ordinary save preserves it, a
 file rename or Move preserves the flow's business title. A new file's explicit path determines
 its filename; a saved file's path must identify its current native workspace object. Copying a
 flow creates a new identity and retains its explicit business-title rekey contract.
+The workspace file ID only keys editor state; reading, editing and saving a flow preserve the
+authored root ID (native flowCode), even when the workspace entry has a different ID.
 Workflow files authored by an Agent still supply their actual module; direct writers
 may bind an omitted attrs.moduleId from an already resolved actual owner. A supplied different
 module or flow ID is rejected. Unknown attrs stay in flowJsonDesc.attrs, rather than overriding
@@ -144,4 +178,4 @@ operational node/transition tables do not expose presentation provenance.
 The host prepares expected content from authored workspace source through the same pure
 projection. Actual content comes from an independent native read and codec. No backend
 roundtrip supplies frozen expected content, and no readback difference is mirrored into intent.
-The standalone validator consumes generated workflow-flow-intent.mjs from this same source.
+The portable definition checker consumes the generated document-validation.mjs bundle from the shared schema validateDocument source. Diagnostics are reminders and do not block saving or publication.

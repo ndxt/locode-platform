@@ -16,7 +16,7 @@
     "type": "file",
     "name": "类别",
     "parentId": "dir-category",
-    "fileType": "page",
+    "docType": "page",
     "remoteId": "page-main"
   },
   {
@@ -24,7 +24,7 @@
     "type": "file",
     "name": "查询",
     "parentId": "dir-public",
-    "fileType": "api",
+    "docType": "api",
     "remoteId": "api-query"
   },
   {
@@ -32,7 +32,7 @@
     "type": "file",
     "name": "循环",
     "parentId": "dir-public",
-    "fileType": "api",
+    "docType": "api",
     "remoteId": "api-cycle"
   }
 ]

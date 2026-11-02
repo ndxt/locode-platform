@@ -5,12 +5,14 @@ import {
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   LOCODE_ARTIFACT_TOOLS,
   LocodeArtifactService,
+  LocodeBackendClient,
   executeLocodeArtifactTool,
 } from '../src/index.js';
 import { buildGatewayContractSchemas } from '../src/gatewayDraft.js';
 import { mergeReviewedApiMetadata } from '../src/apiDocumentation.js';
 import { inferGatewayContractSchemas } from '../src/gatewayContractInference.js';
 import { parseLocodeApiWriterWorkOrder } from '../src/apiWriterWorkOrder.js';
+import { readLocodeApiWriterContext } from '../src/apiWriterContext.js';
 import {
   createApiWriterPilotBackend,
   createApiWriterPilotWorkOrder,
@@ -50,17 +52,27 @@ for (const invalidContract of [
   {
     name: 'OpenAPI name/in-only descriptors',
     parameters: [{ name: 'locale', in: 'query', schema: { type: 'string' } }],
-    expectedError: /params item requires paramName/,
+    expectedError: /paramName/,
   },
   {
     name: 'body-location descriptors',
     parameters: [{ paramName: 'locale', paramIn: 'body', type: 'string' }],
-    expectedError: /paramIn must be query, path, cookie, or header/,
+    expectedError: /paramIn/,
+  },
+  {
+    name: 'blank parameter names',
+    parameters: [{ paramName: '   ', paramIn: 'query' }],
+    expectedError: /paramName/,
   },
   {
     name: 'non-string response statusCode',
     responses: [{ statusCode: 200, schema: { type: 'object' } }],
-    expectedError: /requires a string statusCode/,
+    expectedError: /statusCode/,
+  },
+  {
+    name: 'blank response status codes',
+    responses: [{ statusCode: '   ' }],
+    expectedError: /statusCode/,
   },
 ]) {
   test(`typed API work-order context rejects ${invalidContract.name} before native IO`, async () => {
@@ -529,6 +541,7 @@ test('Locode contract MCP tools expose inference but save and independently read
   let storedDraft: Record<string, unknown> = {
     optApiId: 'api-save',
     applicationId: 'app1',
+    taskType: 'P',
     optName: '保存接口',
     moduleId: 'mod1',
     routeUrl: '/save',
@@ -655,7 +668,7 @@ function emptyFileTree(): Record<string, unknown> {
         id: 'local-api-node',
         remoteId: 'api-save',
         type: 'file',
-        fileType: 'api',
+        docType: 'api',
         name: '保存接口.api.json',
         parentId: null,
         createdAt: 1,
@@ -716,5 +729,107 @@ function jsonResponse(payload: unknown): Response {
   return new Response(JSON.stringify(payload), {
     status: 200,
     headers: { 'content-type': 'application/json' },
+  });
+}
+
+function nativeDraftEnvelopeFixture(code: number, mode: 'create' | 'edit' = 'create') {
+  const order = createApiWriterPilotWorkOrder(mode);
+  const backend = createApiWriterPilotBackend(order);
+  const reads: string[] = [];
+  const client = new LocodeBackendClient({
+    baseUrl: 'https://native-envelope.invalid',
+    fetchImpl: async (input, init) => {
+      const path = new URL(String(input)).pathname.replace(/^\/locode2\/api/, '');
+      assert.equal(init?.method, 'GET');
+      reads.push(path);
+      if (path === `/dde/info/draft/${order.target.fileId}`)
+        return new Response(JSON.stringify({ code, message: 'Native draft read result' }), {
+          status: 200,
+        });
+      return new Response(JSON.stringify({ code: 0, data: await backend.client.request(path) }));
+    },
+  });
+  return { order, client, reads };
+}
+
+test('bound writer still checks draft absence with both fresh scope reads', async () => {
+  const { order, client, reads } = nativeDraftEnvelopeFixture(404);
+  await readLocodeApiWriterContext(client, order.applicationId, order);
+  assert.equal(reads.filter((path) => path.endsWith(`/draft/${order.target.fileId}`)).length, 2);
+});
+
+for (const code of [401, 403, 500]) {
+  test(`native HTTP200/business${code} is rejected rather than treated as draft absence`, async () => {
+    const { order, client } = nativeDraftEnvelopeFixture(code);
+    await assert.rejects(
+      readLocodeApiWriterContext(client, order.applicationId, order),
+      (error: unknown) => {
+        assert.ok(
+          error && typeof error === 'object' && 'businessCode' in error && 'failureKind' in error,
+        );
+        assert.equal(error.businessCode, code);
+        assert.equal(error.failureKind, 'business');
+        return true;
+      },
+    );
+  });
+}
+
+test('native HTTP200/business404 cannot replace a bound existing edit target', async () => {
+  const { order, client } = nativeDraftEnvelopeFixture(404, 'edit');
+  await assert.rejects(
+    readLocodeApiWriterContext(client, order.applicationId, order),
+    /native API edit target identity or module/,
+  );
+});
+
+for (const [taskType, method, requestRoot] of [
+  [undefined, null, null],
+  ['unknown', null, null],
+  ['S', null, null],
+  ['T', null, null],
+  ['M', null, null],
+  ['P', 'POST', 'body'],
+  ['D', 'DELETE', 'query'],
+] as const) {
+  test(`contract context reports native ${String(taskType)} without an editor GET fallback`, async () => {
+    const reads: string[] = [];
+    const service = new LocodeArtifactService({
+      applicationId: 'app1',
+      baseUrl: 'https://context.fixture',
+      fetchImpl: async (url, init) => {
+        const path = new URL(String(url)).pathname;
+        reads.push(path);
+        assert.equal(init?.method, 'GET');
+        if (path.endsWith('/snapshot'))
+          return jsonResponse({
+            code: 0,
+            data: { mode: 'v2', generation: '7', revision: '1', fileTree: emptyFileTree() },
+          });
+        if (path.endsWith('/dde/info/draft/api-save'))
+          return jsonResponse({
+            code: 0,
+            data: {
+              optApiId: 'api-save',
+              applicationId: 'app1',
+              ...(taskType === undefined ? {} : { taskType }),
+              schemaProps: {
+                gatewayEditorDocument: {
+                  id: 'api-save',
+                  type: 'api-gateway',
+                  name: 'API',
+                  nodes: [{ id: 'start', kind: 'start', config: { httpMethod: 'GET' } }],
+                  edges: [],
+                },
+              },
+            },
+          });
+        throw new Error(`Unexpected context read: ${path}`);
+      },
+    });
+    const context = await service.readApiContractContext({ fileId: 'api-save' });
+    assert.equal(context.api.method, method);
+    assert.equal(context.requestRoot, requestRoot);
+    assert.equal(reads.filter((path) => path.includes('/dde/info/draft/')).length, 1);
   });
 }

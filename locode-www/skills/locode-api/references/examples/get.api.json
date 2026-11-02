@@ -6,6 +6,22 @@
   "params": {
     "userCode": { "type": "string", "description": "用户编码" }
   },
+  "extProps": {
+    "responses": [
+      {
+        "statusCode": "200",
+        "description": "Existing record in the platform response envelope. A missing record is a native 604 error, not successful null data.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "code": { "type": "integer" },
+            "message": { "type": "string" },
+            "data": { "type": "object" }
+          }
+        }
+      }
+    ]
+  },
   "nodes": [
     {
       "id": "node_start",

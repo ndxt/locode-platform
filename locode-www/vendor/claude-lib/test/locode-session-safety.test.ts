@@ -113,7 +113,7 @@ async function uncertainFixture() {
     id: 'original',
     applicationId: 'app',
     kind: 'artifact',
-    payload: [{ fileId: 'native-plan', input: { fileType: 'md', docType: 'plan' } }],
+    payload: [{ fileId: 'native-plan', input: { docType: 'plan' } }],
   });
   stage.state = 'failed';
   stage.workspaceCommitPending = true;

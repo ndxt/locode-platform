@@ -7,21 +7,29 @@ import {
 import { createRootContainerPageSchema, type PageSchema, type SchemaNode } from '@shenbi/schema';
 import { CommandManager } from './command';
 import { DocumentSessionManager } from './document-session';
+import {
+  createFileSaveConflict,
+  getFileSaveAction,
+  isFileSaveConflict,
+  sameFileContent as sameContent,
+} from './file-save';
 import { EditorState } from './editor-state';
 import { EventBus } from './event-bus';
 import { History } from './history';
 import type { EditorEventMap, EditorStateSnapshot } from './types';
 import {
   MemoryFileStorageAdapter,
-  isPageSchemaFileType,
+  isPageSchemaDocType,
+  isMarkdownDocType,
+  isDocType,
   type FileContent,
   type FileStorageAdapter,
-  type FileType,
+  type DocType,
 } from './adapters/file-storage';
 import type {
   DeleteNodesResult,
   RecycleFileTarget,
-  RecycleFileType,
+  RecycleDocType,
   RemoteFileRecoveryRequest,
   SharedFileTreeSyncMode,
   VirtualFileSystemAdapter,
@@ -75,9 +83,9 @@ function createEmptySchema(): PageSchema {
   return createRootContainerPageSchema({ id: 'page', name: 'page' });
 }
 
-function createDefaultPageFileContent(fileType: FileType, name: string): PageSchema {
+function createDefaultPageFileContent(docType: DocType, name: string): PageSchema {
   const schema = createRootContainerPageSchema({ id: 'page', name });
-  if (fileType === 'mobile') {
+  if (docType === 'mobile') {
     return {
       ...schema,
       surface: 'mobile',
@@ -95,18 +103,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-const RECYCLE_FILE_TYPES = new Set<RecycleFileType>([
+const RECYCLE_DOC_TYPES = new Set<RecycleDocType>([
   'page',
+  'mobile',
+  'react-page',
   'api',
   'flow',
-  'md',
-  'db',
+  'requirement',
+  'tableDesign',
   'ontology',
-  'document',
+  'ontoCandidate',
+  'plan',
 ]);
 
-function isRecycleFileType(value: unknown): value is RecycleFileType {
-  return typeof value === 'string' && RECYCLE_FILE_TYPES.has(value as RecycleFileType);
+function isRecycleDocType(value: unknown): value is RecycleDocType {
+  return typeof value === 'string' && RECYCLE_DOC_TYPES.has(value as RecycleDocType);
 }
 
 function readRecycleTargets(args: unknown, commandId: string): RecycleFileTarget[] {
@@ -114,12 +125,12 @@ function readRecycleTargets(args: unknown, commandId: string): RecycleFileTarget
     throw new Error(`${commandId} expects args: { targets }`);
   }
   return args.targets.map((target) => {
-    if (!isRecord(target) || typeof target.id !== 'string' || !isRecycleFileType(target.fileType)) {
-      throw new Error(`${commandId} expects targets: { id, fileType }[]`);
+    if (!isRecord(target) || typeof target.id !== 'string' || !isRecycleDocType(target.docType)) {
+      throw new Error(`${commandId} expects targets: { id, docType }[]`);
     }
     return {
       id: target.id,
-      fileType: target.fileType,
+      docType: target.docType,
     };
   });
 }
@@ -189,53 +200,34 @@ function isSchemaNode(value: unknown): boolean {
   return isRecord(value) && typeof value.component === 'string';
 }
 
-function validatePageSchema(schema: unknown): asserts schema is PageSchema {
+function assertSchemaObject(schema: unknown): asserts schema is PageSchema {
   if (!isRecord(schema)) {
     throw new Error('schema must be an object');
   }
-  if (schema.id !== undefined && typeof schema.id !== 'string') {
-    throw new Error('schema.id must be a string');
-  }
-  if (schema.name !== undefined && typeof schema.name !== 'string') {
-    throw new Error('schema.name must be a string');
-  }
-  const isPage = !('type' in schema) || schema.type === 'page';
-  if (isPage) {
-    if (!('body' in schema)) {
-      throw new Error('schema.body is required');
-    }
-    const body = schema.body;
-    const isValidBody = Array.isArray(body)
-      ? body.every((item) => isSchemaNode(item))
-      : isSchemaNode(body);
-    if (!isValidBody) {
-      throw new Error('schema.body must be a schema node or schema node array');
-    }
-  }
 }
 
-function validateFileContent(fileType: FileType, content: unknown): asserts content is FileContent {
-  if (fileType === 'md' || fileType === 'react-page' || fileType === 'react-page-module') {
+function validateFileContent(docType: DocType, content: unknown): asserts content is FileContent {
+  if (isMarkdownDocType(docType) || docType === 'react-page' || docType === 'react-page-module') {
     if (typeof content !== 'string') {
-      throw new Error(`${fileType} file content must be a string`);
+      throw new Error(`${docType} file content must be a string`);
     }
     return;
   }
-  if (isPageSchemaFileType(fileType)) {
-    validatePageSchema(content);
+  if (isPageSchemaDocType(docType)) {
+    assertSchemaObject(content);
     return;
   }
   if (!isRecord(content)) {
-    throw new Error(`${fileType} file content must be an object`);
+    throw new Error(`${docType} file content must be an object`);
   }
 }
 
-function normalizePageFileContent(fileType: FileType, content: FileContent): FileContent {
-  if (!isPageSchemaFileType(fileType)) {
+function normalizePageFileContent(docType: DocType, content: FileContent): FileContent {
+  if (!isPageSchemaDocType(docType)) {
     return content;
   }
   const schema = normalizePageSchemaNodeIds(content as PageSchema);
-  return fileType === 'mobile' && schema.surface !== 'mobile'
+  return docType === 'mobile' && schema.surface !== 'mobile'
     ? { ...schema, surface: 'mobile' }
     : schema;
 }
@@ -245,7 +237,7 @@ function extractSchemaFromArgs(args: unknown): PageSchema {
     throw new Error('schema.replace expects args: { schema }');
   }
   const schema = args.schema;
-  validatePageSchema(schema);
+  assertSchemaObject(schema);
   return normalizePageSchemaNodeIds(schema);
 }
 
@@ -254,7 +246,7 @@ function extractRestoreArgs(args: unknown): { schema: PageSchema; isDirty?: bool
     throw new Error('schema.restore expects args: { schema, isDirty?: boolean }');
   }
   const schema = args.schema;
-  validatePageSchema(schema);
+  assertSchemaObject(schema);
   const normalizedSchema = normalizePageSchemaNodeIds(schema);
   if (Object.prototype.hasOwnProperty.call(args, 'isDirty')) {
     if (typeof args.isDirty !== 'boolean') {
@@ -275,7 +267,7 @@ function extractEditorSnapshotArgs(args: unknown): EditorStateSnapshot {
   }
 
   const schema = snapshot.schema;
-  validatePageSchema(schema);
+  assertSchemaObject(schema);
   const normalizedSchema = normalizePageSchemaNodeIds(schema);
 
   if (snapshot.selectedNodeId !== undefined && typeof snapshot.selectedNodeId !== 'string') {
@@ -357,7 +349,7 @@ function extractStreamingDocumentOpenArgs(args: unknown): {
   fileId: string;
   filePath: string;
   fileName: string;
-  fileType: FileType;
+  docType: DocType;
   content: FileContent;
   activate: boolean;
   preview: boolean;
@@ -373,15 +365,15 @@ function extractStreamingDocumentOpenArgs(args: unknown): {
     args.filePath.trim().length === 0 ||
     typeof args.fileName !== 'string' ||
     args.fileName.trim().length === 0 ||
-    typeof args.fileType !== 'string' ||
+    typeof args.docType !== 'string' ||
     !('content' in args)
   ) {
     throw new Error(
-      'tab.openStreamingDocument expects args: { fileId, filePath, fileName, fileType, content }',
+      'tab.openStreamingDocument expects args: { fileId, filePath, fileName, docType, content }',
     );
   }
-  const fileType = args.fileType as FileType;
-  validateFileContent(fileType, args.content);
+  const docType = args.docType as DocType;
+  validateFileContent(docType, args.content);
   if (
     Object.prototype.hasOwnProperty.call(args, 'activate') &&
     typeof args.activate !== 'boolean'
@@ -415,8 +407,8 @@ function extractStreamingDocumentOpenArgs(args: unknown): {
     fileId: args.fileId.trim(),
     filePath: args.filePath.trim(),
     fileName: args.fileName.trim(),
-    fileType,
-    content: normalizePageFileContent(fileType, args.content),
+    docType,
+    content: normalizePageFileContent(docType, args.content),
     activate: typeof args.activate === 'boolean' ? args.activate : true,
     preview: typeof args.preview === 'boolean' ? args.preview : true,
     isGenerating: typeof args.isGenerating === 'boolean' ? args.isGenerating : true,
@@ -536,7 +528,7 @@ function extractWriteSchemaArgs(args: unknown): { fileId: string; schema: PageSc
     throw new Error('file.writeSchema expects args: { fileId: string, schema: PageSchema }');
   }
   const schema = args.schema;
-  validatePageSchema(schema);
+  assertSchemaObject(schema);
   return {
     fileId: args.fileId.trim(),
     schema: normalizePageSchemaNodeIds(schema),
@@ -545,7 +537,7 @@ function extractWriteSchemaArgs(args: unknown): { fileId: string; schema: PageSc
 
 function extractTabSyncStateArgs(
   args: unknown,
-  fileType: FileType,
+  docType: DocType,
 ): {
   fileId: string;
   schema?: FileContent;
@@ -572,8 +564,8 @@ function extractTabSyncStateArgs(
   };
 
   if (Object.prototype.hasOwnProperty.call(args, 'schema')) {
-    validateFileContent(fileType, args.schema);
-    result.schema = normalizePageFileContent(fileType, args.schema);
+    validateFileContent(docType, args.schema);
+    result.schema = normalizePageFileContent(docType, args.schema);
   }
   if (Object.prototype.hasOwnProperty.call(args, 'selectedNodeId')) {
     if (args.selectedNodeId !== undefined && typeof args.selectedNodeId !== 'string') {
@@ -617,13 +609,20 @@ function extractTabSyncStateArgs(
   return result;
 }
 
+function extractExpectedSessionContent(args: Record<string, unknown>): FileContent | undefined {
+  const content = args.expectedSessionContent;
+  if (content === undefined) return undefined;
+  if (typeof content !== 'string' && !isRecord(content))
+    throw new Error('expectedSessionContent must be file content');
+  return structuredClone(content) as FileContent;
+}
+
 function extractTabReloadFromVfsArgs(args: unknown): {
   fileId: string;
   content?: FileContent;
   source?: 'agent' | 'external';
   force: boolean;
-  expectedSessionRevision?: number;
-  expectedSessionDirty?: boolean;
+  expectedSessionContent?: FileContent;
 } {
   const fileId = extractFileIdFromArgs(args);
   if (!isRecord(args)) {
@@ -639,10 +638,7 @@ function extractTabReloadFromVfsArgs(args: unknown): {
   if (Object.prototype.hasOwnProperty.call(args, 'force') && typeof args.force !== 'boolean') {
     throw new Error('tab.reloadFromVfs force must be a boolean');
   }
-  if (args.expectedSessionRevision !== undefined && !Number.isFinite(args.expectedSessionRevision))
-    throw new Error('expectedSessionRevision must be a finite number');
-  if (args.expectedSessionDirty !== undefined && typeof args.expectedSessionDirty !== 'boolean')
-    throw new Error('expectedSessionDirty must be a boolean');
+  const expectedSessionContent = extractExpectedSessionContent(args);
   return {
     fileId,
     ...(isRecord(args.content) || typeof args.content === 'string'
@@ -650,12 +646,7 @@ function extractTabReloadFromVfsArgs(args: unknown): {
       : {}),
     ...(args.source === 'agent' || args.source === 'external' ? { source: args.source } : {}),
     force: args.force === true,
-    ...(typeof args.expectedSessionRevision === 'number'
-      ? { expectedSessionRevision: args.expectedSessionRevision }
-      : {}),
-    ...(typeof args.expectedSessionDirty === 'boolean'
-      ? { expectedSessionDirty: args.expectedSessionDirty }
-      : {}),
+    ...(expectedSessionContent !== undefined ? { expectedSessionContent } : {}),
   };
 }
 
@@ -1555,30 +1546,31 @@ function registerVFSCommands(
     recordHistory: false,
     async execute(_currentState, args) {
       if (!isRecord(args) || typeof args.name !== 'string') {
-        throw new Error('fs.createFile expects args: { name, fileType, parentId?, id? }');
+        throw new Error('fs.createFile expects args: { name, docType, parentId?, id? }');
       }
       const parentId = typeof args.parentId === 'string' ? args.parentId : null;
-      const fileType = (typeof args.fileType === 'string' ? args.fileType : 'page') as FileType;
+      const docType = args.docType ?? 'page';
+      if (!isDocType(docType)) throw new Error(`Unknown document type: ${String(docType)}`);
       const requestedId =
         typeof args.id === 'string' && args.id.trim() ? args.id.trim() : undefined;
-      const docType =
-        typeof args.docType === 'string' && args.docType.trim() ? args.docType.trim() : undefined;
       const content =
         isRecord(args.content) ||
-        ((fileType === 'md' || fileType === 'react-page' || fileType === 'react-page-module') &&
+        ((isMarkdownDocType(docType) ||
+          docType === 'react-page' ||
+          docType === 'react-page-module') &&
           typeof args.content === 'string')
           ? args.content
-          : fileType === 'md'
+          : isMarkdownDocType(docType)
             ? createDefaultMarkdownContent(args.name, docType)
-            : fileType === 'react-page'
+            : docType === 'react-page'
               ? createDefaultReactPageContent(args.name)
-              : fileType === 'react-page-module'
+              : docType === 'react-page-module'
                 ? 'export {};\n'
-                : fileType === 'api'
+                : docType === 'api'
                   ? createDefaultApiContent(args.name)
-                  : fileType === 'flow'
+                  : docType === 'flow'
                     ? createDefaultFlowContent(args.name)
-                    : fileType === 'ontology'
+                    : docType === 'ontology'
                       ? {
                           $schema: 'locode.business-ontology/v1',
                           ontologyId: 'model',
@@ -1590,20 +1582,18 @@ function registerVFSCommands(
                           actions: [],
                           groups: [],
                         }
-                      : fileType === 'menu'
+                      : docType === 'menu'
                         ? createDefaultMenuContent(args.name)
-                        : fileType === 'db'
+                        : docType === 'tableDesign'
                           ? createDefaultDbContent(args.name)
-                          : createDefaultPageFileContent(fileType, args.name);
+                          : createDefaultPageFileContent(docType, args.name);
       const node = await vfs.createFile(
         projectId,
         parentId,
         args.name,
-        fileType,
+        docType,
         content,
-        requestedId || docType
-          ? { ...(requestedId ? { id: requestedId } : {}), ...(docType ? { docType } : {}) }
-          : undefined,
+        requestedId ? { id: requestedId } : undefined,
       );
       eventBus.emit('fs:nodeCreated', { node });
       eventBus.emit('fs:treeChanged', undefined);
@@ -1919,36 +1909,16 @@ function registerTabCommands(
   const resolvers = new Map<string, () => Promise<{ fileId: string; content?: FileContent }>>();
   const writingContent = new Map<string, FileContent>();
   const saves = new Map<string, Promise<{ saved: boolean; fileId?: string }>>();
-  const sameContent = (left: unknown, right: unknown): boolean => {
-    if (Object.is(left, right)) return true;
-    if (Array.isArray(left) || Array.isArray(right)) {
-      return (
-        Array.isArray(left) &&
-        Array.isArray(right) &&
-        left.length === right.length &&
-        left.every((value, index) => sameContent(value, right[index]))
-      );
-    }
-    if (!isRecord(left) || !isRecord(right)) return false;
-    const keys = Object.keys(left).filter((key) => left[key] !== undefined);
-    return (
-      keys.length === Object.keys(right).filter((key) => right[key] !== undefined).length &&
-      keys.every(
-        (key) =>
-          Object.prototype.hasOwnProperty.call(right, key) && sameContent(left[key], right[key]),
-      )
-    );
+  const fileConflict = (fileId: string) => {
+    const tab = tabManager.getTab(fileId);
+    const file = tab && isFileTabState(tab) ? tab.filePath || tab.fileName || fileId : fileId;
+    return createFileSaveConflict(fileId, file);
   };
   const externalConflict = (fileId: string): Error & { code: string; fileId: string } => {
-    const message =
-      '此文件已被其他标签页或编辑器更新，未保存修改已保留。请在同步恢复中比较版本后处理。';
-    const error = Object.assign(createEditorCoreDisplayError(message, 'save.externalConflict'), {
-      code: 'WORKSPACE_SESSION_STALE',
-      fileId,
-    });
+    const error = fileConflict(fileId);
     eventBus.emit(
       'file:externalConflict',
-      copyEditorCoreDisplayMessage({ fileId, message }, error),
+      copyEditorCoreDisplayMessage({ fileId, message: error.message }, error),
     );
     return error;
   };
@@ -2049,7 +2019,7 @@ function registerTabCommands(
       return;
     }
 
-    validatePageSchema(session.workingContent);
+    assertSchemaObject(session.workingContent);
     const snapshot: EditorStateSnapshot = {
       schema: session.workingContent as PageSchema,
       currentFileId: tab.fileId,
@@ -2199,7 +2169,7 @@ function registerTabCommands(
       if (existingTab) {
         if (
           isFileTabState(existingTab) &&
-          typeof input.docType === 'string' &&
+          isDocType(input.docType) &&
           input.docType !== existingTab.docType
         ) {
           tabManager.updateTab(fileId, { docType: input.docType });
@@ -2243,17 +2213,15 @@ function registerTabCommands(
             ? {
                 name: existingTab.fileName,
                 path: isFileTabState(existingTab) ? existingTab.filePath : fileId,
-                fileType: isFileTabState(existingTab) ? existingTab.fileType : ('page' as FileType),
-                docType: isFileTabState(existingTab) ? existingTab.docType : undefined,
+                docType: isFileTabState(existingTab) ? existingTab.docType : ('page' as DocType),
               }
             : typeof input.fileName === 'string' &&
                 typeof input.filePath === 'string' &&
-                typeof input.fileType === 'string'
+                typeof input.docType === 'string'
               ? {
                   name: input.fileName,
                   path: input.filePath,
-                  fileType: input.fileType as FileType,
-                  docType: typeof input.docType === 'string' ? input.docType : undefined,
+                  docType: input.docType as DocType,
                 }
               : await vfs.getNode(projectId, fileId);
           if (!alive() || (!existingTab && load.activate && load.version !== activationVersion))
@@ -2274,8 +2242,7 @@ function registerTabCommands(
             {
               fileName: node.name,
               filePath: node.path,
-              fileType: node.fileType ?? 'page',
-              docType: node.docType,
+              docType: node.docType ?? 'page',
               isDirty: false,
               loadState: 'loading',
             },
@@ -2312,18 +2279,17 @@ function registerTabCommands(
               'fs.fileNotFound',
               { fileId: targetId },
             );
-          const fileType = targetNode.fileType ?? 'page';
-          validateFileContent(fileType, content);
+          const docType = targetNode.docType ?? 'page';
+          validateFileContent(docType, content);
           const session =
-            existingSession ?? sessions.ensureSession({ fileId: targetId, fileType, content });
+            existingSession ?? sessions.ensureSession({ fileId: targetId, docType, content });
           const readyTab = {
             ...tabManager.getTab(fileId)!,
             kind: 'file' as const,
             fileId: targetId,
             fileName: targetNode.name,
             filePath: targetNode.path,
-            fileType,
-            docType: targetNode.docType,
+            docType,
             isDirty: session.dirty,
             loadState: 'ready' as const,
             loadError: undefined,
@@ -2338,8 +2304,7 @@ function registerTabCommands(
             tabManager.updateTab(fileId, {
               fileName: readyTab.fileName,
               filePath: readyTab.filePath,
-              fileType,
-              docType: readyTab.docType,
+              docType,
               isDirty: session.dirty,
               loadState: 'ready',
               loadError: undefined,
@@ -2373,7 +2338,7 @@ function registerTabCommands(
         fileId,
         filePath,
         fileName,
-        fileType,
+        docType,
         content,
         activate,
         preview,
@@ -2392,7 +2357,7 @@ function registerTabCommands(
       } else {
         sessions.ensureSession({
           fileId,
-          fileType,
+          docType,
           content,
           dirty: false,
         });
@@ -2409,7 +2374,7 @@ function registerTabCommands(
         tabManager.updateTab(fileId, {
           filePath,
           fileName,
-          fileType,
+          docType,
           isDirty: false,
           isGenerating,
           readOnlyReason,
@@ -2427,7 +2392,7 @@ function registerTabCommands(
           fileId,
           {
             filePath,
-            fileType,
+            docType,
             fileName,
             isDirty: false,
             isGenerating,
@@ -2500,23 +2465,12 @@ function registerTabCommands(
         throw new Error('tab.close expects args: { fileId }');
       }
       const fileId = args.fileId;
-      if (args.expectedSessionRevision !== undefined) {
-        if (!Number.isFinite(args.expectedSessionRevision))
-          throw new Error('expectedSessionRevision must be a finite number');
-        if (sessions.getSession(fileId)?.revision !== args.expectedSessionRevision)
-          return { closed: false, reason: 'session-changed' };
-      }
-      if (args.expectedSessionDirty !== undefined) {
-        if (typeof args.expectedSessionDirty !== 'boolean')
-          throw new Error('expectedSessionDirty must be a boolean');
-        const dirty = Boolean(
-          sessions.getSession(fileId)?.dirty ||
-          tabManager.getTab(fileId)?.isDirty ||
-          (currentState.getCurrentFileId() === fileId && currentState.getIsDirty()),
-        );
-        if (dirty !== args.expectedSessionDirty)
-          return { closed: false, reason: 'session-changed' };
-      }
+      const expectedSessionContent = extractExpectedSessionContent(args);
+      if (
+        expectedSessionContent !== undefined &&
+        !sameContent(sessions.getSession(fileId)?.workingContent, expectedSessionContent)
+      )
+        return { closed: false, reason: 'session-changed' };
       const wasActive = tabManager.getActiveTabId() === fileId;
       if (wasActive) activationVersion += 1;
 
@@ -2532,8 +2486,7 @@ function registerTabCommands(
           await restoreEmptyEditor();
         }
       }
-      if (args.expectedSessionRevision !== undefined || args.expectedSessionDirty !== undefined)
-        return { closed: true };
+      if (expectedSessionContent !== undefined) return { closed: true };
     },
   });
 
@@ -2592,7 +2545,7 @@ function registerTabCommands(
         isGenerating,
         readOnlyReason,
         generationUpdatedAt,
-      } = extractTabSyncStateArgs(args, existingTab.fileType);
+      } = extractTabSyncStateArgs(args, existingTab.docType);
       const session = getSessionSnapshot(fileId);
       if (!session) {
         return { synced: false };
@@ -2675,8 +2628,7 @@ function registerTabCommands(
         content: suppliedContent,
         source,
         force,
-        expectedSessionRevision,
-        expectedSessionDirty,
+        expectedSessionContent,
       } = extractTabReloadFromVfsArgs(args);
       const existingTab = tabManager.getTab(fileId);
       if (!existingTab || !isFileTabState(existingTab)) {
@@ -2690,7 +2642,7 @@ function registerTabCommands(
         );
       }
       const initialSession = sessions.getSession(fileId);
-      const initialRevision = initialSession?.revision;
+      const initialContent = structuredClone(initialSession?.workingContent);
       const isDirty = () =>
         Boolean(
           tabManager.getTab(fileId)?.isDirty ||
@@ -2698,8 +2650,8 @@ function registerTabCommands(
           (state.getCurrentFileId() === fileId && state.getIsDirty()),
         );
       if (
-        (expectedSessionRevision !== undefined && initialRevision !== expectedSessionRevision) ||
-        (expectedSessionDirty !== undefined && isDirty() !== expectedSessionDirty)
+        expectedSessionContent !== undefined &&
+        !sameContent(initialContent, expectedSessionContent)
       ) {
         return { reloaded: false, reason: 'session-changed' };
       }
@@ -2713,21 +2665,34 @@ function registerTabCommands(
           fileId: fileId,
         });
       }
-      const fileType = node.fileType ?? existingTab.fileType ?? 'page';
-      const content = suppliedContent ?? (await vfs.readFile(projectId, fileId));
-      validateFileContent(fileType, content);
+      const docType = node.docType ?? existingTab.docType ?? 'page';
+      const versioned =
+        suppliedContent === undefined &&
+        isDirty() &&
+        docType === 'tableDesign' &&
+        vfs.readFileVersioned
+          ? await vfs.readFileVersioned(projectId, fileId)
+          : undefined;
+      const content =
+        suppliedContent ?? versioned?.content ?? (await vfs.readFile(projectId, fileId));
+      validateFileContent(docType, content);
 
       if (
         !tabManager.getTab(fileId) ||
         sessions.getSession(fileId) !== initialSession ||
-        (expectedSessionDirty !== undefined && isDirty() !== expectedSessionDirty) ||
-        (expectedSessionRevision !== undefined &&
-          sessions.getSession(fileId)?.revision !== expectedSessionRevision)
+        ((force || expectedSessionContent !== undefined) &&
+          !sameContent(sessions.getSession(fileId)?.workingContent, initialContent))
       ) {
         return { reloaded: false, reason: 'session-changed' };
       }
       if (!force) {
         if (isDirty()) {
+          if (versioned?.acknowledgedNormalization)
+            sessions.acknowledgeNormalizedContent(
+              fileId,
+              versioned.acknowledgedNormalization.submittedContent,
+              content,
+            );
           // A save can broadcast before its local session acknowledgement. Its echo
           // must not be mistaken for a competing edit or replace newer typing.
           const pendingContent = writingContent.get(fileId);
@@ -2736,14 +2701,28 @@ function registerTabCommands(
             !sameContent(content, initialSession.persistedContent) &&
             !(pendingContent !== undefined && sameContent(content, pendingContent))
           ) {
+            const pendingSave = saves.get(fileId);
+            if (
+              pendingSave &&
+              suppliedContent === undefined &&
+              expectedSessionContent === undefined
+            ) {
+              // A normalized local echo is identifiable after its save returns.
+              // Keep identical echoes immediate; recheck different bodies without losing the notification.
+              await Promise.allSettled([pendingSave]);
+              const latestContent = await vfs.readFile(projectId, fileId);
+              const latestSession = sessions.getSession(fileId);
+              if (latestSession && sameContent(latestContent, latestSession.persistedContent))
+                return { reloaded: false, reason: 'unchanged' };
+              return commands.execute('tab.reloadFromVfs', args);
+            }
             externalConflict(fileId);
             return { reloaded: false, reason: 'external-conflict' };
           }
           return { reloaded: false, reason: 'dirty' };
         }
-        if (sessions.getSession(fileId)?.revision !== initialRevision) {
+        if (!sameContent(sessions.getSession(fileId)?.workingContent, initialContent))
           return { reloaded: false, reason: 'session-changed' };
-        }
       }
 
       const currentTab = tabManager.getActiveTab();
@@ -2751,13 +2730,12 @@ function registerTabCommands(
         syncEditorStateToTab(currentTab, currentState);
       }
 
-      sessions.ensureSession({ fileId, fileType, content });
+      sessions.ensureSession({ fileId, docType, content });
       sessions.replacePersistedContent(fileId, content);
       tabManager.clearHistorySnapshot(fileId);
       tabManager.updateTab(fileId, {
         filePath: node.path,
-        fileType,
-        docType: node.docType,
+        docType,
         fileName: node.name,
         isDirty: false,
       });
@@ -2915,53 +2893,95 @@ function registerTabCommands(
     }
 
     const savingRevision = session.revision;
-    const savingSavedRevision = session.savedRevision;
+    let baselineContent = session.persistedContent;
+    const submittedContent = content;
+    let persistedContent = content;
     if (vfs.readFileVersioned && vfs.writeFileAtomic) {
-      // Read the body and revision together. A fresh remote revision alone is
-      // not a valid baseline for a session still showing an older draft.
-      let before;
-      try {
-        before = await vfs.readFileVersioned(projectId, tab.fileId);
-      } catch (error) {
-        if (error instanceof Error && /^File (?:content )?not found:/i.test(error.message)) {
-          throw externalConflict(tab.fileId);
+      // Re-read after a CAS race, but never merge divergent bodies or retry indefinitely.
+      for (let attempt = 0; ; attempt++) {
+        let before;
+        try {
+          before = await vfs.readFileVersioned(projectId, tab.fileId);
+        } catch (error) {
+          if (error instanceof Error && /^File (?:content )?not found:/i.test(error.message))
+            throw fileConflict(tab.fileId);
+          throw error;
         }
-        throw error;
-      }
-      if (sessions.getSession(tab.fileId) !== session) return { saved: false };
-      if (
-        session.savedRevision !== savingSavedRevision ||
-        !sameContent(before.content, session.persistedContent)
-      ) {
-        throw externalConflict(tab.fileId);
-      }
-      writingContent.set(tab.fileId, content);
-      try {
-        await vfs.writeFileAtomic(projectId, tab.fileId, content, {
-          expectedLocalRevision: before.localRevision,
-        });
-      } catch (error) {
-        // CAS rejection must expose a recovery entry even when save callers
-        // consume the exception. Other persistence failures keep their details.
+        if (sessions.getSession(tab.fileId) !== session) return { saved: false };
         if (
-          (isRecord(error) &&
-            (error.code === 'AGENT_WRITE_CONFLICT' ||
-              error.code === 'WORKSPACE_LOCAL_REVISION_CHANGED')) ||
-          (error instanceof Error &&
-            /(?:File revision changed|local revision changed)/i.test(error.message))
+          before.acknowledgedNormalization &&
+          sameContent(baselineContent, before.acknowledgedNormalization.submittedContent)
         ) {
-          throw externalConflict(tab.fileId);
+          if (sameContent(content, baselineContent)) {
+            content = before.content;
+          }
+          baselineContent = before.content;
+          sessions.acknowledgeNormalizedContent(
+            tab.fileId,
+            before.acknowledgedNormalization.submittedContent,
+            before.content,
+          );
         }
-        throw error;
-      } finally {
-        writingContent.delete(tab.fileId);
+        const action = getFileSaveAction(baselineContent, content, before.content);
+        if (action === 'conflict') throw fileConflict(tab.fileId);
+        if (action === 'adopt-current') {
+          if (
+            !sameContent(before.content, submittedContent) &&
+            !sameContent(session.workingContent, submittedContent) &&
+            !sameContent(session.workingContent, before.content)
+          ) {
+            // Edits made during the read still belong to the original baseline.
+            // Advancing it here would allow the next save to overwrite the newer body.
+            throw fileConflict(tab.fileId);
+          }
+          persistedContent = before.content;
+          break;
+        }
+        if (attempt >= 2)
+          throw createEditorCoreDisplayError(
+            'The file kept changing while saving. Please retry.',
+            'save.concurrentUpdate',
+            {},
+          );
+        writingContent.set(tab.fileId, content);
+        try {
+          const written = await vfs.writeFileAtomic(projectId, tab.fileId, content, {
+            expectedLocalRevision: before.localRevision,
+          });
+          persistedContent = written.content;
+          break;
+        } catch (error) {
+          if (!isFileSaveConflict(error)) throw error;
+        } finally {
+          writingContent.delete(tab.fileId);
+        }
       }
     } else {
       await vfs.writeFile(projectId, tab.fileId, content);
     }
     if (sessions.getSession(tab.fileId) !== session) return { saved: true, fileId: tab.fileId };
-    const acknowledged = sessions.acknowledgeSavedContent(tab.fileId, content, savingRevision);
+    const acknowledged = sessions.acknowledgeSavedContent(
+      tab.fileId,
+      persistedContent,
+      savingRevision,
+      submittedContent,
+    );
     const remainsDirty = acknowledged?.dirty ?? true;
+    if (
+      !remainsDirty &&
+      session.owner === 'page-editor' &&
+      tabManager.getActiveTabId() === tab.fileId &&
+      !sameContent(currentState.getSchema(), session.workingContent)
+    ) {
+      // Both adopted reads and normalized write receipts can change the saved body.
+      // Apply it before dirty-state notifications can echo the old page schema.
+      currentState.restoreSnapshot({
+        ...currentState.getSnapshot(),
+        schema: session.workingContent as PageSchema,
+        isDirty: false,
+      });
+      eventBus.emit('schema:changed', { schema: session.workingContent as PageSchema });
+    }
     tabManager.markDirty(tab.fileId, remainsDirty);
     if (tabManager.getActiveTabId() === tab.fileId) {
       // The host EditorState mirrors the active tab's dirty flag for renderer
@@ -2984,9 +3004,20 @@ function registerTabCommands(
     source: NonNullable<EditorEventMap['file:saved']['source']>,
   ): Promise<{ saved: boolean; fileId?: string }> => {
     const previous = saves.get(fileId);
-    const saving = previous
-      ? previous.catch(() => undefined).then(() => persistFileTab(currentState, fileId, source))
-      : persistFileTab(currentState, fileId, source);
+    const saving = (
+      previous
+        ? previous.catch(() => undefined).then(() => persistFileTab(currentState, fileId, source))
+        : persistFileTab(currentState, fileId, source)
+    ).catch((error: unknown) => {
+      if (!disposed && isFileSaveConflict(error)) {
+        const conflict = error instanceof Error ? error : fileConflict(fileId);
+        eventBus.emit(
+          'file:saveConflict',
+          copyEditorCoreDisplayMessage({ fileId, message: conflict.message }, conflict),
+        );
+      }
+      throw error;
+    });
     saves.set(fileId, saving);
     void saving
       .finally(() => {

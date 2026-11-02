@@ -185,7 +185,7 @@ async function fixture(
           },
           identity: {
             fileId: 'isolated-native-id',
-            fileType: 'ontology',
+            docType: 'ontology',
             moduleId: 'fixture-module',
           },
           valid: true,
@@ -193,6 +193,7 @@ async function fixture(
         };
       },
     },
+    // eslint-disable-next-line require-yield -- The adapter requires an AsyncGenerator; this host-only stub emits no events.
     async *execute() {
       return { content: 'Host-only fixture reader' };
     },
@@ -399,7 +400,7 @@ test('Pi scoped child Write leaves the root ledger frozen intent and denominator
     [
       register(),
       call('Agent', {
-        subagent_type: 'writer',
+        subagent_type: 'implement',
         description: 'write isolated child model',
         prompt: `Create ${target}.`,
         access: 'write',

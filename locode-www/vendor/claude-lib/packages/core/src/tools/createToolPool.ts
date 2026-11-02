@@ -88,7 +88,6 @@ function classifyBuiltInTool(tool: RuntimeTool): RuntimeTool {
   if (['Edit', 'Write', 'CreateDirectory', 'Delete', 'Move'].includes(tool.name)) {
     return {
       ...tool,
-      ...(['Write', 'Edit'].includes(tool.name) ? { taskEffect: 'save' as const } : {}),
       effects: {
         workspace: 'write',
         // Built-in mutation tools ask permission inside execute(). They acquire

@@ -8,7 +8,11 @@ import { projectSharedWriteHeaders, projectWriteHeaders } from '@shenbi/editor-p
 import { createProjectVersionCommandBindings } from './project-version-bindings';
 import { EXPRESSION_DIALOG_HOST_COMMAND_IDS } from '@shenbi/expression-tools';
 import { FORMULA_DIALOG_HOST_COMMAND_IDS } from '@shenbi/formula-tools';
-import type { ContractCommandEnumResult } from '@shenbi/schema';
+import {
+  buildFileBrowsePath,
+  parseFileResourcePath,
+  type ContractCommandEnumResult,
+} from '@shenbi/schema';
 import {
   FLOW_HOST_COMMAND_IDS,
   type FlowHostDeletePayload,
@@ -29,6 +33,7 @@ import type {
   DatabaseDraftTableCreateInput,
   DatabaseMetadataSyncInput,
   DatabaseDraftTableColumnsSaveInput,
+  DatabaseTableRemovalInput,
   DatabaseTablePropertiesSaveInput,
   DatabaseMetadataColumnBehaviorUpdateInput,
   DatabaseMetadataRelationSaveInput,
@@ -112,6 +117,8 @@ import {
   createLocodeDatabaseTableData,
   updateLocodeDatabaseTableData,
   deleteLocodeDatabaseTableData,
+  previewLocodeTableDeletion,
+  deleteLocodeTableDefinition,
   resolveLocodeDatabaseTableDataSource,
   readCachedLocodeDatabaseSchemaBundle,
   saveLocodeDatabaseDraftTableColumns,
@@ -165,9 +172,14 @@ import {
 type LocodeAdminCommandHandler = (payload?: unknown) => unknown | Promise<unknown>;
 
 export interface LocodeAdminCommandBindingsInput {
-  reloadWorkspace?: ((beforeReload: () => void) => Promise<void>) | undefined;
+  reloadWorkspace?: ((beforeReload: () => void | Promise<void>) => Promise<void>) | undefined;
+  onPublicationChanged?: (() => Promise<void>) | undefined;
   withProjectReplacement?:
-    | ((generation: string, action: () => Promise<unknown>) => Promise<unknown>)
+    | ((
+        generation: string,
+        action: () => Promise<unknown>,
+        options?: { signal?: AbortSignal | undefined },
+      ) => Promise<unknown>)
     | undefined;
   locodeDatabaseApiClient?: LocodeApiClient | undefined;
   locodeDatabaseApi?: LocodeDatabaseResourceApi | undefined;
@@ -232,20 +244,15 @@ function applicationSettingsUpdate(payload: unknown): Record<string, unknown> {
 }
 
 function gitConfigurationUpdate(record: Record<string, unknown>): Record<string, unknown> {
+  if (['developmentBranch', 'releaseBranch', 'tagPrefix'].some((key) => key in record))
+    throw shellError(() => shellText('messages.invalidGitConfigurationField'));
   const body: Record<string, unknown> = {
     expectedConfigRevision: requireDecimalRevision(record, 'expectedConfigRevision'),
   };
   if (typeof record.enabled !== 'boolean')
     throw shellError(() => shellText('messages.invalidGitEnabledState'));
   body.enabled = record.enabled;
-  for (const key of [
-    'repositoryUrl',
-    'developmentBranch',
-    'releaseBranch',
-    'tagPrefix',
-    'authorName',
-    'authorEmail',
-  ] as const) {
+  for (const key of ['repositoryUrl', 'authorName', 'authorEmail'] as const) {
     if (typeof record[key] !== 'string')
       throw shellError(() => shellText('messages.invalidGitConfigurationField'));
     body[key] = record[key].trim();
@@ -663,6 +670,7 @@ export function createLocodeAdminCommandBindings({
   locodeFlowCommandContext,
   withProjectReplacement,
   reloadWorkspace,
+  onPublicationChanged,
 }: LocodeAdminCommandBindingsInput): LocodeAdminCommandBindings {
   const databaseHostApplicationId = locodeDatabaseHost?.applicationId ?? '';
   const databaseHostTopUnit = locodeDatabaseHost?.topUnit ?? '';
@@ -693,14 +701,42 @@ export function createLocodeAdminCommandBindings({
     }
     return file;
   };
+  const projectFileBrowsePath = (value: string) => {
+    getProjectFileClient();
+    const resource = parseFileResourcePath(value, projectFileLibraryId);
+    const path = buildFileBrowsePath(value, projectFileLibraryId);
+    if (!resource || resource.libraryId !== projectFileLibraryId || !path) {
+      throw shellError(() => shellText('messages.onlyFilesInThisProjectFileLibraryCanBeChanged'));
+    }
+    return path;
+  };
 
   return {
     ...(locodeDatabaseApiClient && databaseHostApplicationId
       ? createProjectVersionCommandBindings({
           client: locodeDatabaseApiClient,
           applicationId: databaseHostApplicationId,
+          getTrackingScope: async () => {
+            const application = await locodeDatabaseApiClient.request<Record<string, unknown>>(
+              `/app/info/${encodeURIComponent(databaseHostApplicationId)}`,
+            );
+            if (
+              application.applicationId !== databaseHostApplicationId ||
+              application.topUnit !== databaseHostTopUnit
+            )
+              throw shellError(() => shellText('messages.versionTrackingScopeRequired'));
+            return {
+              environment: locodeDatabaseApiClient.getApiScope(),
+              applicationId: databaseHostApplicationId,
+              topUnit: databaseHostTopUnit,
+              userCode: locodeDatabaseHost?.userCode ?? '',
+              projectIdentity:
+                typeof application.projectIdentity === 'string' ? application.projectIdentity : '',
+            };
+          },
           withProjectReplacement,
           reloadWorkspace,
+          onPublicationChanged,
         })
       : {}),
     [LOCODE_AGENT_RUNTIME_MODEL_OPTIONS_COMMAND_ID]: () => listLocodeAgentRuntimeModelOptions(),
@@ -855,21 +891,62 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_PROJECT_FILE_COMMAND_IDS.downloadUrl]: async (payload: unknown) => {
       const p = isPlainRecord(payload) ? payload : {};
       const client = getProjectFileClient();
+      if (typeof p.filePath === 'string') {
+        return client.createObjectUrl(projectFileBrowsePath(p.filePath), { cache: 'no-cache' });
+      }
       if (p.kind === 'folder') {
         const folderId = assertProjectFolder(p.id);
-        return client.createObjectUrl(`/file/download/folder/${encodeURIComponent(folderId)}`);
+        return client.createObjectUrl(`/file/download/folder/${encodeURIComponent(folderId)}`, {
+          query: { latestOnly: p.latestOnly !== false },
+          cache: 'no-cache',
+        });
       }
       await readProjectFile(p.id);
       return client.createObjectUrl(`/file/download/file/${encodeURIComponent(String(p.id))}`);
     },
     [LOCODE_PROJECT_FILE_COMMAND_IDS.previewUrl]: async (payload: unknown) => {
       const p = isPlainRecord(payload) ? payload : {};
+      if (typeof p.filePath === 'string') {
+        return getProjectFileClient().createObjectUrl(projectFileBrowsePath(p.filePath), {
+          cache: 'no-cache',
+        });
+      }
       await readProjectFile(p.id);
       return resolveLocodePreviewUrl(String(p.id));
+    },
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.browseUrl]: (payload: unknown) => {
+      const p = isPlainRecord(payload) ? payload : {};
+      const value = typeof p.filePath === 'string' ? p.filePath : '';
+      const path = projectFileBrowsePath(value);
+      const resource = parseFileResourcePath(value, projectFileLibraryId)!;
+      if (resource.folderPath !== 'static' && !resource.folderPath.startsWith('static/')) {
+        throw shellError(() => shellText('messages.onlyFilesInThisProjectFileLibraryCanBeChanged'));
+      }
+      // Only public static references are persisted; authenticated previews use temporary Blob URLs.
+      return resolveLocodeRequestUrl(path);
     },
     [LOCODE_PROJECT_FILE_COMMAND_IDS.detail]: (payload: unknown) => {
       const p = isPlainRecord(payload) ? payload : {};
       return readProjectFile(p.id);
+    },
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.uploadZip]: async (payload: unknown) => {
+      getProjectFileClient();
+      const p = isPlainRecord(payload) ? payload : {};
+      const folderId = assertProjectFolder(p.folderId);
+      if (!(p.file instanceof Blob))
+        throw shellError(() => shellText('messages.missingUploadFile'));
+      const formData = new FormData();
+      formData.append('file', p.file);
+      return postLocodeFormData(
+        '/file/upload/zip',
+        {
+          folderId,
+          libraryId: projectFileLibraryId,
+          applicationId: databaseHostApplicationId,
+          topUnit: databaseHostTopUnit,
+        },
+        formData,
+      );
     },
     [LOCODE_PROJECT_FILE_COMMAND_IDS.upload]: async (payload: unknown) => {
       getProjectFileClient();
@@ -888,6 +965,7 @@ export function createLocodeAdminCommandBindings({
       const file = p.file as Blob & { name?: string };
       const folderPathValue =
         typeof p.folderPath === 'string' ? p.folderPath.replace(/^\/+|\/+$/g, '') || '/' : '/';
+      const folderId = p.folderId === undefined ? undefined : assertProjectFolder(p.folderId);
       const fileNameValue =
         typeof p.fileName === 'string' && p.fileName.trim()
           ? p.fileName
@@ -903,6 +981,7 @@ export function createLocodeAdminCommandBindings({
           applicationId: databaseHostApplicationId,
           libraryId: projectFileLibraryId,
           folderPath: folderPathValue,
+          ...(folderId ? { folderId } : {}),
           fileName: fileNameValue,
         },
         formData,
@@ -2931,6 +3010,18 @@ export function createLocodeAdminCommandBindings({
               locodeDatabaseCommandContext,
               locodeDatabaseApi,
               (payload ?? {}) as DatabaseDraftTableCreateInput,
+            ),
+          'locode.database.previewTableDeletion': (payload: unknown) =>
+            previewLocodeTableDeletion(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseTableRemovalInput,
+            ),
+          'locode.database.deleteTableDefinition': (payload: unknown) =>
+            deleteLocodeTableDefinition(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseTableRemovalInput,
             ),
           'locode.database.saveDraftTableColumns': (payload: unknown) =>
             saveLocodeDatabaseDraftTableColumns(

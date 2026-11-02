@@ -135,7 +135,7 @@ export interface PluginFileOption {
   path?: string;
   filePath?: string;
   fileName?: string;
-  fileType?: string;
+  docType?: string;
   rawValue: string;
   category?: 'state' | 'params' | 'computed' | 'methods' | 'ds' | 'gateway' | 'page';
   status?: 'available' | 'missing';
@@ -148,10 +148,9 @@ export interface PluginFSTreeNode {
   id: string;
   name: string;
   type: 'file' | 'directory';
-  fileType?: string | undefined;
+  docType?: string | undefined;
   path: string;
   updatedAt?: number | undefined;
-  docType?: string | undefined;
   syncStatus?: string | undefined;
   localRevision?: number | undefined;
   remoteNodeRevision?: string | undefined;
@@ -166,7 +165,7 @@ export interface PluginFileSystemService {
   subscribe?: ((listener: () => void) => () => void) | undefined;
   createFile(
     name: string,
-    fileType: string,
+    docType: string,
     content: Record<string, unknown> | string,
     parentId?: string,
     options?: { id?: string | undefined; suppressFileTreeRefresh?: boolean | undefined },
@@ -210,7 +209,7 @@ export interface PluginFileSystemService {
   stopDebugSession?: ((sessionId: string) => Promise<PluginDebugSessionState>) | undefined;
   queryFileOptions?:
     | ((
-        type: 'api' | 'flow' | 'page' | 'mobile' | 'react-page' | 'db' | 'dict' | 'menu',
+        type: 'api' | 'flow' | 'page' | 'mobile' | 'react-page' | 'tableDesign' | 'dict' | 'menu',
       ) => PluginFileOption[])
     | undefined;
 }

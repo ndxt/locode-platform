@@ -2,7 +2,9 @@ package net.locode.platform.page.dao;
 
 import com.alibaba.fastjson2.JSON;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.page.po.PageDefine;
 import net.locode.platform.page.po.PageDraft;
@@ -77,6 +79,10 @@ class PagePublicationTransactionTest {
         ReflectionTestUtils.setField(implementation, "pageDraftDao", drafts);
         ReflectionTestUtils.setField(implementation, "pageDefineDao", definitions);
         ReflectionTestUtils.setField(implementation, "applicationDocumentManager", documents);
+        ApplicationInfoDao applications = Mockito.mock(ApplicationInfoDao.class);
+        ApplicationInfo application = new ApplicationInfo(); application.setApplicationId("app"); application.setTopUnit("tenant");
+        Mockito.when(applications.getObjectExcludeLazyById("app")).thenReturn(application);
+        ReflectionTestUtils.setField(implementation, "applicationInfoDao", applications);
         DataSourceTransactionManager transactions = new DataSourceTransactionManager(dataSource);
         transaction = new TransactionTemplate(transactions);
         ProxyFactory proxy = new ProxyFactory(implementation);
@@ -116,9 +122,13 @@ class PagePublicationTransactionTest {
 
     @Test
     void failureUpdatingPublicationMetadataRollsBackTheFormalCopy() {
+        original.setTopUnit(null);
+        String before = JSON.toJSONString(original);
+        jdbc.update("UPDATE page_draft SET content=? WHERE id='page'", before);
         Mockito.doThrow(new IllegalStateException("simulated database failure"))
-            .when(drafts).updateObject(Mockito.any(String[].class), Mockito.any(PageDraft.class));
+            .when(drafts).updateObject(Mockito.eq(new String[]{"publishTime"}), Mockito.any(PageDraft.class));
         Assertions.assertThrows(IllegalStateException.class, () -> manager.publishPageDraft("page", "publisher", PagePublicationDigest.digest(original)));
         Assertions.assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM page_definition", Integer.class));
+        Assertions.assertEquals(before, jdbc.queryForObject("SELECT content FROM page_draft WHERE id='page'", String.class));
     }
 }

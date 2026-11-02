@@ -12,7 +12,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.dto.WorkspaceSyncOperation;
 import net.locode.platform.application.service.*;
 import net.locode.platform.framework.certification.CertificateFilter;
-import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
@@ -107,7 +106,7 @@ public class PageController extends ResourceBaseController {
     public PageDraft createPageDraft(
             @Parameter(description = "页面草稿信息", required = true) @RequestBody PageDraft pageDraft,
             @RequestParam(required = false) String parentId,
-            @RequestParam String fileType,
+            @RequestParam String docType,
             HttpServletRequest request) {
         String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
         UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
@@ -118,10 +117,10 @@ public class PageController extends ResourceBaseController {
 
             UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
             pageDraft.setLastUpdator(currentUser.getUserCode());
-            if (!List.of("page", "mobile", "react-page").contains(fileType)) {
+            if (!List.of("page", "mobile", "react-page").contains(docType)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "无效的页面文件类型");
             }
-            WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("create", fileType,
+            WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("create", docType,
                     pageDraft.getPageId(), pageDraft.getPageName(), pageDraft);
             operation.getNode().put("parentId", parentId);
             return (PageDraft) workspaceSyncManager.commitArtifact(pageDraft.getApplicationId(), operation, currentUser);
@@ -157,8 +156,7 @@ public class PageController extends ResourceBaseController {
     public PageDraft getPageDraft(@PathVariable String pageId, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         PageDraft pageDraft = requirePageDraft(pageId, request);
-        SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
-                pageDraft.getApplicationId(), currentUser.getUserCode());
+        applicationManager.checkApplicationDeveloper(pageDraft.getApplicationId(), currentUser.getUserCode());
         if (Boolean.TRUE.equals(pageDraft.isDeleted())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "页面已在回收站，请先恢复再预览");
         }
@@ -181,14 +179,13 @@ public class PageController extends ResourceBaseController {
 
             UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
             PageDraft pageDraft = requirePageDraft(pageId, request);
-            SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
-                    pageDraft.getApplicationId(), currentUser.getUserCode());
+            applicationManager.checkApplicationDeveloper(pageDraft.getApplicationId(), currentUser.getUserCode());
             PageDefine result = pageDefineManager.publishPageDraft(pageDraft.getPageId(), currentUser.getUserCode(),
                 publication == null ? null : publication.getString("expectedDraftDigest"));
             OperationLogCenter.log(OperationLog.create()
                 .module("page").method("publish")
                 .user(currentUser.getUserCode())
-                .topUnit(pageDraft.getTopUnit())
+                .topUnit(result.getTopUnit())
                 .loginIp(WebOptUtils.getRequestAddr(request))
                 .content("发布页面：" + pageDraft.getPageName() + "(" + pageId + ")"));
             projectWriteGateManager.markChanged(writeApplicationId);
@@ -220,8 +217,7 @@ public class PageController extends ResourceBaseController {
 
             UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
             PageDraft pageDraft = requirePageDraft(pageId, request);
-            SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
-                    pageDraft.getApplicationId(), currentUser.getUserCode());
+            applicationManager.checkApplicationDeveloper(pageDraft.getApplicationId(), currentUser.getUserCode());
             OperationLogCenter.log(OperationLog.create()
                 .module("page").method("delete")
                 .user(currentUser.getUserCode())
@@ -265,8 +261,7 @@ public class PageController extends ResourceBaseController {
 
             UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
             PageDraft pageDraft = requirePageDraft(pageId, request);
-            SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
-                    pageDraft.getApplicationId(), currentUser.getUserCode());
+            applicationManager.checkApplicationDeveloper(pageDraft.getApplicationId(), currentUser.getUserCode());
             OperationLogCenter.log(OperationLog.create()
                 .module("page").method("update")
                 .user(currentUser.getUserCode())
@@ -297,8 +292,11 @@ public class PageController extends ResourceBaseController {
             if(pageIdList.isEmpty()) return null;
             PageDraft pageDraft = pageDefineManager.getPageDraft(pageIdList.get(0));
             if(pageDraft == null) return null;
-            SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
-                    pageDraft.getApplicationId(), currentUser.getUserCode());
+            applicationManager.checkApplicationDeveloper(pageDraft.getApplicationId(), currentUser.getUserCode());
+
+            for (String id : pageIdList) {
+                projectWriteTargetResolver.assertResourceScope(writeApplicationId, "page", id, request);
+            }
 
             for (String id : pageIdList) {
                 workspaceSyncManager.commitArtifact(pageDraft.getApplicationId(),

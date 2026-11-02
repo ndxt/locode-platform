@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LocodeArtifactService } from '../src/artifactService.js';
+import { validateDocument } from '@shenbi/schema';
 import type { LocodeArtifactInput } from '../src/types.js';
 
 function service() {
@@ -13,31 +14,49 @@ function service() {
   });
 }
 
+test('API identity capacity is a save constraint while graph diagnostics remain advisory', () => {
+  const id = 'R05_mini_g4_1025_full_paged_merge';
+  const artifact: LocodeArtifactInput = {
+    docType: 'api',
+    content: { id, name: 'Sync', type: 'api-gateway', nodes: [], edges: [] },
+  };
+  const result = service().validateArtifacts([artifact]);
+  assert.equal(result.ok, false);
+  assert.ok(result.issues.some((item) => item.code === 'LOCODE_API_ID_INVALID'));
+  assert.equal(artifact.content?.id, id);
+  const boundary = service().validateArtifacts([
+    { ...artifact, content: { ...artifact.content, id: 'a'.repeat(32) } },
+  ]);
+  assert.equal(boundary.ok, true);
+  assert.ok(boundary.diagnostics?.[0]?.issues.some((item) => item.level === 'error'));
+});
+
 test('basic artifact errors locate the exact field without echoing or changing rejected values', () => {
   const artifacts = [
-    { fileType: 'api', content: { id: 'api1', name: 'API', type: 'private-wrong-type' } },
-    { fileType: 'mobile', content: { id: 'page1', name: 'Page' } },
-    { fileType: 'api', content: null },
-    { fileType: 'api', content: { type: 'api-gateway' } },
-    { fileType: 'flow', content: { id: 'flow1', name: 'Flow', type: 'private-wrong-type' } },
+    { docType: 'api', content: { id: 'api1', name: 'API', type: 'private-wrong-type' } },
+    { docType: 'mobile', content: { id: 'page1', name: 'Page' } },
+    { docType: 'api', content: null },
+    { docType: 'api', content: { type: 'api-gateway' } },
+    { docType: 'flow', content: { id: 'flow1', name: 'Flow', type: 'private-wrong-type' } },
   ] as unknown as LocodeArtifactInput[];
   const original = structuredClone(artifacts);
   const result = service().validateArtifacts(artifacts);
   assert.equal(result.ok, false);
-  for (const [artifactIndex, code, target] of [
-    [0, 'ARTIFACT_API_TYPE_INVALID', '/content/type'],
-    [1, 'ARTIFACT_PAGE_BODY_REQUIRED', '/content/body'],
-    [2, 'ARTIFACT_CONTENT_INVALID', '/content'],
-    [3, 'ARTIFACT_ID_REQUIRED', '/content/id'],
-    [3, 'ARTIFACT_NAME_REQUIRED', '/content/name'],
-    [4, 'ARTIFACT_FLOW_TYPE_INVALID', '/content/type'],
-  ] as const) {
-    assert.ok(
-      result.issues.some(
-        (issue) =>
-          issue.artifactIndex === artifactIndex && issue.code === code && issue.target === target,
-      ),
-      `${code} at ${target}`,
+  assert.ok(
+    result.issues.some(
+      (issue) =>
+        issue.artifactIndex === 2 &&
+        issue.code === 'ARTIFACT_CONTENT_INVALID' &&
+        issue.target === '/content',
+    ),
+  );
+  for (const [artifactIndex, artifact] of artifacts.entries()) {
+    assert.deepEqual(
+      result.diagnostics?.find((entry) => entry.artifactIndex === artifactIndex)?.issues,
+      validateDocument({
+        kind: artifact.docType as 'api' | 'page' | 'mobile' | 'flow',
+        content: artifact.content,
+      }),
     );
   }
   assert.deepEqual(artifacts, original);
@@ -46,20 +65,17 @@ test('basic artifact errors locate the exact field without echoing or changing r
 
 test('document and code-page basic errors retain their source and field distinction', () => {
   const artifacts = [
-    { fileType: 'md', docType: 'workspace', source: 7 },
-    { fileType: 'document', docType: 'unsupported', content: [] },
-    { fileType: 'react-page', source: '' },
-    { fileType: 'invalid', content: {} },
+    { docType: 'workspace', source: 7 },
+    { docType: 'unsupported', content: [] },
+    { docType: 'react-page', source: '' },
+    { docType: 'invalid', content: {} },
   ] as unknown as LocodeArtifactInput[];
   const result = service().validateArtifacts(artifacts);
   for (const [artifactIndex, code, target] of [
     [0, 'ARTIFACT_DOCUMENT_TYPE_INVALID', '/docType'],
-    [0, 'ARTIFACT_DOCUMENT_BODY_INVALID', '/source'],
-    [0, 'ARTIFACT_NAME_REQUIRED', '/name'],
-    [1, 'ARTIFACT_DOCUMENT_BODY_INVALID', '/content'],
-    [2, 'ARTIFACT_CODE_PAGE_USE_CASE_REQUIRED', '/codePageUseCase'],
+    [1, 'ARTIFACT_DOCUMENT_TYPE_INVALID', '/docType'],
     [2, 'ARTIFACT_SOURCE_REQUIRED', '/source'],
-    [3, 'ARTIFACT_FILE_TYPE_INVALID', '/fileType'],
+    [3, 'ARTIFACT_DOCUMENT_TYPE_INVALID', '/docType'],
   ] as const) {
     assert.ok(
       result.issues.some(
@@ -71,25 +87,32 @@ test('document and code-page basic errors retain their source and field distinct
   }
 });
 
-test('existing dedicated page and Gateway rules still keep their own codes and targets', () => {
-  const result = service().validateArtifacts([
+test('definition reports use the same shared issues and never change operation validity', () => {
+  const artifacts: LocodeArtifactInput[] = [
     {
-      fileType: 'page',
+      docType: 'page',
       content: {
         id: 'page1',
         name: 'Page',
-        body: { id: 'body1', component: 'TextArea', props: {} },
+        body: { id: 'hidden', component: 'Container', if: false },
       },
     },
     {
-      fileType: 'api',
+      docType: 'api',
       content: { id: 'api1', name: 'API', type: 'api-gateway', nodes: [], edges: [] },
     },
-  ]);
-  assert.ok(
-    result.issues.some((issue) => issue.code === 'component-textarea-standalone' && issue.target),
-  );
-  assert.ok(
-    result.issues.some((issue) => issue.code === 'start-node-count-invalid' && issue.target),
+  ];
+  const result = service().validateArtifacts(artifacts);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(
+    result.diagnostics,
+    artifacts.map((artifact, artifactIndex) => ({
+      artifactIndex,
+      issues: validateDocument({
+        kind: artifact.docType as 'page' | 'api',
+        content: artifact.content,
+      }),
+    })),
   );
 });

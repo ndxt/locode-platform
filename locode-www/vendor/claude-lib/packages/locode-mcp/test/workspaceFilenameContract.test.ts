@@ -29,9 +29,9 @@ async function fixture(
         body: { id: 'root', component: 'Container', children: [] },
       }
     : flow();
-  const fileType = options.page ? 'page' : 'flow';
+  const docType = options.page ? 'page' : 'flow';
   const artifact = {
-    input: { fileType, fileId: 'flow1', moduleId: 'business-module', content },
+    input: { docType, fileId: 'flow1', moduleId: 'business-module', content },
     fileId: 'flow1',
     name: 'Business title',
     moduleId: 'business-module',
@@ -50,7 +50,7 @@ async function fixture(
     id: 'node',
     remoteId: 'flow1',
     type: 'file',
-    fileType,
+    docType,
     name: 'Stable filename',
     parentId: 'folder',
     createdAt: 1,
@@ -202,7 +202,7 @@ test('actual stage then first commit keeps supplied flow path separate from auth
   const f = await fixture({ existing: true });
   const stage = await f.service.stageArtifacts([
     {
-      fileType: 'flow',
+      docType: 'flow',
       fileId: 'flow1',
       moduleId: 'business-module',
       path: 'Design/Stable filename.flow.json',
@@ -236,7 +236,7 @@ for (const originalPath of ['Design/Stable filename.flow.json/', 'Design/../Esca
       await assert.rejects(
         f.service.stageArtifacts([
           {
-            fileType: 'flow',
+            docType: 'flow',
             fileId: 'flow1',
             moduleId: 'business-module',
             path: originalPath,

@@ -50,7 +50,7 @@ public class RoleInfoDao extends BaseDaoImpl<RoleInfo, String>{
     public List<RoleInfo> listAssignableRolesByApplication(String applicationId, String topUnit) {
         return super.listObjectsByFilter(
                 " where ((ROLE_TYPE = 'S' and APPLICATION_ID = ? and TOP_UNIT = ?)"
-                        + " or (ROLE_TYPE = 'D' and TOP_UNIT = ? and (APPLICATION_ID is null or APPLICATION_ID = '')))"
+                        + " or (ROLE_TYPE = 'D' and TOP_UNIT = ?))"
                         + " and ROLE_CODE not in (?, ?)"
                         + " or (ROLE_TYPE = 'F' and TOP_UNIT = ? and ROLE_CODE in (?, ?)"
                         + " and (APPLICATION_ID is null or APPLICATION_ID = '')) order by ROLE_CODE",

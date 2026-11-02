@@ -1076,12 +1076,6 @@
           },
           "required": {
             "type": "boolean"
-          },
-          "version": {
-            "type": [
-              "string",
-              "null"
-            ]
           }
         }
       }

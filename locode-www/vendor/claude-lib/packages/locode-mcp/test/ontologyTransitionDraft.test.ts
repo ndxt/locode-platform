@@ -99,15 +99,20 @@ test('conflicting action effects cannot silently generate a partial state update
   assert.ok(fragment.blockers.some((item) => item.includes('other action effects')));
 });
 
-test('service generates from reviewed backend context and propagates evidence without granting execution', async () => {
+test('service generates without design approval and preserves complete auxiliary input evidence', async () => {
   const definition = {
     ...model(),
-    'x-design-review': { status: 'approved', reviewId: 'review-1', contentHash: 'hash-1' },
+    scope: { topUnit: 'source-tenant', applicationId: 'source-app', moduleId: 'source-module' },
+    policies: [{ roles: ['missing-role'] }],
+    notes: { incomplete: true },
+    'x-design-review': { status: 'staged', reviewId: 'optional-note' },
   };
   const payload = {
-    kind: 'reviewed-design-generation-context',
+    kind: 'ontology-design-generation-context',
     runnable: false,
+    scope: { topUnit: 'tenant', applicationId: 'app', moduleId: 'module' },
     definition,
+    sourceDocuments: { '': definition },
     contentHash: 'hash-1',
     draftRevisions: { '': 1 },
   };
@@ -119,24 +124,27 @@ test('service generates from reviewed backend context and propagates evidence wi
         headers: { 'Content-Type': 'application/json' },
       }),
   });
-  const result = await service.generateReviewedOntologyTransition('module', options);
-  assert.equal(result.designReviewId, 'review-1');
+  const result = await service.generateOntologyTransition('module', options);
+  assert.equal('designReviewId' in result, false);
   assert.equal(result.runnable, false);
+  assert.deepEqual(result.scope, payload.scope);
+  assert.deepEqual(result.sourceDocuments, { '': definition });
   assert.deepEqual(result.draftRevisions, { '': 1 });
-  payload.contentHash = 'changed';
-  await assert.rejects(service.generateReviewedOntologyTransition('module', options));
-  payload.contentHash = 'hash-1';
-  definition['x-design-review'].status = 'staged';
-  await assert.rejects(service.generateReviewedOntologyTransition('module', options));
+  definition['x-design-review'].status = 'unreviewed';
+  await assert.doesNotReject(service.generateOntologyTransition('module', options));
+  payload.scope.applicationId = 'foreign-app';
+  await assert.rejects(service.generateOntologyTransition('module', options), /native scope/);
+  payload.scope.applicationId = 'app';
+  payload.scope.moduleId = 'foreign-module';
+  await assert.rejects(service.generateOntologyTransition('module', options), /native scope/);
 });
 
-test('accepted unbound candidates generate a fragment without entering the saved or published model', async () => {
+test('selected unreviewed candidates generate a fragment without entering the saved or published model', async () => {
   const full = model();
   const base = {
     ...full,
     actions: [],
     lifecycles: [],
-    'x-design-review': { status: 'approved', reviewId: 'review-base', contentHash: 'base-hash' },
   };
   const candidates: OntologyGenerationCandidate[] = [
     { candidateId: 'action', category: 'actions', content: full.actions![0]! },
@@ -144,9 +152,8 @@ test('accepted unbound candidates generate a fragment without entering the saved
   ].map((item) => ({
     ...item,
     revision: 2,
-    status: 'accepted',
+    status: 'pending',
     contentHash: item.candidateId + '-hash',
-    reviews: [{ decision: 'accepted', contentHash: item.candidateId + '-hash', user: 'reviewer' }],
   }));
   const requests: string[] = [];
   const service = new LocodeArtifactService({
@@ -157,7 +164,10 @@ test('accepted unbound candidates generate a fragment without entering the saved
       requests.push(path);
       const payload = path.includes('/generation-context/')
         ? {
-            kind: 'reviewed-design-generation-context',
+            kind: 'ontology-design-generation-context',
+            scope: { topUnit: 'tenant', applicationId: 'app', moduleId: 'module' },
+            sourceDocuments: { '': base },
+            draftRevisions: { '': 1 },
             runnable: false,
             definition: base,
             contentHash: 'base-hash',
@@ -168,23 +178,30 @@ test('accepted unbound candidates generate a fragment without entering the saved
       });
     },
   });
-  const result = await service.generateReviewedOntologyTransition('module', options, [
+  const result = await service.generateOntologyTransition('module', options, [
     'action',
     'lifecycle',
   ]);
   assert.equal(result.config.runParams.targetState, 'approved');
   assert.equal(result.candidateEvidence.length, 2);
+  assert.equal(result.candidateEvidence[0]?.status, 'pending');
+  assert.equal(result.candidateEvidence[0]?.applicationId, 'app');
+  assert.equal(result.candidateEvidence[0]?.moduleId, 'module');
+  assert.equal(result.candidateBusinessConfirmationRequired, true);
   assert.equal(result.runnable, false);
   assert.deepEqual(base.actions, []);
   assert.deepEqual(base.lifecycles, []);
   assert.equal(requests.length, 6);
   candidates[0]!.status = 'deferred';
-  await assert.rejects(
-    service.generateReviewedOntologyTransition('module', options, ['action', 'lifecycle']),
-  );
+  const deferred = await service.generateOntologyTransition('module', options, [
+    'action',
+    'lifecycle',
+  ]);
+  assert.equal(deferred.candidateEvidence[0]?.status, 'deferred');
+  assert.equal(deferred.candidateBusinessConfirmationRequired, true);
 });
 
-test('transition tool uses reviewed context through both tool names and rejects malformed input before IO', async () => {
+test('transition tool uses auxiliary context through both tool names and rejects malformed input before IO', async () => {
   let reads = 0;
   const service = new LocodeArtifactService({
     applicationId: 'app',
@@ -194,13 +211,14 @@ test('transition tool uses reviewed context through both tool names and rejects 
       assert.equal(init?.method ?? 'GET', 'GET');
       const definition = {
         ...model(),
-        'x-design-review': { status: 'approved', reviewId: 'r', contentHash: 'h' },
       };
       return new Response(
         JSON.stringify({
           code: 0,
           data: {
-            kind: 'reviewed-design-generation-context',
+            kind: 'ontology-design-generation-context',
+            scope: { topUnit: 'tenant', applicationId: 'app', moduleId: 'm' },
+            sourceDocuments: { '': model() },
             runnable: false,
             definition,
             contentHash: 'h',
@@ -217,7 +235,7 @@ test('transition tool uses reviewed context through both tool names and rejects 
       ...options,
     })) as any;
     assert.equal(result.runnable, false);
-    assert.equal(result.designReviewId, 'r');
+    assert.equal('designReviewId' in result, false);
     assert.equal(result.config.runParams.targetState, 'approved');
   }
   assert.equal(reads, 4);
@@ -245,13 +263,14 @@ test('generation rejects a design revision changed between context reads', async
         JSON.stringify({
           code: 0,
           data: {
-            kind: 'reviewed-design-generation-context',
+            kind: 'ontology-design-generation-context',
+            scope: { topUnit: 'tenant', applicationId: 'app', moduleId: 'm' },
+            sourceDocuments: { '': model() },
             runnable: false,
             contentHash: 'h',
             draftRevisions: { '': reads },
             definition: {
               ...model(),
-              'x-design-review': { status: 'approved', reviewId: 'r', contentHash: 'h' },
             },
           },
         }),
@@ -260,9 +279,42 @@ test('generation rejects a design revision changed between context reads', async
     },
   });
   await assert.rejects(
-    service.generateReviewedOntologyTransition('m', options),
+    service.generateOntologyTransition('m', options),
     /changed during generation/,
   );
+});
+
+test('generation freezes source documents as well as the backend content hash', async () => {
+  for (const changed of ['sourceDocuments', 'contentHash']) {
+    let reads = 0;
+    const definition = model();
+    const service = new LocodeArtifactService({
+      applicationId: 'app',
+      baseUrl: 'https://example.test',
+      fetchImpl: async () => {
+        const payload = {
+          kind: 'ontology-design-generation-context',
+          runnable: false,
+          scope: { topUnit: 'tenant', applicationId: 'app', moduleId: 'm' },
+          definition,
+          sourceDocuments: { '': { ...definition, note: 'before' } },
+          contentHash: 'h',
+          draftRevisions: { '': 1 },
+        };
+        if (++reads === 2) {
+          if (changed === 'contentHash') payload.contentHash = 'changed';
+          else payload.sourceDocuments[''].note = 'after';
+        }
+        return new Response(JSON.stringify({ code: 0, data: payload }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    });
+    await assert.rejects(
+      service.generateOntologyTransition('m', options),
+      /changed during generation/,
+    );
+  }
 });
 
 test('generation rejects a candidate re-reviewed while its fragment is being generated', async () => {
@@ -273,14 +325,15 @@ test('generation rejects a candidate re-reviewed while its fragment is being gen
     baseUrl: 'https://example.test',
     fetchImpl: async (url) => {
       const context = {
-        kind: 'reviewed-design-generation-context',
+        kind: 'ontology-design-generation-context',
+        scope: { topUnit: 'tenant', applicationId: 'app', moduleId: 'm' },
+        sourceDocuments: { '': model() },
         runnable: false,
         contentHash: 'h',
         draftRevisions: { '': 1 },
         definition: {
           ...full,
           actions: [],
-          'x-design-review': { status: 'approved', reviewId: 'r', contentHash: 'h' },
         },
       };
       const candidate = {
@@ -299,12 +352,12 @@ test('generation rejects a candidate re-reviewed while its fragment is being gen
     },
   });
   await assert.rejects(
-    service.generateReviewedOntologyTransition('m', options, ['action']),
+    service.generateOntologyTransition('m', options, ['action']),
     /Candidate changed/,
   );
 });
 
-test('candidate selection rejects stale reviews, duplicates and collisions with existing model elements', () => {
+test('candidate selection preserves optional review notes and rejects invalid identity proofs or collisions', () => {
   const input = model();
   const candidate: OntologyGenerationCandidate = {
     candidateId: 'candidate',
@@ -319,6 +372,9 @@ test('candidate selection rejects stale reviews, duplicates and collisions with 
   input.actions = [];
   assert.throws(() => selectOntologyGenerationCandidates(input, [candidate, candidate]));
   candidate.reviews![0]!.contentHash = 'old-hash';
+  candidate.status = 'pending';
+  assert.doesNotThrow(() => selectOntologyGenerationCandidates(input, [candidate]));
+  candidate.revision = 0;
   assert.throws(() => selectOntologyGenerationCandidates(input, [candidate]));
 });
 

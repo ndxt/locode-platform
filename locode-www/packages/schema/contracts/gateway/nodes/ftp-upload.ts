@@ -18,7 +18,7 @@ export const ftpUploadProps: ContractProps = [
     'file',
     fileProp('文件数据源', {
       required: true,
-      setter: { type: 'file', valueKinds: ['fileId', 'filePath', 'variable'] },
+      setter: { type: 'file', valueKinds: ['filePath', 'fileId', 'variable'] },
     }),
   ),
   propEntry(

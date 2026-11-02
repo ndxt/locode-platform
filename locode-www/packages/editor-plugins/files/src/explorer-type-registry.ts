@@ -1,4 +1,4 @@
-import type { FileType } from '@shenbi/editor-core';
+import type { DocType } from '@shenbi/editor-core';
 import type { LucideIcon } from 'lucide-react';
 import {
   BookOpen,
@@ -18,14 +18,12 @@ import {
  *
  * One registry drives BOTH the "new file" creation menus and the view-filter
  * dropdown. `key` uniquely identifies a menu entry and doubles as the
- * filter-state value (e.g. 'page', 'db', 'md:requirement', 'md:plan').
+ * filter-state value (e.g. 'page', 'tableDesign', 'requirement', 'plan').
  */
 export interface ExplorerTypeEntry {
   /** Unique menu entry key; also used as the filter-state value. */
   key: string;
-  fileType: FileType;
-  /** Optional doc subtype (currently only used to split md documents). */
-  docType?: string | undefined;
+  docType: DocType;
   /** i18n key inside the `pluginFiles` namespace used for menu labels. */
   labelKey: string;
   /** i18n key for the "active filter" toolbar indicator tooltip. */
@@ -44,7 +42,7 @@ export interface ExplorerTypeEntry {
 export const EXPLORER_TYPE_REGISTRY: readonly ExplorerTypeEntry[] = [
   {
     key: 'ontology',
-    fileType: 'ontology',
+    docType: 'ontology',
     labelKey: 'filter.ontology',
     activeLabelKey: 'filter.activeOntology',
     labelZh: '模型',
@@ -55,8 +53,20 @@ export const EXPLORER_TYPE_REGISTRY: readonly ExplorerTypeEntry[] = [
     filterable: true,
   },
   {
+    key: 'ontoCandidate',
+    docType: 'ontoCandidate',
+    labelKey: 'filter.ontoCandidate',
+    activeLabelKey: 'filter.activeOntoCandidate',
+    labelZh: '本体候选',
+    labelEn: 'Ontology candidate',
+    icon: Braces,
+    color: '#2dd4bf',
+    creatable: false,
+    filterable: true,
+  },
+  {
     key: 'page',
-    fileType: 'page',
+    docType: 'page',
     labelKey: 'filter.page',
     activeLabelKey: 'filter.activePage',
     labelZh: '页面',
@@ -68,7 +78,7 @@ export const EXPLORER_TYPE_REGISTRY: readonly ExplorerTypeEntry[] = [
   },
   {
     key: 'api',
-    fileType: 'api',
+    docType: 'api',
     labelKey: 'filter.api',
     activeLabelKey: 'filter.activeApi',
     labelZh: 'API',
@@ -79,21 +89,19 @@ export const EXPLORER_TYPE_REGISTRY: readonly ExplorerTypeEntry[] = [
     filterable: true,
   },
   {
-    key: 'md:requirement',
-    fileType: 'md',
+    key: 'requirement',
     docType: 'requirement',
     labelKey: 'filter.requirement',
     activeLabelKey: 'filter.activeRequirement',
-    labelZh: '普通文档',
-    labelEn: 'Document',
+    labelZh: '需求',
+    labelEn: 'Requirements',
     icon: FileText,
     color: '#38bdf8',
     creatable: true,
     filterable: true,
   },
   {
-    key: 'md:plan',
-    fileType: 'md',
+    key: 'plan',
     docType: 'plan',
     labelKey: 'filter.plan',
     activeLabelKey: 'filter.activePlan',
@@ -106,7 +114,7 @@ export const EXPLORER_TYPE_REGISTRY: readonly ExplorerTypeEntry[] = [
   },
   {
     key: 'flow',
-    fileType: 'flow',
+    docType: 'flow',
     labelKey: 'filter.flow',
     activeLabelKey: 'filter.activeFlow',
     labelZh: '流程',
@@ -117,8 +125,8 @@ export const EXPLORER_TYPE_REGISTRY: readonly ExplorerTypeEntry[] = [
     filterable: true,
   },
   {
-    key: 'db',
-    fileType: 'db',
+    key: 'tableDesign',
+    docType: 'tableDesign',
     labelKey: 'filter.db',
     activeLabelKey: 'filter.activeDb',
     labelZh: '表结构',
@@ -130,11 +138,11 @@ export const EXPLORER_TYPE_REGISTRY: readonly ExplorerTypeEntry[] = [
   },
   {
     key: 'mobile',
-    fileType: 'mobile',
+    docType: 'mobile',
     labelKey: 'filter.mobile',
     activeLabelKey: 'filter.activeMobile',
-    labelZh: '手机',
-    labelEn: 'Mobile',
+    labelZh: '移动页面',
+    labelEn: 'Mobile page',
     icon: Smartphone,
     color: '#818cf8',
     creatable: true,
@@ -142,7 +150,7 @@ export const EXPLORER_TYPE_REGISTRY: readonly ExplorerTypeEntry[] = [
   },
   {
     key: 'react-page',
-    fileType: 'react-page',
+    docType: 'react-page',
     labelKey: 'filter.reactPage',
     activeLabelKey: 'filter.activeReactPage',
     labelZh: 'React 页面',
@@ -154,7 +162,7 @@ export const EXPLORER_TYPE_REGISTRY: readonly ExplorerTypeEntry[] = [
   },
   {
     key: 'react-page-module',
-    fileType: 'react-page-module',
+    docType: 'react-page-module',
     labelKey: 'filter.reactModule',
     activeLabelKey: 'filter.activeReactModule',
     labelZh: 'React 模块',
@@ -166,7 +174,7 @@ export const EXPLORER_TYPE_REGISTRY: readonly ExplorerTypeEntry[] = [
   },
   {
     key: 'dict',
-    fileType: 'dict',
+    docType: 'dict',
     labelKey: 'filter.dict',
     activeLabelKey: 'filter.activeDict',
     labelZh: '字典',
@@ -196,74 +204,32 @@ export function getExplorerEntry(key: string | undefined): ExplorerTypeEntry | u
 
 /**
  * Sort order keyed by registry key. md subtypes stay adjacent because they
- * follow registry order ('md:requirement' directly before 'md:plan').
+ * follow registry order ('requirement' directly before 'plan').
  */
 export const EXPLORER_TYPE_ORDER: Readonly<Record<string, number>> = Object.fromEntries(
   EXPLORER_TYPE_REGISTRY.map((entry, index) => [entry.key, index + 1]),
 );
 
-/** Default docType assumed for legacy md files that carry no docType. */
-export const DEFAULT_MD_DOC_TYPE = 'requirement';
-
-/**
- * Resolve the registry key a file node belongs to. Legacy md files without a
- * docType are treated as requirement documents.
- */
-export function getExplorerKeyForFile(
-  fileType: string | undefined,
-  docType?: string | null,
-): string | undefined {
-  if (!fileType) return undefined;
-  if (fileType === 'md') {
-    return (docType ?? DEFAULT_MD_DOC_TYPE) === 'plan' ? 'md:plan' : 'md:requirement';
-  }
-  const entry = EXPLORER_TYPE_REGISTRY.find(
-    (item) => item.fileType === fileType && item.docType === undefined,
-  );
-  return entry?.key;
+/** The semantic document type is also its explorer entry key. */
+export function getExplorerKeyForFile(docType: string | undefined): string | undefined {
+  return docType && ENTRY_BY_KEY.has(docType) ? docType : undefined;
 }
 
-/** Type-sort order for a file node; unknown types sort last. */
-export function getExplorerTypeOrder(
-  fileType: string | undefined,
-  docType?: string | null,
-): number {
-  const key = getExplorerKeyForFile(fileType, docType);
-  return key ? (EXPLORER_TYPE_ORDER[key] ?? 99) : 99;
+export function getExplorerTypeOrder(docType: string | undefined): number {
+  return docType ? (EXPLORER_TYPE_ORDER[docType] ?? 99) : 99;
 }
 
-/** Whether a tree node belongs to the given registry entry. */
 export function nodeMatchesExplorerEntry(
-  node: { fileType?: string | undefined; docType?: string | undefined },
+  node: { docType?: string | undefined },
   entry: ExplorerTypeEntry,
 ): boolean {
-  if (node.fileType !== entry.fileType) return false;
-  if (entry.docType === undefined) return true;
-  return (node.docType ?? DEFAULT_MD_DOC_TYPE) === entry.docType;
+  return node.docType === entry.docType;
 }
 
-const DEFAULT_ICON = FileCode;
-const DEFAULT_COLOR = '#519aba';
-
-function resolveEntryFor(
-  fileType: string | undefined,
-  docType?: string | null,
-): ExplorerTypeEntry | undefined {
-  if (!fileType) return undefined;
-  if (fileType === 'md') {
-    return getExplorerEntry(getExplorerKeyForFile(fileType, docType));
-  }
-  return EXPLORER_TYPE_REGISTRY.find(
-    (item) => item.fileType === fileType && item.docType === undefined,
-  );
+export function getFileIcon(docType?: DocType | string): LucideIcon {
+  return getExplorerEntry(docType)?.icon ?? FileCode;
 }
 
-/** Icon for a file node (docType-aware, e.g. md plan documents). */
-export function getFileIcon(fileType?: FileType | string, docType?: string | null): LucideIcon {
-  return resolveEntryFor(fileType, docType)?.icon ?? DEFAULT_ICON;
-}
-
-/** Inline CSS color for a file node icon (docType-aware). */
-export function getFileColor(fileType?: FileType | string, docType?: string | null): string {
-  return resolveEntryFor(fileType, docType)?.color ?? DEFAULT_COLOR;
+export function getFileColor(docType?: DocType | string): string {
+  return getExplorerEntry(docType)?.color ?? '#519aba';
 }

@@ -48,7 +48,7 @@ export function createTodoWriteTool(): RuntimeTool {
   return {
     name: 'TodoWrite',
     description:
-      'Updates todos and durable batch progress. Register every target path for the agreed task scope; adding a phase with another batch id preserves all earlier targets and evidence. dependencies appends registered upstream paths; changed or unavailable upstream evidence reopens affected targets for fresh review. Work in small groups through read, edit, validate, save and verification, then continue the next agreed group in this send. Only targets explicitly registered or updated in this send govern its completion. Earlier progress remains available for inspection. Use updates with status=in_progress before work and verify after saving. Completion is assigned only by runtime readback; todos marked completed are not evidence. checks appends JSON-pointer constraints. To correct a mistaken predicate, inspect the target and actual structure, then use reviseChecks with exact previous/replacement checks and an evidence-based reason. Revisions retain an audit trail and never reset frozen content or waive readback. concern records semantic ambiguity without stopping other work; resolveConcern requires the exact previous concern and a user decision or authoritative evidence citation, retains an audit and requires fresh review/verification. blocked requires a precise external blocker. Targets without a host verifier remain explicitly unverified; do not invent pseudo-paths or drop them to claim completion. allocateDatabase is a root-only correction of exactly one unsaved .db.json plan plus three same-resource pending layer URIs into three host-confirmed native DB identities; it preserves obligations and audit, rejects ambiguous checks or source references, and never marks work complete. It does not create or publish a database.',
+      'Optionally records todos or durable batch progress. Neither registration nor record status controls tool execution or task completion. Use batch to retain selected target identities, updates to record progress or explicitly request host verification with status=verify, and list/inspect to read retained records. Recorded checks and dependencies apply only to this optional verification operation; they do not prove business success. Ordinary todos need no batch. allocateDatabase explicitly replaces planning identities with host-confirmed native DB identities without creating or publishing a database.',
     effects: { workspace: 'none', external: 'read' },
     inputSchema: {
       type: 'object',
@@ -68,7 +68,7 @@ export function createTodoWriteTool(): RuntimeTool {
             draftTableId: { type: 'string', minLength: 1 },
             metadataTableId: { type: 'string', minLength: 1 },
             tableName: { type: 'string', minLength: 1 },
-            reason: { type: 'string', minLength: 1, maxLength: 1000 },
+            reason: { type: 'string', minLength: 1 },
           },
           required: [
             'workspaceTarget',
@@ -87,7 +87,7 @@ export function createTodoWriteTool(): RuntimeTool {
           properties: {
             kind: { type: 'string', enum: ['targets', 'scopes'] },
             offset: { type: 'integer', minimum: 0, default: 0 },
-            limit: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
+            limit: { type: 'integer', minimum: 1, default: 25 },
             scopeId: { type: 'string', minLength: 1 },
             status: {
               type: 'string',
@@ -119,7 +119,6 @@ export function createTodoWriteTool(): RuntimeTool {
             targets: {
               type: 'array',
               minItems: 1,
-              maxItems: 1000,
               uniqueItems: true,
               items: { type: 'string', minLength: 1 },
             },
@@ -129,7 +128,6 @@ export function createTodoWriteTool(): RuntimeTool {
         },
         updates: {
           type: 'array',
-          maxItems: 10,
           items: {
             type: 'object',
             properties: {
@@ -137,7 +135,6 @@ export function createTodoWriteTool(): RuntimeTool {
               dependencies: {
                 type: 'array',
                 uniqueItems: true,
-                maxItems: 1000,
                 items: { type: 'string', minLength: 1 },
               },
               status: { type: 'string', enum: ['in_progress', 'verify', 'blocked'] },
@@ -221,6 +218,20 @@ export function createTodoWriteTool(): RuntimeTool {
         (parsed.list && !['targets', 'scopes'].includes(parsed.list.kind))
       )
         return toolError('Input is outside the current TodoWrite contract.');
+      if (
+        !context.services.appState.get().batchProgress &&
+        (parsed.batch || parsed.updates || parsed.list || parsed.inspect || parsed.allocateDatabase)
+      ) {
+        try {
+          const batchProgress = await context.services.readBatchProgress?.();
+          if (batchProgress)
+            context.services.appState.set((state) => ({ ...state, batchProgress }));
+        } catch (error) {
+          return toolError(
+            `Cannot read batch progress: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      }
       const previous = context.services.appState.get();
       if (parsed.allocateDatabase) {
         if (context.agentId || !previous.batchProgress)
@@ -319,7 +330,6 @@ export function createTodoWriteTool(): RuntimeTool {
       }
       if (parsed.updates?.length && !batch)
         return toolError('Register the complete batch scope first.');
-      if (batch && (parsed.batch || parsed.updates?.length)) batch.settled = false;
       for (const update of parsed.updates ?? []) {
         const item = batch!.items.find((candidate) => candidate.path === update.path);
         if (!item) return toolError(`Target is outside the registered batch: ${update.path}`);

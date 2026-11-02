@@ -11,17 +11,25 @@
 Max/Mini 均使用当前 session 的 `subscribeSubagents()`；原 stream/Trace/权限事件保留，
 不为同一 token 再写一份子代理快照。存储失败保留诊断，不伪造成功或迁移历史记录。
 
-API 专用 writer 的候选先通过现有身份/请求响应绑定和正式 Gateway 静态校验，再执行
-本地原子写入。静态失败保留最后接受的草稿与历史回执，返回最多八条规则/字段约束及
-真实问题总数，不返回表达式的实际值。未解决的新候选错误阻止 child 成功交付；只重验
-旧草稿不能关闭该阻碍。成功接受的新候选仍使旧 validate/diff 失效，最终版本须重新
-完成 canonical 检查。此能力只作用于现有显式 API pilot，不授予原生保存、发布或业务执行。
+子代理目录和运行回执公开协调器实际解析的默认/有效轮数与执行期限，显式覆盖另列。
+Agent、后台通知、List/Wait 复用同一有界结果投影，保留实际状态、错误、文件活动与阻塞信息；
+API/Page 专用委派在原工单回执中嵌入该投影，不改变 submitted、nativeSaved 或父级验收含义。
+大字段省略时给出字段名，可在同一活动根任务内通过 AgentWait 的 result_field 沿 Unicode
+码点分页读取原摘要或结构字段 JSON 文本；未提供字段不补为空数组，也不重新派发子任务。
+执行期限不包含权限等待，不能当作整个任务的墙钟承诺；filesChanged 不表示原生保存成功。
 
-create 工单的已认证上下文还交付共享 `authoringSkeleton` 与 digest，固定目标身份、
-模块/路由和完整请求响应/effect元数据，业务节点、连线与结束输出继续待实现。它与
-开发MCP只读 `mcp__locode_api__skeleton` 复用同一编译器；新骨架不会替换edit原图，也
-不会把 HTTP 方法当作effect依据。已有30000字符上下文预算、native freshness、CAS、
-父代理最终验收及API pilot规则保持；尚无真实模型对照时不宣称token或耗时收益。
+API 专用 writer 绑定固定目标、请求响应合同和原子写入基线。最后接受的文件版本须与
+实际工作区一致；上下文读取、validate/diff 和修复次数不再作为交付打卡门槛。诊断按需返回，
+所选 nodeKinds 用于提供合同资料，不限制增加真实注册的必要节点。此能力不授予原生发布或业务执行。
+
+HTTP API create 工单的已认证上下文还交付内部编译的 `authoringSkeleton` 与 digest，固定目标身份、
+模块/路由和完整请求响应/effect元数据，业务节点、连线与结束输出继续待实现。
+普通接口创建和修改沿用工作区/工件工具与准确的 Skill 节点合同；非 HTTP 的共享子模块 `S`
+使用原生文档元数据，不伪造 HTTP 方法来进入 writer。新骨架不会
+替换edit原图，也不会把 HTTP 方法当作effect依据。内部writer的native freshness、CAS及父代理最终验收保持；
+上下文只提供准确的Skill URI目录，资料按需读取，不设独立字符数或节点数门槛；
+活动工单不按固定时钟失效。
+尚无真实模型对照时不宣称token或耗时收益。
 
 Max 与 Mini 的 IDE 模型代理统一启用 `continuous-5-10-20` 网络重试策略。
 收到文本、思考、工具参数或搜索进展前的暂时网络故障，在同一次模型调用中等待
@@ -50,6 +58,8 @@ Max 与 Mini 的 IDE 模型代理统一启用 `continuous-5-10-20` 网络重试�
 运行准备失败且尚无引擎事件时，宿主保存同 Trace/Run/Session 的专用
 `locode.run.preflight_failed` 终态及脱敏诊断；刷新后可恢复这条真实失败，不能据此
 推断模型或工具执行过。已有 Max/Mini 引擎事件时，仍由原引擎记录终态。
+同一用户轮的结果恢复优先保留尚在运行的状态，否则读取实际结束时间最新的根运行；
+另一标签较晚开始但先被拒绝的提交，不遮住随后完成的主运行。拒绝记录仍保留在 Trace。
 普通发送尚未被引擎接收且开发者没有编辑新草稿时，恢复原正文和保留的附件；重试按钮
 保留当前未发送草稿。准备失败不自动再次发送、创建会话或重放业务操作。
 关闭 Trace 或本地诊断不可读取时，空事件不能证明引擎未接收输入，因此不会猜造
@@ -78,6 +88,19 @@ Manifest 目录关系或用户正文。
 提示重试同步，不能将成功提交误报为失败并重复提交。
 
 内置工具使用 `paths`，外置 stdio MCP 使用独立的 `artifacts/localFiles` 契约。
+内嵌助手通过只读 `mcp__locode_file__problems({ path, offset?, limit?, reportVersion? })`
+读取页面、移动页面、接口、流程、表结构的控制台问题报告，以及本体的“校验与发布”原生报告。
+真实工作区路径解析成
+文件节点 ID，不按后缀推断类型或读取正文里的 ID；目录和不存在的路径明确失败。
+宿主 `workspace.readProblems` 决定工作副本/已保存来源、问题与状态，Bridge 不添加校验规则。
+`source:saved` 表示编辑器正文没有未保存修改，不证明后台同步完成或独立原生读回。
+此工具不依赖 `artifactService`，在助手和计划模式、Max 和 Mini 中使用同一注册入口。
+缺少宿主能力会返回 unavailable，不伪装为空报告；读取不发起写入授权。
+必须以同一 `reportVersion` 配合 `nextOffset` 读完所有 `hasMore` 页；报告变化时从零重读。
+只有 `status: ready` 且 `complete: true`、分页完整的报告才能用于判断全部问题。
+`checking/incomplete/failed/stale` 及本体正文/关联工件的分项状态均保留，不能当作零问题。
+修复与保存继续使用原文件工具；`reportVersion` 仅绑定报告，不能用作保存的 CAS 版本。
+
 内置 `artifact.stage` 在读取正文前通过 `prepareArtifactStage` 检查目标及父目录的现有同步状态、远端身份和版本，通过后只读拉取最新目录；它不等待或推动同步。错误显示已有同步状态及缺失条件，不输出原始同步错误正文。普通保存仍在同步时应等待原同步结果；冲突、错误或结果未知先核原同步错误/回执，不反复新建stage或重放提交。`resolveArtifactReference` 复核同次读取的正文和本地版本，不能用正文里的旧 `id` 或随后读取的新版本覆盖原基线；validate/diff不触发同步写入，后台提交继续使用冻结的原操作和版本校验。
 
 内置聊天关闭固定上下文摘要和事件数量文本，保留上下文计数、压缩及 `/context` 功能；浮动/停靠按钮由 editor-ui 标题栏呈现在最左侧。
@@ -94,6 +117,10 @@ Locode 的 MCP 接入按钮在此展示并复用宿主配置弹窗及实时连�
 Trace 采集或清理历史。有限 Trace 查询按索引逐条读取，只保留排序所需的结果窗口，
 不先把事件全表及详情载入内存。该措施降低观测开销，不代表已定位所有 OOM 来源。
 
+调试原始事件缓冲保留最近 300 条完整事件，父子代理共用。逐字正文/思考和未完成的
+文件写入片段不占此窗口，完整工具结果保留原分页字段与子代理身份；聊天正文仍正常
+流式显示。此缓冲不是完整历史，也不改变 Trace 采集或扩展导出的子会话范围。
+
 调试选择按同一 `traceId/runId` 成对更新。新运行尚未进入本地索引时显示待加载，
 显式历史选择在轮询和临时空列表期间保持；迟到的旧查询不能覆盖新选择。
 实时调试读取已提交的本地快照，后续轮询补齐新记录，避免等待持续增长的事件链和
@@ -101,8 +128,8 @@ Trace 采集或清理历史。有限 Trace 查询按索引逐条读取，只保�
 
 当前 Locode VFS 存储 JSON/Markdown，不存储 React TSX 文件，因此内置宿主明确关闭
 `allowReactPageFiles`。自定义宿主必须具备实际文件存储能力才能显式开启；
-`codePageUseCase` 仅代表用户意图，不能代替宿主能力。
-工作区路径、创建和改名共用 editor-core 的 `FILE_TYPE_EXTENSIONS` 中 JSON/Markdown
+无需另传页面实现理由，文件存储能力才是实际前置条件。
+工作区路径、创建和改名共用 editor-core 的 `DOC_TYPE_EXTENSIONS` 中 JSON/Markdown
 类型，包括 `.ontology.json` 和 `.document.json`，不维护第二份后缀表。新文件保持调用方
 分配的文档 ID；路径支持本身不代表本体语义审阅、后台同步或发布成功。
 
@@ -126,7 +153,7 @@ Grep/Glob 的路径范围按文件或目录边界过滤，精确文件结果使�
 
 Max 默认仅发送基础工具 schema，Locode 领域工具通过公共 `ToolSearch` 按需发现，
 每次最多匹配 8 项；激活持续到当前用户任务结束，下一任务重新发现。
-工具仍完整注册，发现不授予执行权限，也不改变 Skill 前置条件或写入确认。
+工具仍完整注册，发现不授予执行权限；实际写入授权与确认要求保持，Skill 资料按需读取。
 显式任务/子任务工具集直接可用；后台成果验证使用策略内的完整验证器集合，
 不要求先把验证工具的 schema 发给模型。Mini 复用同一个搜索工具实现。
 精确 names 或查询中已注册的完整工具名只选择对应项；已可见工具直接返回可用提示。
@@ -224,3 +251,17 @@ IDE 与 AgentBubble 属性面板从同一个 `/api/agent/model/options` 读取�
 目录由 Agent 服务加载工作区根目录 `locode-www/.env.local` 生成，浏览器不读取模型密钥。
 IDE 在目录加载失败或结构无效时显示失败状态与重试入口，保持已保存模型偏好，
 不使用占位模型初始化运行时或覆盖偏好。只有成功加载真实目录后才恢复偏好并初始化运行时。
+
+### Sub-agent responsibilities and native reports
+
+The three primary roles are analyze (facts, identities and dependencies), implement
+(explicitly scoped changes), and verify (independent evidence and unresolved checks).
+The editor keeps role model choices as user data; unambiguous old choices project
+into the three current roles, while conflicting review/test choices inherit the
+main model until explicitly selected. Old role names are not execution aliases.
+
+Native file problems use the optional read-only WorkspaceAdapter.resolveFileIdentity
+contract, so scoped child workspaces retain host identity lookup without exposing
+unscoped mutation methods. The parent coordinates shared editor navigation and
+complete report pagination. Working-copy diagnostics remain advisory and never
+prove saved publication or runtime business success.

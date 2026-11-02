@@ -122,8 +122,8 @@ export class LocodePermissionService {
     const before = context.snapshot!;
     if (!input.expectedFingerprint || before.fingerprint !== input.expectedFingerprint)
       throw new Error('Permission fingerprint changed; reread and review before staging.');
-    if (!Array.isArray(input.changes) || input.changes.length === 0 || input.changes.length > 100)
-      throw new Error('Supply between 1 and 100 explicit permission changes.');
+    if (!Array.isArray(input.changes) || input.changes.length === 0)
+      throw new Error('Supply at least one explicit permission change.');
     const moduleIds = new Set(context.modules.map((module) => module.moduleId));
     const apiIds = new Set(context.apis.map((api) => api.optApiId));
     const scopeCodes = new Set(context.dataScopes.map((scope) => scope.optScopeCode));

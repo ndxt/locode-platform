@@ -30,9 +30,11 @@ JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapsh
   - `commands`
   - `shortcuts`
 
-`activityBarItems` 可通过 `relatedViewIds` 声明 workbench view 与左侧入口的归属关系，也可通过 `relatedFileTypes` 声明普通文件 tab 类型与默认左侧 panel 的归属关系。设置 `hidden: true` 只会隐藏活动栏按钮，不会移除对应的 panel、命令、文件关联或 workbench view。宿主会据此在顶部 tab 切换时回显对应 activity/panel；未声明的文件类型由宿主回退到 Files 面板。
+`activityBarItems` 可通过 `relatedViewIds` 声明 workbench view 与左侧入口的归属关系，也可通过 `relatedDocTypes` 声明普通文件 tab 类型与默认左侧 panel 的归属关系。设置 `hidden: true` 只会隐藏活动栏按钮，不会移除对应的 panel、命令、文件关联或 workbench view。宿主会据此在顶部 tab 切换时回显对应 activity/panel；未声明的文件类型由宿主回退到 Files 面板。
 
 `PrimaryPanelContribution.keepAlive?: boolean` 允许主侧栏在首次可见激活后保持挂载。切换入口或模式、隐藏侧栏时，宿主隐藏该面板并保留组件；未打开的面板不提前挂载。移除贡献或切换工作区时清理已挂载面板。未设置 `keepAlive` 的面板在切换或关闭侧栏时卸载。
+
+`WorkbenchViewContribution.keepAlive?: boolean` 将同样的保留策略用于仍打开的工作台页签。页面首次激活后，切换到其他页签只隐藏该页；关闭、临时页签被替换、移除贡献或切换工作区/项目身份后释放。未激活的后台页签不提前加载，普通工作台默认仍在失活时卸载。宿主将保留页的 Ant Design 弹层限定在该页容器，隐藏页面时弹层一起隐藏；插件的确认框使用 `Modal.useModal` 和当前页面的 context holder，不能使用脱离页面上下文的静态全局确认框。保留的是打开页签的内存状态，不增加持久版本或恢复缓存。
 
 `WorkbenchViewContribution.consolePolicy` 声明工作台页的控制台规则：`disabled` 隐藏控制台并禁用顶部按钮、命令及快捷键；`close-on-enter` 在打开、切回或再次打开该页时收起控制台，用户仍可手动打开。省略时保留宿主原有行为。宿主也在进入关联活动栏或主侧栏时收起一次；普通文件页的能力仍按文件类型提供，不因侧栏归属被禁用。后台打开（`activate: false`）不影响当前页。
 
@@ -53,6 +55,19 @@ JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapsh
 `workspace / persistence / filesystem` 仍然存在于 `PluginContext`，但它们属于宿主桥接能力，不是默认鼓励所有插件直接扩张依赖的通用服务面。当前 `filesystem` bridge 可由宿主按需兑现 `create/read/write/delete/query` 等文件能力。插件侧如果直接读取 `pluginContext.filesystem / persistence / workspace`，仓库根 `pnpm lint:plugin-context-boundaries` 会直接拦截。
 
 ## Accessor 风格
+
+宿主命令 `workspace.readProblems` 接收公开的 `ReadFileProblemsRequest`，按真实 workspace
+`fileId` 读取当前编辑器报告，返回 `FileProblemsPage`。调用方负责把项目路径解析为文件节点；
+报告类型与分页合同唯一声明在 `src/file-problems.ts`。宿主按需正常打开/激活文件，不保存或
+发布。后续分页必须带同一 `reportVersion`；该值仅用于读取一致性，不能作为写入 CAS。
+
+`DiagnosticProviderContribution.readReport` 是可选的原生报告投影，只同步读取领域已经产生
+的报告。表结构复用 `DatabaseProblems`，本体复用“校验与发布”控制器；页面、接口、流程
+读取宿主现有统一诊断报告，不另跑规则。领域加载、失败、未检查和过期状态必须保留，不能
+把缺少报告当成无问题。`complete` 仅在原报告 ready 且到达最后一页时为 true；完整读取应
+沿 `nextOffset` 继续，版本失效则从第一页重新读取。问题的原生 details、关联对象和来源
+可以随条目投影，禁止把完整文档或重复 diagnostics 塞入 report details。
+`ready` / `complete` 表示报告和读取是否完整，不表示没有问题；必须另看 `total` 与条目。
 
 在线 shell 宿主提供可选命令 `commands.execute('workspace.refreshRemote')`，无参数。成功返回 `{ refreshed: true }`，不支持远端同步或同步失败时抛错；调用方不得将空返回视为成功。该命令复用 workspace 增量同步和干净标签重载，保留脏标签，不强制覆盖工作副本。插件不应绕过命令访问私有 VFS；领域操作后仍须重新读取并校验正文及修订，命令成功不代表领域评审或发布成功。
 
@@ -138,11 +153,11 @@ Inspector contribution 的 `selection` 上下文同时提供只读选中信息�
 
 ## Canvas Renderer 选择规则
 
-- `canvasRenderer.fileTypes` 仍然是第一层粗匹配条件。
-- `canvasRenderer.matches(context)` 是可选的第二层匹配函数，适合按文件名后缀、路径或内容细分同一 `fileType`。
+- `canvasRenderer.docTypes` 仍然是第一层粗匹配条件。
+- `canvasRenderer.matches(context)` 是可选的第二层匹配函数，适合按文件名后缀、路径或内容细分同一 `docType`。
 - `matches` 的 `context.file` 至少包含 `id / name / type / path`，并可携带当前 `content`。
-- 宿主会先筛出 `fileTypes` 命中的 renderer，再对声明了 `matches` 的 renderer 执行二次判断，最后按 `order` 选择第一个命中的 renderer。
-- 未声明 `matches` 的旧插件保持兼容，仍然只按 `fileTypes` 参与匹配。
+- 宿主会先筛出 `docTypes` 命中的 renderer，再对声明了 `matches` 的 renderer 执行二次判断，最后按 `order` 选择第一个命中的 renderer。
+- 未声明 `matches` 的旧插件保持兼容，仍然只按 `docTypes` 参与匹配。
 
 Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资源内的精确定位。
 定位目标直接复用 `@shenbi/locode-mcp-activity` 的闭集契约；宿主先打开 tab，
@@ -173,11 +188,11 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 
 ## 底部 Panel 标签
 
-`PluginContributes.bottomPanelTabs` / `BottomPanelTabContribution` 声明 `id/label/order/fileTypes/render`，可提供 `shouldRender`、`badgeCount`、`subscribe` 与 `onDeactivate`。`BottomPanelTabRenderContext` 提供当前 `file` 和 `environment`。标签标识需与内置 problems/output/debug/resources 区分。文件编辑窗口按文件类型展示适用标签；任务页面只展示项目级 resources，不展示文件领域标签和单文件版本标签。
+`PluginContributes.bottomPanelTabs` / `BottomPanelTabContribution` 声明 `id/label/order/docTypes/render`，可提供 `shouldRender`、`badgeCount`、`subscribe` 与 `onDeactivate`。`BottomPanelTabRenderContext` 提供当前 `file` 和 `environment`。标签标识需与内置 problems/output/debug/resources 区分。文件编辑窗口按文件类型展示适用标签；任务页面只展示项目级 resources，不展示文件领域标签和单文件版本标签。
 
 `CanvasRendererHostContext.interaction.requestBottomPanelTab(tabId)` 为可选方法，宿主负责展开并激活适用标签。未支持此能力的宿主不会获得画布内替代抽屉；协议不增加 PluginContext 服务。`onDeactivate` 用于提交当前编辑，不能另建业务工作副本。异步领域控制器由文件 renderer 持有，标签切换不销毁它。
 
-插件协议以 `src/*.ts` 为唯一源，包根入口保持 `src/index.ts`，省略扩展名的导入解析到 TypeScript；编译生成的 JavaScript 仅作为 `dist` 构建产物。Inspector 贡献聚合保留同 `id` 的候选及原对象身份，宿主先按 `fileTypes` 和 `shouldRender` 筛选适用项，再按 `id` 去重并按 `order` 排序。浏览器回归验证实际加载的运行时入口。
+插件协议以 `src/*.ts` 为唯一源，包根入口保持 `src/index.ts`，省略扩展名的导入解析到 TypeScript；编译生成的 JavaScript 仅作为 `dist` 构建产物。Inspector 贡献聚合保留同 `id` 的候选及原对象身份，宿主先按 `docTypes` 和 `shouldRender` 筛选适用项，再按 `id` 去重并按 `order` 排序。浏览器回归验证实际加载的运行时入口。
 
 底部标签可通过 `statusText(context)` 提供简短实时状态；状态或计数变化使用 `subscribe` 通知宿主，正文渲染更新无需通知标签元数据。
 
@@ -192,8 +207,8 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 旧字段不批量改写。菜单和登录页表单对无效绑定提示重新选择，保存前拦截；菜单后端另行校验
 页面工件存在、属于当前应用且未回收。清空绑定仍然允许。
 
-宿主命令 `workspace.resolveResource` 接受 `{ nodeId, fileType? }`，返回
-`{ nodeId, remoteId?, runtimeId, fileType }`。Locode 在线宿主要求确认远端映射；缺失时拒绝，不能生成
+宿主命令 `workspace.resolveResource` 接受 `{ nodeId, docType? }`，返回
+`{ nodeId, remoteId?, runtimeId, docType }`。Locode 在线宿主要求确认远端映射；缺失时拒绝，不能生成
 运行链接。纯本地宿主允许返回本地身份。流程等插件通过该命令跨越运行边界，不直接读取
 宿主 VFS。`engine.openResource` 可反向定位已有工件 ID，最终仍以节点 ID 打开编辑标签。
 
@@ -207,3 +222,17 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 `metadata-only → clean` 水合不代表正文变更。`remoteModuleId` 来自原生文档所属模块；
 空字符串明确表示应用级归属，缺失表示归属尚未确认。该字段仅用于展示、分组筛选和结果失效，
 不授予权限，也不能用文件夹名或正文中的声明猜测原生归属。
+
+## 文件保存与成功确认
+
+所有文件共用宿主的保存与冲突恢复。Renderer 修改正文时同步调用 `replaceDocument`，
+`onSaveRequest` 只提交编辑缓冲、执行本类型必要校验，不能提前清除未保存状态。
+宿主在实际保存成功后按文件 ID 分发 `onDidSave(content)`，参数是实际持久化正文；
+在通知之前，渲染器先接收宿主确认的工作正文。历史基线可在此更新，不能重新执行保存、
+重放旧正文或把保存期间的新编辑标成已保存。失败不发成功通知。
+
+冲突比较和“使用服务器内容 / 保留本地并覆盖”由共享宿主处理，插件不另建覆盖逻辑。
+
+## 文件问题报告
+
+DiagnosticProviderContribution 返回 schema 的 ValidationIssue；文件和版本由宿主管理，不再使用 EditorDiagnostic 的重复结构、chain 或类型推导字段。页面/接口/流程只有共享 validateDocument 一套规则；其它已有领域 provider 只适配自己的原生报告。CanvasRendererHostRuntime.revealDiagnostic 接收同一问题，返回 revealed/not-found/unsupported；unsupported 由宿主打开 JSON 路径。定位不修改正文或历史。

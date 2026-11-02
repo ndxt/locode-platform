@@ -5,7 +5,8 @@ Use this before generating or reviewing a Gateway `sql-query` node.
 ## Backend Behavior
 
 - `querySql` is parameter-driven SQL processed by backend `ParamsDrivenSQL.translateQuery`.
-- `queryParams` is the SQL parameter map. Gateway request values must be mapped here first.
+- `queryParams` maps SQL parameters. Request-bound paging controls can also use top-level
+  `pageNo`/`pageSize` as described below.
 - Result column names returned by `Gateway.SqlQuery` are automatically converted from `snake_case`
   to camelCase before API/page consumption.
 - Downstream expressions and `runParams` should use the converted keys. A row from
@@ -20,7 +21,7 @@ Use this before generating or reviewing a Gateway `sql-query` node.
   SQL text.
 - `isAppendRequestParams: true` merges HTTP request params into the SQL parameter map. For simple
   GET/DELETE lookups with exact same-name bindings, prefer `true` and omit duplicate `queryParams`.
-  Otherwise use `false` and explicitly bind required params, including paging, defaults or renaming.
+  Otherwise use `false` and explicitly bind the required SQL params, defaults or renamed values.
 - `extraFilters` is a Gateway node map that replaces `{condition}` with filters built by
   `GeneralJsonObjectDao.buildFilterSql`. It is not the same syntax as the parameter-driven SQL
   permission anchor `{table alias}`.
@@ -45,9 +46,11 @@ Use this before generating or reviewing a Gateway `sql-query` node.
   `[userName:(like)userNameLike| and u.user_name like :userNameLike]` with `queryParams.userName`.
   Translation creates `userNameLike`; do not also configure it with a different value. The final
   merge rejects same-name differences. Already normalized patterns bind directly without `(like)`.
-- For paged SQL query, current backend reads `pageNo` and `pageSize` from the final SQL parameter
-  map. Add `queryParams.pageNo` and `queryParams.pageSize` explicitly.
-- Use Gateway template syntax only in `queryParams` values, for example
+- For paging, bind `pageNo` and `pageSize` in either top-level node config or `queryParams`,
+  without duplicating them. Non-null top-level values are evaluated and copied into the final
+  SQL parameter map, overriding same-name `queryParams` values. Using only `queryParams` while
+  omitting top-level paging fields remains valid. Missing values use page 1 and size 20.
+- Use Gateway template syntax in configured values rather than SQL text, for example
   `{ "__type__": "template", "value": "${__request_params.userName}" }`.
 - `queryParams` accepts raw constants or `template`, not `variable`, according to the editor
   contract. For POST/PUT fields, first assemble them from `__request_body` with native

@@ -99,7 +99,7 @@ export const httpProps: ContractProps = [
   propEntry(
     'file',
     fileProp('文件数据,仅bodyType=file或multipart时有效', {
-      setter: { type: 'file', valueKinds: ['fileId', 'filePath', 'variable'] },
+      setter: { type: 'file', valueKinds: ['filePath', 'fileId', 'variable'] },
       dependsOn: {
         all: [
           { field: 'method', op: 'in', values: ['post', 'put'] },

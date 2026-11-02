@@ -55,7 +55,7 @@ test("extra pages and extra human steps are rejected", () => {
   assert.throws(() => validatePlan(changed), /EXACT_THREE_PAGES/);
   const flow = copy();
   flow.artifacts
-    .find((item) => item.fileType === "flow")
+    .find((item) => item.docType === "flow")
     .topology.nodes.push({ key: "review2", type: "commonly" });
   assert.throws(() => validatePlan(flow), /SINGLE_HUMAN_STEP/);
 });

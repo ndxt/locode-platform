@@ -101,7 +101,7 @@ class ApiPublicationTest {
         draft.setPublishTime(new Date());
         Assertions.assertEquals("unpublished", manager.listPublicationStatus("app").get(0).status());
         Mockito.when(documents.getDocumentJson("app", null, ApplicationDocument.DOC_TYPE_WORKSPACE, null))
-                .thenReturn(JSON.parseObject("{\"fileTree\":{\"nodes\":[{\"id\":\"local\",\"remoteId\":\"api\",\"fileType\":\"api\",\"contentRevision\":\"7\"}]}}"));
+                .thenReturn(JSON.parseObject("{\"fileTree\":{\"nodes\":[{\"id\":\"local\",\"remoteId\":\"api\",\"docType\":\"api\",\"contentRevision\":\"7\"}]}}"));
         OptApiInfo published = manager.publishOptApiDraft("api", "publisher", ApiPublicationDigest.digest(draft));
         Mockito.when(definitions.listApiWithDefByApplicationId("app")).thenReturn(List.of(published));
         ApiPublicationStatus status = manager.listPublicationStatus("app").get(0);
@@ -169,15 +169,18 @@ class ApiPublicationTest {
     }
 
     @Test
-    void missingRecycledAndEmptyDraftsCannotPublish() {
+    void missingAndRecycledDraftsCannotPublishButDefinitionDiagnosticsDoNotBlock() {
         Mockito.when(drafts.getObjectById("missing")).thenReturn(null);
         Assertions.assertThrows(ObjectException.class, () -> manager.publishOptApiDraft("missing", "publisher"));
         draft.setDeleted(true);
         Assertions.assertTrue(manager.listPublicationStatus("app").isEmpty());
         Assertions.assertThrows(ObjectException.class, () -> manager.publishOptApiDraft("api", "publisher"));
         draft.setDeleted(false); draft.setDataOptDescJson(new JSONObject());
-        Assertions.assertThrows(ObjectException.class, () -> manager.publishOptApiDraft("api", "publisher"));
-        Mockito.verify(definitions, Mockito.never()).saveNewObject(Mockito.any(OptApiInfo.class));
+        OptApiInfo published = manager.publishOptApiDraft("api", "publisher");
+        Assertions.assertTrue(published.getDataOptDescJson().isEmpty());
+        Mockito.verify(definitions).saveNewObject(published);
+        Mockito.when(definitions.listApiWithDefByApplicationId("app")).thenReturn(List.of(published));
+        Assertions.assertEquals("published", manager.listPublicationStatus("app").get(0).status());
     }
 
     @Test

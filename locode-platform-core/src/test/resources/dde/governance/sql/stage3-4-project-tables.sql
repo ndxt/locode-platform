@@ -134,7 +134,7 @@ CREATE TABLE IF NOT EXISTS dmp_meta_index_column (
 CREATE TABLE IF NOT EXISTS dmp_meta_relation (
     relation_id             VARCHAR(64)  NOT NULL,
     source_id               VARCHAR(64)  NOT NULL,
-    relation_key            VARCHAR(255) NOT NULL,
+    relation_key            TEXT         NOT NULL COMMENT '完整关系原串；relation_id 为该原串的 SHA-256 唯一标识',
     relation_type           VARCHAR(32)  NOT NULL,
     child_object_key        VARCHAR(255) NULL,
     child_column_name       VARCHAR(255) NULL,
@@ -145,8 +145,7 @@ CREATE TABLE IF NOT EXISTS dmp_meta_relation (
     status                  VARCHAR(32)  NOT NULL DEFAULT 'OBSERVED',
     last_scan_run_id        VARCHAR(64)  NULL,
     observed_at             DATETIME     NULL,
-    PRIMARY KEY (relation_id),
-    UNIQUE KEY uk_dmp_relation (source_id, relation_key)
+    PRIMARY KEY (relation_id)
 );
 
 CREATE TABLE IF NOT EXISTS dmp_sql_definition (

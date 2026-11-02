@@ -7,4 +7,3 @@ export * from './feedback';
 export * from './other';
 export * from './charts';
 export * from './state-presets';
-export * from './static-validation';

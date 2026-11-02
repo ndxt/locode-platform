@@ -15,50 +15,36 @@ import {
 import { GatewayOutlinePanel } from './components/GatewayOutlinePanel';
 import { GatewayContextPanel } from './components/GatewayContextPanel';
 import { createGatewayHostAdapter } from './gateway-host-adapter';
-import {
-  gatewayDiagnosticProvider,
-  isGatewayDocumentSchema,
-  resolveGatewayNodeSchemas,
-} from './gateway-diagnostics';
+import { resolveGatewayNodeSchemas } from './gateway-node-schemas';
+import { isGatewayDocumentSchema } from './gateway-document';
 import {
   applyGatewayMetaToDocument,
   getGatewayDebugHttpMethod,
   getGatewayRouteUrl,
 } from './backend-flow';
 import { inferGatewayInputSchema, inferGatewayOutputSchema } from './gateway-context';
-import { getPresentedFileDiagnostics } from '@shenbi/editor-ui';
+import { useDiagnosticStore } from '@shenbi/editor-ui';
 
 const RESOLVE_GATEWAY_SCHEMA_COMMAND_ID = 'locode.schema.resolveGatewaySchema';
-
-function isGatewayContextBadgeDiagnostic(diagnostic: {
-  level: string;
-  code: string;
-  anchors?: { nodeId?: string | undefined } | undefined;
-}) {
-  return (
-    diagnostic.level === 'error' &&
-    (!diagnostic.anchors?.nodeId ||
-      diagnostic.code.startsWith('GW_CONTEXT_') ||
-      diagnostic.code.startsWith('GW_COMMAND_ENUM_'))
-  );
-}
 
 function getGatewayOutlineBadgeCount(fileId?: string): number {
   if (!fileId) {
     return 0;
   }
-  const diagnostics = getPresentedFileDiagnostics(fileId, 'api');
-  return diagnostics.filter(
-    (diagnostic) => diagnostic.level === 'error' && diagnostic.anchors?.nodeId,
-  ).length;
+  return useDiagnosticStore
+    .getState()
+    .getFileDiagnostics(fileId)
+    .filter((issue) => issue.target.nodeId).length;
 }
 
 function getGatewayContextBadgeCount(fileId?: string): number {
   if (!fileId) {
     return 0;
   }
-  const diagnostics = getPresentedFileDiagnostics(fileId, 'api');
-  return diagnostics.filter((diagnostic) => isGatewayContextBadgeDiagnostic(diagnostic)).length;
+  return useDiagnosticStore
+    .getState()
+    .getFileDiagnostics(fileId)
+    .filter((issue) => !issue.target.nodeId).length;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -78,7 +64,7 @@ export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorP
           get label() {
             return gatewayText('plugin.components');
           },
-          fileTypes: ['api'],
+          docTypes: ['api'],
           defaultActive: true,
           order: 10,
           render: () => <GatewayNodePanel />,
@@ -88,7 +74,7 @@ export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorP
           get label() {
             return gatewayText('plugin.outline');
           },
-          fileTypes: ['api'],
+          docTypes: ['api'],
           order: 20,
           badgeCount: (context) => getGatewayOutlineBadgeCount(context.file?.id),
           render: () => <GatewayOutlinePanel />,
@@ -98,7 +84,7 @@ export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorP
           get label() {
             return gatewayText('plugin.context');
           },
-          fileTypes: ['api'],
+          docTypes: ['api'],
           order: 30,
           badgeCount: (context) => getGatewayContextBadgeCount(context.file?.id),
           render: () => <GatewayContextPanel />,
@@ -108,7 +94,7 @@ export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorP
       canvasRenderers: [
         {
           id: 'gateway-canvas',
-          fileTypes: ['api'],
+          docTypes: ['api'],
           order: 10,
           render: (context) => {
             const hostAdapter = createGatewayHostAdapter(context);
@@ -117,6 +103,7 @@ export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorP
               <GatewayEditor
                 key={`${historyStore?.identity ?? 'standalone'}:${context.file?.id ?? 'new'}`}
                 historyStore={historyStore}
+                isDirty={context.file.isDirty}
                 {...(context.content
                   ? {
                       documentSchema:
@@ -149,7 +136,6 @@ export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorP
           },
         },
       ],
-      diagnosticProviders: [gatewayDiagnosticProvider],
       commands: [
         {
           id: RESOLVE_GATEWAY_SCHEMA_COMMAND_ID,
@@ -174,21 +160,7 @@ export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorP
               return undefined;
             }
             const document = applyGatewayMetaToDocument(content);
-            const nodeSchemas = await resolveGatewayNodeSchemas(
-              {
-                file: {
-                  id: fileId || document.id,
-                  type: 'api',
-                  name:
-                    typeof payloadRecord.fileName === 'string'
-                      ? payloadRecord.fileName
-                      : document.name,
-                },
-                content: document as unknown as Record<string, unknown>,
-                pluginContext: context,
-              },
-              document,
-            );
+            const nodeSchemas = await resolveGatewayNodeSchemas(context, document);
             return {
               fileId: fileId || document.id,
               fileName:

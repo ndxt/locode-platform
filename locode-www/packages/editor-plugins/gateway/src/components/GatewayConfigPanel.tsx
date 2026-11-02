@@ -3,13 +3,9 @@ import { Box, X } from 'lucide-react';
 import * as LucideIcons from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
-import type { EditorDiagnostic, PluginContext } from '@shenbi/editor-plugin-api';
-import {
-  getPresentedFileDiagnostics,
-  isDiagnosticPresentationEnabled,
-  useDiagnosticStore,
-} from '@shenbi/editor-ui';
-import { resolveContractPresentation, type SchemaNode } from '@shenbi/schema';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
+import { formatValidationIssue, useDiagnosticStore } from '@shenbi/editor-ui';
+import { resolveContractPresentation, type SchemaNode, type ValidationIssue } from '@shenbi/schema';
 import { useCurrentLocale } from '@shenbi/i18n';
 import { gatewayText } from '../i18n';
 import type { GatewayNode, GatewayNodeKind } from '../types';
@@ -176,10 +172,7 @@ function normalizeGatewayPatch(
   return nextPatch;
 }
 
-function buildFieldErrors(
-  diagnostics: EditorDiagnostic[],
-  nodeId?: string,
-): Record<string, string> {
+function buildFieldErrors(diagnostics: ValidationIssue[], nodeId?: string): Record<string, string> {
   if (!nodeId) {
     return {};
   }
@@ -189,14 +182,14 @@ function buildFieldErrors(
     if (diagnostic.level !== 'error') {
       continue;
     }
-    if (diagnostic.anchors?.nodeId !== nodeId) {
+    if (diagnostic.target?.nodeId !== nodeId) {
       continue;
     }
-    const fieldKey = diagnostic.anchors?.fieldKey;
+    const fieldKey = diagnostic.target?.fieldKey;
     if (!fieldKey || next[fieldKey]) {
       continue;
     }
-    next[fieldKey] = diagnostic.message;
+    next[fieldKey] = formatValidationIssue(diagnostic);
   }
   return next;
 }
@@ -249,7 +242,7 @@ export function GatewayConfigPanel({
     fileId ? (state.files[fileId]?.updatedAt ?? 0) : 0,
   );
   const diagnostics = useMemo(
-    () => (fileId ? getPresentedFileDiagnostics(fileId, 'api') : []),
+    () => (fileId ? useDiagnosticStore.getState().getFileDiagnostics(fileId) : []),
     [diagnosticsVersion, fileId],
   );
   const fieldErrors = useMemo(() => buildFieldErrors(diagnostics, nodeId), [diagnostics, nodeId]);
@@ -332,7 +325,6 @@ export function GatewayConfigPanel({
           selectedNode={setterNode}
           contract={contract}
           fieldErrors={fieldErrors}
-          showStaticDiagnostics={isDiagnosticPresentationEnabled('api')}
           onPatchProps={handlePatchProps}
           activeTab="props"
           {...(pluginContext ? { pluginContext } : {})}

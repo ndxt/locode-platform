@@ -37,7 +37,7 @@ test('canonical MCP validator gives enum choices without mutation or argument ec
   assert.equal(input.reviewedMetadata.params[0].paramIn, 'private-invalid-input');
 });
 
-test('MCP diagnostics preserve the real schema issue count while bounding and redacting the visible issues', () => {
+test('MCP diagnostics report every schema issue without echoing rejected values', () => {
   const input = {
     fileId: 'api-id',
     reviewedMetadata: {
@@ -53,9 +53,9 @@ test('MCP diagnostics preserve the real schema issue count while bounding and re
       assert.ok(error instanceof LocodeToolInputValidationError);
       const diagnostic = error.toDiagnostic('test');
       assert.equal(diagnostic.issueCount, 6);
-      assert.equal(diagnostic.issues.length, 4);
-      assert.equal(diagnostic.issuesTruncated, true);
-      assert.match(diagnostic.message, /showing 4 of 6 schema issues/);
+      assert.equal(diagnostic.issues.length, 6);
+      assert.equal(diagnostic.issuesTruncated, false);
+      assert.match(diagnostic.issues.at(-1)!, /^\/reviewedMetadata\/params\/5\/paramIn /);
       assert.ok(!JSON.stringify(diagnostic).includes('private-rejected-value'));
       return true;
     },
@@ -114,7 +114,6 @@ test('artifact batch schemas accept tableDesign JSON only with its explicit docu
   const input = {
     artifacts: [
       {
-        fileType: 'db',
         fileId: 'table-design-doc',
         name: 'tableDesign',
         path: 'tableDesign.db.json',
@@ -149,7 +148,7 @@ test('artifact batch schemas accept tableDesign JSON only with its explicit docu
     assert.throws(
       () =>
         validateLocodeToolInput(name, {
-          artifacts: [{ ...input.artifacts[0], fileType: 'page' }],
+          artifacts: [{ ...input.artifacts[0], docType: 'page' }],
         }),
       LocodeToolInputValidationError,
     );

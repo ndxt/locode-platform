@@ -86,7 +86,7 @@ class Stage34CompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
     void metadataLineageAndBoundedRecursiveQueriesCompose() throws Exception {
         DataOptResult tableResult = runTemplate("metadata-sync-table.json", map(
             "sourceDatabaseId", SOURCE_SERVICE_ID,
-            "catalog", "test",
+            "catalog", mysqlCatalog(sourceService),
             // MySQL exposes the database as catalog; schema must be SQL NULL rather than "%".
             "schema", "null",
             "objectName", FIXTURE_TABLE_PREFIX + "%",
@@ -114,7 +114,7 @@ class Stage34CompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
 
         DataOptResult columnResult = runTemplate("metadata-sync-column.json", map(
             "sourceDatabaseId", SOURCE_SERVICE_ID,
-            "catalog", "test",
+            "catalog", mysqlCatalog(sourceService),
             "schema", "null",
             "objectName", FIXTURE_TABLE_PREFIX + "%",
             "sourceId", "fixture-source",
@@ -202,7 +202,7 @@ class Stage34CompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
     void metadataDetailsSnapshotsAndRelationsComposeWithIdempotentRerun() throws Exception {
         Map<String, String> common = map(
             "sourceDatabaseId", SOURCE_SERVICE_ID,
-            "catalog", "test",
+            "catalog", mysqlCatalog(sourceService),
             "schema", "null",
             "objectName", FIXTURE_TABLE_PREFIX + "%",
             "sourceId", "fixture-source",
@@ -239,6 +239,10 @@ class Stage34CompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
         assertNoFlowErrors(relationResult);
         assertEquals(1, countStage34RowsWhere(TABLE_PREFIX + "meta_relation",
             "relation_type = 'FOREIGN_KEY' and constraint_name = 'fk_fixture_item_order'"));
+        assertNoFlowErrors(runTemplate("metadata-sync-relation.json", common));
+        assertEquals(1, countStage34RowsWhere(TABLE_PREFIX + "meta_relation",
+            "relation_type = 'FOREIGN_KEY' and constraint_name = 'fk_fixture_item_order'"),
+            "relation_id 的稳定摘要主键应保证重复采集不增加关系行");
 
         DataOptResult snapshotResult = runTemplate("metadata-snapshot.json", common);
         assertNoFlowErrors(snapshotResult);
@@ -260,7 +264,7 @@ class Stage34CompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
     void metadataDetailTruncationIsAuditedWithoutPublishingCurrentDirectory() throws Exception {
         Map<String, String> values = map(
             "sourceDatabaseId", SOURCE_SERVICE_ID,
-            "catalog", "test",
+            "catalog", mysqlCatalog(sourceService),
             "schema", "null",
             "objectName", FIXTURE_TABLE_PREFIX + "%",
             "sourceId", "fixture-source",
@@ -272,7 +276,7 @@ class Stage34CompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
             "observedAt", "2026-08-08 10:00:00",
             "issueTableId", TABLE_PREFIX + "meta_scan_issue");
         DataOptResult complete = runTemplate("metadata-sync-table.json", map(
-            "sourceDatabaseId", SOURCE_SERVICE_ID, "catalog", "test", "schema", "null",
+            "sourceDatabaseId", SOURCE_SERVICE_ID, "catalog", mysqlCatalog(sourceService), "schema", "null",
             "objectName", FIXTURE_TABLE_PREFIX + "%", "sourceId", "fixture-source",
             "scanRunId", "scan-stage34-current", "jobRunId", "job-stage34-current",
             "maxObjects", "20", "maxDetailsPerObject", "50", "batchSize", "20",
@@ -295,7 +299,7 @@ class Stage34CompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
     @Test
     void partialMetadataScanDoesNotReplaceCompleteDirectory() throws Exception {
         Map<String, String> completeValues = map(
-            "sourceDatabaseId", SOURCE_SERVICE_ID, "catalog", "test", "schema", "null",
+            "sourceDatabaseId", SOURCE_SERVICE_ID, "catalog", mysqlCatalog(sourceService), "schema", "null",
             "objectName", FIXTURE_TABLE_PREFIX + "%", "sourceId", "fixture-source",
             "scanRunId", "scan-stage34-full-before-partial", "jobRunId", "job-stage34-full",
             "maxObjects", "20", "maxDetailsPerObject", "50", "batchSize", "20",
@@ -322,7 +326,7 @@ class Stage34CompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
         executeDdl(projectService, "CREATE TABLE " + retiredTable
             + " (id BIGINT PRIMARY KEY, note VARCHAR(32))");
         Map<String, String> baseline = map(
-            "sourceDatabaseId", SOURCE_SERVICE_ID, "catalog", "test", "schema", "null",
+            "sourceDatabaseId", SOURCE_SERVICE_ID, "catalog", mysqlCatalog(sourceService), "schema", "null",
             "objectName", FIXTURE_TABLE_PREFIX + "%", "sourceId", "fixture-source",
             "scanRunId", "scan-stage34-retire-before", "jobRunId", "job-stage34-retire-before",
             "maxObjects", "30", "maxDetailsPerObject", "50", "batchSize", "20",
@@ -479,10 +483,10 @@ class Stage34CompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
         try (Connection connection = AbstractDBConnectPools.getDbcpConnect(projectService)) {
             DatabaseMetaData metadata = connection.getMetaData();
             List<String> primaryKeys = new ArrayList<>();
-            try (ResultSet result = metadata.getPrimaryKeys("test", null, tableName)) {
+            try (ResultSet result = metadata.getPrimaryKeys(connection.getCatalog(), null, tableName)) {
                 while (result.next()) primaryKeys.add(result.getString("COLUMN_NAME"));
             }
-            try (ResultSet result = metadata.getColumns("test", null, tableName, "%")) {
+            try (ResultSet result = metadata.getColumns(connection.getCatalog(), null, tableName, "%")) {
                 while (result.next()) {
                     String fieldName = result.getString("COLUMN_NAME");
                     MetaColumn column = column(fieldName,

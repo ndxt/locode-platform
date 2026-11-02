@@ -4,7 +4,7 @@ import { LocodeArtifactService } from '../src/artifactService.js';
 import { resolveWorkspaceArtifactId } from '../src/resourceIdentity.js';
 
 test('resource aliases use metadata only, preserve canonical IDs and reject ambiguity', () => {
-  const node = { id: 'node', remoteId: 'artifact', type: 'file', fileType: 'api' };
+  const node = { id: 'node', remoteId: 'artifact', type: 'file', docType: 'api' };
   assert.equal(resolveWorkspaceArtifactId([node], 'node', 'api'), 'artifact');
   assert.equal(resolveWorkspaceArtifactId([node], 'artifact', 'api'), 'artifact');
   assert.equal(
@@ -52,14 +52,14 @@ test('explicit artifact reads reject a resource from another application', async
     },
   });
   await assert.rejects(
-    () => service.readFile({ fileId: 'page-b', fileType: 'page' }),
+    () => service.readFile({ fileId: 'page-b', docType: 'page' }),
     /current application/,
   );
 });
 
 // Page renderers share one PageInfo identity; explicit React consent is enforced by artifact input guards.
 test('renderer conversion retains the existing page identity without accepting other resource types', () => {
-  const page = { id: 'workspace-page', type: 'file', remoteId: 'page-id', fileType: 'page' };
+  const page = { id: 'workspace-page', type: 'file', remoteId: 'page-id', docType: 'page' };
   assert.equal(resolveWorkspaceArtifactId([page], 'page-id', 'react-page'), 'page-id');
   assert.equal(resolveWorkspaceArtifactId([page], 'workspace-page', 'mobile'), 'page-id');
   assert.throws(() => resolveWorkspaceArtifactId([page], 'page-id', 'api'), /type/);

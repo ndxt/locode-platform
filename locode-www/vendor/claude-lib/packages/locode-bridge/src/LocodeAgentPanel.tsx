@@ -20,7 +20,7 @@ import {
   isAgentEngineId,
   type AgentEngineId,
 } from '@shenbi/agent-runtime';
-import type { PluginContext } from '@shenbi/editor-plugin-api';
+import type { FileProblemsPage, PluginContext } from '@shenbi/editor-plugin-api';
 import { toWorkspaceRelativePath } from '@shenbi/editor-core';
 import {
   ChatPanel,
@@ -30,7 +30,7 @@ import {
   applyCommandSuggestionText,
   buildAtSuggestions,
   buildCommandSuggestions,
-  createRuntimeEventRecord,
+  appendRuntimeEvents,
   createWebUiEventBus,
   findAtMention,
   findCommandMatch,
@@ -193,17 +193,16 @@ import {
   publishConfirmedDictionaryWriteRefresh,
 } from './dictionaryWriteRefresh.js';
 
+import {
+  retainSubagentRoleModels,
+  projectSubagentRoleModels,
+  previousSubagentRoleModels,
+} from './subagentRoleModels.js';
+
 const TITLE_METADATA_KEY = 'locodeAgentTitle';
 const TITLE_SOURCE_METADATA_KEY = 'locodeAgentTitleSource';
 const TITLE_PROMPT_HASH_METADATA_KEY = 'locodeAgentTitlePromptHash';
-const SUBAGENT_ROLES: AgentSubagentRole[] = [
-  'explore',
-  'review',
-  'test',
-  'writer',
-  'plan',
-  'general-purpose',
-];
+const SUBAGENT_ROLES: AgentSubagentRole[] = ['analyze', 'implement', 'verify'];
 const SESSION_TITLE_ENDPOINT = resolveAgentApiPath('/api/agent/session/title');
 const HIDDEN_DATABASE_CONTEXT_PROMPT_HINT =
   'activeFileDbContext: DB resource or hidden DB AI context; read by activeFilePath or activeFileId even if workspace listings omit hidden DB files';
@@ -265,9 +264,7 @@ interface AgentRuntimePreferences {
   modelSelection?: Partial<ModelSelection>;
   chatMode?: ChatModeOption;
   subagentsEnabled?: boolean;
-  subagentRoleModelsByEngine?: Partial<
-    Record<AgentEngineId, Partial<Record<AgentSubagentRole, string>>>
-  >;
+  subagentRoleModelsByEngine?: Partial<Record<AgentEngineId, Record<string, string>>>;
   thinkingEnabled?: boolean;
   thinkingEffort?: ThinkingEffort;
   traceLevel?: AgentTraceLevel;
@@ -290,7 +287,7 @@ interface StreamingDocumentState {
   filePath: string;
   fileId: string;
   fileName: string;
-  fileType: 'md';
+  docType: 'requirement' | 'plan';
   transient: boolean;
   content: string;
   complete: boolean;
@@ -422,7 +419,6 @@ export function LocodeAgentPanel({
   const [queuedInputSubmitting, setQueuedInputSubmitting] = useState(false);
   const [queuedInputs, setQueuedInputs] = useState<QueuedUserInput[]>([]);
   const [queuedInputError, setQueuedInputError] = useState<string>();
-  const [composeTask, setComposeTask] = useState<LocodeAgentComposeRequest>();
   const composeTaskRef = useRef<LocodeAgentComposeRequest | undefined>(undefined);
   const lastStructuredTaskRef = useRef<LocodeAgentComposeRequest | undefined>(undefined);
   const [attachments, setAttachments] = useState<RuntimeAttachment[]>([]);
@@ -438,7 +434,6 @@ export function LocodeAgentPanel({
     () =>
       subscribeLocodeAgentCompose((request) => {
         composeTaskRef.current = request;
-        setComposeTask(request);
         setPrompt(request.prompt);
       }),
     [],
@@ -675,20 +670,9 @@ export function LocodeAgentPanel({
         modelOptions,
       ),
     };
-    const nextSubagentRoleModels: Record<
-      AgentEngineId,
-      Partial<Record<AgentSubagentRole, string>>
-    > = {
-      claude: normalizeSubagentRoleModels(
-        storedPreferences?.subagentRoleModelsByEngine?.claude,
-        modelOptions,
-        nextSelections.claude,
-      ),
-      pi: normalizeSubagentRoleModels(
-        storedPreferences?.subagentRoleModelsByEngine?.pi,
-        modelOptions,
-        nextSelections.pi,
-      ),
+    const nextSubagentRoleModels = {
+      claude: retainSubagentRoleModels(storedPreferences?.subagentRoleModelsByEngine?.claude),
+      pi: retainSubagentRoleModels(storedPreferences?.subagentRoleModelsByEngine?.pi),
     };
     const normalizedSelection = nextSelections[nextEngineId];
     debugAgentPreferences('apply preferences', {
@@ -950,6 +934,11 @@ export function LocodeAgentPanel({
           await refreshWorkspaceFiles();
         },
         prepareArtifactStage: (scope) => workspace.prepareArtifactStage(scope),
+        readFileProblems: async (request) => {
+          const execute = pluginContextRef.current.commands?.execute;
+          if (!execute) throw new Error('Locode command service is unavailable.');
+          return (await execute('workspace.readProblems', request)) as FileProblemsPage;
+        },
         reconcileCommittedArtifacts: (fileIds) => workspace.reconcileCommittedArtifacts(fileIds),
         resolveArtifactReference: (path, source, requireSynced) =>
           workspace.resolveArtifactReference(path, source, requireSynced),
@@ -1273,12 +1262,15 @@ export function LocodeAgentPanel({
       const actualFileId = await nextHost.workspace
         .fileIdForPath(event.filePath)
         .catch(() => undefined);
+      const actualNode = actualFileId
+        ? await optionsRef.current.vfs.getNode(nextHost.projectId, actualFileId)
+        : undefined;
       state = {
         toolUseId: event.toolUseId,
         filePath: event.filePath,
         fileId: actualFileId ?? streamingDocumentFileId(event.filePath),
         fileName: streamingDocumentFileName(event.filePath),
-        fileType: 'md',
+        docType: actualNode?.docType === 'plan' ? 'plan' : 'requirement',
         transient: !actualFileId,
         content: event.content,
         complete: event.complete,
@@ -1331,7 +1323,7 @@ export function LocodeAgentPanel({
             fileId: state.fileId,
             filePath: state.filePath,
             fileName: state.fileName,
-            fileType: state.fileType,
+            docType: state.docType,
             content: state.content,
             activate: true,
             preview: true,
@@ -1990,8 +1982,7 @@ export function LocodeAgentPanel({
     const activeNode = activeFileId
       ? await scope.waitRead(optionsRef.current.vfs.getNode(nextHost.projectId, activeFileId))
       : undefined;
-    const activePlan =
-      activeNode?.fileType === 'md' && activeNode.docType === 'plan' ? activeNode : undefined;
+    const activePlan = activeNode?.docType === 'plan' ? activeNode : undefined;
     const targetPath =
       storedPath ??
       (activePlan ? toWorkspaceRelativePath(activePlan.path) : undefined) ??
@@ -2155,7 +2146,7 @@ export function LocodeAgentPanel({
           const currentRoleModels = subagentRoleModelsByEngine[activeEngineId];
           const nextRoleModels = { ...currentRoleModels };
           if (event.model) nextRoleModels[event.role] = event.model;
-          else delete nextRoleModels[event.role];
+          else nextRoleModels[event.role] = '';
           const nextByEngine = {
             ...subagentRoleModelsByEngine,
             [activeEngineId]: nextRoleModels,
@@ -2516,7 +2507,6 @@ export function LocodeAgentPanel({
     const structuredTask = composeTaskRef.current;
     if (structuredTask) lastStructuredTaskRef.current = structuredTask;
     composeTaskRef.current = undefined;
-    setComposeTask(undefined);
     let inputAttachments = options.attachments ?? attachments;
     if (inputAttachments.length > 0) {
       const pruned = await scope.waitRead(
@@ -2942,8 +2932,7 @@ export function LocodeAgentPanel({
     if (event.type === 'file_write_stream' && !event.complete) {
       return;
     }
-    const record = createRuntimeEventRecord(event);
-    setRawEvents((current) => [...current, record].slice(-300));
+    setRawEvents((current) => appendRuntimeEvents(current, [event]));
     const permissionEvent = unwrapPermissionEvent(event);
     if (!permissionEvent || event.type === 'subagent_event') {
       setTimelineItems((current) => reduceTimelineEvent(current, event));
@@ -3170,6 +3159,23 @@ export function LocodeAgentPanel({
     stopRequestedRef.current = true;
     submissionScopeRef.current?.stop();
     const context = activeTraceContextRef.current;
+    const decision: PermissionDecision = {
+      behavior: 'deny',
+      message: 'Run was stopped before permission was resolved.',
+    };
+    const canceledRunIds = new Set(
+      pendingPermissionsRef.current.flatMap((request) => (request.runId ? [request.runId] : [])),
+    );
+    for (const run of subagentRunsRef.current) {
+      if (!isTerminalSubagentState(run.state)) canceledRunIds.add(run.runId);
+    }
+    if (context?.hostInstanceId === nextHost.runtimeIdentity.hostInstanceId)
+      canceledRunIds.add(context.runId);
+    finalizePendingPermissionsForRuns(canceledRunIds, decision);
+    // Sparse root requests may have no run ID. Close their existing cards via
+    // the same resolution projection; runtime interruption never grants them.
+    for (const request of pendingPermissionsRef.current)
+      applyPermissionEvent({ type: 'permission_resolved', requestId: request.requestId, decision });
     if (context && context.hostInstanceId === nextHost.runtimeIdentity.hostInstanceId) {
       emitAgentTrace(nextHost.traceRecorder, {
         source: 'locode.bridge',
@@ -3201,7 +3207,6 @@ export function LocodeAgentPanel({
     setAttachmentHistory([]);
     composeTaskRef.current = undefined;
     lastStructuredTaskRef.current = undefined;
-    setComposeTask(undefined);
     allowedPermissionScopesRef.current.clear();
     setSessionTarget({
       projectId,
@@ -3389,6 +3394,9 @@ export function LocodeAgentPanel({
             runs: subagentRuns,
             availableModels: providerModels(modelOptions, modelSelection.provider),
             primaryModel: modelSelection.model,
+            previousRoleModels: previousSubagentRoleModels(
+              subagentRoleModelsByEngine[activeEngineId],
+            ),
             roleModels: normalizeSubagentRoleModels(
               subagentRoleModelsByEngine[activeEngineId],
               modelOptions,
@@ -3472,25 +3480,13 @@ function subagentPersistenceContext(host: LocodeRuntimeHost) {
   };
 }
 
-function normalizeStoredRoleModels(
-  value: Partial<Record<AgentSubagentRole, string>> | undefined,
-): Partial<Record<AgentSubagentRole, string>> {
-  if (!value || typeof value !== 'object') return {};
-  const result: Partial<Record<AgentSubagentRole, string>> = {};
-  for (const role of SUBAGENT_ROLES) {
-    const model = value[role];
-    if (typeof model === 'string' && model.trim()) result[role] = model.trim();
-  }
-  return result;
-}
-
 function normalizeSubagentRoleModels(
   value: Partial<Record<AgentSubagentRole, string>> | undefined,
   options: ModelOptions,
   selection: ModelSelection,
 ): Partial<Record<AgentSubagentRole, string>> {
   const availableModels = new Set(providerModels(options, selection.provider));
-  const stored = normalizeStoredRoleModels(value);
+  const stored = projectSubagentRoleModels(value);
   return Object.fromEntries(
     Object.entries(stored).filter((entry): entry is [AgentSubagentRole, string] =>
       availableModels.has(entry[1]),
@@ -3588,8 +3584,8 @@ function normalizeAgentRuntimePreferences(
     ...(value.subagentRoleModelsByEngine && typeof value.subagentRoleModelsByEngine === 'object'
       ? {
           subagentRoleModelsByEngine: {
-            claude: normalizeStoredRoleModels(value.subagentRoleModelsByEngine.claude),
-            pi: normalizeStoredRoleModels(value.subagentRoleModelsByEngine.pi),
+            claude: retainSubagentRoleModels(value.subagentRoleModelsByEngine.claude),
+            pi: retainSubagentRoleModels(value.subagentRoleModelsByEngine.pi),
           },
         }
       : {}),
@@ -3922,7 +3918,7 @@ export function buildLocodePrompt(
     activeFile?.filePath
       ? `activeFilePath: ${toWorkspaceRelativePath(activeFile.filePath)}`
       : undefined,
-    activeFile?.fileType ? `activeFileType: ${activeFile.fileType}` : undefined,
+    activeFile?.docType ? `activeDocType: ${activeFile.docType}` : undefined,
     activeFile?.docType ? `activeFileDocType: ${activeFile.docType}` : undefined,
     LOCODE_WORKFLOW_PROMPT_HINT,
     isLocodeDatabaseActiveFile(activeFile) ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT : undefined,
@@ -4109,6 +4105,7 @@ function extractNameSubject(value: string | undefined): string | undefined {
 
 function sanitizeDesignPlanSubject(value: string | undefined): string | undefined {
   const normalized = value
+    // eslint-disable-next-line no-control-regex -- File names cannot contain control characters.
     ?.replace(/[<>:"/\\|?*\x00-\x1F]/g, '_')
     .replace(/[#*_`~[\](){}]/g, '')
     .replace(/\s+/g, '')

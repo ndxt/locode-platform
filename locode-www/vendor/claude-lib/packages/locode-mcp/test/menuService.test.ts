@@ -139,7 +139,9 @@ function fixture(repository: StageRepository = new MemoryStageRepository()) {
     });
   const active = service();
   const stage = async (
-    operations = [{ action: 'update' as const, moduleId: 'menu', pageCode: 'new-page' }],
+    operations: LocodeMenuOperation[] = [
+      { action: 'update', moduleId: 'menu', pageCode: 'new-page' },
+    ],
   ) => {
     const result = await active.stageOperations(operations);
     assert.equal(result.ok, true, JSON.stringify(result));
@@ -160,6 +162,56 @@ function fixture(repository: StageRepository = new MemoryStageRepository()) {
   };
 }
 
+test('menu operations trim identity references before lookup, preview, frozen request and readback', async () => {
+  const f = fixture();
+  const operations: LocodeMenuOperation[] = [
+    { action: 'create', moduleId: ' parent-new ', moduleName: 'Parent' },
+    { action: 'create', moduleId: ' child-new ', parentId: '\tparent-new\n', moduleName: 'Child' },
+    { action: 'update', moduleId: ' menu ', pageCode: ' new-page ' },
+    { action: 'move', moduleId: '\thidden\n', parentId: ' parent-new ' },
+    { action: 'sort', parentId: ' parent-new ', orderedModuleIds: [' child-new ', ' hidden '] },
+    { action: 'delete', moduleId: ' untouched ' },
+  ];
+  const original = structuredClone(operations);
+  const stage = await f.stage(operations);
+  assert.equal(f.puts(), 0);
+  assert.ok(
+    stage.preview.every(
+      (item) => item.moduleId === undefined || item.moduleId === item.moduleId.trim(),
+    ),
+  );
+  const retained = await f.repository.get(stage.stageId!);
+  assert.deepEqual((retained!.payload as { operations: LocodeMenuOperation[] }).operations, [
+    { action: 'create', moduleId: 'parent-new', moduleName: 'Parent' },
+    { action: 'create', moduleId: 'child-new', parentId: 'parent-new', moduleName: 'Child' },
+    { action: 'update', moduleId: 'menu', pageCode: 'new-page' },
+    { action: 'move', moduleId: 'hidden', parentId: 'parent-new' },
+    { action: 'sort', parentId: 'parent-new', orderedModuleIds: ['child-new', 'hidden'] },
+    { action: 'delete', moduleId: 'untouched' },
+  ]);
+  const saved = await f.active.commitStage(stage.stageId!);
+  assert.equal(saved.status, 'completed');
+  assert.equal(f.puts(), 1);
+  const request = f.requests.find((item) => item.method === 'PUT')!.body!;
+  assert.deepEqual(request.deleteModuleIds, ['untouched']);
+  assert.ok(
+    (request.creates as Record<string, unknown>[]).some(
+      (item) => item.moduleId === 'child-new' && item.preModuleId === 'parent-new',
+    ),
+  );
+  assert.ok(
+    saved.snapshot!.modules.some(
+      (item) => item.moduleId === 'hidden' && item.preModuleId === 'parent-new',
+    ),
+  );
+  assert.ok(
+    saved.snapshot!.modules.some(
+      (item) => item.moduleId === 'menu' && item.pageCode === 'new-page',
+    ),
+  );
+  assert.deepEqual(operations, original);
+});
+
 test('menu snapshot includes hidden O modules and exact long order without legacy aliases', async () => {
   const f = fixture();
   const result = await f.active.listMenus();
@@ -170,6 +222,35 @@ test('menu snapshot includes hidden O modules and exact long order without legac
     '9223372036854775807',
   );
   assert.equal(f.puts(), 0);
+});
+
+test('menu capacity applies to final native mutations rather than the authoring operation count', async () => {
+  const f = fixture();
+  const staged = await f.active.stageOperations(
+    Array.from({ length: 101 }, (_, index) => ({
+      action: 'update',
+      moduleId: 'menu',
+      moduleName: `Name ${index}`,
+    })),
+  );
+  assert.equal(staged.ok, true);
+  f.stageIds.push(staged.stageId!);
+  assert.equal((await f.active.commitStage(staged.stageId!)).status, 'completed');
+  const request = f.requests.find((entry) => entry.method === 'PUT')!.body!;
+  assert.deepEqual(request.updates, [{ moduleId: 'menu', moduleName: 'Name 100' }]);
+  const tooMany = fixture();
+  await assert.rejects(
+    () =>
+      tooMany.active.stageOperations(
+        Array.from({ length: 101 }, (_, index) => ({
+          action: 'create',
+          moduleId: `new-${index}`,
+          moduleName: `New ${index}`,
+        })),
+      ),
+    /100 mutations/,
+  );
+  assert.equal(tooMany.puts(), 0);
 });
 
 test('menu stage freezes full rows; single presence-patch PUT clears fields and preserves configuration', async () => {

@@ -7,7 +7,11 @@ import {
   type TableOperationService,
 } from './table-operations';
 import { compareDatabaseSchemas, computePhysicalDrift } from './compare';
-import type { DatabaseERDocument, DatabaseSchemaBundle } from './types';
+import type {
+  DatabaseERDocument,
+  DatabaseSchemaBundle,
+  DatabaseTablePublishReceipt,
+} from './types';
 
 const pending: TableOperationRow = {
   key: 'ORDERS',
@@ -39,6 +43,41 @@ function service(overrides: Partial<TableOperationService> = {}): TableOperation
 }
 
 describe('table operations', () => {
+  it.each([
+    ['W', false],
+    [undefined, false],
+    ['N', true],
+  ] as const)(
+    'requires draft N to confirm missing-table reverse engineering: %s',
+    (publishStatus, completed) => {
+      const table = {
+        id: 'meta-orders',
+        tableName: 'ORDERS',
+        tableState: 'W',
+        position: { x: 0, y: 0 },
+        columns: [{ name: 'ID', type: 'INT' }],
+      };
+      const metadata = { id: 'db', name: 'db', tables: [table] };
+      const comparison = compareDatabaseSchemas(
+        { id: 'db', name: 'db', nodes: [], edges: [], groups: [] },
+        metadata,
+        {
+          draftSnapshot: {
+            id: 'db',
+            name: 'db',
+            tables: [{ ...table, id: 'draft-orders', ...(publishStatus ? { publishStatus } : {}) }],
+          },
+          physicalDrift: computePhysicalDrift(metadata, { tables: [] }),
+        },
+      );
+      expect(buildTableOperationRows(comparison, 'sync')[0]).toMatchObject({
+        structureStatus: 'db_missing',
+        pendingRebuild: true,
+        completed,
+      });
+    },
+  );
+
   it('keeps a timed-out database import failed even when metadata is already aligned', async () => {
     const host = service({
       write: vi.fn(async () => {
@@ -149,6 +188,54 @@ describe('table operations', () => {
     expect(host.write).toHaveBeenCalledTimes(1);
   });
 
+  it('does not confirm missing-table publication from an old S flag after a failed or uncertain write', async () => {
+    const table = { id: 'orders', tableName: 'orders', columns: [{ name: 'id', type: 'INT' }] };
+    const metadata = { id: 'db', name: 'db', tables: [table] };
+    const document: DatabaseERDocument = { id: 'db', name: 'db', nodes: [], edges: [], groups: [] };
+    const rowsFor = (physicalExists: boolean) =>
+      buildTableOperationRows(
+        compareDatabaseSchemas(document, metadata, {
+          draftSnapshot: {
+            ...metadata,
+            tables: [{ ...table, id: 'draft-orders', publishStatus: 'S' }],
+          },
+          physicalDrift: computePhysicalDrift(metadata, {
+            ...metadata,
+            tables: physicalExists ? [table] : [],
+          }),
+        }),
+        'publish',
+      );
+    const missing = rowsFor(false);
+    const row = missing[0]!;
+    expect(row).toMatchObject({ eligible: true, completed: false, structureStatus: 'db_missing' });
+    for (const status of [undefined, 701]) {
+      const host = service({
+        write: vi.fn(async () => {
+          throw Object.assign(new Error('publication not confirmed'), { status });
+        }),
+        read: vi.fn(async () => missing),
+      });
+      const result = await executeTableOperation(host, 'publish', row, preview, vi.fn());
+      expect(result.phase).toBe(status ? 'failed' : 'uncertain');
+      expect(host.write).toHaveBeenCalledTimes(1);
+      expect(reconcileTableOperationResults({ [row.key]: result }, missing)[row.key]?.phase).toBe(
+        result.phase,
+      );
+      if (!status)
+        expect(
+          reconcileTableOperationResults({ [row.key]: result }, rowsFor(true))[row.key]?.phase,
+        ).toBe('success');
+    }
+    const unconfirmedReadback = service({
+      accept: vi.fn(() => missing),
+      read: vi.fn(async () => missing),
+    });
+    expect(
+      (await executeTableOperation(unconfirmedReadback, 'publish', row, preview, vi.fn())).phase,
+    ).toBe('uncertain');
+  });
+
   it('keeps timeouts uncertain while status is still pending, and allows later reconciliation', async () => {
     const host = service({
       write: vi.fn(async () => {
@@ -163,6 +250,89 @@ describe('table operations', () => {
     expect(reconcileTableOperationResults({ ORDERS: result }, [published]).ORDERS?.phase).toBe(
       'success',
     );
+  });
+
+  it('preserves an explicit SQL failure and partial execution even if coarse readback looks complete', async () => {
+    const receipt: DatabaseTablePublishReceipt = {
+      status: 'failed',
+      resourceId: 'db',
+      draftTableId: pending.tableId!,
+      attemptId: 'attempt-1',
+      errors: [
+        'Column "SYSDATE" not found;\nSQL statement: ALTER TABLE orders ADD created_at TIMESTAMP DEFAULT sysdate',
+      ],
+      executed: ['ALTER TABLE orders ADD note TEXT'],
+      remaining: ['ALTER TABLE orders ADD created_at TIMESTAMP DEFAULT sysdate'],
+    };
+    const host = service({
+      write: vi.fn(async () => {
+        throw Object.assign(new Error('发布失败！'), {
+          status: 1,
+          publicationReceipt: receipt,
+        });
+      }),
+      read: vi.fn(async () => [published]),
+    });
+    const result = await executeTableOperation(host, 'publish', pending, preview, vi.fn());
+    expect(result).toEqual({
+      phase: 'failed',
+      message: 'Column "SYSDATE" not found;',
+      publicationReceipt: receipt,
+    });
+    expect(host.write).toHaveBeenCalledOnce();
+    expect(host.read).not.toHaveBeenCalled();
+    expect(reconcileTableOperationResults({ ORDERS: result }, [published]).ORDERS).toEqual(result);
+  });
+
+  it.each(['unknown', 'unverified'] as const)(
+    'retains a %s publication receipt until real readback verifies completion',
+    async (status) => {
+      const receipt: DatabaseTablePublishReceipt = {
+        status,
+        resourceId: 'db',
+        draftTableId: pending.tableId!,
+        attemptId: 'attempt-2',
+        errors: ['Connection lost'],
+        executed: [],
+        remaining: preview.sql,
+      };
+      const host = service({
+        write: vi.fn(async () => {
+          throw Object.assign(new Error('发布结果未知'), {
+            status: 701,
+            publicationReceipt: receipt,
+          });
+        }),
+      });
+      const result = await executeTableOperation(host, 'publish', pending, preview, vi.fn());
+      expect(result).toEqual({
+        phase: 'uncertain',
+        message: 'Connection lost',
+        publicationReceipt: receipt,
+      });
+      expect(host.write).toHaveBeenCalledOnce();
+      expect(host.read).toHaveBeenCalledOnce();
+      expect(reconcileTableOperationResults({ ORDERS: result }, [pending]).ORDERS).toEqual(result);
+      expect(reconcileTableOperationResults({ ORDERS: result }, [published]).ORDERS).toMatchObject({
+        phase: 'success',
+        publicationReceipt: receipt,
+      });
+    },
+  );
+
+  it('does not classify a minimal rollback response as a safe-to-retry rejection', async () => {
+    const host = service({
+      write: vi.fn(async () => {
+        throw Object.assign(new Error('发布结果未核实'), {
+          status: 400,
+          publicationOutcomeUnknown: true,
+        });
+      }),
+    });
+    const result = await executeTableOperation(host, 'publish', pending, preview, vi.fn());
+    expect(result).toEqual({ phase: 'uncertain', message: '发布结果未核实' });
+    expect(host.write).toHaveBeenCalledOnce();
+    expect(host.read).toHaveBeenCalledOnce();
   });
 
   it.each([400, 701])(
@@ -210,26 +380,35 @@ describe('table operations', () => {
     // 物理表已被外部删除：真实库中不存在该表。
     const physical = { id: 'db', name: 'db', tables: [] };
     const document: DatabaseERDocument = { id: 'db', name: 'db', nodes: [], edges: [], groups: [] };
-    const comparisonFor = (publishStatus: 'W' | 'N') =>
-      compareDatabaseSchemas(document, metadata, {
+    const comparisonFor = (publishStatus: 'W' | 'N') => {
+      const currentMetadata = {
+        ...metadata,
+        tables: metadata.tables.map((table) => ({
+          ...table,
+          ...(publishStatus === 'N' ? { tableState: 'W' } : {}),
+        })),
+      };
+      return compareDatabaseSchemas(document, currentMetadata, {
         draftSnapshot: {
           ...metadata,
           tables: [{ ...metadata.tables[0]!, id: 'draft-orders', publishStatus }],
         },
-        physicalDrift: computePhysicalDrift(metadata, physical),
+        physicalDrift: computePhysicalDrift(currentMetadata, physical),
         scannedAt: 'now',
       });
+    };
     // 反向工程前：状态为待发布更新，完成核验不通过。
     const before = buildTableOperationRows(comparisonFor('W'), 'sync').find(
       (row) => row.tableName === 'orders',
     )!;
-    expect(before.status).toBe('物理表缺失');
+    expect(before.status).toBe('数据库表缺失');
     expect(before.completed).toBe(false);
     // 反向工程标记待重建后（草稿回到新建 N）：即视为服务端已确认完成。
     const after = buildTableOperationRows(comparisonFor('N'), 'sync').find(
       (row) => row.tableName === 'orders',
     )!;
-    expect(after.status).toBe('待重建');
+    expect(after.status).toBe('数据库表缺失');
+    expect(after.pendingRebuild).toBe(true);
     expect(after.completed).toBe(true);
     const marked = { ...after, tableId: 'draft-orders' };
     const host = service({

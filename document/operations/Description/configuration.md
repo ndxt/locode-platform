@@ -2,6 +2,8 @@
 
 配置真源为 [后台application.yaml](../../../locode-background-apis/src/main/resources/application.yaml)、local-h2/local-mysql profile，以及AuthProperties和相关@ConfigurationProperties类；前端与Node由现有启动脚本及locode-www本机环境配置读取。
 
+会话仓库配置与 HTTP 会话解析器由 `locode-platform-core` 共享，主 API 与独立定时任务服务使用同一装配。`framework.session-redis.enabled` 缺省或为 `true` 时启用带用户索引的 Redis 会话仓库，只有显式为 `false` 才使用 H2 JDBC 会话仓库。
+
 ## 通用分组
 
 | 分组 | 关注内容 |

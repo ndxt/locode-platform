@@ -11,7 +11,7 @@ import type {
   GatewayNode,
   GatewayNodeData,
 } from './types';
-import { getNodeContract, withGatewayNodeRuntime } from './types';
+import { NODE_CONTRACTS, withGatewayNodeRuntime } from './types';
 import { applyGatewayMetaToDocument, mapGatewayEdgeToRuntime } from './backend-flow';
 
 export interface GatewayGraphState {
@@ -53,7 +53,8 @@ export function applyGatewayNodeConfigDefaults(
   kind: GatewayNodeKind,
   config: Record<string, unknown> = {},
 ): Record<string, unknown> {
-  const contract = getNodeContract(kind);
+  const contract = NODE_CONTRACTS[kind];
+  if (!contract) return { ...config };
   const propsRecord = contractPropsToRecord(contract.props);
   const nextConfig: Record<string, unknown> = { ...config };
   let changed = true;
@@ -157,26 +158,19 @@ export function gatewayDocumentToGraph(
   const rawNodes = Array.isArray(normalizedDocument.nodes) ? normalizedDocument.nodes : [];
   const rawEdges = Array.isArray(normalizedDocument.edges) ? normalizedDocument.edges : [];
 
-  const nodes =
-    rawNodes.length > 0
-      ? rawNodes.map((node) =>
-          withGatewayNodeRuntime({
-            id: node.id,
-            type: node.kind,
-            position: normalizeGatewayNodePosition(node.position),
-            data: {
-              kind: node.kind,
-              label: node.label,
-              config: applyGatewayNodeConfigDefaults(node.kind, node.config),
-            } as GatewayNodeData,
-          }),
-        )
-      : createDefaultNodes();
-
-  const edges =
-    rawEdges.length > 0
-      ? rawEdges.map((edge) => mapGatewayEdgeToRuntime(edge))
-      : createDefaultEdges();
+  const nodes = rawNodes.map((node) =>
+    withGatewayNodeRuntime({
+      id: node.id,
+      type: node.kind,
+      position: normalizeGatewayNodePosition(node.position),
+      data: {
+        kind: node.kind,
+        label: node.label,
+        config: applyGatewayNodeConfigDefaults(node.kind, node.config),
+      } as GatewayNodeData,
+    }),
+  );
+  const edges = rawEdges.map((edge) => mapGatewayEdgeToRuntime(edge));
 
   return {
     nodes,

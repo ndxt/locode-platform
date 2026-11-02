@@ -7,9 +7,20 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Web/browser-only/IndexedDB workspaces and virtual `/workspace` paths cannot be validated by local `node` scripts.
 - In Web mode, do not run `bash`, `node`, or bundled scripts; do not call Agent/subagent only to run validation.
 - In Web mode, inspect visible files directly and apply these rules manually. Report `Validation: manual Web check completed` plus every issue found, or explicitly say no issues were found.
-- In cwd/local mode where Node can read the real filesystem output root, the bundled validator may be used. Report `Validation: script passed` only after it exits successfully.
+- In cwd/local mode where Node can read the real filesystem output root, the bundled validator may be used. Report completion only after the command exits, and include every issue from its report.
 
-## Machine-Checked Rules
+## Shared machine checks
+
+The only executable definition checks are schema validateDocument, distributed in the locode Skill's
+`scripts/document-validation.mjs`. Run `node <locode-skill-dir>/scripts/validate-locode-json.mjs <path>`.
+All issues are reported; no result is hidden and no issue prevents saving or publication. Exit 0 means
+the inspection completed, not that the report is empty. IO/JSON failures return a nonzero exit.
+No separate domain validator, rule switch or cross-file type-inference checker is maintained.
+
+## Manual authoring and runtime review
+
+The following guidance informs authored behavior and actual runtime review. It is not an additional
+list of machine-enforced rules. Follow the selected current component/node/action contract.
 
 - API JSON must parse.
 - API must be an object.
@@ -44,8 +55,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
 
 - Except for `branch`, a node must not have multiple outgoing edges. Use serial execution such as
   `A -> B -> C`, or add an explicit `branch` node when the flow must split by condition.
-- Multiple edges must not connect to the same `target + targetHandle`; a downstream input handle
-  receives one upstream edge, with any merge/build logic done before it.
+- Distinct paths may converge on one input; avoid duplicate identical connections. See the
+  [edge rules](api-gateway-schema.md#edge-rules) for execution versus data-source semantics.
 - Mutating APIs, including create, update, delete, SQL write, and inventory deduction, should set
   `meta.exitWhenError: true`. Use `false` only when continuing after node errors is intentional.
 - `end.config.returnData` variable values must use the upstream node `id` only. A value like
@@ -109,9 +120,11 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Simple GET/DELETE SQL lookups whose named SQL params exactly match URL params should set
   `isAppendRequestParams: true` and omit duplicate same-name `queryParams`; explicit `queryParams`
   are for renamed/defaulted/derived values.
-- SQL query `queryParams` must not bind POST/PUT body fields directly from `__request_body`.
-  Extract body fields in an upstream script node and bind them with templates such as
-  `=node_body.applyId`. `isAppendRequestParams` only appends `__request_params`, not body fields.
+- For POST/PUT body parameters, follow the [SQL Query Usage](usage/gateway-database/sql-query.md).
+  Reuse an available dataset or assemble one with native
+  [data shaping](recipes/data-shaping-define-assignment.md) when needed; an upstream Script is not
+  required. Keep the node's declared `queryParams` value kinds. `isAppendRequestParams` only appends
+  `__request_params`, not body fields.
 - SQL query result columns should not be aliased to camelCase, such as `goods_id AS goodsId`.
   `Gateway.SqlQuery` automatically converts returned `snake_case` column names to camelCase; when
   an alias is needed for expressions or duplicate names, use a stable `snake_case` alias. Computed
@@ -121,8 +134,8 @@ Use these rules to interpret bundled validator output or to manually validate fi
   as `node_query_stock.stockId`. JS `scriptText` helpers that read SQL node result objects should
   tolerate both converted camelCase and raw SQL/Oracle aliases such as `stockNum`, `stock_num`, and
   `STOCK_NUM`.
-- Paged SQL query nodes must expose `pageNo` and `pageSize` in the final SQL parameter map. Generated
-  examples should bind them explicitly as `queryParams.pageNo` and `queryParams.pageSize`.
+- Paged SQL query nodes can bind `pageNo` and `pageSize` at the top level or in `queryParams`.
+  See [SQL query base](recipes/sql-query-base.md) for precedence and defaults; no duplicate binding is required.
 - Default SQL query output is an array. Branch/detail references must use `node_sql.size`,
   `${node_sql[0].fieldName}`, or `node_sql.objList` for page-info results; direct `node_sql.fieldName`
   is valid only with `firstRowAsObject: true`.

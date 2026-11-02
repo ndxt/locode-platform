@@ -9,8 +9,8 @@ import { LOCODE_ARTIFACT_VALIDATE_TOOL_NAME } from '../src/toolDefinitions.js';
 import type { LocodeArtifactInput } from '../src/types.js';
 
 for (const saved of [
-  { ref: { fileId: 'api-1', fileType: 'api' } },
-  { ref: { fileId: 'api-1', fileType: 'api' }, content: undefined },
+  { ref: { fileId: 'api-1', docType: 'api' } },
+  { ref: { fileId: 'api-1', docType: 'api' }, content: undefined },
 ]) {
   test(`native verification preserves structural diagnostics for ${Object.hasOwn(saved, 'content') ? 'undefined' : 'omitted'} content without validating local intent`, async () => {
     const validations: LocodeArtifactInput[][] = [];

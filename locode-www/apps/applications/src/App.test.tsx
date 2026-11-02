@@ -31,7 +31,7 @@ const mocks = vi.hoisted(() => ({
   imMount: vi.fn(),
   imUnmount: vi.fn(),
   refreshSession: vi.fn(async () => false),
-  authStatus: 'authenticated' as 'checking' | 'authenticated' | 'unauthenticated',
+  authStatus: 'authenticated' as 'checking' | 'authenticated' | 'unauthenticated' | 'unavailable',
   authLdapDirectories: [] as Array<{ directoryId: string; directoryName: string }>,
   useLocodeAuth: vi.fn((_context: unknown, options?: { enabled?: boolean }) => ({
     state: {
@@ -551,7 +551,7 @@ describe('applications App', () => {
       applicationId: 'app-from-page',
       topUnit: 'app-unit',
       reactPageSource: 'React 业务表单',
-      schema: { id: 'react-page-1', name: '基础数据迁移工作台', body: [] },
+      schema: { id: 'react-page-1', name: '业务管理工作台', body: [] },
       raw: {},
     });
     mocks.loadLocodeRuntimeApplication.mockResolvedValue({
@@ -2374,6 +2374,20 @@ describe('applications App', () => {
       expect.objectContaining({ enabled: true }),
     );
   });
+
+  it.each(['/applications/?pageId=page-1', '/documents/app-1'])(
+    'offers session verification retry on %s without showing sign-in or loading protected content',
+    async (path) => {
+      mocks.authStatus = 'unavailable';
+      window.history.replaceState(null, '', path);
+      renderApp();
+      expect(await screen.findByRole('alert')).toHaveTextContent('现有凭证已保留');
+      expect(screen.queryByPlaceholderText('账号')).not.toBeInTheDocument();
+      expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: '重新核验登录状态' }));
+      await waitFor(() => expect(mocks.refreshSession).toHaveBeenCalledOnce());
+    },
+  );
 
   it('shows the configured application login when the backend requires authentication', async () => {
     mocks.authStatus = 'unauthenticated';

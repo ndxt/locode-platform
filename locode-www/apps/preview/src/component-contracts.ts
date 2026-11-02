@@ -1,4 +1,4 @@
-import type { FileType } from '@shenbi/editor-core';
+import type { DocType } from '@shenbi/editor-core';
 import {
   getBuiltinContractForSurface,
   getBuiltinContractsForSurface,
@@ -9,27 +9,27 @@ import type { AppMode } from './preview-types';
 
 export function resolvePreviewComponentContractSurface(
   appMode: AppMode,
-  activeFileType: FileType | string | undefined,
+  activeDocType: DocType | string | undefined,
 ): BuiltinContractSurface {
-  return appMode === 'shell' && activeFileType === 'mobile' ? 'mobile' : 'page';
+  return appMode === 'shell' && activeDocType === 'mobile' ? 'mobile' : 'page';
 }
 
 export function resolvePreviewComponentContracts(
   appMode: AppMode,
-  activeFileType: FileType | string | undefined,
+  activeDocType: DocType | string | undefined,
 ): ComponentContract[] {
   return getBuiltinContractsForSurface(
-    resolvePreviewComponentContractSurface(appMode, activeFileType),
+    resolvePreviewComponentContractSurface(appMode, activeDocType),
   );
 }
 
 export function resolvePreviewComponentContract(
   appMode: AppMode,
-  activeFileType: FileType | string | undefined,
+  activeDocType: DocType | string | undefined,
   componentType: string,
 ): ComponentContract | undefined {
   return getBuiltinContractForSurface(
-    resolvePreviewComponentContractSurface(appMode, activeFileType),
+    resolvePreviewComponentContractSurface(appMode, activeDocType),
     componentType,
   );
 }

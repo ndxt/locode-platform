@@ -6,11 +6,11 @@ load the Gateway graph schema only when reviewing or changing graph structure.
 
 For existing API batches, inventory only the requested application's paths/IDs first, using
 `file_search` or the embedded workspace's file listing. Pass the selected native moduleId together
-with query/fileType to limit file_search to that exact module, and keep filters while paging; this
+with query/docType to limit file_search to that exact module, and keep filters while paging; this
 module count does not replace the registered full task scope. Do not read every complete document before
-making the first edit. Process one API at a time (up to three small related APIs in a batch): read
-its current document and only the bound-page/metadata evidence needed for its contract, repair it,
-validate/diff/stage/commit the draft, then read it back before moving to the next batch. Finish every
+making the first edit. Group independent targets within the actual tool/context limits; read only
+the current documents and bound-page/metadata evidence needed for the repair. Save through the
+active workspace or external transaction channel, reusing observed save/readback evidence. Finish every
 inventoried file; batching is a working method, not a smaller task scope.
 
 Track pending/completed/unresolved paths and concise verified findings in the task list. After
@@ -41,7 +41,7 @@ parameters. Do not rewrite unrelated defaults during a metadata-only task.
 
 Include the purpose in `meta.optDesc` and confirmed mock examples in `meta.fakeData` where relevant.
 Return a per-file before/after summary with evidence and unresolved items. Apply evidence-supported
-changes through existing `artifact_validate` -> `artifact_diff` -> `artifact_stage` -> commit workflow.
+changes through the actual save channel; use validation/diff when useful, not as repeated save prerequisites.
 For metadata-only changes, the reviewed-field save workflow in [api-contract-workflow.md](api-contract-workflow.md)
 is also available; do not replay both save paths for the same edit. Read back saved metadata.
 Publishing remains a separate action within the user's authorized scope.

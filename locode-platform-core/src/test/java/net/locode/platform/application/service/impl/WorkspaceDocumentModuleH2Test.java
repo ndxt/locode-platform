@@ -40,6 +40,7 @@ class WorkspaceDocumentModuleH2Test {
         ProjectWriteTargetResolver resolver = new ProjectWriteTargetResolver();
         ReflectionTestUtils.setField(resolver, "applicationInfoDao", environment.applications);
         ReflectionTestUtils.setField(manager, "projectWriteTargetResolver", resolver);
+        ReflectionTestUtils.setField(manager, "projectWriteGate", environment.gate);
     }
 
     private ApplicationDocument draft(String id, String moduleId, String content) {
@@ -63,6 +64,11 @@ class WorkspaceDocumentModuleH2Test {
 
     private String workspaceBody() {
         return environment.jdbc.queryForObject("select DOC_CONTENT from F_APPLICATION_DOCUMENT where DOC_TYPE='workspace'", String.class);
+    }
+
+    private void assertManifestModule(String moduleId) {
+        Assertions.assertEquals(moduleId, JSONObject.parseObject(workspaceBody()).getJSONObject("fileTree")
+                .getJSONArray("nodes").getJSONObject(0).getString("remoteModuleId"));
     }
 
     private void assertAbsent(String id, String workspaceBefore) {
@@ -90,6 +96,7 @@ class WorkspaceDocumentModuleH2Test {
         Assertions.assertEquals("module-one", saved.getModuleId());
         Assertions.assertEquals("author", saved.getCreator());
         Assertions.assertEquals("Initial content", documents.getDocumentContent(id));
+        assertManifestModule("module-one");
         Assertions.assertEquals("1", JSONObject.parseObject(workspaceBody()).getJSONObject("workspaceSync").getString("revision"));
         environment.assertCounters(4, 7);
     }
@@ -98,8 +105,10 @@ class WorkspaceDocumentModuleH2Test {
     void ordinaryDocumentsWithoutAModuleRemainUnboundOnCreateAndUpdate() {
         ApplicationDocument saved = save("create", draft(null, null, "Unbound content"));
         Assertions.assertNull(saved.getModuleId());
+        assertManifestModule("");
         ApplicationDocument updated = save("update", draft(saved.getDocId(), null, "Updated unbound content"));
         Assertions.assertNull(updated.getModuleId());
+        assertManifestModule("");
         Assertions.assertEquals(saved.getDocId(), updated.getDocId());
         Assertions.assertEquals("Updated unbound content", documents.getDocumentContent(saved.getDocId()));
         environment.assertCounters(5, 7);
@@ -129,9 +138,11 @@ class WorkspaceDocumentModuleH2Test {
         ApplicationDocument original = save("create", draft(null, "module-one", "Original content"));
         ApplicationDocument omitted = save("update", draft(original.getDocId(), null, "Updated content"));
         Assertions.assertEquals("module-one", omitted.getModuleId());
+        assertManifestModule("module-one");
         ApplicationDocument unchanged = save("update", draft(original.getDocId(), "module-one", "Final content"));
         Assertions.assertEquals(original.getDocId(), unchanged.getDocId());
         Assertions.assertEquals("module-one", unchanged.getModuleId());
+        assertManifestModule("module-one");
         Assertions.assertEquals(original.getCreator(), unchanged.getCreator());
         Assertions.assertEquals("Final content", documents.getDocumentContent(original.getDocId()));
         environment.assertCounters(6, 7);
@@ -191,11 +202,80 @@ class WorkspaceDocumentModuleH2Test {
     }
 
     private WorkspaceSyncOperation operation(ApplicationDocument document) {
-        WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("upsert", "md", document.getDocId(), document.getDocName(), document);
+        WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("upsert", "requirement", document.getDocId(), document.getDocName(), document);
         operation.setNodeId(document.getDocId());
         operation.setNode(JSONObject.of("id", document.getDocId(), "remoteId", document.getDocId(), "type", "file",
-            "fileType", "md", "docType", document.getDocType(), "name", document.getDocName() + document.getDocId(),
+            "docType", document.getDocType(), "name", document.getDocName() + document.getDocId(),
             "createdAt", 1, "updatedAt", 1));
         return operation;
     }
+    @Test
+    void shortAndBoundaryDocumentIdentitiesAreTrimmedAndStoredWithoutAFormatGate() {
+        environment.jdbc.execute("alter table F_APPLICATION_DOCUMENT alter column DOC_ID varchar(32)");
+        for (String supplied : List.of("short", "a".repeat(22), "Z".repeat(32), "  " + "Q".repeat(32) + "  ")) {
+            String expected = supplied.trim();
+            ApplicationDocument input = draft(supplied, "module-one", expected);
+            input.setDocName("Identity " + expected);
+            ApplicationDocument saved = save("create", input);
+            Assertions.assertEquals(expected, saved.getDocId());
+            Assertions.assertEquals(expected, documents.getDocumentContent(expected));
+            Assertions.assertEquals(expected, environment.jdbc.queryForObject(
+                    "select DOC_ID from F_APPLICATION_DOCUMENT where DOC_ID=?", String.class, expected));
+            Assertions.assertTrue(JSONObject.parseObject(workspaceBody()).getJSONObject("fileTree")
+                    .getJSONArray("nodes").stream().map(value -> (JSONObject) value)
+                    .anyMatch(node -> expected.equals(node.getString("remoteId"))));
+        }
+    }
+
+    @Test
+    void anOverCapacityDocumentDoesNotChangeNativeRowsOrWorkspace() {
+        String supplied = "  " + "x".repeat(33) + "  ";
+        String before = workspaceBody();
+        ObjectException rejected = Assertions.assertThrows(ObjectException.class,
+                () -> save("create", draft(supplied, "module-one", "Not stored")));
+        Assertions.assertEquals(ObjectException.DATA_VALIDATE_ERROR, rejected.getExceptionCode());
+        assertAbsent(supplied.trim(), before);
+    }
+
+    @Test
+    void importedModuleProjectionPersistsAndCannotMoveTheDocumentToAForeignModule() {
+        String id = UUID.randomUUID().toString().replace("-", "");
+        save("create", draft(id, "module-one", "Before"));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            environment.transaction.execute(status -> environment.gate.execute("app", "7", environment.user, ProjectWriteGateManager.WriteMode.VERSION,
+                    () -> documents.saveImportedDocument(draft(id, "module-two", "Imported"), "author")));
+            Assertions.assertEquals("module-two", environment.jdbc.queryForObject("select MODULE_ID from F_APPLICATION_DOCUMENT where DOC_ID=?", String.class, id));
+            String generation = environment.applications.getObjectById("app").getGeneration().toString();
+            Assertions.assertThrows(ObjectException.class, () -> environment.transaction.execute(status -> environment.gate.execute("app", generation, environment.user, ProjectWriteGateManager.WriteMode.VERSION,
+                    () -> documents.saveImportedDocument(draft(id, "foreign-module", "Forbidden"), "author"))));
+            Assertions.assertEquals("module-two", documents.getDocumentById(id).getModuleId()); Assertions.assertEquals("Imported", documents.getDocumentContent(id));
+        }
+    }
+
+    @Test
+    void importManifestPreviewRejectsARealSiblingCollisionWithoutChangingAnyRowsOrWorkspace() {
+        String id = UUID.randomUUID().toString().replace("-", ""); save("create", draft(id, "module-one", "Before"));
+        JSONObject current = JSONObject.parseObject(workspaceBody()).getJSONObject("fileTree").getJSONArray("nodes").getJSONObject(0);
+        JSONObject incoming = JSONObject.parseObject(current.toJSONString()); incoming.put("id", "different-file"); incoming.put("remoteId", "different-file");
+        incoming.put("name", current.getString("name").toUpperCase(java.util.Locale.ROOT)); String before = workspaceBody();
+        Assertions.assertThrows(ObjectException.class, () -> environment.workspace.validateImportNodes("app", List.of(incoming)));
+        Assertions.assertEquals(before, workspaceBody());
+        incoming.put("name", "A distinct imported file"); environment.workspace.validateImportNodes("app", List.of(incoming));
+        Assertions.assertEquals(before, workspaceBody()); Assertions.assertNull(documents.getDocumentById("different-file"));
+    }
+
+    @Test
+    void importedDocumentsUseTheSameTrimmedCapacityContract() {
+        String expected = "import_" + "x".repeat(16);
+        ApplicationDocument input = draft("  " + expected + "  ", "module-one", "Imported body");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ApplicationDocument saved = environment.transaction.execute(status -> environment.gate.execute(
+                    "app", "7", environment.user, ProjectWriteGateManager.WriteMode.VERSION,
+                    () -> documents.saveImportedDocument(input, "author")));
+            Assertions.assertEquals(expected, input.getDocId());
+            Assertions.assertEquals(expected, saved.getDocId());
+            Assertions.assertEquals("Imported body", documents.getDocumentContent(expected));
+        }
+    }
+
 }

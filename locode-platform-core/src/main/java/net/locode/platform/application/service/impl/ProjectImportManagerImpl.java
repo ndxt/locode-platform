@@ -14,6 +14,7 @@ import net.locode.platform.system.po.UserInfo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +31,7 @@ public class ProjectImportManagerImpl implements ProjectImportManager {
     @Autowired private ProjectImportApplyManager applyManager;
     @Autowired private ProjectVersionArtifactManager artifacts;
     @Autowired private ApplicationVersionOperationManager operations;
+    @Autowired private ObjectProvider<ProjectImportSessionManager> sessions;
     private static final Set<String> FIELDS = Set.of("planId", "fingerprint", "idempotencyKey", "expectedRevision", "expectedGeneration");
 
     @Override
@@ -48,6 +50,7 @@ public class ProjectImportManagerImpl implements ProjectImportManager {
         JSONObject input = JSONObject.of("planId", command.getString("planId"), "applyPlan", plan.toFacts(),
                 "sourceProjectIdentity", plan.archive().manifest().getString("sourceProjectIdentity"),
                 "contentDigest", plan.archive().manifest().getString("contentDigest"));
+        input.put("tracking", JSONObject.of("kind", "import", "command", new JSONObject(command)));
         OperationBeginResult begin = operations.begin(appId, ApplicationVersionOperation.Type.IMPORT, command.getString("idempotencyKey"),
                 requestFingerprint, command.getString("expectedRevision"), command.getString("expectedGeneration"), input, user);
         if (!begin.created()) return operations.getOperation(appId, begin.operation().getOperationId(), user);
@@ -58,12 +61,22 @@ public class ProjectImportManagerImpl implements ProjectImportManager {
     public JSONObject retry(String appId, String id, UserInfo user) throws Exception {
         ApplicationVersionOperation operation = operations.getInternal(appId, id, user);
         if (operation.getType() != ApplicationVersionOperation.Type.IMPORT) throw invalid("operation_type");
-        if (operation.getState() == ApplicationVersionOperation.State.SUCCEEDED) return operations.getOperation(appId, id, user);
+        if (operation.getFrozenInputJson() != null && "IMPORT_DESIGN".equals(operation.getFrozenInputJson().getString("stage")))
+            return sessions.getObject().retryDesign(appId, id, user);
+        if (operation.getState() == ApplicationVersionOperation.State.SUCCEEDED) {
+            publishImported(appId, operation, user);
+            return operations.getOperation(appId, id, user);
+        }
+        boolean sessionPrepared = operation.getPhase() == ApplicationVersionOperation.Phase.PREPARED && operation.getFrozenInputJson() != null
+                && "IMPORT_CONTENT".equals(operation.getFrozenInputJson().getString("stage"));
         if (operation.getState() == ApplicationVersionOperation.State.RUNNING
-                || !Set.of(ApplicationVersionOperation.Phase.ARTIFACT_READY, ApplicationVersionOperation.Phase.DB_APPLIED).contains(operation.getPhase())) throw invalid("review_required");
+                || !sessionPrepared && !Set.of(ApplicationVersionOperation.Phase.ARTIFACT_READY, ApplicationVersionOperation.Phase.DB_APPLIED).contains(operation.getPhase())) throw invalid("review_required");
         // DB_APPLIED已经在同一事务中持久化结果；即使目标后来有改动也只能补齐成功收据。
         ProjectArchivePackage archive = null;
-        if (operation.getPhase() == ApplicationVersionOperation.Phase.ARTIFACT_READY) {
+        if (sessionPrepared) {
+            archive = artifacts.read(operation.getFrozenInputJson().getString("sourceArtifactKey"), operation.getFrozenInputJson().getString("contentDigest"));
+            frozen(operation, archive);
+        } else if (operation.getPhase() == ApplicationVersionOperation.Phase.ARTIFACT_READY) {
             archive = artifacts.read(operation.getArtifactKey(), operation.getContentDigest());
             frozen(operation, archive);
         } else if (operation.getResultJson() == null || !operation.getCheckpointJson().getBooleanValue("dbApplied")) throw invalid("review_required");
@@ -101,7 +114,25 @@ public class ProjectImportManagerImpl implements ProjectImportManager {
                 }
             } catch (Exception journalUnavailable) { throw invalid("review_required"); }
         }
+        publishImported(appId, operations.getInternal(appId, operation.getOperationId(), user), user);
         return operations.getOperation(appId, operation.getOperationId(), user);
+    }
+
+    private void publishImported(String appId, ApplicationVersionOperation operation, UserInfo user) {
+        if (operation.getState() != ApplicationVersionOperation.State.SUCCEEDED
+                || operation.getFrozenInputJson() == null || !"IMPORT_CONTENT".equals(operation.getFrozenInputJson().getString("stage"))) return;
+        // Import has committed. Publication failures cannot change its durable success receipt.
+        try { sessions.getObject().publishImported(appId, operation.getOperationId(), user); }
+        catch (RuntimeException failure) {
+            logger.error("Imported drafts await publication: applicationId={}, operationId={}", appId, operation.getOperationId(), failure);
+        }
+    }
+
+    @Override
+    public JSONObject executeAccepted(String appId, ApplicationVersionOperation operation, ProjectArchivePackage archive, UserInfo user) {
+        if (operation == null || operation.getType() != ApplicationVersionOperation.Type.IMPORT
+                || operation.getFrozenInputJson() == null || !"IMPORT_CONTENT".equals(operation.getFrozenInputJson().getString("stage"))) throw invalid("input");
+        return run(appId, operation, archive, user);
     }
 
     private static FrozenPlan frozen(ApplicationVersionOperation operation, ProjectArchivePackage archive) {

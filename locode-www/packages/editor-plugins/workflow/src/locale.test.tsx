@@ -120,7 +120,7 @@ describe('workflow presentation locale and authored data', () => {
 
   it('preserves the mounted workflow document, dirty state, and undo history on locale changes', async () => {
     const initial = createDefaultFlowDocument('locale-preservation', '业务流程 source English');
-    const provider = new RendererDocumentProvider({ fileId: initial.id, fileType: 'flow' });
+    const provider = new RendererDocumentProvider({ fileId: initial.id, docType: 'flow' });
     render(<FlowEditor fileId={initial.id} documentSchema={initial} documentContext={provider} />);
     await waitFor(() => expect(provider.getWorkingDocument()).toBeTruthy());
     const before = JSON.stringify(provider.getWorkingDocument());

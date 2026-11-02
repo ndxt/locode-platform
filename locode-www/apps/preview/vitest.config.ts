@@ -151,6 +151,14 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-ui/src/canvas-controls.ts',
       ),
+      '@shenbi/editor-ui/validation': path.resolve(
+        __dirname,
+        '../../packages/editor-ui/src/diagnostics/validation-message.ts',
+      ),
+      '@shenbi/editor-ui/workbench-navigation': path.resolve(
+        __dirname,
+        '../../packages/editor-ui/src/ui/WorkbenchNavigation.tsx',
+      ),
       '@shenbi/editor-ui': path.resolve(__dirname, '../../packages/editor-ui/src/index.ts'),
       '@local/claude-code-agent-core/browser': path.resolve(
         __dirname,

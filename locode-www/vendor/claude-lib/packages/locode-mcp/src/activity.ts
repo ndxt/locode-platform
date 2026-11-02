@@ -24,6 +24,8 @@ import {
   LOCODE_DB_SYNC_METADATA_TOOL_NAME,
   LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+  LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME,
+  LOCODE_FLOW_UPDATE_ORGANIZATION_DICTIONARY_TOOL_NAME,
   LOCODE_DICTIONARY_CREATE_TOOL_NAME,
   LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
@@ -62,6 +64,8 @@ const WRITE_TOOLS = new Set([
   LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+  LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME,
+  LOCODE_FLOW_UPDATE_ORGANIZATION_DICTIONARY_TOOL_NAME,
   LOCODE_DICTIONARY_CREATE_TOOL_NAME,
   LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
   LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME,
@@ -230,6 +234,8 @@ function isConfirmedWrite(name: string, input: unknown): boolean {
     name === LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME ||
     name === LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME ||
     name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME ||
+    name === LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME ||
+    name === LOCODE_FLOW_UPDATE_ORGANIZATION_DICTIONARY_TOOL_NAME ||
     name === LOCODE_DICTIONARY_CREATE_TOOL_NAME ||
     name === LOCODE_DICTIONARY_UPDATE_TOOL_NAME ||
     name === LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME ||
@@ -258,10 +264,10 @@ function buildActivityTargets(name: string, input: unknown, result: unknown): Mc
       status.draftDigest !== parsedInput.expectedDraftDigest ||
       status.publishedDigest !== parsedInput.expectedDraftDigest ||
       parsedResult.fileId !== parsedInput.fileId ||
-      parsedResult.fileType !== parsedInput.fileType
+      parsedResult.docType !== parsedInput.docType
     )
       return [];
-    const surface = toFileSurface(parsedResult.fileType);
+    const surface = toFileSurface(parsedResult.docType);
     return surface ? fileTarget(parsedResult.fileId, surface, 'published') : [];
   }
   if (name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME) {
@@ -269,7 +275,7 @@ function buildActivityTargets(name: string, input: unknown, result: unknown): Mc
     return committed.flatMap((value): McpActivityTarget[] => {
       if (!isRecord(value)) return [];
       const fileId = normalizeString(value.fileId);
-      const surface = toFileSurface(value.fileType);
+      const surface = toFileSurface(value.docType);
       const operation = value.operation === 'create' ? 'created' : 'updated';
       if (!fileId || !surface) return [];
       const label = normalizeString(value.name);

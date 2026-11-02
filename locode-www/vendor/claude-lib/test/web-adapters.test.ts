@@ -1,6 +1,10 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
-import { createClaudeCodeAgentRuntime, type ModelAdapter } from '../packages/core/src/browser.js';
+import {
+  createClaudeCodeAgentRuntime,
+  type ModelAdapter,
+  type RuntimeMessage,
+} from '../packages/core/src/browser.js';
 import {
   ClaudeWebDatabase,
   createBrowserAgentProvider,
@@ -246,30 +250,33 @@ describe('web indexeddb adapters', () => {
     const db = testDb('storage-recovery-prompts');
     try {
       const storage = createIndexedDbStorageAdapter({ db });
-      await storage.writeTranscript(
-        'recovery-session',
-        [
-          {
-            id: 'output-recovery',
-            role: 'user',
-            content: 'retry after output limit',
-            metadata: { runtime: 'max_output_tokens_recovery' },
-          },
-          {
-            id: 'tool-recovery',
-            role: 'user',
-            content: 'retry with corrected tool input',
-            metadata: { runtime: 'tool_input_recovery' },
-          },
-          { id: 'visible', role: 'user', content: 'visible browser prompt' },
-        ],
-        { cwd: '/workspace' },
-      );
-
+      const messages: RuntimeMessage[] = [
+        {
+          id: 'output-recovery',
+          role: 'user',
+          content: 'retry after output limit',
+          metadata: { runtime: 'max_output_tokens_recovery' },
+        },
+        {
+          id: 'tool-rejected',
+          role: 'user',
+          content: 'retry with corrected tool input',
+          metadata: { runtime: 'tool_input_rejected' },
+        },
+        { id: 'visible', role: 'user', content: 'visible browser prompt: tool_input_rejected' },
+        {
+          id: 'later-rejection',
+          role: 'user',
+          content: 'correct the unavailable tool',
+          metadata: { runtime: 'tool_input_rejected' },
+        },
+      ];
+      await storage.writeTranscript('recovery-session', messages, { cwd: '/workspace' });
       await expect(storage.getLatestSession({ cwd: '/workspace' })).resolves.toMatchObject({
-        firstPrompt: 'visible browser prompt',
-        lastPrompt: 'visible browser prompt',
+        firstPrompt: 'visible browser prompt: tool_input_rejected',
+        lastPrompt: 'visible browser prompt: tool_input_rejected',
       });
+      await expect(storage.readTranscript('recovery-session')).resolves.toEqual(messages);
     } finally {
       await db.delete();
     }
@@ -402,7 +409,7 @@ describe('web indexeddb adapters', () => {
           'Text extraction is not available for this file type in the browser adapter.',
         sessions: ['s1'],
         summary: 'No extracted text.',
-        bytes: new Blob([docxBytes], {
+        bytes: new Blob([new Uint8Array(docxBytes)], {
           type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         }),
       });
@@ -603,6 +610,7 @@ describe('web indexeddb adapters', () => {
     const runtime = await createClaudeCodeAgentRuntime({
       webFetch: { enabled: true },
       adapters: {
+        permissions: browserAutoPermission(),
         workspace,
         model: new ScriptedBrowserModel((request) =>
           browserStreamEvents(
@@ -1351,7 +1359,10 @@ function zipBlob(
   name: string,
   files: Array<{ name: string; content: string }>,
 ): Blob & { name: string } {
-  return Object.assign(new Blob([createZipBytes(files)], { type: 'application/zip' }), { name });
+  return Object.assign(
+    new Blob([new Uint8Array(createZipBytes(files))], { type: 'application/zip' }),
+    { name },
+  );
 }
 
 function createZipBytes(files: Array<{ name: string; content: string }>): Uint8Array {

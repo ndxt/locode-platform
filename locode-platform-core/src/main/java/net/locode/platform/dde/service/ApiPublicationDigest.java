@@ -1,10 +1,8 @@
 package net.locode.platform.dde.service;
 
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
-import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PublicationDigest;
 
 /** Compare only the configuration copied by publication, excluding execution/system timestamps. */
@@ -43,15 +41,9 @@ public final class ApiPublicationDigest {
         return PublicationDigest.digest(content);
     }
 
-    public static void validate(OptApiDraft draft) {
-        if (draft.getDataOptDescJson() == null || draft.getDataOptDescJson().isEmpty()) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    I18nSupport.getMessage("error.api.publication_empty_definition"));
-        }
-    }
-
     public static boolean hasDefinition(OptApiInfo api) {
         return api != null && !Boolean.TRUE.equals(api.isDeleted())
-                && api.getDataOptDescJson() != null && !api.getDataOptDescJson().isEmpty();
+                && (api.getPublishTime() != null
+                || (api.getDataOptDescJson() != null && !api.getDataOptDescJson().isEmpty()));
     }
 }

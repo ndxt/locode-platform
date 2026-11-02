@@ -11,4 +11,4 @@ OptApiDraft/OptApiInfo保存设计与发布API。DoApiController将可信登录�
 
 Spring平台库事务与动态DataService的TransactionScope分别维护自己的资源。平台提供SQL/元数据/集合/文件/系统/工作流原语，集成、水位、血缘、质量采用项目组合模板。F_DDE_JOB_RUN属于平台运行管理，业务批次/水位/治理事实归项目库。没有日志级CDC、湖仓、字段级血缘或goldenRecord内核，不据通用SQL宣称完整数据中台产品。
 
-运行不加载document。机器模板归core/src/test/resources/dde，清单/AI描述归schema/contracts/gateway。算子变更同步Java注册、Gateway合同、fixture与AI描述四源，数量使用门禁输出。见 [开发](development.md)、[作业](jobs.md)、[数据范围](data-scope.md)、[资源事务](../../resource/Description/transactions.md)。
+运行不加载document。机器模板归core/src/test/resources/dde，合同与运行清单归schema/contracts/gateway，AI节点参考由合同生成到Skills。算子变更同步Java注册、Gateway合同和执行fixture三个实际来源，数量使用检查输出，不维护未参与运行的手写AI描述清单。见 [开发](development.md)、[作业](jobs.md)、[数据范围](data-scope.md)、[资源事务](../../resource/Description/transactions.md)。

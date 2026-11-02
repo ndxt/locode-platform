@@ -9,6 +9,13 @@ import { updateFlowEdgeAnchors } from '../flow-edge-layout';
 import { useFlowHistory } from '../hooks/useFlowHistory';
 import { requestFlowLayout } from '../flow-layout-client';
 import type { FlowCanvasNode, FlowDocumentSchema, FlowSelection } from '../types';
+import type { NodeChange } from '@xyflow/react';
+
+let canvasProps: {
+  nodes: FlowCanvasNode[];
+  onNodesChange: (changes: NodeChange<FlowCanvasNode>[]) => void;
+  onMoveEnd: () => void;
+};
 
 vi.mock('../flow-layout-client', () => ({ requestFlowLayout: vi.fn() }));
 vi.mock('@shenbi/editor-ui', () => ({
@@ -28,11 +35,14 @@ vi.mock('@xyflow/react', async (load) => {
   return {
     ...actual,
     ReactFlowProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    ReactFlow: ({ nodes }: { nodes: FlowCanvasNode[] }) => (
-      <div data-testid="visible-layout">
-        {nodes.map((node) => `${node.id}:${node.position.x}`).join(',')}
-      </div>
-    ),
+    ReactFlow: (props: typeof canvasProps) => {
+      canvasProps = props;
+      return (
+        <div data-testid="visible-layout">
+          {props.nodes.map((node) => `${node.id}:${node.position.x}`).join(',')}
+        </div>
+      );
+    },
   };
 });
 
@@ -143,6 +153,30 @@ async function requestPreview() {
 afterEach(() => vi.clearAllMocks());
 
 describe('workflow layout preview transaction', () => {
+  it('discards an unfinished drag when the host replaces the document', async () => {
+    const app = render(<Harness />);
+    act(() =>
+      canvasProps.onNodesChange([
+        { id: 'a', type: 'position', position: { x: 250, y: 100 }, dragging: true },
+      ]),
+    );
+    expect(screen.getByTestId('visible-layout')).toHaveTextContent('a:250');
+    const server = {
+      ...document,
+      nodes: document.nodes.map((node) => ({
+        ...node,
+        x: 700,
+        properties: { ...node.properties, nodeName: 'Server node' },
+      })),
+    };
+    app.rerender(<Harness snapshot={server} />);
+    expect(screen.getByTestId('visible-layout')).toHaveTextContent('a:700');
+    act(() => canvasProps.onMoveEnd());
+    expect(screen.getByTestId('canonical-document')).toHaveTextContent('Server node');
+    expect(screen.getByTestId('saved-x')).toHaveTextContent('700');
+    expect(screen.getByTestId('dirty')).toHaveTextContent('false');
+  });
+
   it('applies a real scoped candidate without rewriting protected nodes or display caches, and preserves port edits on save', async () => {
     const base = normalizeFlowDocument({
       id: 'real',
@@ -179,6 +213,10 @@ describe('workflow layout preview transaction', () => {
         name: '整理选中部分',
       }),
     );
+    // Wait for the real layout computation before asserting its ready controls.
+    await act(async () => {
+      await vi.mocked(requestFlowLayout).mock.results.at(-1)!.value;
+    });
     const apply = await screen.findByRole('button', { name: '应用布局' });
     expect(apply).toBeEnabled();
     expect(screen.getByTestId('dirty')).toHaveTextContent('false');

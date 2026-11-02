@@ -1,9 +1,9 @@
 # Script Node
 
-Read this recipe and select Script only when the developer explicitly requests using or editing
-it. New graph logic otherwise uses native metadata CRUD, SQL, mapping and data-processing nodes.
-If those cannot express the requirement, explain that capability gap first; do not silently fall
-back to Script. Preserve an existing Script during unrelated edits unless its refactor is requested.
+Prefer native metadata CRUD, SQL, mapping and data-processing nodes for clear business logic.
+Use supported Script when native composition is unsuitable; no special user phrase or additional
+approval is needed. Verify the actual script runtime and dataset APIs below. Preserve unrelated
+existing Script nodes.
 
 ## Backend Behavior
 

@@ -6,8 +6,6 @@ import {
   type ContextRuntimeOptions,
   type AgentTraceLevel,
   type PermissionAdapter,
-  type SkillProvider,
-  type McpAdapter,
   type RuntimeAttachment,
   type RuntimeTool,
   type ThinkingRuntimeOptions,
@@ -68,6 +66,9 @@ import {
   LOCODE_FILE_SEARCH_TOOL_NAME,
   LOCODE_FILE_READ_TOOL_NAME,
   LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
+  LOCODE_FLOW_READ_MODULE_CONTEXT_TOOL_NAME,
+  LOCODE_FLOW_READ_ASSIGNMENT_CONTEXT_TOOL_NAME,
+  LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME,
   LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
   LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
   type LocodeArtifactService,
@@ -77,7 +78,6 @@ import {
 } from '@local/claude-code-agent-locode-mcp/browser';
 import {
   createLocodeArtifactRuntimeTools,
-  type LocodeSkillToolProvider,
   type LocodeArtifactStageScope,
 } from '@local/claude-code-agent-locode-mcp/runtime-tools';
 import { resolveAgentApiPath } from './agentApi.js';
@@ -87,6 +87,11 @@ import { createLocodeBrowserResearchSourceService } from './locodeResearchSource
 import { resolveLocodeSessionResearchOwner } from './locodeSessionOwner.js';
 import { restoreCurrentSessionId } from './currentSessionSelection.js';
 import type { LocodeWorkspaceAdapter } from './locodeWorkspaceAdapter.js';
+import {
+  createLocodeFileProblemsTools,
+  LOCODE_FILE_PROBLEMS_TOOL_NAME,
+  type LocodeFileProblemsReader,
+} from './locodeFileProblemsTools.js';
 import {
   createLocodePlanCreationTools,
   type LocodePlanDocumentCreator,
@@ -170,11 +175,15 @@ const DESIGN_MODE_ALLOWED_TOOL_NAMES = new Set([
   LOCODE_DICTIONARY_READ_TOOL_NAME,
   LOCODE_FILE_READ_TOOL_NAME,
   LOCODE_FILE_SEARCH_TOOL_NAME,
+  LOCODE_FILE_PROBLEMS_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+  LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME,
   LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
   LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
+  LOCODE_FLOW_READ_MODULE_CONTEXT_TOOL_NAME,
+  LOCODE_FLOW_READ_ASSIGNMENT_CONTEXT_TOOL_NAME,
   LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
 ]);
 
@@ -200,6 +209,7 @@ export interface LocodeRuntimeHost {
 }
 
 export interface LocodeRuntimeHostOptions {
+  readFileProblems?: LocodeFileProblemsReader | undefined;
   /** Explicit typed creation; never changes ordinary Markdown Write defaults. */
   createPlanDocument?: LocodePlanDocumentCreator | undefined;
   engineId?: AgentEngineId | undefined;
@@ -395,8 +405,7 @@ export async function createLocodeRuntimeHost(
   };
 
   const localSkillProvider = createBrowserSkillProvider();
-  const sessionSkillReadiness = createLocodeSessionSkillReadiness();
-  const skillsProvider = sessionSkillReadiness.trackSkillProvider(
+  const skillsProvider =
     engineId === 'pi'
       ? createCompositeSkillProvider([
           localSkillProvider,
@@ -405,19 +414,16 @@ export async function createLocodeRuntimeHost(
             loadEndpoint: resolveAgentApiPath('/api/agent/skill'),
           }),
         ])
-      : localSkillProvider,
-  );
+      : localSkillProvider;
   const mcpAdapter =
     engineId === 'claude'
-      ? sessionSkillReadiness.trackMcpAdapter(
-          createProxyMcpAdapter({
-            listEndpoint: resolveAgentApiPath('/api/agent/mcp/resources'),
-            readEndpoint: resolveAgentApiPath('/api/agent/mcp/resource'),
-            listSkillsEndpoint: resolveAgentApiPath('/api/agent/mcp/skills'),
-            loadSkillEndpoint: resolveAgentApiPath('/api/agent/mcp/skill'),
-            enableSkills: true,
-          }),
-        )
+      ? createProxyMcpAdapter({
+          listEndpoint: resolveAgentApiPath('/api/agent/mcp/resources'),
+          readEndpoint: resolveAgentApiPath('/api/agent/mcp/resource'),
+          listSkillsEndpoint: resolveAgentApiPath('/api/agent/mcp/skills'),
+          loadSkillEndpoint: resolveAgentApiPath('/api/agent/mcp/skill'),
+          enableSkills: true,
+        })
       : undefined;
   const skillResources = createProxySkillResourceProvider({
     listEndpoint: resolveAgentApiPath('/api/agent/skill-resources'),
@@ -425,7 +431,6 @@ export async function createLocodeRuntimeHost(
   });
   const baseToolRegistry = createLocodeRuntimeToolRegistry({
     createPlanDocument: options.createPlanDocument ?? options.workspace.createPlanDocument,
-    readSkillResource: (uri: string) => skillResources.readResource(uri),
     locodeDatabaseMcpTools: databaseBridge ?? options.locodeDatabaseMcpTools,
     locodeMenuMcpTools: options.locodeMenuMcpTools,
     locodeArtifactService: artifactService,
@@ -434,10 +439,10 @@ export async function createLocodeRuntimeHost(
     prepareArtifactStage: options.prepareArtifactStage,
     writeWorkspace: options.workspace,
     resolveArtifactReference: options.resolveArtifactReference,
+    readFileProblems: options.readFileProblems,
     onConfirmedWriteSuccess: options.onConfirmedWriteSuccess,
     chatMode,
     runtimeIdentity,
-    skillProviderForSession: sessionSkillReadiness.providerForSession,
     databaseTargets,
   });
   const sharedRuntimeOptions: CreateRuntimeOptions = {
@@ -458,8 +463,6 @@ export async function createLocodeRuntimeHost(
       delegationMode: 'auto',
       maxConcurrent: 3,
       maxQueued: 8,
-      maxTotalPerRoot: 12,
-      maxDepth: 1,
       maxRunMs: 10 * 60_000,
       roleModels: options.subagentRoleModels,
       availableModels: options.subagentAvailableModels,
@@ -514,7 +517,7 @@ export async function createLocodeRuntimeHost(
             createPiAgentRuntime({
               ...sharedRuntimeOptions,
               systemPrompt:
-                'You are ShenBi Mini in the Locode visual development editor. Work against the provided virtual workspace and keep responses concise. Before Locode artifact work, load locode and the matching artifact Skill; load locode-ontology when using a business model. Use ToolSearch to discover platform tools for file IDs and current definitions. API writer pilot: discover mcp__locode_api__delegate and use its typed work order only when the developer explicitly requests this profile or pilot; ordinary API work stays with the parent until measured promotion. The parent must independently validate and diff each pilot result before staging or saving. For delegated PageSchema generation, discover mcp__locode_page__delegate and use its typed work order, including optional modelBasis, instead of Agent with a generic writer. Wait for the actual child result and successful validation/diff before staging. If the user explicitly requests the page writer, this also applies to local edits: use an edit work order and do not replace delegation with parent Write/Edit after a failure or timeout. Report the failure within the requested retry limit. Ordinary local edits and tasks without a model remain supported when delegation was not required. Keep tool call payloads small: build or update large JSON artifacts as a skeleton plus several targeted edits rather than one huge Edit/Write payload, because oversized streamed arguments are frequently corrupted. A file ID is not a filename: a Glob/Grep miss does not prove a platform artifact is absent. Preserve reviewed scope and distinguish a model action binding from a separately existing API.',
+                'You are ShenBi Mini in the Locode visual development editor. Work against the provided virtual workspace and keep responses concise. Use locode and relevant artifact Skills as needed; use ToolSearch to discover platform tools and current definitions. API writer pilot: use mcp__locode_api__delegate with its typed work order when the developer requests this profile or pilot. Ordinary API work stays with the parent until measured promotion. For delegated PageSchema generation, use mcp__locode_page__delegate with its typed work order, including optional modelBasis. Wait for the actual child result; the parent owns native integration and acceptance, using validation, diff and runtime checks as needed. If delegation is explicitly required, preserve that instruction for local edits and report failures within the requested retry limit. Choose full-object submission or focused edits according to the task and tool results. A file ID is not a filename: a Glob/Grep miss does not prove a platform artifact is absent. Preserve reviewed scope, distinguish a model action binding from a separately existing API, and report saved or tested status only with actual evidence.',
               skillResources,
               sessionEntryStore: createPiSessionEntryStore(db),
               toolActivation: { maxActivatedTools: 8 },
@@ -660,6 +663,7 @@ export async function createLocodeRuntimeHost(
 }
 
 export type LocodeRuntimeToolRegistryOptions = {
+  readFileProblems?: LocodeFileProblemsReader | undefined;
   databaseTargets?: LocodeDatabaseTargetStore;
   createPlanDocument?: LocodePlanDocumentCreator | undefined;
   writeWorkspace?: Pick<
@@ -669,7 +673,6 @@ export type LocodeRuntimeToolRegistryOptions = {
 
   prepareArtifactStage?: ((scope: LocodeArtifactStageScope) => Promise<void>) | undefined;
   resolveArtifactReference?: LocodeWorkspaceAdapter['resolveArtifactReference'] | undefined;
-  readSkillResource?: (uri: string) => Promise<unknown>;
   locodeDatabaseMcpTools?: LocodeDatabaseMcpToolBridge | undefined;
   locodeMenuMcpTools?: LocodeMenuMcpToolBridge | undefined;
   locodeArtifactService?: LocodeArtifactService | undefined;
@@ -682,9 +685,6 @@ export type LocodeRuntimeToolRegistryOptions = {
     | undefined;
   chatMode?: LocodeChatMode | undefined;
   runtimeIdentity?: LocodeRuntimeIdentity | undefined;
-  skillProviderForSession?:
-    | ((sessionId: string) => LocodeSkillToolProvider | undefined)
-    | undefined;
 };
 
 export function createLocodeRuntimeToolRegistry(
@@ -695,7 +695,6 @@ export function createLocodeRuntimeToolRegistry(
     : { locodeDatabaseMcpTools: options };
   const pageTools = createLocodePageRuntimeToolFactory({
     runtimeIdentity: registryOptions.runtimeIdentity,
-    readSkillResource: registryOptions.readSkillResource,
     ...(registryOptions.locodeArtifactService
       ? {
           readModelContext: async (
@@ -713,7 +712,6 @@ export function createLocodeRuntimeToolRegistry(
       : {}),
   });
   const apiTools = createLocodeApiRuntimeToolFactory({
-    readSkillResource: registryOptions.readSkillResource,
     ...(registryOptions.locodeArtifactService
       ? {
           readContext: (order, signal) =>
@@ -759,7 +757,6 @@ export function createLocodeRuntimeToolRegistry(
           // A confirmed metadata write is allowed only after this exact session
           // successfully loads locode and locode-db through the real Skill provider.
           // Hosts without observable session Skill state fail closed.
-          skillProviderForSession: registryOptions.skillProviderForSession,
           ...(registryOptions.databaseTargets && registryOptions.locodeArtifactService
             ? {
                 beforeConfirmedWrite: (name, input, execution) =>
@@ -791,6 +788,7 @@ export function createLocodeRuntimeToolRegistry(
           registryOptions.databaseTargets,
         ),
         ...createLocodeMenuMcpTools(registryOptions.locodeMenuMcpTools),
+        ...createLocodeFileProblemsTools({ readFileProblems: registryOptions.readFileProblems }),
         ...createLocodePlanCreationTools({
           createPlanDocument: registryOptions.createPlanDocument,
           ...(registryOptions.locodeArtifactService
@@ -798,7 +796,7 @@ export function createLocodeRuntimeToolRegistry(
                 readPlanDocument: (documentId) =>
                   registryOptions.locodeArtifactService!.readFile({
                     fileId: documentId,
-                    fileType: 'md',
+                    docType: 'plan',
                   }),
               }
             : {}),
@@ -847,6 +845,7 @@ function isRuntimeToolRegistryOptions(
   }
   return (
     'locodeDatabaseMcpTools' in value ||
+    'readFileProblems' in value ||
     'locodeMenuMcpTools' in value ||
     'locodeArtifactService' in value ||
     'refreshWorkspace' in value ||
@@ -856,91 +855,9 @@ function isRuntimeToolRegistryOptions(
     'onConfirmedWriteSuccess' in value ||
     'chatMode' in value ||
     'runtimeIdentity' in value ||
-    'skillProviderForSession' in value ||
     'databaseTargets' in value ||
     'createPlanDocument' in value
   );
-}
-
-export interface LocodeSessionSkillReadiness {
-  trackSkillProvider(provider: SkillProvider): SkillProvider;
-  trackMcpAdapter(adapter: McpAdapter): McpAdapter;
-  providerForSession(sessionId: string): LocodeSkillToolProvider;
-}
-
-/**
- * Records only successful Skill loads, keyed by the actual agent session.
- * Merely installing or listing a bundle never satisfies a write gate.
- */
-export function createLocodeSessionSkillReadiness(): LocodeSessionSkillReadiness {
-  const loadedSkillsBySession = new Map<string, Set<string>>();
-  const readSkills = (sessionId: string): Set<string> => {
-    const normalized = sessionId.trim();
-    let loaded = loadedSkillsBySession.get(normalized);
-    if (!loaded) {
-      loaded = new Set<string>();
-      loadedSkillsBySession.set(normalized, loaded);
-    }
-    return loaded;
-  };
-  const recordLoaded = (
-    requestedName: string,
-    loaded: { name?: string } | undefined,
-    sessionId: string | undefined,
-  ) => {
-    if (!loaded || !sessionId?.trim()) return;
-    const name = loaded.name?.trim() || requestedName.trim();
-    if (name) readSkills(sessionId).add(name);
-  };
-
-  return {
-    trackSkillProvider(provider) {
-      return {
-        listSkills: (context) => provider.listSkills(context),
-        async loadSkill(name, context) {
-          const loaded = await provider.loadSkill(name, context);
-          recordLoaded(name, loaded, context.sessionId);
-          return loaded;
-        },
-        ...(provider.activateForPaths
-          ? {
-              activateForPaths: (paths, context) => provider.activateForPaths!(paths, context),
-            }
-          : {}),
-        ...(provider.clearCache
-          ? {
-              clearCache() {
-                // Refreshing the catalog does not undo successful loads in agent history.
-                provider.clearCache!();
-              },
-            }
-          : {}),
-      };
-    },
-    trackMcpAdapter(adapter) {
-      return {
-        listResources: (options) => adapter.listResources(options),
-        readResource: (uri, options) => adapter.readResource(uri, options),
-        ...(adapter.listSkills ? { listSkills: (context) => adapter.listSkills!(context) } : {}),
-        ...(adapter.loadSkill
-          ? {
-              async loadSkill(name, context) {
-                const loaded = await adapter.loadSkill!(name, context);
-                recordLoaded(name, loaded, context.sessionId);
-                return loaded;
-              },
-            }
-          : {}),
-      };
-    },
-    providerForSession(sessionId) {
-      return {
-        list: () => [],
-        read: () => '',
-        readSkills: readSkills(sessionId),
-      };
-    },
-  };
 }
 
 export async function runtimeAttachmentsFromFiles(
@@ -1131,10 +1048,11 @@ function locodeActionInstructionBlock(): string {
   return [
     '## Locode artifact generation and Gateway invocation rules',
     '',
+    `- To read file problems by path, discover ${LOCODE_FILE_PROBLEMS_TOOL_NAME}. It reads the native editor problem report, including current working-copy problems: Console for page/mobile/API/workflow/database, Validation and Publication for ontology. Consume every hasMore page using nextOffset and the same reportVersion; restart at offset 0 when the report changes. Never claim all problems are solved from an incomplete, non-ready or partial report. For ontology, distinguish the model body from related artifact report states in host details; one ready section does not establish the other is ready. Repair and save through the existing file tools, then read a fresh complete report; reportVersion is not a write/CAS token.`,
     `- When page generation is selected for delegation, create a complete typed page work order and call ${LOCODE_PAGE_DELEGATE_TOOL_NAME} once per independent page. Small direct page edits may stay with the parent unless the user explicitly requires the page writer. Never launch delegated page generation through the generic Agent tool. If the page writer was explicitly requested, keep that route for local edits and report a failure instead of falling back to parent Write/Edit.`,
     '- A page work order must contain the application/module/file ids, target path and mode, page kind/components, exact API methods and request/response fields, business fields, primary key, features/actions, referenced pages, and acceptance criteria. If facts are missing, resolve them before delegation.',
-    '- The runtime compiles Locode/page/theme references before the page child starts. The child submits a PageSchema object, then validates and diffs by path. The parent owns Stage, Commit, cross-page integration, and final acceptance.',
-    `- API writer pilot: use ${LOCODE_API_DELEGATE_TOOL_NAME} only when the developer explicitly requests this profile or pilot, with a complete reviewed application/generation/module/target version and dependency work order. Ordinary API work stays with the parent until measured promotion. The child produces only a local Gateway draft. The parent must independently validate, compare and stage/commit with current native versions.`,
+    '- The runtime provides exact Skill resource URIs for on-demand reading. The child submits a PageSchema object and uses diagnostics when needed. The parent owns Stage, Commit, cross-page integration, and final acceptance.',
+    `- API writer pilot: use ${LOCODE_API_DELEGATE_TOOL_NAME} only when the developer explicitly requests this profile or pilot, with a complete reviewed application/generation/module/target version and dependency work order. Ordinary API work stays with the parent until measured promotion. The child produces only a local Gateway draft. The parent owns integration and acceptance with current native versions, using the checks needed by the task.`,
     '- An API profile failure, upstream change, local conflict or unknown receipt is a blocker to review, not authorization to overwrite or replay the failed operation. Keep the original requirement scope and acceptance denominator.',
     '- Page files (`*.page.json`) use `callGateway` actions to invoke Gateway API files.',
     '- To change the HTTP method used by a page invocation, edit the page action field `method` directly. Valid values are `GET`, `POST`, `PUT`, and `DELETE`.',

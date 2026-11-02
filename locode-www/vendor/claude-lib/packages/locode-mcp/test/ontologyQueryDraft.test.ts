@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateGatewayApiStaticDocument } from '@shenbi/schema';
+import { validateGateway } from '@shenbi/schema';
 import { generateOntologyQueryDraft } from '../src/ontologyQueryDraft.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
@@ -9,6 +9,8 @@ import {
   LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME as QUERY,
   resolveLocodeToolWireName,
 } from '../src/toolDefinitions.js';
+
+type ReviewedQueryDraft = Awaited<ReturnType<LocodeArtifactService['generateOntologyQuery']>>;
 
 const source = { kind: 'table', serviceId: 'db', tableId: 'expense-table' };
 function model() {
@@ -79,7 +81,7 @@ test('query refuses implicit columns, cross-resource fields and unsafe identifie
 });
 
 test('query refuses unbounded paging, composite identities and ambiguous filter roles', () => {
-  for (const pageSize of [0, -1, 201, 1.5, NaN, Infinity])
+  for (const pageSize of [0, -1, 1.5, NaN, Infinity])
     assert.throws(() => generateOntologyQueryDraft(model(), { ...options, pageSize }));
   const composite = model();
   composite.objects[0]!.key.properties.push('owner');
@@ -87,7 +89,23 @@ test('query refuses unbounded paging, composite identities and ambiguous filter 
   assert.throws(() => generateOntologyQueryDraft(model(), { ...options, timeProperty: 'owner' }));
 });
 
-test('both query tool names load reviewed definitions twice and reject malformed options before IO', async () => {
+test('query generation preserves an explicit larger projection and page size', () => {
+  const definition = model();
+  const properties = Array.from({ length: 101 }, (_, index) => `field${index}`);
+  definition.objects[0]!.properties.push(
+    ...properties.map((id) => ({
+      id,
+      displayName: id,
+      type: 'string',
+      source: { ...source, kind: 'column', column: id },
+    })),
+  );
+  const result = generateOntologyQueryDraft(definition, { ...options, properties, pageSize: 201 });
+  assert.equal(result.config.limit, 201);
+  assert.ok(result.config.querySql.includes('field100 as ontocol100'));
+});
+
+test('both query tool names load auxiliary definitions twice and reject malformed options before IO', async () => {
   let reads = 0;
   let changeRevision = false;
   const service = new LocodeArtifactService({
@@ -101,13 +119,14 @@ test('both query tool names load reviewed definitions twice and reject malformed
         JSON.stringify({
           code: 0,
           data: {
-            kind: 'reviewed-design-generation-context',
+            kind: 'ontology-design-generation-context',
+            scope: { topUnit: 'tenant', applicationId: 'app', moduleId: 'm' },
+            sourceDocuments: { '': model() },
             runnable: false,
             contentHash: 'h',
             draftRevisions: { '': changeRevision ? reads : 1 },
             definition: {
               ...model(),
-              'x-design-review': { status: 'approved', reviewId: 'r', contentHash: 'h' },
             },
           },
         }),
@@ -119,8 +138,8 @@ test('both query tool names load reviewed definitions twice and reject malformed
     const result = (await executeLocodeArtifactTool(service, name, {
       moduleId: 'm',
       options,
-    })) as any;
-    assert.equal(result.designReviewId, 'r');
+    })) as ReviewedQueryDraft;
+    assert.equal('designReviewId' in result, false);
     assert.equal(result.runnable, false);
     assert.equal(result.trace.dataScope, 'session-owner-only');
   }
@@ -135,10 +154,11 @@ test('both query tool names load reviewed definitions twice and reject malformed
         timeContract: 'server-local-calendar-date',
       },
     },
-  })) as any;
+  })) as ReviewedQueryDraft;
   assert.equal(complete.runnable, false);
-  assert.equal(complete.designReviewId, 'r');
-  assert.equal(validateGatewayApiStaticDocument(complete.document).ok, true);
+  assert.equal('designReviewId' in complete, false);
+  assert.ok('document' in complete);
+  assert.equal(!validateGateway(complete.document).some((issue) => issue.level === 'error'), true);
   assert.equal(reads, 6);
   for (const invalid of [{}, { ...options, pageSize: 0 }, { ...options, properties: ['id', 'id'] }])
     await assert.rejects(

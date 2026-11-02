@@ -12,7 +12,6 @@ import * as LucideIcons from 'lucide-react';
 import type { ComponentContract } from '@shenbi/schema';
 import { useTranslation } from '@shenbi/i18n';
 import { useDiagnosticStore } from '../store/diagnosticStore';
-import { getPresentedFileProjection } from '../diagnostics/diagnostic-presentation';
 
 export interface SchemaNode {
   id: string;
@@ -94,7 +93,7 @@ export function SchemaTree({
     fileId ? state.files[fileId]?.updatedAt : undefined,
   );
   const projection = React.useMemo(
-    () => (fileId ? getPresentedFileProjection(fileId, 'page') : undefined),
+    () => (fileId ? useDiagnosticStore.getState().getFileProjection(fileId) : undefined),
     [fileId, updatedAt],
   );
 
@@ -156,9 +155,9 @@ export function SchemaTree({
     const isSelected = node.id === internalSelectedId;
     const hasChildren = node.children && node.children.length > 0;
 
-    const nodeErrorCount = projection?.nodeErrorCount?.[node.id] || 0;
+    const nodeIssueCount = projection?.nodeIssueCount?.[node.id] || 0;
     const errorMessage = projection?.nodeFirstMessage?.[node.id];
-    const hasError = nodeErrorCount > 0;
+    const hasIssue = nodeIssueCount > 0;
 
     return (
       <div key={node.id}>
@@ -166,10 +165,10 @@ export function SchemaTree({
           className={`flex items-center h-[28px] cursor-pointer text-[12px] group relative transition-colors rounded-sm mx-1 border
             ${
               isSelected
-                ? hasError
+                ? hasIssue
                   ? 'border-red-500/40 bg-red-500/10 text-red-600'
                   : 'border-primary/20 bg-primary/10 text-primary'
-                : hasError
+                : hasIssue
                   ? 'border-red-500/25 bg-red-500/[0.06] text-red-600 hover:bg-red-500/[0.1]'
                   : 'border-transparent text-text-primary/90 hover:bg-text-primary/5'
             }
@@ -182,7 +181,7 @@ export function SchemaTree({
         >
           <div
             className={`w-4 h-4 flex items-center justify-center -ml-1 mr-1 transition-colors ${
-              hasError
+              hasIssue
                 ? 'text-red-500/80 hover:text-red-500'
                 : 'text-text-secondary/70 hover:text-text-primary'
             }`}
@@ -199,24 +198,24 @@ export function SchemaTree({
           {/* Type Icon */}
           <div
             className={`mr-2 flex items-center justify-center ${
-              hasError ? 'text-red-500' : isSelected ? 'text-primary' : 'text-text-secondary'
+              hasIssue ? 'text-red-500' : isSelected ? 'text-primary' : 'text-text-secondary'
             }`}
           >
             {getIconFromContract(node.type)}
           </div>
 
           {/* Label */}
-          <span className={`truncate flex-1 ${hasError ? 'text-red-600' : ''}`}>
+          <span className={`truncate flex-1 ${hasIssue ? 'text-red-600' : ''}`}>
             {node.name || node.id}
           </span>
 
           {/* Error Badge */}
-          {nodeErrorCount > 0 && (
+          {nodeIssueCount > 0 && (
             <div
               className="mr-2 inline-flex h-[16px] min-w-[16px] shrink-0 items-center justify-center rounded-full border border-red-500/40 bg-red-500/20 px-1 text-[10px] font-bold leading-none text-red-500"
               title={errorMessage}
             >
-              {nodeErrorCount > 99 ? '99+' : nodeErrorCount}
+              {nodeIssueCount > 99 ? '99+' : nodeIssueCount}
             </div>
           )}
 

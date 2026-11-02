@@ -1,3 +1,4 @@
+import { isMarkdownDocType } from '@shenbi/schema';
 import type {
   DirEntry,
   FileStat,
@@ -9,17 +10,18 @@ import type {
 import { isSkillReferenceUri } from '@local/claude-code-agent-runtime/browser';
 import type {
   FileContent,
-  FileType,
+  DocType,
   FSNodeMetadata,
   VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
-import { FILE_TYPE_EXTENSIONS, toWorkspaceRelativePath } from '@shenbi/editor-core';
+import { DOC_TYPE_EXTENSIONS, toWorkspaceRelativePath } from '@shenbi/editor-core';
 import { resolveAgentApiPath } from './agentApi.js';
 import {
   parseLocodePlanCreateInput,
   type LocodePlanDocumentCreator,
 } from './locodePlanCreationTools.js';
 import { workspaceDirectoryId } from '@local/claude-code-agent-locode-mcp/browser';
+import { normalizeGatewayApiId } from '@shenbi/schema';
 import type { LocodeArtifactStageScope } from '@local/claude-code-agent-locode-mcp/runtime-tools';
 
 const WORKSPACE_ROOT = '/workspace';
@@ -29,9 +31,9 @@ const SKILL_RESOURCE_SERVER = 'locode-skills';
 const LOCODE_DATABASE_SNAPSHOT_PREFIX = '__db_resource__';
 
 // This host stores JSON/Markdown; TSX requires a different storage capability.
-const FILE_SUFFIXES = (Object.entries(FILE_TYPE_EXTENSIONS) as Array<[FileType, string]>)
+const FILE_SUFFIXES = (Object.entries(DOC_TYPE_EXTENSIONS) as Array<[DocType, string]>)
   .filter(([, suffix]) => suffix.endsWith('.json') || suffix === '.md')
-  .map(([fileType, suffix]) => ({ suffix, fileType }));
+  .map(([docType, suffix]) => ({ suffix, docType }));
 
 export interface LocodeWorkspaceAdapterOptions {
   projectId: string;
@@ -45,7 +47,7 @@ export interface LocodeWorkspaceChange {
   fileId: string;
   path: string;
   previousPath?: string | undefined;
-  fileType?: FileType | undefined;
+  docType?: DocType | undefined;
   content?: FileContent | undefined;
 }
 
@@ -69,6 +71,7 @@ export type LocodeWorkspaceAdapter = WorkspaceAdapter & {
     requireSynced?: boolean,
   ): Promise<{
     fileId: string;
+    docType: DocType;
     expectedNodeRevision?: string;
     expectedContentRevision?: string;
   }>;
@@ -232,7 +235,85 @@ export function createLocodeWorkspaceAdapter({
         versioned === undefined
           ? versionForNode(currentNode)
           : versionForLocalRevision(currentNode.id, versioned.localRevision),
+      persistence: await persistenceFor(currentNode, versioned?.localRevision),
     };
+  }
+
+  async function persistenceFor(
+    node: FSNodeMetadata,
+    localRevision?: number,
+  ): Promise<NonNullable<WorkspaceTextFile['persistence']>> {
+    const unknown = {
+      syncStatus: 'unknown',
+      fileId: node.id,
+      nativeSaved: false,
+      operations: [],
+      guidance:
+        'Only the workspace copy is known. Read this path once for a fresh synchronization snapshot; no completion is implied. Retain original operation IDs and use native synchronization recovery for an unresolved write. Do not replay it or use an outbox ID as an artifact stageId.',
+    };
+    try {
+      const [state, details] = await Promise.all([
+        vfs.getFileSyncState?.(projectId, node.id),
+        vfs.getSyncDetails?.(projectId),
+      ]);
+      const operations = (details?.operations ?? [])
+        .filter((operation) => operation.aggregateIds.includes(node.id))
+        .map(({ id, state, attempts }) => ({ id, state, attempts }));
+      const blocked = details?.summary.blocked;
+      const errorCode =
+        blocked &&
+        (blocked.fileIds?.includes(node.id) ||
+          operations.some((operation) => operation.id === blocked.operationId))
+          ? blocked.code
+          : details?.fileIssues?.find((issue) => issue.fileId === node.id)?.code;
+      const nativeSaved = Boolean(
+        Array.isArray(details?.operations) &&
+        !errorCode &&
+        state?.status === 'clean' &&
+        state.remoteId &&
+        state.remoteNodeRevision &&
+        state.remoteContentRevision &&
+        localRevision !== undefined &&
+        state.localRevision === localRevision &&
+        operations.length === 0,
+      );
+      let guidance = unknown.guidance;
+      if (nativeSaved) {
+        guidance =
+          'Native draft synchronization is acknowledged for this local revision. Independently read saved content with mcp__locode_file__read before claiming delivery or running the draft.';
+      } else if (
+        state?.status === 'pending' ||
+        state?.status === 'syncing' ||
+        state?.status === 'local-only'
+      ) {
+        guidance =
+          'The workspace copy exists; native saving is pending. Let the existing synchronization finish, then Read this same path once for current facts. After clean synchronization, independently use mcp__locode_file__read. Do not repeat Write or commit to wait for synchronization.';
+      } else if (
+        errorCode ||
+        state?.status === 'error' ||
+        state?.status === 'conflict' ||
+        state?.status === 'recovery'
+      ) {
+        guidance =
+          'Native saving is unresolved or failed; the workspace copy remains. Inspect the original operation and error in native synchronization recovery. Only a confirmed rejection permits a corrected new intent; unknown outcomes require original-receipt inspection, never replay or a substitute artifact stageId.';
+      }
+      return {
+        ...unknown,
+        syncStatus: state?.status ?? 'unknown',
+        ...(state?.remoteId ? { remoteId: state.remoteId } : {}),
+        ...(state?.remoteNodeRevision ? { remoteNodeRevision: state.remoteNodeRevision } : {}),
+        ...(state?.remoteContentRevision
+          ? { remoteContentRevision: state.remoteContentRevision }
+          : {}),
+        nativeSaved,
+        operations,
+        ...(errorCode ? { errorCode } : {}),
+        guidance,
+      };
+    } catch {
+      // The local write may already have committed; an unavailable status is not a false failure.
+      return unknown;
+    }
   }
 
   async function ensureDirectoryPath(
@@ -338,7 +419,7 @@ export function createLocodeWorkspaceAdapter({
         const newLocalMarkdown =
           node.id === selectedFileId &&
           node.type === 'file' &&
-          node.fileType === 'md' &&
+          isMarkdownDocType(node.docType) &&
           (node.syncStatus === 'local-only' || node.syncStatus === 'pending') &&
           Boolean(node.remoteId) &&
           node.remoteId === node.id &&
@@ -402,6 +483,16 @@ export function createLocodeWorkspaceAdapter({
     const nodePath = toNodePath(fullPath, workspaceRoot);
     if (!nodePath) throw new Error('Cannot write the workspace root.');
     const parsedContent = parseLocodeFileContent(content, fullPath);
+    const fileInfo = inferLocodeFile(fullPath);
+    if (
+      fileInfo.docType === 'api' &&
+      parsedContent &&
+      typeof parsedContent === 'object' &&
+      Object.hasOwn(parsedContent, 'id')
+    ) {
+      const api = parsedContent as Record<string, unknown>;
+      api.id = normalizeGatewayApiId(api.id);
+    }
     return await enqueueWorkspaceMutation(async () => {
       invalidateNodeSnapshot();
       const existingNode = await findNodeByWorkspacePath(fullPath);
@@ -454,27 +545,28 @@ export function createLocodeWorkspaceAdapter({
           : undefined;
         if (!written) await vfs.writeFile(projectId, existingNode.id, parsedContent);
         const writtenNode = written?.node ?? currentNode;
+        const writtenContent = written?.content ?? parsedContent;
         await emitWorkspaceChange({
           operation: 'write',
           fileId: existingNode.id,
           path: toWorkspaceRelativePath(writtenNode.path),
-          fileType: existingNode.fileType,
-          content: parsedContent,
+          docType: existingNode.docType,
+          content: writtenContent,
         });
         return {
           mtimeMs: writtenNode.updatedAt,
-          contentHash: hashText(content),
+          contentHash: hashText(stringifyFileContent(writtenContent)),
           version:
             written === undefined
               ? versionForNode(writtenNode)
               : versionForLocalRevision(writtenNode.id, written.localRevision),
+          persistence: await persistenceFor(writtenNode, written?.localRevision),
         };
       }
 
       if (options.expectedExists === true) {
         throw workspaceWriteConflict('File existence changed since it was read.');
       }
-      const fileInfo = inferLocodeFile(fullPath);
       const parentNodePath = dirnameNodePath(nodePath);
       const parentId = await ensureDirectoryPath(parentNodePath, options.createDirs === true);
       const requestedFileId =
@@ -486,13 +578,12 @@ export function createLocodeWorkspaceAdapter({
         projectId,
         parentId,
         fileInfo.name,
-        fileInfo.fileType,
+        (forcedPlanId || fullPath === planDocumentPath) && isMarkdownDocType(fileInfo.docType)
+          ? 'plan'
+          : fileInfo.docType,
         parsedContent,
         {
           ...(requestedFileId ? { id: requestedFileId } : {}),
-          ...((forcedPlanId || fullPath === planDocumentPath) && fileInfo.fileType === 'md'
-            ? { docType: 'plan' }
-            : {}),
           expectedPathAbsent: options.expectedExists === false,
         },
       );
@@ -500,20 +591,22 @@ export function createLocodeWorkspaceAdapter({
         ? await vfs.readFileVersioned(projectId, created.id)
         : undefined;
       const persistedNode = versionedCreated?.node ?? created;
+      const persistedContent = versionedCreated?.content ?? parsedContent;
       await emitWorkspaceChange({
         operation: 'create',
         fileId: created.id,
         path: toWorkspaceRelativePath(persistedNode.path),
-        fileType: created.fileType,
-        content: parsedContent,
+        docType: created.docType,
+        content: persistedContent,
       });
       return {
         mtimeMs: persistedNode.updatedAt,
-        contentHash: hashText(content),
+        contentHash: hashText(stringifyFileContent(persistedContent)),
         version:
           versionedCreated === undefined
             ? versionForNode(persistedNode)
             : versionForLocalRevision(persistedNode.id, versionedCreated.localRevision),
+        persistence: await persistenceFor(persistedNode, versionedCreated?.localRevision),
       };
     });
   }
@@ -541,7 +634,7 @@ export function createLocodeWorkspaceAdapter({
     async resolveArtifactReference(path, source, requireSynced = false) {
       invalidateNodeSnapshot();
       const located = await findNodeByWorkspacePath(path);
-      if (!located?.fileType || located.type !== 'file')
+      if (!located?.docType || located.type !== 'file')
         throw new Error(`Workspace artifact does not exist: ${path}`);
       const versioned = await vfs.readFileVersioned?.(projectId, located.id);
       const storedState = await vfs.getFileSyncState?.(projectId, located.id);
@@ -563,6 +656,7 @@ export function createLocodeWorkspaceAdapter({
       const content = versioned?.content ?? (await vfs.readFile(projectId, node.id));
       if (
         node.path !== located.path ||
+        node.docType !== located.docType ||
         (source.version !== undefined && currentVersion !== source.version) ||
         stringifyFileContent(content) !== source.content
       ) {
@@ -578,7 +672,7 @@ export function createLocodeWorkspaceAdapter({
           !node.remoteContentRevision)
       ) {
         const newLocalMarkdown =
-          node.fileType === 'md' &&
+          isMarkdownDocType(node.docType) &&
           (node.syncStatus === 'local-only' || node.syncStatus === 'pending') &&
           node.remoteId === node.id &&
           !node.remoteNodeRevision &&
@@ -591,6 +685,7 @@ export function createLocodeWorkspaceAdapter({
       // Local-only documents already have a VFS-owned identity. Never substitute a stale body.id.
       return {
         fileId: node.remoteId ?? node.id,
+        docType: located.docType,
         ...(requireSynced
           ? {
               expectedNodeRevision: node.remoteNodeRevision!,
@@ -702,9 +797,11 @@ export function createLocodeWorkspaceAdapter({
         totalBytes: byteLength(file.content),
         readBytes: byteLength(selected),
         ...(file.mtimeMs !== undefined ? { mtimeMs: file.mtimeMs } : {}),
+        ...(file.contentHash !== undefined ? { contentHash: file.contentHash } : {}),
         ...(file.version !== undefined ? { version: file.version } : {}),
         truncated,
         ...(file.contextSource ? { contextSource: file.contextSource } : {}),
+        ...(file.persistence ? { persistence: file.persistence } : {}),
       };
     },
     readTextWithMetadata,
@@ -893,7 +990,7 @@ export function createLocodeWorkspaceAdapter({
                 operation: 'delete',
                 fileId: node.id,
                 path: toWorkspaceRelativePath(node.path),
-                fileType: node.fileType,
+                docType: node.docType,
               }
             : undefined,
         );
@@ -1006,7 +1103,7 @@ export function createLocodeWorkspaceAdapter({
           fileId: movedNode.id,
           previousPath: toWorkspaceRelativePath(sourceNode.path),
           path: toWorkspaceRelativePath(movedNode.path),
-          fileType: movedNode.type === 'file' ? movedNode.fileType : undefined,
+          docType: movedNode.type === 'file' ? movedNode.docType : undefined,
         });
       });
     },
@@ -1020,6 +1117,12 @@ export function createLocodeWorkspaceAdapter({
           isDirectory: false,
         }))
         .sort(compareDirEntries);
+    },
+    async resolveFileIdentity(path) {
+      const node = await findNodeByWorkspacePath(path);
+      return node?.type === 'file'
+        ? { id: node.id, path: toWorkspaceRelativePath(node.path) }
+        : undefined;
     },
     async fileIdForPath(path) {
       const node = await findNodeByWorkspacePath(path);
@@ -1136,7 +1239,7 @@ function isLocodeDatabaseSnapshotNode(node: FSNodeMetadata): boolean {
     isLocodeDatabaseSnapshotReference(node.name) ||
     isLocodeDatabaseSnapshotPath(node.path);
   if (!hasSnapshotIdentity) return false;
-  return node.fileType === 'db' || isLocodeDatabaseSnapshotPath(node.path);
+  return node.docType === 'tableDesign' || isLocodeDatabaseSnapshotPath(node.path);
 }
 
 function normalizeHiddenDatabaseSnapshotNode(
@@ -1199,14 +1302,14 @@ function extractRequestedFileId(content: Record<string, unknown>): string | unde
   return typeof content.id === 'string' && content.id.trim() ? content.id.trim() : undefined;
 }
 
-function inferLocodeFile(path: string): { name: string; fileType: FileType } {
+function inferLocodeFile(path: string): { name: string; docType: DocType } {
   const normalized = slashPath(path);
   const fileName = normalized.slice(normalized.lastIndexOf('/') + 1);
   for (const item of FILE_SUFFIXES) {
     if (fileName.endsWith(item.suffix)) {
       return {
         name: fileName.slice(0, -item.suffix.length),
-        fileType: item.fileType,
+        docType: item.docType,
       };
     }
   }
@@ -1218,12 +1321,15 @@ function inferLocodeFile(path: string): { name: string; fileType: FileType } {
 function inferCompatibleMoveTarget(
   sourceNode: FSNodeMetadata,
   destinationPath: string,
-): { name: string; fileType: FileType } {
+): { name: string; docType: DocType } {
   if (sourceNode.type !== 'file') {
     throw new Error('Only file nodes have Locode file type suffixes.');
   }
   const target = inferLocodeFile(destinationPath);
-  if (target.fileType !== sourceNode.fileType) {
+  if (isMarkdownDocType(target.docType) && isMarkdownDocType(sourceNode.docType)) {
+    return { ...target, docType: sourceNode.docType };
+  }
+  if (target.docType !== sourceNode.docType) {
     throw new Error(
       `Cannot move or rename ${displayNameForNode(sourceNode)} to ${destinationPath}: Locode file type changes are not supported.`,
     );
@@ -1233,7 +1339,7 @@ function inferCompatibleMoveTarget(
 
 function displayNameForNode(node: FSNodeMetadata): string {
   if (node.type === 'directory') return node.name;
-  const suffix = FILE_SUFFIXES.find((item) => item.fileType === node.fileType)?.suffix ?? '';
+  const suffix = FILE_SUFFIXES.find((item) => item.docType === node.docType)?.suffix ?? '';
   return suffix ? `${node.name}${suffix}` : node.name;
 }
 
@@ -1273,10 +1379,10 @@ function normalizeWorkspacePath(path: string, root: string): string {
 function resolveWorkspacePath(input: string, cwd: string, root: string): string {
   const normalizedInput = slashPath(input || '.');
   if (normalizedInput === root || normalizedInput.startsWith(`${root}/`)) {
-    return trimTrailingSlash(normalizedInput);
+    return trimTrailingSlash(normalizeSegments(normalizedInput));
   }
   if (normalizedInput.startsWith('/')) {
-    return trimTrailingSlash(`${root}${normalizedInput}`);
+    return trimTrailingSlash(normalizeSegments(`${root}${normalizedInput}`));
   }
   const base = cwd === root || cwd.startsWith(`${root}/`) ? cwd : root;
   return trimTrailingSlash(normalizeSegments(`${base}/${normalizedInput}`));

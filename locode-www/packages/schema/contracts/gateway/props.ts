@@ -124,12 +124,13 @@ export function fileProp(description: string, options: Partial<ContractProp> = {
   return {
     type: 'object',
     default: {
-      __type__: 'fileId',
+      __type__: 'filePath',
       value: '',
     },
     description,
     setter: {
       type: 'file',
+      valueKinds: ['filePath', 'fileId', 'variable'],
       placeholder: '文件ID 或 数据集名.变量名',
     },
     ...options,

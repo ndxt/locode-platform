@@ -177,7 +177,7 @@ class ProjectGitManagerTest {
             Assertions.assertEquals(receipt, manager.snapshot(app.getApplicationId(), command, user)); Mockito.verifyNoInteractions(snapshots);
             JSONObject changed = new JSONObject(command); changed.put("note", "changed");
             Assertions.assertThrows(ObjectException.class, () -> manager.snapshot(app.getApplicationId(), changed, user));
-            Assertions.assertEquals(1, repository.getCommits(app, app.getGitConfig().getString("developmentBranch"), 100).size());
+            Assertions.assertEquals(1, repository.getCommits(app, GitConfigValidator.DEVELOPMENT_BRANCH, 100).size());
         }
     }
 
@@ -212,7 +212,7 @@ class ProjectGitManagerTest {
             JSONObject result = manager.retrySnapshot(app.getApplicationId(), id, user);
             Assertions.assertEquals("SUCCEEDED", result.getString("state")); Assertions.assertEquals(commit, result.getJSONObject("result").getString("commitId"));
             Assertions.assertEquals("REMOTE_VERIFIED", result.getJSONObject("result").getString("syncStatus")); Mockito.verifyNoInteractions(snapshots);
-            Assertions.assertEquals(1, repository.getCommits(app, app.getGitConfig().getString("developmentBranch"), 100).size());
+            Assertions.assertEquals(1, repository.getCommits(app, GitConfigValidator.DEVELOPMENT_BRANCH, 100).size());
         }
     }
 
@@ -227,7 +227,7 @@ class ProjectGitManagerTest {
             JSONObject repeated = manager.snapshot(app.getApplicationId(), command, user);
             Assertions.assertEquals("SUCCEEDED", repeated.getString("state")); Assertions.assertTrue(repeated.getJSONObject("result").getBooleanValue("noChange"));
             Assertions.assertEquals(original, repeated.getJSONObject("result").getString("commitId"));
-            Assertions.assertEquals(1, repository.getCommits(app, app.getGitConfig().getString("developmentBranch"), 100).size());
+            Assertions.assertEquals(1, repository.getCommits(app, GitConfigValidator.DEVELOPMENT_BRANCH, 100).size());
             String path = archive.files().keySet().iterator().next();
             Assertions.assertEquals(new String(archive.files().get(path), java.nio.charset.StandardCharsets.UTF_8), manager.file(app.getApplicationId(), original, path, user));
             Assertions.assertThrows(ObjectException.class, () -> manager.file(app.getApplicationId(), original, "../../escape", user));
@@ -236,7 +236,7 @@ class ProjectGitManagerTest {
 
     @Test
     void objectHistoryUsesProjectPermissionAndNeverCapturesOrBeginsAnOperation() throws Exception {
-        String branch = app.getGitConfig().getString("developmentBranch");
+        String branch = GitConfigValidator.DEVELOPMENT_BRANCH;
         String commit = repository.createSnapshotCommit(app, ProjectArchiveIO.treeFiles(archive), branch, null,
                 "0000000000000000000001", "initial").getString("commitId");
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
@@ -269,7 +269,7 @@ class ProjectGitManagerTest {
             ProjectArchivePackage saved = ProjectArchiveIO.readTree(repository.readCommit(app, commit));
             Assertions.assertEquals("PARTIAL", saved.manifest().getString("packageScope"));
             Assertions.assertEquals(3, saved.files().size());
-            Assertions.assertEquals("PARTIAL", repository.getCommits(app, app.getGitConfig().getString("developmentBranch"), 30)
+            Assertions.assertEquals("PARTIAL", repository.getCommits(app, GitConfigValidator.DEVELOPMENT_BRANCH, 30)
                     .getJSONObject(0).getString("packageScope"));
             JSONObject history = manager.objectHistory(app.getApplicationId(), "document", "doc-plan", 30, user);
             Assertions.assertEquals(commit, history.getJSONArray("commits").getJSONObject(0).getString("commitId"));

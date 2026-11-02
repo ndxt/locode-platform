@@ -15,6 +15,7 @@ import type {
 import type { RuntimeAttachmentService, RuntimeWebFetchService } from '../runtime/services.js';
 import type { SubagentControl } from '../protocol/subagents.js';
 import type { AgentTraceContext, AgentTraceSinkLike } from '../protocol/trace.js';
+import { assertSubagentWritePath, resolveSubagentWriteScopes } from '../runtime/scopedWorkspace.js';
 
 export interface ToolExecutionResult {
   content: string;
@@ -42,6 +43,8 @@ export interface ToolExecutionContext {
   toolUseId: string;
   agentId?: string;
   rootRunId?: string;
+  /** Host-owned UTF-16 model-result budget; tools may fit paged responses before projection. */
+  toolResultMaxChars?: number;
   trace?: AgentTraceContext;
   traceSink?: AgentTraceSinkLike;
   /** True only when the latest retained instructions contain this exact invocation in full. */
@@ -104,8 +107,8 @@ export interface ToolServices {
   webFetchClient?: RuntimeWebFetchService;
   skillsProvider?: SkillProvider;
   activateSkillsForPaths?(paths: string[]): Promise<void>;
-  /** Durably record intended content before a potentially remote workspace mutation. */
-  checkpointFileIntent?(path: string, content: string): Promise<void>;
+  /** Loads existing progress only when the caller explicitly requests a batch operation. */
+  readBatchProgress?(): Promise<import('../runtime/batchProgress.js').BatchProgress | undefined>;
   /** Host verifier read for native resource identity allocation; never a model-provided reader. */
   readBatchResource?(path: string): Promise<{
     actual: unknown;
@@ -138,16 +141,14 @@ export type TaskVerificationServices = Pick<
 };
 
 export interface RuntimeTool extends RuntimeToolSchema {
+  /** Host-owned caller admission, checked before discovery and execution; never model input. */
+  isAvailable?(caller: Pick<ToolExecutionContext, 'agentId'>): boolean;
   /** Host-owned coordinator-backed delegation only. Never inferred from tool arguments or descriptions. */
   managedDelegation?: true;
   /** Keep this schema out of normal model requests until discovered; never an authorization. */
   deferLoading?: boolean;
   /** Host-supplied discovery keywords, including local language terms. Not aliases or permissions. */
   searchTerms?: readonly string[];
-  /** Prepare freezes intended content before save; save triggers automatic readback. */
-  taskEffect?: 'prepare' | 'save';
-  /** Host-owned affected paths from this successful call. Empty means no verifiable targets. */
-  taskTargets?(input: unknown, result: ToolExecutionResult): string[];
   /** Host-supplied, read-only verification. Never supplied by model tool arguments. */
   taskVerification?: {
     /** Resource identities are compared verbatim and never resolved as workspace paths. */
@@ -203,9 +204,15 @@ export async function resolveWorkspaceWriterScopes(
   if (!declaredScopes?.length) return [];
   const targets = tool.effects?.workspaceWriteTargets?.(input);
   if (!targets?.length) return declaredScopes;
-  return await Promise.all(
-    targets.map((target) => services.workspace.resolvePath(target, services.currentDirectory)),
+  const { workspace, currentDirectory } = services;
+  const resolvedTargets = await Promise.all(
+    targets.map((target) => workspace.resolvePath(target, currentDirectory)),
   );
+  if (tool.effects?.observationOnly?.(input) === true) return resolvedTargets;
+  const scopes = await resolveSubagentWriteScopes(workspace, currentDirectory, declaredScopes);
+  const root = await workspace.resolvePath(currentDirectory, currentDirectory);
+  for (const target of resolvedTargets) assertSubagentWritePath(root, scopes, target);
+  return resolvedTargets;
 }
 
 export function toolResult(content: string, data?: unknown): ToolExecutionResult {

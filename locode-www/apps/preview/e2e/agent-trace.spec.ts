@@ -111,11 +111,7 @@ async function installLocodeApiMocks(page: Page): Promise<void> {
       return;
     }
     if (path === `/app/module/list/${APPLICATION_ID}`) {
-      await json(route, [
-        module(`${APPLICATION_ID}_files`, '内部文件模块（勿删）'),
-        module(`${APPLICATION_ID}_flow`, '内部流程模块（勿删）'),
-        module(`${APPLICATION_ID}_db`, '内部资源模块（勿删）'),
-      ]);
+      await json(route, [module('business-common', '通用业务模块')]);
       return;
     }
     if (path === `/app/workspace/${APPLICATION_ID}/snapshot`) {

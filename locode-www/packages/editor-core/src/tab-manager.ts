@@ -1,4 +1,4 @@
-import type { FileType } from './adapters/file-storage';
+import type { DocType } from './adapters/file-storage';
 import type { HistorySnapshot } from './history';
 
 interface BaseTabState {
@@ -14,9 +14,7 @@ interface BaseTabState {
 export interface FileTabState extends BaseTabState {
   kind: 'file';
   filePath: string;
-  fileType: FileType;
-  /** Optional VFS document subtype for display; it does not control persistence. */
-  docType?: string | undefined;
+  docType: DocType;
   /** Transient UI state; a loading tab has no document session yet. */
   loadState?: 'loading' | 'ready' | 'error' | undefined;
   loadError?: string | undefined;
@@ -65,7 +63,7 @@ export function isFileTabState(tab: TabState | undefined): tab is FileTabState {
   return Boolean(
     tab &&
     (tab.kind === 'file' ||
-      (legacyFileTab?.kind === undefined && typeof legacyFileTab?.fileType === 'string')),
+      (legacyFileTab?.kind === undefined && typeof legacyFileTab?.docType === 'string')),
   );
 }
 

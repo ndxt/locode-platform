@@ -1,5 +1,7 @@
+import type { AgentDefinition } from '../protocol/agents.js';
 import type { AgentStreamEvent } from '../protocol/events.js';
 import type {
+  SubagentBudget,
   SubagentContextPack,
   SubagentControl,
   SubagentExecutor,
@@ -11,10 +13,6 @@ import type {
   SubagentRunState,
   SubagentTaskRequest,
 } from '../protocol/subagents.js';
-import {
-  SUBAGENT_CONTEXT_MAX_BYTES,
-  SUBAGENT_RESULT_SUMMARY_MAX_BYTES,
-} from '../protocol/subagents.js';
 import { randomUUID } from './ids.js';
 import {
   createAgentTraceContext,
@@ -22,11 +20,33 @@ import {
   type AgentTraceSinkLike,
 } from '../protocol/trace.js';
 
+const DEFAULT_SUBAGENT_TURNS = 16;
+const DEFAULT_SUBAGENT_RUN_MS = 10 * 60_000;
+
+/** Execution and public views resolve the same effective settings. */
+export function resolveSubagentBudget(
+  agent: Pick<AgentDefinition, 'maxTurns' | 'maxRunMs'> = {},
+  runtimeMaxRunMs = DEFAULT_SUBAGENT_RUN_MS,
+  overrides: { maxTurns?: number | undefined; maxRunMs?: number | undefined } = {},
+): SubagentBudget {
+  const defaults = {
+    maxTurns: agent.maxTurns ?? DEFAULT_SUBAGENT_TURNS,
+    maxRunMs: agent.maxRunMs ?? runtimeMaxRunMs,
+  };
+  return {
+    maxTurns: overrides.maxTurns ?? defaults.maxTurns,
+    maxRunMs: overrides.maxRunMs ?? defaults.maxRunMs,
+    defaults,
+    overridden: [
+      ...(overrides.maxTurns !== undefined ? ['maxTurns' as const] : []),
+      ...(overrides.maxRunMs !== undefined ? ['maxRunMs' as const] : []),
+    ],
+  };
+}
+
 export interface SubagentCoordinatorOptions {
   maxActive?: number;
   maxQueued?: number;
-  maxTotalPerRoot?: number;
-  maxDepth?: number;
   maxRunMs?: number;
   trace?: AgentTraceSinkLike;
 }
@@ -82,15 +102,6 @@ const TERMINAL = new Set<SubagentRunState>([
   'interrupted',
 ]);
 
-const DEFAULT_ROLE_TURNS: Record<string, number> = {
-  explore: 8,
-  review: 8,
-  test: 12,
-  writer: 16,
-  plan: 8,
-  'general-purpose': 16,
-};
-
 const FINAL_METRICS_DRAIN_MS = 100;
 
 export class SubagentCoordinator implements SubagentControl {
@@ -98,7 +109,6 @@ export class SubagentCoordinator implements SubagentControl {
   private readonly runs = new Map<string, SubagentRun>();
   private readonly pending = new Map<string, PendingRun>();
   private readonly queue: PendingRun[] = [];
-  private readonly rootTotals = new Map<string, number>();
   private readonly listeners = new Set<SubagentRunListener>();
   private active = 0;
   private readonly writerLeases = new Map<string, WriterLease>();
@@ -109,20 +119,18 @@ export class SubagentCoordinator implements SubagentControl {
   constructor(options: SubagentCoordinatorOptions = {}) {
     this.trace = options.trace;
     this.options = {
-      maxActive: clamp(options.maxActive ?? 3, 1, 16),
-      maxQueued: clamp(options.maxQueued ?? 8, 0, 64),
-      maxTotalPerRoot: clamp(options.maxTotalPerRoot ?? 12, 1, 128),
-      maxDepth: clamp(options.maxDepth ?? 1, 0, 1),
-      maxRunMs: clamp(options.maxRunMs ?? 10 * 60_000, 10, 60 * 60_000),
+      maxActive: configuredInteger('maxActive', options.maxActive ?? 3, 1),
+      maxQueued: configuredInteger('maxQueued', options.maxQueued ?? 8, 0),
+      maxRunMs: configuredRunMs(options.maxRunMs ?? DEFAULT_SUBAGENT_RUN_MS),
     };
   }
 
   start(request: SubagentTaskRequest, executor: SubagentExecutor): SubagentHandle {
     const depth = request.depth ?? 1;
-    if (depth > this.options.maxDepth) {
+    if (depth !== 1) {
       throw new SubagentError(
         'AGENT_MAX_DEPTH',
-        `Sub-agent depth ${depth} exceeds ${this.options.maxDepth}.`,
+        'Only root agents can delegate; nested sub-agents are not implemented.',
       );
     }
     if (
@@ -134,21 +142,21 @@ export class SubagentCoordinator implements SubagentControl {
         'Write-enabled sub-agents require at least one explicit write scope.',
       );
     }
-    const total = this.rootTotals.get(request.rootRunId) ?? 0;
-    if (total >= this.options.maxTotalPerRoot) {
-      throw new SubagentError(
-        'AGENT_TOTAL_LIMIT',
-        `Root run already created ${this.options.maxTotalPerRoot} sub-agents.`,
-      );
-    }
     if (this.active >= this.options.maxActive && this.queue.length >= this.options.maxQueued) {
       throw new SubagentError('AGENT_QUEUE_FULL', 'Sub-agent queue is full.');
     }
 
+    const budget = resolveSubagentBudget(request.agentBudget, this.options.maxRunMs, request);
+    configuredInteger('maxTurns', budget.maxTurns, 1);
+    configuredRunMs(budget.maxRunMs);
+    const total = [...this.runs.values()].filter(
+      (run) => run.rootRunId === request.rootRunId,
+    ).length;
     const runId = `subrun_${randomUUID()}`;
     const agentId = `agent_${randomUUID()}`;
     const now = new Date().toISOString();
     const run: SubagentRun = {
+      budget,
       runId,
       rootRunId: request.rootRunId,
       parentRunId: request.parentRunId,
@@ -190,7 +198,6 @@ export class SubagentCoordinator implements SubagentControl {
     };
     this.runs.set(runId, run);
     this.pending.set(runId, pending);
-    this.rootTotals.set(request.rootRunId, total + 1);
     this.emit(run);
     if (run.state === 'starting') this.launch(pending);
     else this.queue.push(pending);
@@ -327,12 +334,7 @@ export class SubagentCoordinator implements SubagentControl {
   }
 
   private async execute(pending: PendingRun): Promise<void> {
-    const maxRunMs = clamp(
-      pending.request.maxRunMs ?? this.options.maxRunMs,
-      10,
-      this.options.maxRunMs,
-    );
-    const deadline = createExecutionDeadline(pending, maxRunMs);
+    const deadline = createExecutionDeadline(pending, pending.run.budget!.maxRunMs);
     pending.executionDeadline = deadline;
     let execution: ReturnType<SubagentExecutor> | undefined;
     try {
@@ -738,40 +740,22 @@ export function isTerminalSubagentState(state: SubagentRunState): boolean {
 }
 
 function createContextPack(run: SubagentRun, request: SubagentTaskRequest): SubagentContextPack {
-  let pack: SubagentContextPack = {
-    task: truncateUtf8(request.prompt, 8 * 1024),
-    acceptanceCriteria: boundedContextStrings(request.acceptanceCriteria),
-    contextSummary: truncateUtf8(request.contextSummary ?? '', 2 * 1024) || undefined,
-    cwd: truncateUtf8(request.cwd, 1024),
-    referencedPaths: boundedContextStrings(normalizeScopes(request.referencedPaths ?? [])),
-    writeScopes: boundedContextStrings(run.writeScopes),
+  return {
+    task: request.prompt,
+    acceptanceCriteria: request.acceptanceCriteria ? [...request.acceptanceCriteria] : undefined,
+    contextSummary: request.contextSummary,
+    cwd: request.cwd,
+    referencedPaths: request.referencedPaths ? [...request.referencedPaths] : undefined,
+    writeScopes: [...run.writeScopes],
     access: run.access,
-    maxTurns: clamp(request.maxTurns ?? DEFAULT_ROLE_TURNS[request.agentType] ?? 16, 1, 24),
-    traceId: truncateUtf8(run.traceId, 256),
-    runId: truncateUtf8(run.runId, 256),
-    rootRunId: truncateUtf8(run.rootRunId, 256),
-    parentRunId: run.parentRunId ? truncateUtf8(run.parentRunId, 256) : undefined,
-    sessionId: run.sessionId ? truncateUtf8(run.sessionId, 256) : undefined,
-    rootSessionId: run.rootSessionId ? truncateUtf8(run.rootSessionId, 256) : undefined,
+    maxTurns: run.budget!.maxTurns,
+    traceId: run.traceId,
+    runId: run.runId,
+    rootRunId: run.rootRunId,
+    parentRunId: run.parentRunId,
+    sessionId: run.sessionId,
+    rootSessionId: run.rootSessionId,
   };
-  const arrays: Array<
-    keyof Pick<SubagentContextPack, 'acceptanceCriteria' | 'referencedPaths' | 'writeScopes'>
-  > = ['referencedPaths', 'acceptanceCriteria', 'writeScopes'];
-  while (utf8Length(JSON.stringify(pack)) > SUBAGENT_CONTEXT_MAX_BYTES) {
-    const key = arrays.find((candidate) => pack[candidate]?.length);
-    if (key) pack = { ...pack, [key]: pack[key]!.slice(0, -1) };
-    else if (pack.contextSummary)
-      pack = {
-        ...pack,
-        contextSummary:
-          truncateUtf8(pack.contextSummary, Math.floor(utf8Length(pack.contextSummary) * 0.75)) ||
-          undefined,
-      };
-    else if (pack.task)
-      pack = { ...pack, task: truncateUtf8(pack.task, Math.floor(utf8Length(pack.task) * 0.75)) };
-    else break;
-  }
-  return pack;
 }
 
 function normalizeResult(
@@ -779,74 +763,28 @@ function normalizeResult(
   run: SubagentRun,
 ): SubagentResult {
   let status = output.status;
-  let summary = output.summary.trim();
+  let summary = output.summary;
   let errorCode = output.errorCode;
-  if (!summary && status === 'completed' && output.filesChanged?.length) {
+  if (!summary.trim() && status === 'completed' && output.filesChanged?.length) {
     const visible = output.filesChanged.slice(0, 3).join(', ');
     const remaining = output.filesChanged.length - Math.min(output.filesChanged.length, 3);
     summary = `Changed ${output.filesChanged.length} file(s): ${visible}${remaining > 0 ? ` (+${remaining} more)` : ''}.`;
-  } else if (!summary && status === 'completed') {
+  } else if (!summary.trim() && status === 'completed') {
     status = 'incomplete';
     summary = 'Sub-agent returned no summary and no verifiable file changes.';
     errorCode = 'AGENT_EMPTY_SUMMARY';
-  } else if (!summary) {
+  } else if (!summary.trim()) {
     summary = output.errors?.[0] ?? `Sub-agent ${status}.`;
   }
-  let result: SubagentResult = {
+  return {
     ...output,
     status,
-    summary: truncateUtf8(summary, SUBAGENT_RESULT_SUMMARY_MAX_BYTES),
-    evidence: boundedStrings(output.evidence),
-    filesRead: boundedStrings(output.filesRead),
-    filesChanged: boundedStrings(output.filesChanged),
-    tests: boundedStrings(output.tests),
-    blockers: boundedStrings(output.blockers),
-    nextSteps: boundedStrings(output.nextSteps),
-    errors: boundedStrings(output.errors),
-    stopReason: output.stopReason ? truncateUtf8(output.stopReason, 128) : output.stopReason,
-    usage: boundedUsage(output.usage),
-    errorCode: errorCode ? truncateUtf8(errorCode, 128) : undefined,
+    summary,
+    errorCode,
     traceId: run.traceId,
     runId: run.runId,
+    budget: run.budget,
   };
-  const arrayKeys: Array<
-    keyof Pick<
-      SubagentResult,
-      'nextSteps' | 'blockers' | 'tests' | 'filesRead' | 'filesChanged' | 'evidence' | 'errors'
-    >
-  > = ['nextSteps', 'blockers', 'tests', 'filesRead', 'filesChanged', 'evidence', 'errors'];
-  while (utf8Length(JSON.stringify(result)) > SUBAGENT_RESULT_SUMMARY_MAX_BYTES) {
-    const key = arrayKeys.find((candidate) => result[candidate]?.length);
-    if (key) result = { ...result, [key]: result[key]!.slice(0, -1) };
-    else if (result.summary) {
-      result = {
-        ...result,
-        summary: truncateUtf8(result.summary, Math.floor(utf8Length(result.summary) * 0.75)),
-      };
-    } else break;
-  }
-  return result;
-}
-
-function boundedStrings(values: string[] | undefined): string[] | undefined {
-  if (!values?.length) return undefined;
-  return values.slice(0, 32).map((value) => truncateUtf8(value, 1024));
-}
-
-function boundedContextStrings(values: string[] | undefined): string[] | undefined {
-  if (!values?.length) return undefined;
-  return values.slice(0, 8).map((value) => truncateUtf8(value, 256));
-}
-
-function boundedUsage(
-  value: Record<string, number> | undefined,
-): Record<string, number> | undefined {
-  if (!value) return undefined;
-  const entries = Object.entries(value)
-    .filter(([, amount]) => Number.isFinite(amount))
-    .slice(0, 16)
-    .map(([key, amount]) => [truncateUtf8(key, 64), amount] as const);
-  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
 function normalizeScopes(scopes: string[]): string[] {
@@ -857,8 +795,7 @@ function normalizeScopes(scopes: string[]): string[] {
         .filter(Boolean),
     ),
   ]
-    .slice(0, 32)
-    .map((value) => truncateUtf8(value.replace(/\/$/, ''), 1024))
+    .map((value) => value.replace(/\/$/, ''))
     .sort((left, right) => left.localeCompare(right));
 }
 
@@ -928,10 +865,12 @@ function cloneRun(run: SubagentRun): SubagentRun {
   return {
     ...run,
     writeScopes: [...run.writeScopes],
+    budget: run.budget ? structuredClone(run.budget) : undefined,
     attentionRequired: run.attentionRequired ? { ...run.attentionRequired } : undefined,
     result: run.result
       ? {
           ...run.result,
+          budget: run.result.budget ? structuredClone(run.result.budget) : undefined,
           evidence: run.result.evidence ? [...run.result.evidence] : undefined,
           filesRead: run.result.filesRead ? [...run.result.filesRead] : undefined,
           filesChanged: run.result.filesChanged ? [...run.result.filesChanged] : undefined,
@@ -1404,8 +1343,17 @@ function utf8Length(value: string): number {
   return new TextEncoder().encode(value).byteLength;
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, Math.floor(value)));
+function configuredInteger(name: string, value: number, minimum: number): number {
+  if (!Number.isSafeInteger(value) || value < minimum)
+    throw new RangeError(`${name} must be an integer greater than or equal to ${minimum}.`);
+  return value;
+}
+
+function configuredRunMs(value: number): number {
+  configuredInteger('maxRunMs', value, 1);
+  // setTimeout uses a signed 32-bit millisecond delay; larger values fire almost immediately.
+  if (value > 2 ** 31 - 1) throw new RangeError('maxRunMs exceeds JavaScript timer capacity.');
+  return value;
 }
 
 class AsyncEventQueue<T> implements AsyncIterable<T> {
@@ -1419,7 +1367,6 @@ class AsyncEventQueue<T> implements AsyncIterable<T> {
     if (waiter) waiter({ value, done: false });
     else {
       this.values.push(value);
-      if (this.values.length > 512) this.values.shift();
     }
   }
 

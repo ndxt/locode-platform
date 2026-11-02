@@ -13,7 +13,7 @@ export function createToolSearchTool(options: ToolSearchOptions): RuntimeTool {
     name: 'ToolSearch',
     effects: { workspace: 'none' },
     description:
-      'Find and activate specialized tools absent from the current tool schema. Use already visible tools directly, including Skill and resource readers; do not search for them. Discovery never grants execution permission.',
+      'Find and activate specialized tools by capability query or exact names. Either input is sufficient. Use already visible tools directly, including Skill and resource readers; do not search for them. Discovery never grants execution permission.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -27,7 +27,6 @@ export function createToolSearchTool(options: ToolSearchOptions): RuntimeTool {
           description: 'Optional exact tool names. When supplied, only these names are selected.',
         },
       },
-      required: ['query'],
       additionalProperties: false,
     },
     // ToolSearch changes the next model request but has no domain event to stream.

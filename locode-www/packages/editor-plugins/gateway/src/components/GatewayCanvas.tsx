@@ -28,7 +28,7 @@ import {
   useExecutionStore,
 } from '@shenbi/editor-ui';
 import type { ContextValueSchema } from '@shenbi/schema';
-import { getContractPropEntries } from '@shenbi/schema';
+import { getContractPropEntries, pointerSegments } from '@shenbi/schema';
 import { ArrowDown, ArrowRight, Focus, LayoutDashboard, Play } from 'lucide-react';
 
 import { nodeTypes as baseNodeTypes } from '../nodes/node-registry';
@@ -168,6 +168,7 @@ export interface GatewayCanvasProps {
   readOnly?: boolean | undefined;
   documentId?: string;
   documentName?: string;
+  documentSnapshot?: import('../types').GatewayDocumentSchema | undefined;
   pluginContext?: PluginContext | undefined;
   activeCanvasTool?: CanvasToolMode | undefined;
   onActiveCanvasToolChange?: ((tool: CanvasToolMode) => void) | undefined;
@@ -296,6 +297,7 @@ export function GatewayCanvas({
   readOnly = false,
   documentId,
   documentName,
+  documentSnapshot,
   pluginContext,
   activeCanvasTool: externalActiveCanvasTool,
   onActiveCanvasToolChange,
@@ -324,6 +326,9 @@ export function GatewayCanvas({
     nodes: GatewayNode[];
     edges: GatewayEdge[];
   } | null>(null);
+  React.useEffect(() => {
+    pendingInteractionDocumentRef.current = null;
+  }, [documentId, documentSnapshot]);
   const hasInitializedViewportRef = useRef(false);
   const [flowReady, setFlowReady] = useState(false);
   const [localActiveTool, setLocalActiveTool] = useState<CanvasToolMode>('select');
@@ -998,6 +1003,26 @@ export function GatewayCanvas({
       },
       revealTarget: (target) =>
         target.kind === 'gateway-node' ? revealGatewayNode(target.id) : 'unsupported',
+      revealDiagnostic: (issue) => {
+        let nodeId = issue.target.nodeId;
+        const path = pointerSegments(issue.target.path);
+        if (!nodeId && path[0] === 'nodes' && path[1]) {
+          nodeId = nodesRef.current[Number(path[1])]?.id;
+        }
+        if (!nodeId && issue.target.edgeId) {
+          const edge = edgesRef.current.find((entry) => entry.id === issue.target.edgeId);
+          if (edge) {
+            nodeId = nodesRef.current.some((entry) => entry.id === edge.target)
+              ? edge.target
+              : edge.source;
+          }
+        }
+        if (!nodeId) return 'unsupported';
+        // Duplicate IDs need the host's JSON-path editor rather than selecting the first match.
+        if (nodesRef.current.filter((entry) => entry.id === nodeId).length !== 1)
+          return 'unsupported';
+        return revealGatewayNode(nodeId);
+      },
       getScale: () => zoomRef.current,
       isSpacePanActive: () => isSpacePressedRef.current,
       isCanvasPanning: () => isViewportPanningRef.current,

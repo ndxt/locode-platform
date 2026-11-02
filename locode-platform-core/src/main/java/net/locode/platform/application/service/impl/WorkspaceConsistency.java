@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.utils.WorkspaceFilePaths;
+import net.locode.platform.application.utils.WorkspaceDocTypes;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.*;
@@ -15,19 +16,12 @@ final class WorkspaceConsistency {
     private WorkspaceConsistency() { }
 
     static String family(String type) {
-        if (Set.of("page", "mobile", "react-page").contains(StringUtils.defaultString(type))) return "page";
-        if (Set.of("md", "db", "ontology", "document").contains(StringUtils.defaultString(type))) return "document";
-        return Set.of("api", "flow").contains(StringUtils.defaultString(type)) ? type : "unknown";
+        return WorkspaceDocTypes.isKnown(type) ? WorkspaceDocTypes.family(type) : "unknown";
     }
 
     static String type(JSONObject artifact) {
         if (!"document".equals(artifact.getString("family"))) return artifact.getString("family");
-        return switch (StringUtils.defaultString(artifact.getString("docType"))) {
-            case "plan", "requirement" -> "md";
-            case "tableDesign" -> "db";
-            case "ontology" -> "ontology";
-            default -> "document";
-        };
+        return artifact.getString("docType");
     }
 
     static JSONArray array(JSONObject value, String key) {
@@ -55,7 +49,7 @@ final class WorkspaceConsistency {
             allIds.add(node.getString("id"));
             nodeCounts.merge(node.getString("id"), 1, Integer::sum);
             if ("directory".equals(node.getString("type"))) directories.put(node.getString("id"), node);
-            occupied.add(location(node.getString("parentId"), node.getString("name"), node.getString("fileType")));
+            occupied.add(location(node.getString("parentId"), node.getString("name"), node.getString("docType")));
         }
         for (Object value : tombstones) {
             String id = ((JSONObject) value).getString("id");
@@ -65,11 +59,11 @@ final class WorkspaceConsistency {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, WorkspaceReconciliation.message("parent"));
         for (JSONArray source : List.of(nodes, tombstones)) for (Object value : source) {
             JSONObject node = (JSONObject) value;
-            if (!"file".equals(node.getString("type")) && StringUtils.isBlank(node.getString("fileType"))) continue;
+            if (!"file".equals(node.getString("type")) && StringUtils.isBlank(node.getString("docType"))) continue;
             // Internal documents do not belong in the user resource inventory.
             if (Set.of("workspace", "applicationMap").contains(StringUtils.defaultString(node.getString("docType")))) continue;
             String remote = StringUtils.defaultIfBlank(node.getString("remoteId"), node.getString("id"));
-            references.computeIfAbsent(family(node.getString("fileType")) + ":" + remote, key -> new ArrayList<>()).add(node);
+            references.computeIfAbsent(family(node.getString("docType")) + ":" + remote, key -> new ArrayList<>()).add(node);
         }
         for (Object value : inventory) {
             JSONObject row = (JSONObject) value;
@@ -87,26 +81,25 @@ final class WorkspaceConsistency {
             JSONObject ref = refs.isEmpty() ? null : refs.get(0);
             JSONObject row = rows.isEmpty() ? null : rows.get(0);
             String remoteId = row != null ? row.getString("remoteId") : StringUtils.defaultIfBlank(ref.getString("remoteId"), ref.getString("id"));
-            String fileType = row == null ? ref.getString("fileType") : type(row);
+            String docType = row == null ? ref.getString("docType") : type(row);
             String nodeId = ref == null ? remoteId : ref.getString("id");
             String reason = null, action = "none";
             boolean active = ref != null && activeIds.contains(nodeId);
-            if (refs.size() > 1 || rows.size() > 1 || nodeCounts.getOrDefault(nodeId, 0) > 1 || remoteCounts.getOrDefault(remoteId, 0) > 1 || StringUtils.isBlank(remoteId) || "unknown".equals(family(fileType))) reason = "identity";
+            if (refs.size() > 1 || rows.size() > 1 || nodeCounts.getOrDefault(nodeId, 0) > 1 || remoteCounts.getOrDefault(remoteId, 0) > 1 || StringUtils.isBlank(remoteId) || "unknown".equals(family(docType))) reason = "identity";
             else if (row == null) {
                 // Without an explicit mapping absence cannot prove that the node is a phantom.
                 if (StringUtils.isBlank(ref.getString("remoteId"))) reason = "identity";
                 else action = "remove-stale";
-            } else if (ref != null && (!Objects.equals(family(fileType), family(ref.getString("fileType")))
-                || (!"page".equals(family(fileType)) && !fileType.equals(ref.getString("fileType")))
-                || (StringUtils.isNotBlank(ref.getString("docType")) && !Objects.equals(ref.getString("docType"), row.getString("docType"))))) reason = "identity";
+            } else if (ref != null && (!Objects.equals(family(docType), family(ref.getString("docType")))
+                || (!"page".equals(family(docType)) && !docType.equals(ref.getString("docType"))))) reason = "identity";
             else if (deleted(row)) action = ref != null && !active
                 && StringUtils.isNotBlank(ref.getString("name")) && StringUtils.isNotBlank(ref.getString("deletedAt"))
                 && "file".equals(ref.getString("type")) ? "none" : "recycle";
             else if (row.getBooleanValue("publishedOnly")) reason = "draft";
             else action = ref == null ? "register" : active ? "none" : "activate";
-            if (ref != null && "page".equals(family(fileType))) fileType = ref.getString("fileType");
-            if (row != null && ref == null && "page".equals(fileType) && !row.getBooleanValue("publishedOnly")) {
-                try { fileType = WorkspaceReconciliation.pageType(pageSource.apply(remoteId)); }
+            if (ref != null && "page".equals(family(docType))) docType = ref.getString("docType");
+            if (row != null && ref == null && "page".equals(docType) && !row.getBooleanValue("publishedOnly")) {
+                try { docType = WorkspaceReconciliation.pageType(pageSource.apply(remoteId)); }
                 catch (RuntimeException error) { reason = "content"; }
             }
             if (ref == null && allIds.contains(nodeId)) reason = "identity";
@@ -114,25 +107,24 @@ final class WorkspaceConsistency {
             if (targetParent != null && !directories.containsKey(targetParent)) targetParent = null;
             String name = ref == null || StringUtils.isBlank(ref.getString("name"))
                 ? StringUtils.defaultIfBlank(row == null ? null : row.getString("name"), remoteId) : ref.getString("name");
-            String proposed = ref == null || StringUtils.isBlank(ref.getString("name")) ? WorkspaceReconciliation.safeName(name, fileType) : name;
+            String proposed = ref == null || StringUtils.isBlank(ref.getString("name")) ? WorkspaceReconciliation.safeName(name, docType) : name;
             if (reason == null && Set.of("register", "activate").contains(action)) {
                 String base = proposed;
                 int index = 2;
-                while (occupied.contains(location(targetParent, proposed, fileType)) || (targetParent == null && WorkspaceFilePaths.isReservedRoot(proposed + WorkspaceFilePaths.extension(fileType)))) proposed = base + " (" + index++ + ")";
-                occupied.add(location(targetParent, proposed, fileType));
+                while (occupied.contains(location(targetParent, proposed, docType)) || (targetParent == null && WorkspaceFilePaths.isReservedRoot(proposed + WorkspaceFilePaths.extension(docType)))) proposed = base + " (" + index++ + ")";
+                occupied.add(location(targetParent, proposed, docType));
             }
             String status = reason != null ? "blocked" : "none".equals(action) ? "registered" : "missing";
             JSONObject item = JSONObject.of("identity", WorkspaceReconciliation.digest(List.of(applicationId, key)),
-                "fileType", fileType, "remoteId", remoteId, "nodeId", nodeId, "name", name, "proposedName", proposed,
+                "docType", docType, "remoteId", remoteId, "nodeId", nodeId, "name", name, "proposedName", proposed,
                 "parentId", targetParent, "status", status, "action", action, "recycled", row != null && deleted(row));
-            if (row != null && row.containsKey("docType")) item.put("docType", row.get("docType"));
             if (row != null && row.containsKey("apiTaskType")) item.put("apiTaskType", row.get("apiTaskType"));
             if (reason != null || !"none".equals(action)) {
                 String code = reason != null ? reason : action;
                 item.put("reasonCode", code);
                 item.put("reason", WorkspaceReconciliation.message(code));
             }
-            item.put("fingerprint", WorkspaceReconciliation.digest(JSONObject.of("artifact", row, "references", refs, "action", action, "fileType", fileType, "parentId", targetParent, "name", proposed)));
+            item.put("fingerprint", WorkspaceReconciliation.digest(JSONObject.of("artifact", row, "references", refs, "action", action, "docType", docType, "parentId", targetParent, "name", proposed)));
             items.add(item);
             String category = reason != null ? "blocked" : action;
             counts.put(category, counts.getIntValue(category) + 1);
@@ -157,8 +149,7 @@ final class WorkspaceConsistency {
         tombstones.removeIf(value -> nodeId.equals(((JSONObject) value).getString("id")));
         if (!"remove-stale".equals(action)) {
             if (node == null) node = JSONObject.of("id", nodeId, "createdAt", now);
-            node.putAll(JSONObject.of("type", "file", "fileType", item.get("fileType"), "remoteId", item.get("remoteId"), "name", item.get("proposedName"), "parentId", item.get("parentId"), "updatedAt", now));
-            if (item.containsKey("docType")) node.put("docType", item.get("docType"));
+            node.putAll(JSONObject.of("type", "file", "docType", item.get("docType"), "remoteId", item.get("remoteId"), "name", item.get("proposedName"), "parentId", item.get("parentId"), "updatedAt", now));
             if (item.containsKey("apiTaskType")) node.put("apiTaskType", item.get("apiTaskType"));
             if ("recycle".equals(action)) {
                 node.put("deletedAt", new Date(now).toInstant().toString());

@@ -18,6 +18,7 @@ import { TooltipButton } from '@shenbi/editor-ui';
 import { CloudUpload, ExternalLink, Eye, Loader2, RefreshCw, Save, Search } from 'lucide-react';
 import './resource-publication.css';
 import { useEffect, useState } from 'react';
+import type { FSTreeNode } from '@shenbi/editor-core';
 import {
   hasUnsyncedResourceContent,
   needsResourcePublication,
@@ -41,6 +42,44 @@ export const publicationLabels: Record<ResourcePublicationState, string> = {
     return previewText('unknownStatus');
   },
 };
+
+export function ResourcePublicationFolderBadge({
+  node,
+  targets,
+}: {
+  node: FSTreeNode;
+  targets: ResourcePublicationTarget[];
+}) {
+  usePreviewLocale();
+  const fileIds = new Set<string>();
+  const collect = (current: FSTreeNode) => {
+    if (current.type === 'file') fileIds.add(current.id);
+    else current.children?.forEach(collect);
+  };
+  collect(node);
+  const states = new Set(
+    targets
+      .filter((target) => target.fileId && fileIds.has(target.fileId))
+      .map((target) => target.status?.status ?? 'unknown'),
+  );
+  return (
+    <span className="inline-flex items-center gap-1">
+      {(['unpublished', 'modified', 'unknown'] as const).map((state) =>
+        states.has(state) ? (
+          <span
+            key={state}
+            title={`含有${publicationLabels[state]}`}
+            aria-label={`含有${publicationLabels[state]}`}
+            className="inline-block h-[8px] w-[8px] shrink-0 rounded-full"
+            style={{
+              backgroundColor: state === 'modified' ? '#d97706' : 'var(--color-text-secondary)',
+            }}
+          />
+        ) : null,
+      )}
+    </span>
+  );
+}
 const publicationStateOrder: Record<ResourcePublicationState, number> = {
   unpublished: 0,
   modified: 1,
@@ -209,7 +248,7 @@ export function ResourcePublicationToolbar({
       >
         <Save size={15} aria-hidden="true" />
       </TooltipButton>
-      {target?.fileType !== 'api' ? (
+      {target?.docType !== 'api' ? (
         <>
           <TooltipButton
             label={previewText('previewDraft')}
@@ -349,6 +388,7 @@ export function ResourcePublicationPanel({
   const [edited, setEdited] = useState(false);
   const [kind, setKind] = useState('all');
   const [query, setQuery] = useState('');
+  const [showProgress, setShowProgress] = useState(false);
   const [detail, setDetail] = useState<{
     name: string;
     message?: string | undefined;
@@ -381,11 +421,27 @@ export function ResourcePublicationPanel({
   const finished = completed.filter((result) =>
     ['success', 'skipped', 'failed'].includes(result.phase),
   ).length;
+  const total = completed.length;
+  useEffect(() => {
+    if (!open || total === 0 || (!busy && finished < total)) {
+      setShowProgress(false);
+      return;
+    }
+    if (busy) {
+      // Other resource operations also set busy; don't replay an old completed batch.
+      if (finished < total) setShowProgress(true);
+      return;
+    }
+    if (!showProgress) return;
+    // Keep the final render mounted long enough for Progress to animate to 100%.
+    const timeout = window.setTimeout(() => setShowProgress(false), 2000);
+    return () => window.clearTimeout(timeout);
+  }, [open, busy, finished, total, showProgress]);
   const visible = targets
     .filter(
       (target) =>
         (kind === 'all' ||
-          (kind === 'api' ? target.fileType === 'api' : target.fileType !== 'api')) &&
+          (kind === 'api' ? target.docType === 'api' : target.docType !== 'api')) &&
         target.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
     )
     .sort(
@@ -413,7 +469,7 @@ export function ResourcePublicationPanel({
           ? previewText('directoryNeedsRecovery')
           : previewText('needsRecovery')
         : target.pendingChange === 'metadata' &&
-          !['clean', 'metadata-only'].includes(target.syncStatus ?? '')
+            !['clean', 'metadata-only'].includes(target.syncStatus ?? '')
           ? target.syncStatus === 'conflict'
             ? previewText('directorySynchronizationConflict')
             : target.syncStatus === 'error'
@@ -461,13 +517,13 @@ export function ResourcePublicationPanel({
               />
             </span>
             <div className="publication-footer-progress">
-              {busy && completed.length > 0 ? (
+              {showProgress && total > 0 ? (
                 <Progress
-                  percent={Math.round((finished / completed.length) * 100)}
-                  status="active"
+                  percent={Math.round((finished / total) * 100)}
+                  status={busy ? 'active' : 'normal'}
                   aria-label={previewText('publicationProgress', {
                     done: finished,
-                    total: completed.length,
+                    total,
                   })}
                 />
               ) : null}
@@ -594,9 +650,9 @@ export function ResourcePublicationPanel({
                 </span>
                 {busy
                   ? previewText('publicationWorkingProgress', {
-                    done: finished,
-                    total: completed.length,
-                  })
+                      done: finished,
+                      total: completed.length,
+                    })
                   : ''}
               </>
             ) : null}
@@ -693,7 +749,7 @@ export function ResourcePublicationPanel({
               },
               width: 80,
               render: (_, target) => (
-                <span className="publication-muted">{typeLabels[target.fileType]}</span>
+                <span className="publication-muted">{typeLabels[target.docType]}</span>
               ),
             },
             {
@@ -749,8 +805,8 @@ export function ResourcePublicationPanel({
                 <span className="publication-time">
                   {target.status?.publishTime
                     ? new Date(target.status.publishTime).toLocaleString(i18n.language, {
-                      hour12: false,
-                    })
+                        hour12: false,
+                      })
                     : '—'}
                 </span>
               ),

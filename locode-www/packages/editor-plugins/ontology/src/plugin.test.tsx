@@ -2,9 +2,51 @@ import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
+import { RendererDocumentProvider } from '../../../editor-core/src/renderer-document-provider';
 import { createOntologyStudioPlugin } from './plugin';
+import { OntologySessionStore } from './session-store';
 
 describe('ontology studio plugin', () => {
+  it('adopts the chosen conflict content and saves the next edit through the shared document bridge', async () => {
+    const store = new OntologySessionStore();
+    store.acquire('model').update({ view: 'json' });
+    const plugin = createOntologyStudioPlugin(store);
+    const provider = new RendererDocumentProvider({ fileId: 'model', docType: 'ontology' });
+    const original = {
+      $schema: 'locode.business-ontology/v1',
+      ontologyId: 'model',
+      displayName: 'Original',
+      objects: [],
+      custom: { untouched: true },
+    };
+    const renderEditor = (content: object, isDirty = false) =>
+      plugin.contributes!.canvasRenderers![0]!.render({
+        file: { id: 'model', isDirty },
+        content,
+        surface: {},
+        document: provider,
+      } as unknown as CanvasRendererRenderContext);
+    const view = render(renderEditor(original));
+    const local = { ...original, displayName: 'Local draft' };
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: JSON.stringify(local) } });
+    expect(provider.getDocument()).toEqual(local);
+    view.rerender(renderEditor(local, true));
+
+    const selected = { ...original, displayName: 'Chosen server' };
+    view.rerender(renderEditor(selected));
+    expect(provider.getWorkingDocument()).toEqual(selected);
+    await act(async () => provider.save());
+    expect(provider.getDocument()).toEqual(selected);
+    act(() => provider.undo());
+    expect(provider.getWorkingDocument()).toEqual(selected);
+
+    const next = { ...selected, displayName: 'Next edit' };
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: JSON.stringify(next) } });
+    await act(async () => provider.save());
+    expect(provider.getDocument()).toEqual(next);
+    expect(provider.getWorkingDocument()).toEqual(next);
+  });
+
   it('checks the raw current document without a remote refresh or extra read', async () => {
     const execute = vi.fn(async () => ({ refreshed: true }));
     const content = {
@@ -101,12 +143,12 @@ describe('ontology studio plugin', () => {
     expect(plugin.contributes?.activityBarItems ?? []).toEqual([]);
     expect(plugin.contributes?.primaryPanels ?? []).toEqual([]);
     expect(plugin.contributes?.workbenchViews ?? []).toEqual([]);
-    expect(plugin.contributes?.canvasRenderers?.[0]?.fileTypes).toEqual(['ontology']);
+    expect(plugin.contributes?.canvasRenderers?.[0]?.docTypes).toEqual(['ontology']);
     expect(plugin.contributes?.bottomPanelTabs?.map((tab) => tab.label)).toEqual([
       '设计',
       '校验与发布',
     ]);
     expect(plugin.contributes?.bottomPanelTabs?.[1]?.statusText).toBeUndefined();
-    expect(plugin.contributes?.diagnosticProviders?.[0]?.fileTypes).toEqual(['ontology']);
+    expect(plugin.contributes?.diagnosticProviders?.[0]?.docTypes).toEqual(['ontology']);
   });
 });

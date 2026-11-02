@@ -12,6 +12,14 @@ export default defineConfig({
       '@shenbi/editor-plugin-logic-flow': path.resolve(__dirname, '../logic-flow/src/index.ts'),
       '@shenbi/editor-plugin-page-canvas': path.resolve(__dirname, '../page-canvas/src/index.ts'),
       '@shenbi/editor-plugin-setter': path.resolve(__dirname, '../setter/src/index.ts'),
+      '@shenbi/editor-ui/validation': path.resolve(
+        __dirname,
+        '../../editor-ui/src/diagnostics/validation-message.ts',
+      ),
+      '@shenbi/editor-ui/workbench-navigation': path.resolve(
+        __dirname,
+        '../../editor-ui/src/ui/WorkbenchNavigation.tsx',
+      ),
       '@shenbi/editor-ui': path.resolve(__dirname, '../../editor-ui/src/index.ts'),
       '@shenbi/i18n/core': path.resolve(__dirname, '../../i18n/src/core.ts'),
       '@shenbi/i18n': path.resolve(__dirname, '../../i18n/src/index.ts'),

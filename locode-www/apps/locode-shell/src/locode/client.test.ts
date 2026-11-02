@@ -103,8 +103,10 @@ describe('LocodeApiClient', () => {
         new Response(
           JSON.stringify({
             code: 611,
-            message: '内部文件模块已停用，请选择业务模块',
-            data: { object: { nodeId: 'blocked-api', fileType: 'api', moduleId: 'app_files' } },
+            message: '模块不存在，请选择有效业务模块',
+            data: {
+              object: { nodeId: 'blocked-api', docType: 'api', moduleId: 'business-module' },
+            },
           }),
           { status: 200 },
         ),
@@ -122,7 +124,7 @@ describe('LocodeApiClient', () => {
     expect(getLocodeSyncErrorKind(failure)).toBe('permanent');
     expect(getLocodeErrorDetails(failure)).toMatchObject({
       nodeId: 'blocked-api',
-      moduleId: 'app_files',
+      moduleId: 'business-module',
     });
   });
 

@@ -17,7 +17,7 @@ describe('platform UI with real bilingual resources', () => {
     render(
       <Console
         selectedTab="problems"
-        activeFile={{ fileId: 'empty-problems-page', fileType: 'page' }}
+        activeFile={{ fileId: 'empty-problems-page', docType: 'page' }}
       />,
     );
     const panel = screen.getByTestId('host-bottom-panel');

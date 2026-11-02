@@ -40,6 +40,7 @@
     "access": "public"
   },
   "scripts": {
+    "validation:generate": "node --input-type=module -e \"import {documentValidationContract} from './scripts/document-validation-contract.mjs'; await documentValidationContract({check:false})\"",
     "ontology:generate": "node --input-type=module -e \"import {ontologyValidationContract} from './scripts/ontology-validation-contract.mjs'; await ontologyValidationContract({check:false})\"",
     "layout:generate": "node --input-type=module -e \"import {workflowLayoutContract} from './scripts/workflow-layout-contract.mjs'; await workflowLayoutContract({check:false})\"",
     "build": "node scripts/prepare-package.mjs",

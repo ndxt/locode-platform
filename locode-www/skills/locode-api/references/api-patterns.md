@@ -128,9 +128,9 @@ express.
   `isAppendRequestParams: true` and omit duplicate same-name `queryParams`; this lets URL params
   feed the SQL binding map directly. Use explicit `queryParams` with `isAppendRequestParams: false`
   when params need renaming, defaults, derived expressions, or POST/PUT body extraction.
-- For paged SQL list APIs, set `isPaging: true`, `isReturnPageInfo: true`, and include
-  `pageNo/pageSize` in `queryParams` because current backend reads paging from the final SQL
-  parameter map.
+- For paged SQL list APIs, set `isPaging: true`, `isReturnPageInfo: true`, and use one paging
+  source: top-level `pageNo/pageSize` or `queryParams`. See [SQL query base](recipes/sql-query-base.md)
+  for precedence and defaults; do not configure both merely to satisfy a checklist.
 - Default SQL query output is an array. Branch conditions should use `node_sql.size > 0`,
   `${node_sql[0].fieldName}`, or `node_sql.objList.size > 0` for page-info results; direct
   `node_sql.fieldName` is valid only when `firstRowAsObject: true`.

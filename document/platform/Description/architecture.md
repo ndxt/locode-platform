@@ -80,9 +80,9 @@ topUnit是共享平台服务中的逻辑租户键；是否一租户一物理数�
 | operations | 配置、构建、启动、部署、日志/监控与故障恢复 | [运维](../../operations/README.md) |
 | guides/product | 任务指南、当前能力介绍与展示材料；不作为底层格式真源 | [指南](../../guides/README.md)、[产品](../../product/README.md) |
 
-DDE运行链路为动态路由/调试/定时 → RunOptApiImpl → BizOptFlowImpl → 注册算子 → 数据源/领域服务 → DataOptResult/日志。算子清单、Gateway合同、fixture与AI描述四源门禁在schema/contracts/gateway维护，文档不另维护数量全集。
+DDE运行链路为动态路由/调试/定时 → RunOptApiImpl → BizOptFlowImpl → 注册算子 → 数据源/领域服务 → DataOptResult/日志。后端注册、Gateway合同与可执行fixture三源门禁在schema/contracts/gateway维护；AI引用从合同生成，文档不另维护数量全集。
 
-JobRun使用PENDING/RUNNING/终态及CAS/dedupeKey，支持依赖barrier、backfill、断点重试与协作取消；普通DDE jobControl不提供pause/resume。基础数据迁移有自己隔离的任务控制机制。治理事实由被研发项目库承载，平台不内置完整业务中台。
+JobRun使用PENDING/RUNNING/终态及CAS/dedupeKey，支持依赖barrier、backfill、断点重试与协作取消；DDE jobControl不提供pause/resume。治理事实由被研发项目库承载，平台不内置完整业务中台。
 
 ## 6. AI的四条相关链路
 

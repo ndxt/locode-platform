@@ -29,10 +29,11 @@ export function createListMcpResourcesTool(): RuntimeTool {
             'All whitespace-separated keywords must match URI, name or description, ignoring case.',
         },
         offset: { type: 'integer', minimum: 0, default: 0 },
-        limit: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
+        limit: { type: 'integer', minimum: 1, default: 25 },
       },
       additionalProperties: false,
     },
+    // eslint-disable-next-line require-yield -- RuntimeTool returns one final result through its generator contract.
     async *execute(input, context) {
       const adapter = context.services.mcp;
       if (!adapter) return toolError('MCP adapter is not configured.');

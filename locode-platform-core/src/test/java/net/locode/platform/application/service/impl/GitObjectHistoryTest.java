@@ -41,7 +41,7 @@ class GitObjectHistoryTest {
         app.setTopUnit(archive.manifest().getString("sourceTopUnit"));
         app.setProjectIdentity(archive.manifest().getString("sourceProjectIdentity"));
         app.setGitConfig(GitConfigValidator.defaults(app.getProjectIdentity()));
-        branch = app.getGitConfig().getString("developmentBranch");
+        branch = GitConfigValidator.DEVELOPMENT_BRANCH;
         ApplicationProperties properties = new ApplicationProperties();
         ApplicationProperties.AppConfig config = new ApplicationProperties.AppConfig();
         config.setRepoDir(temporary.resolve("repos").toString()); properties.setApp(config);
@@ -208,9 +208,9 @@ class GitObjectHistoryTest {
     void objectHistoryShowsTheFirstManagedVersionAboveAnUnmanagedAncestor() throws Exception {
         String earlier = commit("earlier managed history");
         Path repository = Path.of(manager.buildLocalRepoPath(app));
-        String boundary = GitVersionPackageTest.seedRepositoryCommit(repository, branch, earlier,
+        String boundary = GitVersionPackageTest.seedRepositoryCommit(app, repository, branch, earlier,
                 Map.of("README.md", "ordinary repository".getBytes(StandardCharsets.UTF_8)));
-        head = GitVersionPackageTest.seedRepositoryCommit(repository, branch, boundary, ProjectArchiveIO.treeFiles(archive));
+        head = GitVersionPackageTest.seedRepositoryCommit(app, repository, branch, boundary, ProjectArchiveIO.treeFiles(archive));
         String first = head;
         change(PAGE_PATH, "pageName", "changed after boundary"); String latest = commit("page change");
         JSONArray history = manager.getObjectHistory(app, branch, "page", "page-main", 100).getJSONArray("commits");
@@ -225,13 +225,13 @@ class GitObjectHistoryTest {
     @Test
     void objectHistoryRejectsMissingManifestAtHeadAndCorruptManifestAtAnAncestor() throws Exception {
         Path repository = Path.of(manager.buildLocalRepoPath(app));
-        String unmanaged = GitVersionPackageTest.seedRepositoryCommit(repository, branch, null,
+        String unmanaged = GitVersionPackageTest.seedRepositoryCommit(app, repository, branch, null,
                 Map.of("README.md", "ordinary repository".getBytes(StandardCharsets.UTF_8)));
         Assertions.assertThrows(ObjectException.class, () -> manager.getObjectHistory(app, branch, "page", "page-main", 100));
         Map<String, byte[]> corruptFiles = new LinkedHashMap<>(ProjectArchiveIO.treeFiles(archive));
         corruptFiles.put(ProjectArchiveIO.MANIFEST_PATH, "{}".getBytes(StandardCharsets.UTF_8));
-        String corrupt = GitVersionPackageTest.seedRepositoryCommit(repository, branch, unmanaged, corruptFiles);
-        GitVersionPackageTest.seedRepositoryCommit(repository, branch, corrupt, ProjectArchiveIO.treeFiles(archive));
+        String corrupt = GitVersionPackageTest.seedRepositoryCommit(app, repository, branch, unmanaged, corruptFiles);
+        GitVersionPackageTest.seedRepositoryCommit(app, repository, branch, corrupt, ProjectArchiveIO.treeFiles(archive));
         Assertions.assertThrows(ObjectException.class, () -> manager.getObjectHistory(app, branch, "page", "page-main", 100));
     }
 

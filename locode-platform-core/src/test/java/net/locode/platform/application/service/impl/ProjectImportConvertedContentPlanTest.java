@@ -40,23 +40,14 @@ import java.util.*;
 /** Actual snapshot, reference conversion and native portable digests; database ownership is covered by the H2 binding tests. */
 class ProjectImportConvertedContentPlanTest {
     @Test
-    void unchangedSourceAndTargetReceiptsStillRequireOneTypedConfirmationForChangedConvertedContent() throws ClassNotFoundException {
+    void unchangedTargetBaselineAllowsConvertedReferenceUpdatesWithoutManualConfirmation() throws ClassNotFoundException {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             for (String kind : List.of("module", "page", "api", "flow")) {
                 Fixture fixture = fixture(kind);
                 TypedKey key = source(kind); ResolvedMapping prior = fixture.prior().get(key);
                 Assertions.assertFalse(prior.targetChanged());
                 Assertions.assertEquals(prior.mapping().getLastImportedTargetDigest(), prior.currentTargetDigest());
-                JSONObject rejected = fixture.manager().plan("B", command(), fixture.user());
-                Assertions.assertFalse(rejected.getBooleanValue("canExecute"), rejected.toJSONString());
-                JSONArray diagnostics = rejected.getJSONArray("diagnostics");
-                List<JSONObject> errors = diagnostics.stream().map(value -> (JSONObject) value).filter(value -> "ERROR".equals(value.getString("severity"))).toList();
-                Assertions.assertEquals(1, errors.size(), diagnostics.toJSONString());
-                Assertions.assertEquals("update_confirmation_required", errors.get(0).getString("code"));
-                Assertions.assertThrows(ObjectException.class, () -> fixture.manager().getFrozenPlan("B", rejected.getString("planId"), rejected.getString("fingerprint"), fixture.user()));
-                JSONObject confirmed = command();
-                confirmed.put("confirmedUpdateKeys", JSONArray.of(JSONObject.of("kind", kind, "portableKey", key.portableKey())));
-                JSONObject view = fixture.manager().plan("B", confirmed, fixture.user());
+                JSONObject view = fixture.manager().plan("B", command(), fixture.user());
                 Assertions.assertTrue(view.getBooleanValue("canExecute"), view.toJSONString());
                 FrozenPlan frozen = fixture.manager().getFrozenPlan("B", view.getString("planId"), view.getString("fingerprint"), fixture.user());
                 Assertions.assertEquals(1, frozen.actions().stream().filter(action -> action.decision() == Decision.UPDATE).count());
@@ -104,7 +95,7 @@ class ProjectImportConvertedContentPlanTest {
     }
 
     @Test
-    void publishedOnlyTargetsRequireConfirmedDraftCreationWhileKeepingTheWholeDefinitionCas() throws ClassNotFoundException {
+    void unchangedPublishedOnlyTargetsAllowDraftCreationWhileKeepingTheWholeDefinitionCas() throws ClassNotFoundException {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             for (String kind : List.of("page", "api", "flow")) {
                 Fixture fixture = fixture(null); TypedKey key = source(kind); var original = fixture.nativeTargets().get(target(key));
@@ -113,15 +104,58 @@ class ProjectImportConvertedContentPlanTest {
                 fixture.nativeTargets().put(target(key), nativeTarget(target(key), formal, digest));
                 fixture.actualDigests().put(key, digest); ResolvedMapping old = fixture.prior().get(key);
                 old.mapping().setLastImportedTargetDigest(digest);
-                fixture.prior().put(key, new ResolvedMapping(old.sourceKey(), old.mapping(), digest, false));
-                JSONObject rejected = fixture.manager().plan("B", command(), fixture.user());
-                Assertions.assertFalse(rejected.getBooleanValue("canExecute"), rejected.toJSONString());
-                JSONObject confirmed = command(); confirmed.put("confirmedUpdateKeys", JSONArray.of(JSONObject.of("kind", kind, "portableKey", key.portableKey())));
-                JSONObject view = fixture.manager().plan("B", confirmed, fixture.user()); Assertions.assertTrue(view.getBooleanValue("canExecute"), view.toJSONString());
+                fixture.prior().put(key, new ResolvedMapping(old.sourceKey(), old.mapping(), digest, false, old.targetState()));
+                JSONObject view = fixture.manager().plan("B", command(), fixture.user()); Assertions.assertTrue(view.getBooleanValue("canExecute"), view.toJSONString());
                 FrozenPlan frozen = fixture.manager().getFrozenPlan("B", view.getString("planId"), view.getString("fingerprint"), fixture.user());
                 Assertions.assertEquals(1, frozen.actions().stream().filter(value -> value.decision() == Decision.UPDATE).count());
                 Assertions.assertEquals(digest, frozen.bindings().get(key).expectedTargetDigest());
                 Assertions.assertEquals(formal, fixture.nativeTargets().get(target(key)).definitions());
+                assertReadOnly(fixture);
+            }
+        }
+    }
+
+    @Test
+    void sourceOnlyUpdatesAreAuthorizedWithoutConfirmationsWhileKeepingThePreviousMappingCas() throws ClassNotFoundException {
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            for (String kind : List.of("module", "page", "api", "flow", "document")) {
+                Fixture fixture = fixture(null); TypedKey key = source(kind); ResolvedMapping prior = fixture.prior().get(key);
+                prior.mapping().setLastSourceDigest("b".repeat(64));
+                JSONObject view = fixture.manager().plan("B", command(), fixture.user());
+                Assertions.assertTrue(view.getBooleanValue("canExecute"), view.toJSONString());
+                FrozenPlan frozen = fixture.manager().getFrozenPlan("B", view.getString("planId"), view.getString("fingerprint"), fixture.user());
+                var action = frozen.actions().stream().filter(value -> value.sourceKey().equals(key)).findFirst().orElseThrow();
+                Assertions.assertEquals(Decision.UPDATE, action.decision()); Assertions.assertTrue(action.confirmedUpdate());
+                Assertions.assertEquals(ExpectedMapping.of(prior.mapping()), action.expectedMapping());
+                Assertions.assertEquals(prior.currentTargetDigest(), frozen.bindings().get(key).expectedTargetDigest());
+                assertReadOnly(fixture);
+            }
+        }
+    }
+
+    @Test
+    void targetDriftRequiresExplicitConfirmationEvenWithSourceChangesOrAnAlreadyMatchingDraft() throws ClassNotFoundException {
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            for (boolean sourceChanged : List.of(false, true)) for (boolean convertedChanged : List.of(false, true)) {
+                Fixture fixture = fixture(convertedChanged ? "api" : null); TypedKey key = source("api"); ResolvedMapping prior = fixture.prior().get(key);
+                prior.mapping().setLastImportedTargetDigest("b".repeat(64));
+                if (sourceChanged) prior.mapping().setLastSourceDigest("c".repeat(64));
+                fixture.prior().put(key, new ResolvedMapping(prior.sourceKey(), prior.mapping(), prior.currentTargetDigest(), true, prior.targetState()));
+                JSONObject rejected = fixture.manager().plan("B", command(), fixture.user());
+                Assertions.assertFalse(rejected.getBooleanValue("canExecute"), rejected.toJSONString());
+                List<JSONObject> errors = rejected.getJSONArray("diagnostics").stream().map(value -> (JSONObject) value).filter(value -> "ERROR".equals(value.getString("severity"))).toList();
+                Assertions.assertEquals(1, errors.size(), rejected.toJSONString());
+                Assertions.assertEquals("update_confirmation_required", errors.get(0).getString("code"));
+                Assertions.assertEquals("TARGET_CHANGED", errors.get(0).getString("reason"));
+                Assertions.assertThrows(ObjectException.class, () -> fixture.manager().getFrozenPlan("B", rejected.getString("planId"), rejected.getString("fingerprint"), fixture.user()));
+                JSONObject confirmed = command(); confirmed.put("confirmedUpdateKeys", JSONArray.of(JSONObject.of("kind", "api", "portableKey", key.portableKey())));
+                JSONObject view = fixture.manager().plan("B", confirmed, fixture.user());
+                Assertions.assertTrue(view.getBooleanValue("canExecute"), view.toJSONString());
+                FrozenPlan frozen = fixture.manager().getFrozenPlan("B", view.getString("planId"), view.getString("fingerprint"), fixture.user());
+                var action = frozen.actions().stream().filter(value -> value.sourceKey().equals(key)).findFirst().orElseThrow();
+                Assertions.assertEquals(Decision.UPDATE, action.decision()); Assertions.assertTrue(action.confirmedUpdate());
+                Assertions.assertEquals(ExpectedMapping.of(prior.mapping()), action.expectedMapping());
+                Assertions.assertEquals(prior.currentTargetDigest(), frozen.bindings().get(key).expectedTargetDigest());
                 assertReadOnly(fixture);
             }
         }
@@ -150,7 +184,7 @@ class ProjectImportConvertedContentPlanTest {
                 Assertions.assertEquals(Decision.REUSE, action.decision()); Assertions.assertEquals(ApplicationImportMapping.MODE_BOUND, action.mappingMode());
             }
             TypedKey table = source("table"); ResolvedMapping prior = fixture.prior().get(table);
-            fixture.prior().put(table, new ResolvedMapping(prior.sourceKey(), prior.mapping(), prior.currentTargetDigest(), true));
+            fixture.prior().put(table, new ResolvedMapping(prior.sourceKey(), prior.mapping(), prior.currentTargetDigest(), true, prior.targetState()));
             JSONObject drift = fixture.manager().plan("B", command(), fixture.user());
             Assertions.assertFalse(drift.getBooleanValue("canExecute"));
             Assertions.assertTrue(drift.getJSONArray("diagnostics").stream().anyMatch(value -> "binding_target_changed".equals(((JSONObject) value).getString("code"))));
@@ -184,10 +218,10 @@ class ProjectImportConvertedContentPlanTest {
         List<TypedKey> selected = archive.manifest().getJSONArray("objects").stream().map(value -> {
             JSONObject object = (JSONObject) value; return TypedKey.of(object.getJSONObject("objectKey").getString("kind"), object.getJSONObject("sourceKey"));
         }).toList();
-        List<ProjectImportDefinition> candidates = ProjectImportDraftSource.candidates(archive, selected, List.of());
+        List<ProjectImportDefinition> candidates = ProjectImportDraftSource.candidates(archive, selected);
         Map<TypedKey, List<ProjectImportDefinition>> originals = new LinkedHashMap<>();
         for (var definition : candidates) if (!ProjectImportDraftSource.context(definition)) originals.computeIfAbsent(definition.sourceKey(), ignored -> new ArrayList<>()).add(definition);
-        List<Binding> bindings = originals.keySet().stream().map(key -> new Binding(key, target(key), "EXISTING", "W", "a".repeat(64), Map.of())).toList();
+        List<Binding> bindings = originals.keySet().stream().map(key -> new Binding(key, target(key), "EXISTING", "W", "a".repeat(64))).toList();
         ProjectImportBindingVerifier conversionProof = (app, actor, definitions, values) -> proofs(targetApp, values, null);
         ProjectImportReferenceManagerImpl references = new ProjectImportReferenceManagerImpl();
         var converted = references.convert(targetApp, candidates, new ProjectImportBindingIndex(bindings), conversionProof, user);
@@ -230,7 +264,7 @@ class ProjectImportConvertedContentPlanTest {
             mapping.setMappingMode(List.of("table", "relation").contains(key.kind()) ? ApplicationImportMapping.MODE_BOUND : ApplicationImportMapping.MODE_CREATED);
             mapping.setLastSourceDigest(ProjectImportNativeTargetLoader.sourceDefinitionDigest(originals.get(key)));
             mapping.setLastImportedTargetDigest(actualDigests.get(key)); mapping.setLastOperationId("original-import");
-            prior.put(key, new ResolvedMapping(key.projectMappingKey(), mapping, actualDigests.get(key), false));
+            prior.put(key, new ResolvedMapping(key.projectMappingKey(), mapping, actualDigests.get(key), false, ProjectImportMappingManager.TargetState.AVAILABLE));
         }
         ApplicationInfoDao applications = Mockito.mock(ApplicationInfoDao.class); Mockito.when(applications.getObjectById("B")).thenReturn(targetApp);
         ReflectionTestUtils.setField(references, "applicationInfoDao", applications);
@@ -247,6 +281,8 @@ class ProjectImportConvertedContentPlanTest {
         ProjectImportPlanManagerImpl manager = new ProjectImportPlanManagerImpl();
         ReflectionTestUtils.setField(manager, "applications", applications); ReflectionTestUtils.setField(manager, "exchange", exchange); ReflectionTestUtils.setField(manager, "snapshots", snapshots);
         ReflectionTestUtils.setField(manager, "mappings", mappings); ReflectionTestUtils.setField(manager, "targets", targets); ReflectionTestUtils.setField(manager, "verifier", verifier); ReflectionTestUtils.setField(manager, "references", references);
+        ProjectImportIdentityResolver identities = new ProjectImportIdentityResolver(); ReflectionTestUtils.setField(identities, "modules", Mockito.mock(net.locode.platform.application.dao.ModuleInfoDao.class)); ReflectionTestUtils.setField(identities, "targets", targets); ReflectionTestUtils.setField(manager, "identities", identities);
+        ReflectionTestUtils.setField(manager, "workspace", Mockito.mock(net.locode.platform.application.service.WorkspaceSyncManager.class));
         return new Fixture(manager, mappings, archive, targetApp, user, prior, convertedDefinitions, nativeTargets, actualDigests);
     }
 
@@ -262,11 +298,11 @@ class ProjectImportConvertedContentPlanTest {
     private static Map<TypedKey, BindingProof> proofs(ApplicationInfo app, List<Binding> bindings, Map<TypedKey, String> digests) {
         Map<TypedKey, BindingProof> result = new LinkedHashMap<>();
         for (Binding binding : bindings) result.put(binding.source(), new BindingProof(binding.target(), app.getTopUnit(), app.getApplicationId(), app.getProjectIdentity(),
-                true, true, true, true, false, digests == null ? binding.expectedTargetDigest() : digests.get(binding.source()), "W", Map.of()));
+                true, true, true, true, false, digests == null ? binding.expectedTargetDigest() : digests.get(binding.source()), "W"));
         return result;
     }
     private static ProjectImportNativeTargetLoader.NativeTarget nativeTarget(TypedKey target, List<ProjectImportDefinition> definitions, String digest) {
-        return new ProjectImportNativeTargetLoader.NativeTarget(target, true, true, true, false, "W", digest, definitions, Set.of(), false);
+        return new ProjectImportNativeTargetLoader.NativeTarget(target, true, true, true, false, "W", digest, definitions, false);
     }
     private static SnapshotDefinition row(String kind, JSONObject body) {
         String field = field(kind), state = List.of("module", "document").contains(kind) ? "CURRENT" : List.of("table", "relation").contains(kind) ? "FORMAL_BASELINE" : "DRAFT";

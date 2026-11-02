@@ -13,12 +13,37 @@ preparation/save failures retain the caller's draft. See the shared runtime READ
 for the full queue receipt and two-stage persistence contract.
 
 It reuses Locode's model proxy, VFS, permissions, attachments, LSP, WebFetch,
-Skills, and RuntimeTools. External MCP adapters and ordinary multi-agent
-orchestration are intentionally unavailable. Locode business tools registered
-as browser RuntimeTools remain supported through `ToolSearch`.
+Skills, and RuntimeTools. External MCP adapters are unavailable. General subagents
+are supported with the shared coordinator, background completion barrier, depth
+and write-scope checks. The editor host disables subagents by default; enabling
+them uses the same host policy as Max. Locode business tools registered as browser
+RuntimeTools remain supported through `ToolSearch`. The dedicated API writer's
+pilot status does not determine general subagent support.
 
-The initial tool profile is deliberately small. Specialized tools are activated
-for one user turn, with at most eight matches. Context compaction starts at 70%
+The built-in responsibility roles are `analyze`, `implement`, and `verify`.
+Analysis and verification are read-only; implementation requires explicit write
+scopes, while native external mutations still follow their own authorization.
+All roles can consume permitted Skills and native read tools. Custom agent deny
+lists take precedence over allow lists, including after tool activation or Skill
+changes. A child completing does not establish business acceptance; verification
+reports actual evidence and checks not executed separately.
+
+The agent directory and run receipts expose budgets resolved by the shared coordinator:
+effective `maxTurns`/`maxRunMs`, defaults, and explicit override fields. `Agent.maxTurns`
+overrides the selected role's turn default; it does not change the execution deadline.
+The deadline excludes permission waiting and is not a wall-clock promise. Foreground
+Agent, background notifications, AgentList and AgentWait use the same bounded result
+projection, preserving original status, errors, file activity and blockers when provided.
+`filesChanged` does not establish native saving or business acceptance. Omitted detail
+fields are named explicitly; AgentWait `result_field` reads original fields as text or
+JSON text using the same Unicode code-point offsets as summary paging. An absent field
+is reported as not provided, while an explicit empty array remains `[]`. Retrieval is
+limited to the existing live-root run; it neither starts another agent nor restores a
+previous coordinator after refresh.
+
+The initial tool profile is deliberately small. Each ToolSearch selects at most
+eight matches by default (configurable); repeated searches can accumulate more
+active tools within the same user send. Context compaction starts at 70%
 of the configured input window, and Fork Skills run in isolated internal Pi
 sessions linked to their parent.
 
@@ -68,34 +93,18 @@ For a Locode planning send (`UserInput.metadata.chatMode === 'design'`), an appr
 `ExitPlanMode` saves its result and ends normally before any later tool dispatch. Denial
 continues planning; ordinary assistant sends can still plan and implement in one run.
 
-Batch work uses the shared durable ledger independently of transcript compaction.
-Register the complete scope with `TodoWrite.batch`, then request `verify` after
-saving the relevant targets. Host verifiers reread actual saved content; todo ticks do
-not establish completion. Resumed runs consult records relevant to the current assignment,
-and uncertain save responses are reread without automatically replaying writes.
-Premature answers continue while current assigned work remains; repeated stops without progress
-report task_stalled while retaining the unfinished durable snapshot. Unsupported verification and explicit blockers
-stay visible, and structural checks do not prove full business acceptance.
+`TodoWrite` is optional progress recording. Simple todos do not load a batch ledger.
+Explicit batch operations can restore, inspect, update or verify retained records; malformed
+records fail only that operation. Session startup, tool execution and ordinary completion do
+not require registration, check predicates, review status or a ledger terminal state. File
+mutations rely on their actual permission, cancellation, scope and atomic CAS contracts.
 
-Ordinary progress recording and internal session persistence do not stop the run. A stored
-snapshot is not a model-callable pause command and does not require another user continue. Continue the
-complete current assignment without a fixed file/batch quota. Respect explicit user stops, real
-permission decisions and runtime limits; preserve unfinished work and uncertain original receipts.
-Historical ledger entries are evidence for affected targets, not a gate on unrelated user input.
-An unchanged saved snapshot is deduplicated only while that storage's latest successful owner
-is the same session and ledger object. Owner switches, failures, overlapping writes and restore
-races cannot reuse an older snapshot; real
-intent and verification evidence still persist at their original boundaries. Ordinary todos do not
-clone the ledger. `updates` accepts at most ten entries per call, without a pause or work quota.
-`completionScope` separates current-send counts from optional `ledger` history counts, which include
-the current targets. Remaining excludes blocked; unfinished reporting includes blocked. Neither
-counting scope proves that a whole Markdown plan is complete.
-
-`TodoWrite.updates.dependencies` appends registered upstream identities. The shared verifier
-binds downstream evidence to their content fingerprints, reopens only affected dependents after
-change or unreadable evidence, and rereads ancestors for explicit verification. Cycles and
-dangling identities are rejected before replacing state. Dependency waits retain the full
-denominator; an upstream decision stops both engines without false completion or repeated stalls.
+An explicit `updates` verification request reads host evidence for the selected targets.
+Dependency references order those reads; cycles and dangling identities are rejected because
+the requested comparison cannot be evaluated. Neither record status nor structural checks
+establishes business acceptance. Ordinary writes and save tools do not checkpoint intended
+content or automatically launch ledger verification. Existing stored records remain unchanged
+until an explicit batch operation updates them.
 
 Requirements and plans remain ordinary documents; they are not parsed into machine requirement
 rows or allocation tables. Reading a whole Markdown file to preserve manual content does not

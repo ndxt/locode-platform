@@ -10,7 +10,7 @@ const source = (definition: unknown) => [{ fileId: 'model', name: 'Model', group
 const apiFile: OntologyArtifactFile = {
   fileId: 'editor-api',
   remoteId: 'runtime-api',
-  fileType: 'api',
+  docType: 'api',
   name: 'API',
   syncStatus: 'clean',
   contentCached: true,
@@ -158,7 +158,7 @@ describe('on-demand workspace artifact verification', () => {
         {
           fileId: 'page-editor',
           remoteId: 'page',
-          fileType: 'page',
+          docType: 'page',
           name: 'Page',
           remoteContentRevision: '2',
           syncStatus: 'clean',
@@ -201,7 +201,7 @@ describe('on-demand workspace artifact verification', () => {
       {
         files: [
           apiFile,
-          { fileId: 'flow-editor', remoteId: 'flow', fileType: 'flow', name: 'Flow' },
+          { fileId: 'flow-editor', remoteId: 'flow', docType: 'flow', name: 'Flow' },
         ],
         readFile: async (id) => (id === 'editor-api' ? { nodes: [] } : { unrelated: true }),
       },
@@ -223,7 +223,7 @@ describe('on-demand workspace artifact verification', () => {
           },
         }),
         {
-          files: [{ fileId: 'req-editor', remoteId: 'req', fileType: 'md', name: 'Requirement' }],
+          files: [{ fileId: 'req-editor', remoteId: 'req', docType: 'md', name: 'Requirement' }],
           readFile: async () => '# A\ntext',
         },
       );
@@ -305,7 +305,7 @@ describe('on-demand workspace artifact verification', () => {
         actions: [{ implementation: { kind: 'workflow', flowCode: 'flow', version: '2' } }],
       }),
       {
-        files: [{ fileId: 'flow-editor', remoteId: 'flow', fileType: 'flow', name: 'Flow' }],
+        files: [{ fileId: 'flow-editor', remoteId: 'flow', docType: 'flow', name: 'Flow' }],
         readFile: async () => ({
           nodes: [{ properties: { subFlowCode: 'unseen' } }],
           attrs: { flowVersion: 2 },
@@ -330,7 +330,7 @@ describe('on-demand workspace artifact verification', () => {
       },
     };
     const options = {
-      files: [{ fileId: 'req-editor', remoteId: 'requirement', fileType: 'md', name: '需求' }],
+      files: [{ fileId: 'req-editor', remoteId: 'requirement', docType: 'md', name: '需求' }],
       readFile: async () => '# Submit <!-- @req:submit -->\nhello   world\n## Child\nnot hashed',
     };
     expect((await validateOntologyArtifacts(source(definition), options)).diagnostics).toEqual([]);

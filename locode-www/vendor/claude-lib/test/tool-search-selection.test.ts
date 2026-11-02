@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { createToolSearchTool } from '../packages/core/src/tools/toolSearch.js';
+import { admitRuntimeToolCall } from '../packages/core/src/tools/toolInputAdmission.js';
 import type { RuntimeTool, ToolExecutionContext } from '../packages/core/src/tools/types.js';
 
 function fixture() {
@@ -33,12 +34,30 @@ function fixture() {
     maxActivatedTools: 2,
   });
   return {
+    search,
     active,
     activations,
-    run: async (input: unknown) =>
-      (await search.execute(input, {} as ToolExecutionContext).next()).value,
+    run: async (input: unknown) => {
+      const result = await search.execute(input, {} as ToolExecutionContext).next();
+      if (!result.done) throw new Error('ToolSearch must return its discovery receipt');
+      return result.value;
+    },
   };
 }
+
+it('accepts exact names without a query and keeps empty discovery free of activations', async () => {
+  const { run, activations, search } = fixture();
+  for (const input of [{ names: ['mcp__api__read'] }, {}]) {
+    admitRuntimeToolCall({ id: 'exact-search', name: 'ToolSearch', input }, [search]);
+    await run(input);
+  }
+  expect(activations).toEqual([['mcp__api__read'], []]);
+  expect(() =>
+    admitRuntimeToolCall({ id: 'bad-search', name: 'ToolSearch', input: { names: [42] } }, [
+      search,
+    ]),
+  ).toThrow();
+});
 
 it('uses exact requested names exclusively, reports unavailable names and never widens a miss', async () => {
   const { run, activations } = fixture();

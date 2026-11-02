@@ -4,8 +4,6 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
-import com.centit.support.common.ObjectException;
-import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PublicationDigest;
 import net.locode.platform.workflow.po.FlowInfo;
 
@@ -15,11 +13,9 @@ import java.util.*;
 public final class FlowPublicationDigest {
     private FlowPublicationDigest() {}
 
-    public static boolean hasRunnableDefinition(FlowInfo flow) {
+    public static boolean hasPublishedDefinition(FlowInfo flow) {
         return flow != null && flow.getFlowVersion() != null && flow.getFlowVersion() > 0
-                && FlowInfo.FLOW_STATE_NORMAL.equals(flow.getFlowState())
-                && !Boolean.TRUE.equals(flow.isDeleted()) && flow.getFirstNodeId() != null
-                && flow.getNodeList().stream().anyMatch(node -> flow.getFirstNodeId().equals(node.getNodeId()));
+                && !Boolean.TRUE.equals(flow.isDeleted());
     }
 
     public static String digest(FlowInfo flow) {
@@ -35,47 +31,67 @@ public final class FlowPublicationDigest {
         content.put("expireCallApi", flow.getExpireCallApi());
         content.put("warningParam", flow.getWarningParam());
         JSONObject definition = flow.getFlowJsonDesc();
-        if (definition == null) throw invalid();
+        if (definition == null) {
+            content.put("flowJsonDesc", null);
+            return PublicationDigest.digest(content);
+        }
         definition = JSON.parseObject(JSON.toJSONString(definition, JSONWriter.Feature.WriteMapNullValue));
-        JSONArray nodes = definition.getJSONArray("nodeList");
-        JSONArray transitions = definition.getJSONArray("transList");
-        if (nodes == null || transitions == null) throw invalid();
+        if (!(definition.get("nodeList") instanceof JSONArray nodes)
+                || !(definition.get("transList") instanceof JSONArray transitions)) {
+            content.put("flowJsonDesc", definition);
+            return PublicationDigest.digest(content);
+        }
         Map<String, String> ids = new HashMap<>();
         Map<String, JSONObject> nodesById = new HashMap<>();
         for (int i = 0; i < nodes.size(); i++) {
-            JSONObject node = nodes.getJSONObject(i);
-            String id = node.getString("nodeId");
-            if (id == null || id.isBlank() || ids.put(id, "node:" + i) != null) throw invalid();
-            nodesById.put(id, node);
+            if (!(nodes.get(i) instanceof JSONObject node)) continue;
+            String id = nonemptyString(node.get("nodeId"));
+            if (id == null) continue;
+            // Only unambiguous references can be rebound to generated runtime IDs.
+            if (nodesById.containsKey(id)) {
+                ids.remove(id);
+                nodesById.put(id, null);
+            } else {
+                ids.put(id, "node:" + i);
+                nodesById.put(id, node);
+            }
         }
         for (int i = 0; i < nodes.size(); i++) {
-            JSONObject node = nodes.getJSONObject(i);
-            node.put("nodeId", ids.get(node.getString("nodeId")));
+            if (nodes.get(i) instanceof JSONObject node && node.containsKey("nodeId"))
+                node.put("nodeId", nodeReference(node.get("nodeId"), ids));
         }
         Map<String, Integer> edgeIdentityUses = countEdgeIdentities(transitions);
         Map<JSONObject, Map<String, JSONObject>> generatedReferences = new IdentityHashMap<>();
         for (int i = 0; i < transitions.size(); i++) {
-            JSONObject transition = transitions.getJSONObject(i);
-            String startId = transition.getString("startNodeId");
-            String endId = transition.getString("endNodeId");
-            String start = ids.get(startId);
-            String end = ids.get(endId);
-            if (start == null || end == null) throw invalid();
+            if (!(transitions.get(i) instanceof JSONObject transition)) continue;
+            String startId = nonemptyString(transition.get("startNodeId"));
+            String endId = nonemptyString(transition.get("endNodeId"));
             canonicalizeEditorEdge(transition, "edge:" + i, edgeIdentityUses,
                     nodesById.get(startId), nodesById.get(endId), generatedReferences);
-            transition.put("transId", "edge:" + i);
-            transition.put("startNodeId", start);
-            transition.put("endNodeId", end);
+            if (transition.containsKey("transId")) {
+                String id = nonemptyString(transition.get("transId"));
+                transition.put("transId", id != null && edgeIdentityUses.getOrDefault(id, 0) == 1
+                        ? JSONObject.of("kind", "generated", "edge", "edge:" + i)
+                        : JSONObject.of("kind", "literal", "value", transition.get("transId")));
+            }
+            for (String key : new String[]{"startNodeId", "endNodeId"})
+                if (transition.containsKey(key)) transition.put(key, nodeReference(transition.get(key), ids));
         }
         encodeEditorReferences(nodes, transitions, generatedReferences);
         content.put("flowJsonDesc", definition);
         return PublicationDigest.digest(content);
     }
 
+    private static JSONObject nodeReference(Object value, Map<String, String> ids) {
+        String canonical = value instanceof String id ? ids.get(id) : null;
+        return canonical == null ? JSONObject.of("kind", "literal", "value", value)
+                : JSONObject.of("kind", "generated", "node", canonical);
+    }
+
     private static Map<String, Integer> countEdgeIdentities(JSONArray transitions) {
         Map<String, Integer> uses = new HashMap<>();
         for (int i = 0; i < transitions.size(); i++) {
-            JSONObject transition = transitions.getJSONObject(i);
+            if (!(transitions.get(i) instanceof JSONObject transition)) continue;
             Set<String> own = new HashSet<>();
             for (String key : new String[]{"transId", "editorTransId"}) {
                 String identity = nonemptyString(transition.get(key));
@@ -110,7 +126,7 @@ public final class FlowPublicationDigest {
                                                      String canonical, JSONObject endpoint,
                                                      Map<JSONObject, Map<String, JSONObject>> references) {
         String handle = nonemptyString(edge.get(key));
-        if (handle == null || !(handle.equals(kind + ":" + nativeId)
+        if (endpoint == null || handle == null || !(handle.equals(kind + ":" + nativeId)
                 || editorId != null && handle.equals(kind + ":" + editorId))
                 || !(endpoint.get("ports") instanceof JSONArray ports)) return;
         JSONObject matching = null;
@@ -134,13 +150,13 @@ public final class FlowPublicationDigest {
     private static void encodeEditorReferences(JSONArray nodes, JSONArray transitions,
                                                Map<JSONObject, Map<String, JSONObject>> references) {
         for (int i = 0; i < transitions.size(); i++) {
-            JSONObject edge = transitions.getJSONObject(i);
+            if (!(transitions.get(i) instanceof JSONObject edge)) continue;
             encodeHandleReference(edge, "editorTransId", references);
             encodeHandleReference(edge, "sourceHandle", references);
             encodeHandleReference(edge, "targetHandle", references);
         }
         for (int i = 0; i < nodes.size(); i++) {
-            if (!(nodes.getJSONObject(i).get("ports") instanceof JSONArray ports)) continue;
+            if (!(nodes.get(i) instanceof JSONObject node) || !(node.get("ports") instanceof JSONArray ports)) continue;
             for (int j = 0; j < ports.size(); j++) {
                 if (ports.get(j) instanceof JSONObject port) encodeHandleReference(port, "id", references);
             }
@@ -160,8 +176,4 @@ public final class FlowPublicationDigest {
         return value instanceof String text && !text.isBlank() ? text : null;
     }
 
-    private static ObjectException invalid() {
-        return new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                I18nSupport.getMessage("error.workflow.publication_invalid_definition"));
-    }
 }

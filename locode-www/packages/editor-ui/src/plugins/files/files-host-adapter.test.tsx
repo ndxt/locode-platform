@@ -18,7 +18,7 @@ function createWorkspace() {
           kind: 'file' as const,
           fileId: 'page-1',
           filePath: '/page-1.page.json',
-          fileType: 'page' as const,
+          docType: 'page' as const,
           fileName: 'Page 1',
           isDirty: true,
         },
@@ -128,11 +128,14 @@ describe('files-host-adapter', () => {
     };
     const newBackend = {
       applicationId: 'new-app',
-      request: vi
-        .fn()
-        .mockResolvedValue([
-          { applicationId: 'new-app', moduleId: 'new-app_common', moduleName: '新应用通用模块' },
-        ]),
+      request: vi.fn().mockResolvedValue([
+        {
+          applicationId: 'new-app',
+          moduleId: 'new-app_common',
+          moduleName: '新应用通用模块',
+          moduleType: 'C',
+        },
+      ]),
     };
     const renderPanel = (backend: typeof newBackend | typeof oldBackend) => (
       <>{panel?.render({ environment: { pluginContext: { backend } } } as never)}</>
@@ -144,7 +147,12 @@ describe('files-host-adapter', () => {
     view.rerender(renderPanel(newBackend));
     await act(async () => {
       finishOldRequest([
-        { applicationId: 'old-app', moduleId: 'old-app_common', moduleName: '旧模块' },
+        {
+          applicationId: 'old-app',
+          moduleId: 'old-app_common',
+          moduleName: '旧模块',
+          moduleType: 'C',
+        },
       ]);
     });
     expect(screen.queryByLabelText('模型作用域模块')).not.toBeInTheDocument();
@@ -171,7 +179,7 @@ describe('files-host-adapter', () => {
           id: 'api-1',
           name: '保存接口',
           type: 'file' as const,
-          fileType: 'api' as const,
+          docType: 'api' as const,
           path: '/保存接口.api.json',
           hasSwaggerDoc: true,
         },
@@ -179,7 +187,7 @@ describe('files-host-adapter', () => {
           id: 'api-2',
           name: '普通接口',
           type: 'file' as const,
-          fileType: 'api' as const,
+          docType: 'api' as const,
           path: '/普通接口.api.json',
         },
       ],
@@ -223,7 +231,7 @@ describe('files-host-adapter', () => {
         id: `page-${index}`,
         name: `页面 ${index}`,
         type: 'file' as const,
-        fileType: 'page' as const,
+        docType: 'page' as const,
         path: `/页面-${index}.page.json`,
         syncStatus,
       })),
@@ -270,6 +278,39 @@ describe('files-host-adapter', () => {
     expect(adapter.explorerProps.renderNodeMeta).toBe(renderNodeMeta);
   });
 
+  it('aggregates descendant synchronization problems into folder dots without clean indicators', () => {
+    const adapter = createWorkspaceFilesHostAdapter(createWorkspace() as never);
+    const file = (id: string, syncStatus: 'clean' | 'error' | 'pending') => ({
+      id,
+      name: id,
+      type: 'file' as const,
+      path: `/${id}`,
+      syncStatus,
+    });
+    const node = {
+      id: 'folder',
+      name: 'folder',
+      type: 'directory' as const,
+      path: '/folder',
+      children: [
+        file('clean', 'clean'),
+        file('pending', 'pending'),
+        {
+          id: 'nested',
+          name: 'nested',
+          type: 'directory' as const,
+          path: '/folder/nested',
+          children: [file('failed', 'error'), file('also-pending', 'pending')],
+        },
+      ],
+    };
+    render(<>{adapter.explorerProps.renderNodeMeta?.(node)}</>);
+    expect(screen.getAllByTitle('本地修改等待同步')).toHaveLength(1);
+    expect(screen.getByTitle('同步失败，可稍后重试')).toHaveStyle({ color: '#dc2626' });
+    expect(screen.getByTitle('同步失败，可稍后重试').querySelector('svg')).toBeNull();
+    expect(screen.queryByTitle('已同步到后台')).not.toBeInTheDocument();
+  });
+
   it('passes recycle bin props when the workspace supports recycle operations', () => {
     const workspace = {
       ...createWorkspace(),
@@ -278,7 +319,7 @@ describe('files-host-adapter', () => {
         {
           id: 'page-1',
           name: 'Deleted Page',
-          fileType: 'page' as const,
+          docType: 'page' as const,
         },
       ],
     };
@@ -325,7 +366,7 @@ describe('files-host-adapter', () => {
                 id: 'page-1',
                 name: 'First File',
                 type: 'file' as const,
-                fileType: 'page' as const,
+                docType: 'page' as const,
                 path: '/pages/first.page.json',
               },
             ],
@@ -380,7 +421,7 @@ describe('files-host-adapter', () => {
                 id: 'page-2',
                 name: 'Second File',
                 type: 'file' as const,
-                fileType: 'page' as const,
+                docType: 'page' as const,
                 path: '/pages/second.page.json',
               },
             ],

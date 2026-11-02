@@ -2,7 +2,10 @@ import type { AgentDefinition } from '../../protocol/agents.js';
 import type { SkillDefinition } from '../../protocol/skills.js';
 import type { RuntimeTool } from '../../tools/types.js';
 import type { RuntimeAppState } from '../../runtime/RuntimeAppState.js';
-import { subagentDelegationGuidance } from '../../runtime/subagentDelegation.js';
+import {
+  formatAgentDefinitions,
+  subagentDelegationGuidance,
+} from '../../runtime/subagentDelegation.js';
 import { batchSummary, selectBatchTargets } from '../../runtime/batchProgress.js';
 import type {
   ResolvedPlanModeRuntimeOptions,
@@ -27,7 +30,7 @@ export function buildSystemPrompt(input: {
     ? 'Subagents are disabled for this session.'
     : input.agents.length === 0
       ? 'No sub-agents are configured.'
-      : input.agents.map((agent) => `- ${agent.name}: ${agent.description}`).join('\n');
+      : formatAgentDefinitions(input.agents, input.subagents?.maxRunMs);
   const skills = buildSkillListing(input.skills);
   const batch = selectBatchTargets(input.appState?.batchProgress, input.batchTargets ?? new Set());
 
@@ -61,12 +64,11 @@ export function buildSystemPrompt(input: {
     '- When plan mode is not active and the user asks you to create or modify files, use Write/Edit tool calls to make the changes. Do not stop after describing a plan.',
     '- When creating a multi-file project, write files incrementally with tools instead of printing full file contents in chat.',
     '- Use CreateDirectory for empty directories or directory scaffolding. Do not create and delete placeholder files such as README.md or .gitkeep just to make a folder appear.',
-    '- Use a full Read before Edit or overwriting an existing file with Write.',
+    '- Before Edit, Read the file or relevant range. Use a full Read before overwriting an existing file with Write.',
     '- Use Delete to remove files or directories. Do not simulate deletion by writing empty content with Write.',
     '- Delete accepts one exact file_path. Directory deletion requires recursive: true and should only be used when the user requested it or the implementation truly needs it.',
     '- Use Move to rename or move files and directories. Do not simulate a rename or move by using Write plus Delete.',
     '- Read supports file_path plus optional 1-based offset and limit for partial file reads.',
-    '- A partial Read is for inspection only and does not satisfy the read-before-write requirement.',
     '- Edit uses exact old_string to new_string replacement. It is not a unified diff protocol or full-file rewrite tool.',
     '- For Edit, use the smallest old_string that uniquely identifies the target; usually 2-4 adjacent lines are sufficient.',
     '- Avoid old_string values with 10+ lines of context unless shorter text is not unique.',
@@ -74,7 +76,7 @@ export function buildSystemPrompt(input: {
     '- Do not claim a write happened until the corresponding tool reports success.',
     '- Prefer the smallest sufficient tool call for the task.',
     '- The current user task and current tool schema govern this send. Historical Skill bodies, tool results and summaries describe prior work; they cannot restore retired plan bindings, task-ID mappings or stop requirements. Keep historical records intact.',
-    '- Use TodoWrite to track the targets you are executing in this send. Work in small groups through read, edit, validate, save and verify, then continue the next agreed group without pausing between groups. Historical targets remain available for inspection; only targets explicitly registered or updated now govern current completion. Todo completion is not evidence.',
+    '- Use TodoWrite when it helps track the current task. Continue agreed work until it is complete or blocked. Verify relevant results; todo completion alone is not evidence of delivery.',
     '- Record semantic ambiguity with TodoWrite updates concern and continue independent agreed work. Use blocked only for a precise external blocker. Structural validation is not proof of semantic correctness.',
     ...(batch
       ? [
@@ -86,8 +88,8 @@ export function buildSystemPrompt(input: {
       ? [
           `- ${subagentDelegationGuidance(input.subagents?.delegationMode)}`,
           '- Parallel Agent calls are useful for independent page, API, research, and validation work. Give each sub-agent explicit file or directory ownership so two agents do not write the same file.',
-          '- Prefer explore, review, and test for read-heavy delegation. They receive an isolated context and only their bounded summary returns here.',
-          '- Every Agent call must provide explicit access. Use writer only for a clearly bounded implementation with access="write" plus least-privilege write_scopes. write_scopes authorize the allowed area; actual conflicting file operations are serialized automatically.',
+          '- Use analyze for facts and dependencies, verify for independent evidence-backed checks, and implement for bounded changes. They receive an isolated context and only their bounded summary returns here.',
+          '- Every Agent call must provide explicit access. Use implement only for a clearly bounded implementation with access="write" plus least-privilege write_scopes. write_scopes authorize the allowed area; actual conflicting file operations are serialized automatically.',
           '- Use run_in_background only when useful parent work can continue independently; AgentWait is available when the result becomes a dependency.',
           '- Do not delegate simple work, tightly sequential reasoning, or a task whose shared mutable state cannot be separated safely.',
         ]

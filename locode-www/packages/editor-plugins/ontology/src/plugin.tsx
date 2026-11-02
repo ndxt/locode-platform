@@ -60,11 +60,12 @@ export function ModelEditor({
   const session = useMemo(() => store.acquire(fileId), [store, fileId]);
   const state = useSyncExternalStore(store.subscribe, session.get);
   const backend = environment?.pluginContext?.backend;
+  const storageAccess = environment?.pluginContext
+    ? getPluginStorageAccess(environment.pluginContext)
+    : undefined;
   const layout = useModelLayout(
     session,
-    environment?.pluginContext
-      ? getPluginStorageAccess(environment.pluginContext).persistence
-      : undefined,
+    storageAccess?.persistence,
     backend?.topUnit && backend.applicationId && backend.userCode
       ? JSON.stringify([backend.topUnit, backend.applicationId, backend.userCode, file.id])
       : undefined,
@@ -431,7 +432,7 @@ export function ModelEditor({
   }, [commands, doc.commitEdit]);
   const openVersionWorkbench = useCallback(async () => {
     doc.commitEdit();
-    await commands?.execute?.('workbench.openView', { viewId: 'project-version' });
+    await commands?.execute?.('workbench.openView', { viewId: 'project-version.git' });
   }, [commands, doc.commitEdit]);
   return (
     <div className="ontology-editor ontology-ui">
@@ -511,7 +512,7 @@ export function ModelEditor({
         isDirty={file.isDirty}
         readOnly={Boolean(surface.readOnly)}
         backend={backend}
-        filesystem={environment?.pluginContext?.filesystem}
+        filesystem={storageAccess?.filesystem}
         onBusy={setBusy}
         onReveal={onReveal}
         onRefresh={commands?.execute ? refresh : undefined}
@@ -604,7 +605,7 @@ export function createOntologyStudioPlugin(
           },
           icon: tab === 'fields' ? TableProperties : ShieldCheck,
           order: tab === 'fields' ? 10 : 20,
-          fileTypes: ['ontology'],
+          docTypes: ['ontology'],
           subscribe: store.subscribeBadges,
           badgeCount: ({ file }: BottomPanelTabRenderContext) =>
             tab === 'review' && file?.id ? store.getReviewCount(file.id) : undefined,
@@ -624,7 +625,7 @@ export function createOntologyStudioPlugin(
             );
           },
           icon: SlidersHorizontal,
-          fileTypes: ['ontology'],
+          docTypes: ['ontology'],
           order: 10,
           render: (context) =>
             context.file ? (
@@ -635,7 +636,7 @@ export function createOntologyStudioPlugin(
       canvasRenderers: [
         {
           id: 'ontology-model',
-          fileTypes: ['ontology'],
+          docTypes: ['ontology'],
           render: (context) => (
             <ModelEditor key={`${store.identity}:${context.file.id}`} {...context} store={store} />
           ),

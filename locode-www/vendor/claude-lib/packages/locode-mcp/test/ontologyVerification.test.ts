@@ -26,7 +26,7 @@ function backendFixture(overrides: Record<string, unknown> = {}, dirtyCache = fa
               files: [
                 {
                   fileId: 'native-doc',
-                  fileType: 'ontology',
+                  docType: 'ontology',
                   name: 'Model',
                   localRevision: 2,
                   syncStatus: 'pending',
@@ -56,7 +56,7 @@ function backendFixture(overrides: Record<string, unknown> = {}, dirtyCache = fa
                 id: 'workspace-node',
                 type: 'file',
                 name: 'model',
-                fileType: 'ontology',
+                docType: 'ontology',
                 remoteId: 'native-doc',
                 parentId: null,
                 createdAt: 1,
@@ -94,7 +94,7 @@ test('native document HTTP read carries authoritative module identity into ontol
     applicationId: 'app',
     generation: '7',
     fileId: 'native-doc',
-    fileType: 'ontology',
+    docType: 'ontology',
     moduleId: 'mod',
   });
 });
@@ -115,11 +115,11 @@ test('save verification reads native module bodies instead of treating cached di
 for (const [field, value] of [
   ['docId', 'other-doc'],
   ['applicationId', 'other-app'],
-  ['docType', 'md'],
+  ['docType', 'requirement'],
 ]) {
   test(`document HTTP read rejects wrong ${field}`, async () => {
     await assert.rejects(
-      backendFixture({ [field!]: value }).readFile({ fileId: 'native-doc', fileType: 'ontology' }),
+      backendFixture({ [field!]: value }).readFile({ fileId: 'native-doc', docType: 'ontology' }),
       /identity|scope|type/i,
     );
   });
@@ -164,7 +164,7 @@ function fixture(options: Parameters<typeof createLocodeArtifactRuntimeTools>[1]
                 id: 'model-node',
                 remoteId: workspaceFileId,
                 type: 'file',
-                fileType: 'ontology',
+                docType: 'ontology',
                 name: 'Model',
                 parentId: null,
               },
@@ -189,7 +189,7 @@ function fixture(options: Parameters<typeof createLocodeArtifactRuntimeTools>[1]
       return Response.json({ code: 0, data });
     },
   });
-  let ref = { fileId: 'native-doc', fileType: 'ontology', moduleId: 'mod', name: 'model', raw: {} };
+  let ref = { fileId: 'native-doc', docType: 'ontology', moduleId: 'mod', name: 'model', raw: {} };
   const fileCalls: unknown[] = [];
   service.readFile = async (input) => {
     fileCalls.push(input);
@@ -263,15 +263,15 @@ test('ontology verification binds the selected backend document and stable merge
     applicationId: 'app',
     generation: '7',
     fileId: 'native-doc',
-    fileType: 'ontology',
+    docType: 'ontology',
     moduleId: 'mod',
   });
   assert.equal((result.actual as any).definition.ontologyId, 'logical-model');
   assert.deepEqual((result.actual as any).revisions, { '': 2 });
   assert.match((result.actual as any).mergedContentSha256, /^[a-f0-9]{64}$/);
   assert.deepEqual(f.fileCalls, [
-    { path: 'model.ontology.json', fileType: 'ontology' },
-    { fileId: 'native-doc', fileType: 'ontology' },
+    { path: 'model.ontology.json', docType: 'ontology' },
+    { fileId: 'native-doc', docType: 'ontology' },
   ]);
 });
 
@@ -401,7 +401,7 @@ for (const kind of ['revision', 'content', 'identity']) {
       else
         f.ref = {
           fileId: 'another-doc',
-          fileType: 'ontology',
+          docType: 'ontology',
           moduleId: 'mod',
           name: 'model',
           raw: {},
@@ -435,7 +435,7 @@ for (const kind of ['module', 'application', 'native-id', 'type']) {
     else
       f.ref = {
         fileId: kind === 'native-id' ? 'wrong-doc' : 'native-doc',
-        fileType: kind === 'type' ? 'api' : 'ontology',
+        docType: kind === 'type' ? 'api' : 'ontology',
         moduleId: 'mod',
         name: 'model',
         raw: {},
@@ -460,5 +460,5 @@ test('ontology identity resolution preserves the local version and never borrows
   assert.equal((calls[0] as any)[0], '/workspace/model.ontology.json');
   assert.equal((calls[0] as any)[1].version, 'local-r1');
   assert.equal(JSON.parse((calls[0] as any)[1].content).ontologyId, 'logical-model');
-  assert.deepEqual(f.fileCalls[0], { fileId: 'native-doc', fileType: 'ontology' });
+  assert.deepEqual(f.fileCalls[0], { fileId: 'native-doc', docType: 'ontology' });
 });

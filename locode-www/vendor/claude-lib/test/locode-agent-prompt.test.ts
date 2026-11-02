@@ -24,7 +24,7 @@ describe('locode agent prompt context', () => {
           fileId: '__db_resource__svc__context',
           fileName: 'AI测试库',
           filePath: '/__db_resource__svc__context.db.json',
-          fileType: 'db',
+          docType: 'tableDesign',
         }),
       },
       { commands: { execute: async () => undefined } } as never,
@@ -64,14 +64,14 @@ describe('locode agent prompt context', () => {
           fileId: 'home-page',
           fileName: 'home',
           filePath: '/home.page.json',
-          fileType: 'page',
+          docType: 'page',
         }),
       },
       { commands: { execute: async () => undefined } } as never,
       {
         fileId: 'design-file-1',
         fileName: '业务表设计',
-        fileType: 'db',
+        docType: 'tableDesign',
         resourceId: 'svc-selected',
         docId: 'doc-selected',
         selectionSource: 'developer-selection',
@@ -119,12 +119,12 @@ describe('locode agent prompt context', () => {
       {
         vfs: {} as never,
         getProjectId: () => 'app-1',
-        getActiveFile: () => ({ fileId: 'new-doc', fileType: 'db' }),
+        getActiveFile: () => ({ fileId: 'new-doc', docType: 'tableDesign' }),
       },
       {} as never,
       {
         fileId: 'old-doc',
-        fileType: 'db',
+        docType: 'tableDesign',
         resourceId: 'old-resource',
         docId: 'old-doc',
         selectionSource: 'developer-selection',
@@ -188,7 +188,6 @@ describe('locode agent prompt context', () => {
         vfs: {} as never,
         getActiveFile: () => ({
           fileId: 'local-plan',
-          fileType: 'md',
           docType,
           filePath: '/module/研发计划.md',
           isDirty: true,
@@ -233,7 +232,7 @@ describe('locode agent prompt context', () => {
         fileId,
         fileName: 'Page',
         filePath: `/${fileId}.page.json`,
-        fileType: 'page',
+        docType: 'page',
       }),
     };
     const context = {
@@ -269,12 +268,17 @@ describe('locode agent prompt context', () => {
         vfs: {} as never,
         getActiveFile: () => ({
           fileId: 'db-current',
-          fileType: 'db',
+          docType: 'tableDesign',
           filePath: '/current.db.json',
         }),
       },
       {} as never,
-      { fileId: 'db-default', fileName: 'Default', filePath: '/default.db.json', fileType: 'db' },
+      {
+        fileId: 'db-default',
+        fileName: 'Default',
+        filePath: '/default.db.json',
+        docType: 'tableDesign',
+      },
     );
     expect(prompt).toContain('activeFileId: db-current');
     expect(prompt).toContain('read by activeFilePath or activeFileId');

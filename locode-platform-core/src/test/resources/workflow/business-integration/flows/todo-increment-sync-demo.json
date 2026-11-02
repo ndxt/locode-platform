@@ -1,0 +1,163 @@
+{
+  "description": "待办增量同步：lastUpdateNode 只返回时间窗口内变动。仅按返回的明确状态 merge upsert，不对缺席行关闭；漏出窗口的变化由独立 nodeList 全量对账补偿。",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {}
+    },
+    {
+      "id": "flowOp",
+      "type": "defineData",
+      "name": "模拟流程操作输出",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": {
+          "flowInstId": "{{flowInstId}}",
+          "syncBatch": "{{syncBatch}}"
+        }
+      }
+    },
+    {
+      "id": "syncPull",
+      "type": "viewFlow",
+      "name": "拉取最近变动节点",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "flowInstId": {
+          "__type__": "template",
+          "value": "=flowOp.flowInstId"
+        },
+        "viewType": "lastUpdateNode",
+        "timeSpan": "{{timeSpan}}"
+      }
+    },
+    {
+      "id": "upsertTodo",
+      "type": "sqlWrite",
+      "name": "待办upsert",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "tableId": "{{todoTableId}}",
+        "writeType": "merge",
+        "saveAsWhole": true,
+        "batchSize": "200",
+        "data": {
+          "__type__": "variable",
+          "value": "syncPull"
+        },
+        "fieldMap": {
+          "__type__": "list-as-map",
+          "value": [
+            {
+              "key": "NODE_INST_ID",
+              "value": "${nodeInstId}"
+            },
+            {
+              "key": "FLOW_INST_ID",
+              "value": "${flowInstId}"
+            },
+            {
+              "key": "NODE_NAME",
+              "value": "${nodeName}"
+            },
+            {
+              "key": "USER_CODE",
+              "value": "${userCode}"
+            },
+            {
+              "key": "UNIT_CODE",
+              "value": "${unitCode}"
+            },
+            {
+              "key": "ROLE_TYPE",
+              "value": "${roleType}"
+            },
+            {
+              "key": "ROLE_CODE",
+              "value": "${roleCode}"
+            },
+            {
+              "key": "TASK_ASSIGNED",
+              "value": "${taskAssigned}"
+            },
+            {
+              "key": "GRANTOR",
+              "value": "${grantor}"
+            },
+            {
+              "key": "NODE_STATE",
+              "value": "${nodeState}"
+            },
+            {
+              "key": "CREATE_TIME",
+              "value": "${createTime}"
+            },
+            {
+              "key": "DEADLINE_TIME",
+              "value": "${deadlineTime}"
+            },
+            {
+              "key": "TIMER_STATUS",
+              "value": "${timerStatus}"
+            },
+            {
+              "key": "OPT_PARAMS",
+              "value": "${optParamsJson}"
+            },
+            {
+              "key": "SYNC_BATCH",
+              "value": "${__.flowOp.syncBatch}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回同步统计",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "state"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "sourceNodeId": "start",
+      "targetNodeId": "flowOp",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "e2",
+      "sourceNodeId": "flowOp",
+      "targetNodeId": "syncPull",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "e3",
+      "sourceNodeId": "syncPull",
+      "targetNodeId": "upsertTodo",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "e4",
+      "sourceNodeId": "upsertTodo",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T"
+    }
+  ]
+}

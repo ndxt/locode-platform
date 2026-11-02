@@ -1,0 +1,341 @@
+{
+  "source": {
+    "generator": "locode-www/scripts/generate-workflow-approval-native-fixture.mts",
+    "constructor": "packages/schema/types/workflow-approval.ts#buildWorkflowApprovalFragment",
+    "codec": "vendor/claude-lib/packages/locode-mcp/src/flowDraft.ts#flowDocumentToBackendFormat",
+    "regenerate": "pnpm --dir vendor/claude-lib exec tsx ../../scripts/generate-workflow-approval-native-fixture.mts",
+    "check": "pnpm --dir vendor/claude-lib exec tsx ../../scripts/generate-workflow-approval-native-fixture.mts --check"
+  },
+  "request": {
+    "mode": "S",
+    "nodeCode": "APPROVE",
+    "reject": "route",
+    "approveProperties": {
+      "stageCode": "S1",
+      "optType": "A",
+      "roleType": "BJ",
+      "roleCode": "macro-reviewers"
+    },
+    "expansionProperties": {
+      "nodeCode": "EXPAND",
+      "stageCode": "S1",
+      "roleType": "BJ",
+      "roleCode": "macro-reviewers"
+    },
+    "position": {
+      "x": 200,
+      "y": 180
+    }
+  },
+  "fragment": {
+    "entryNodeId": "r11-instance-1",
+    "approveNodeId": "r11-commonly-2",
+    "resultNodeId": "r11-branch-3",
+    "resultVariable": "_approveResult_APPROVE",
+    "passCondition": "_approveResult_APPROVE == 'agree'",
+    "rejectCondition": "else"
+  },
+  "terminalCodes": {
+    "agree": "APPROVED",
+    "reject": "REJECTED"
+  },
+  "document": {
+    "id": "TEST_FLOW_APPROVE_001",
+    "name": "Shared approval macro native acceptance",
+    "type": "workflow-flow",
+    "attrs": {
+      "moduleId": "test-module-approve-001",
+      "flowCode": "TEST_FLOW_APPROVE_001",
+      "flowName": "Shared approval macro native acceptance"
+    },
+    "nodes": [
+      {
+        "id": "r11-start",
+        "type": "start",
+        "x": 200,
+        "y": 60,
+        "properties": {
+          "nodeCode": "START",
+          "stageCode": "S1",
+          "type": "start",
+          "nodeType": "A",
+          "label": "开始",
+          "nodeName": "开始"
+        }
+      },
+      {
+        "id": "r11-instance-1",
+        "type": "instance",
+        "x": 200,
+        "y": 180,
+        "properties": {
+          "nodeCode": "EXPAND",
+          "stageCode": "S1",
+          "roleType": "BJ",
+          "roleCode": "macro-reviewers",
+          "multiInstType": "U",
+          "nodeType": "R",
+          "routerType": "G",
+          "label": "多实例",
+          "type": "instance",
+          "nodeName": "审批人展开",
+          "optType": "G"
+        }
+      },
+      {
+        "id": "r11-commonly-2",
+        "type": "commonly",
+        "x": 200,
+        "y": 290,
+        "properties": {
+          "noticeType": "N",
+          "limitType": "N",
+          "expireOpt": "O",
+          "stageCode": "S1",
+          "optType": "A",
+          "roleType": "BJ",
+          "roleCode": "macro-reviewers",
+          "nodeCode": "APPROVE",
+          "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"S\",\"reject\":\"route\"}}",
+          "nodeType": "C",
+          "label": "交互操作",
+          "type": "commonly",
+          "nodeName": "审批环节"
+        }
+      },
+      {
+        "id": "r11-branch-3",
+        "type": "branch",
+        "x": 252,
+        "y": 400,
+        "properties": {
+          "nodeCode": "APPROVE_RESULT",
+          "stageCode": "S1",
+          "nodeType": "R",
+          "routerType": "D",
+          "label": "分支",
+          "type": "branch",
+          "nodeName": "审批结果",
+          "optType": "D"
+        }
+      },
+      {
+        "id": "r11-end-agree",
+        "type": "end",
+        "x": 100,
+        "y": 550,
+        "properties": {
+          "nodeCode": "APPROVED",
+          "stageCode": "S1",
+          "type": "end",
+          "nodeType": "F",
+          "label": "结束",
+          "nodeName": "结束"
+        }
+      },
+      {
+        "id": "r11-end-reject",
+        "type": "end",
+        "x": 340,
+        "y": 550,
+        "properties": {
+          "nodeCode": "REJECTED",
+          "stageCode": "S1",
+          "type": "end",
+          "nodeType": "F",
+          "label": "结束",
+          "nodeName": "结束"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "r11-entry",
+        "startNodeId": "r11-start",
+        "endNodeId": "r11-instance-1",
+        "properties": {},
+        "type": "customLine"
+      },
+      {
+        "id": "r11-edge-4",
+        "startNodeId": "r11-instance-1",
+        "endNodeId": "r11-commonly-2",
+        "properties": {
+          "label": "",
+          "limitType": "I",
+          "canIgnore": "F"
+        },
+        "type": "customLine"
+      },
+      {
+        "id": "r11-edge-5",
+        "startNodeId": "r11-commonly-2",
+        "endNodeId": "r11-branch-3",
+        "properties": {
+          "label": "",
+          "limitType": "I",
+          "canIgnore": "F"
+        },
+        "type": "customLine"
+      },
+      {
+        "id": "r11-result-agree",
+        "startNodeId": "r11-branch-3",
+        "endNodeId": "r11-end-agree",
+        "properties": {
+          "transCondition": "_approveResult_APPROVE == 'agree'"
+        },
+        "type": "customLine"
+      },
+      {
+        "id": "r11-result-reject",
+        "startNodeId": "r11-branch-3",
+        "endNodeId": "r11-end-reject",
+        "properties": {
+          "transCondition": "else"
+        },
+        "type": "customLine"
+      }
+    ]
+  },
+  "nativeFlow": {
+    "nodeList": [
+      {
+        "nodeId": "r11-start",
+        "nodeType": "A",
+        "editorLabel": "开始",
+        "nodeName": "开始",
+        "nodeCode": "START",
+        "iconPos": {
+          "x": 200,
+          "y": 60
+        },
+        "stageCode": "S1"
+      },
+      {
+        "nodeId": "r11-instance-1",
+        "nodeType": "R",
+        "editorLabel": "多实例",
+        "nodeName": "审批人展开",
+        "nodeCode": "EXPAND",
+        "iconPos": {
+          "x": 200,
+          "y": 180
+        },
+        "optType": "G",
+        "stageCode": "S1",
+        "roleType": "BJ",
+        "roleCode": "macro-reviewers",
+        "multiInstType": "U"
+      },
+      {
+        "nodeId": "r11-commonly-2",
+        "nodeType": "C",
+        "editorLabel": "交互操作",
+        "nodeName": "审批环节",
+        "nodeCode": "APPROVE",
+        "iconPos": {
+          "x": 200,
+          "y": 290
+        },
+        "stageCode": "S1",
+        "optType": "A",
+        "roleType": "BJ",
+        "roleCode": "macro-reviewers",
+        "limitType": "N",
+        "expireOpt": "O",
+        "noticeType": "N",
+        "optParam": {
+          "mode": "form",
+          "approve": {
+            "mode": "S",
+            "reject": "route"
+          }
+        },
+        "editorOptParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"S\",\"reject\":\"route\"}}"
+      },
+      {
+        "nodeId": "r11-branch-3",
+        "nodeType": "R",
+        "editorLabel": "分支",
+        "nodeName": "审批结果",
+        "nodeCode": "APPROVE_RESULT",
+        "iconPos": {
+          "x": 252,
+          "y": 400
+        },
+        "optType": "D",
+        "stageCode": "S1"
+      },
+      {
+        "nodeId": "r11-end-agree",
+        "nodeType": "F",
+        "editorLabel": "结束",
+        "nodeName": "结束",
+        "nodeCode": "APPROVED",
+        "iconPos": {
+          "x": 100,
+          "y": 550
+        },
+        "stageCode": "S1"
+      },
+      {
+        "nodeId": "r11-end-reject",
+        "nodeType": "F",
+        "editorLabel": "结束",
+        "nodeName": "结束",
+        "nodeCode": "REJECTED",
+        "iconPos": {
+          "x": 340,
+          "y": 550
+        },
+        "stageCode": "S1"
+      }
+    ],
+    "transList": [
+      {
+        "transId": "r11-entry",
+        "editorTransId": "r11-entry",
+        "startNodeId": "r11-start",
+        "endNodeId": "r11-instance-1"
+      },
+      {
+        "transId": "r11-edge-4",
+        "editorTransId": "r11-edge-4",
+        "startNodeId": "r11-instance-1",
+        "endNodeId": "r11-commonly-2",
+        "label": "",
+        "limitType": "I",
+        "canIgnore": "F"
+      },
+      {
+        "transId": "r11-edge-5",
+        "editorTransId": "r11-edge-5",
+        "startNodeId": "r11-commonly-2",
+        "endNodeId": "r11-branch-3",
+        "label": "",
+        "limitType": "I",
+        "canIgnore": "F"
+      },
+      {
+        "transId": "r11-result-agree",
+        "editorTransId": "r11-result-agree",
+        "startNodeId": "r11-branch-3",
+        "endNodeId": "r11-end-agree",
+        "transCondition": "_approveResult_APPROVE == 'agree'"
+      },
+      {
+        "transId": "r11-result-reject",
+        "editorTransId": "r11-result-reject",
+        "startNodeId": "r11-branch-3",
+        "endNodeId": "r11-end-reject",
+        "transCondition": "else"
+      }
+    ],
+    "attrs": {
+      "moduleId": "test-module-approve-001",
+      "flowCode": "TEST_FLOW_APPROVE_001",
+      "flowName": "Shared approval macro native acceptance"
+    }
+  }
+}

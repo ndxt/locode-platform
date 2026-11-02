@@ -11,13 +11,14 @@ import type {
   WorkspaceSyncDetails,
   WorkspaceSyncSummary,
   WorkspaceSyncRecoveryPreview,
+  WorkspaceSyncRecoveryInspectionOptions,
   WorkspaceSyncRecoveryBackup,
   WorkspaceSyncRecoveryOptions,
+  WorkspaceRebuildOptions,
 } from '../workspace-sync';
-import type { FileContent, FileType, FSNodeMetadata } from './file-storage';
+import type { FileContent, DocType, FSNodeMetadata } from './file-storage';
 
 export interface CreateFileOptions {
-  docType?: string | undefined;
   id?: string | undefined;
   /** Reject atomically when another writer has already created the same workspace path. */
   expectedPathAbsent?: boolean | undefined;
@@ -87,7 +88,7 @@ export interface SharedFileTreeDiffItem {
   type: 'file' | 'directory' | 'unknown';
   source: 'local' | 'manifest' | 'both';
   reason: SharedFileTreeDiffItemReason;
-  fileType?: FileType | undefined;
+  docType?: DocType | undefined;
   parentId?: string | null | undefined;
   detail?: string | undefined;
 }
@@ -113,7 +114,7 @@ export interface RemoteFileRecoveryTarget {
 export type ReconciliationAction = 'none' | 'register' | 'remove-stale' | 'recycle' | 'activate';
 
 export interface RemoteFileRecoveryItem extends RemoteFileRecoveryTarget {
-  fileType: FileType;
+  docType: DocType;
   remoteId: string;
   name: string;
   proposedName: string;
@@ -164,14 +165,23 @@ export interface RemoteFileRecoveryResult {
   refreshError?: string | undefined;
 }
 
-export type RecycleFileType = Extract<
-  FileType,
-  'page' | 'api' | 'flow' | 'md' | 'db' | 'ontology' | 'document'
+export type RecycleDocType = Extract<
+  DocType,
+  | 'page'
+  | 'mobile'
+  | 'react-page'
+  | 'api'
+  | 'flow'
+  | 'requirement'
+  | 'tableDesign'
+  | 'ontology'
+  | 'ontoCandidate'
+  | 'plan'
 >;
 
 export interface RecycleFileTarget {
   id: string;
-  fileType: RecycleFileType;
+  docType: RecycleDocType;
 }
 
 export interface RecycleFileMetadata extends RecycleFileTarget {
@@ -197,6 +207,7 @@ export interface VirtualFileSystemAdapter {
     expectedGeneration: string,
     action: () => Promise<T>,
     onReplaced: () => Promise<void>,
+    options?: { signal?: AbortSignal | undefined },
   ): Promise<T>;
   resolveFileIdentity?(projectId: string, reference: FileReference): Promise<FileIdentity>;
   readonly capabilities?: Readonly<VirtualFileSystemCapabilities>;
@@ -208,7 +219,7 @@ export interface VirtualFileSystemAdapter {
     projectId: string,
     parentId: string | null,
     name: string,
-    fileType: FileType,
+    docType: DocType,
     content: FileContent,
     options?: CreateFileOptions,
   ): Promise<FSNodeMetadata>;
@@ -318,11 +329,20 @@ export interface VirtualFileSystemAdapter {
   getSyncDetails?(projectId: string): Promise<WorkspaceSyncDetails>;
   flushPendingChanges?(projectId: string): Promise<WorkspaceSyncSummary>;
   retryWorkspaceSync?(projectId: string): Promise<WorkspaceSyncSummary>;
-  inspectSyncRecovery?(projectId: string, fileId: string): Promise<WorkspaceSyncRecoveryPreview>;
-  /** Archive all local evidence before replacing an unusable project generation baseline. */
-  recoverWorkspaceGeneration?(
+  inspectSyncRecovery?(
     projectId: string,
-    options?: Pick<WorkspaceSyncRecoveryOptions, 'localContents' | 'beforeApply' | 'signal'>,
+    fileId: string,
+    options?: WorkspaceSyncRecoveryInspectionOptions,
+  ): Promise<WorkspaceSyncRecoveryPreview>;
+  inspectSyncRecoveries?(
+    projectId: string,
+    fileIds: string[],
+    options?: WorkspaceSyncRecoveryInspectionOptions,
+  ): Promise<WorkspaceSyncRecoveryPreview[]>;
+  /** Archive local evidence and rebuild from a verified directory, with optional new local copies. */
+  recoverWorkspace?(
+    projectId: string,
+    options: WorkspaceRebuildOptions,
   ): Promise<WorkspaceSyncRecoveryBackup>;
   resolveFileConflict?(
     projectId: string,

@@ -28,8 +28,8 @@ cannot express.
 - Put each request-bound SQL parameter in `queryParams`.
 - Keep the raw source key `userName` in `queryParams`. Translation creates the distinct SQL alias
   `userNameLike`; do not configure that alias again or pretreat a pattern already normalized upstream.
-- For paging, include `pageNo` and `pageSize` in `queryParams`; current backend reads paging from
-  the final SQL parameter map.
+- This example binds paging only in `queryParams`. Top-level `pageNo`/`pageSize` are also supported;
+  do not duplicate them. See [SQL query base](sql-query-base.md) for precedence and defaults.
 - Prefer fixed `order by`. Only use dynamic ordering after explicit whitelist or fixed mapping.
 - Return shape with `isReturnPageInfo: true` is `{ objList, pageDesc }`.
 - Without page info, the return value is an array. Branch conditions should check

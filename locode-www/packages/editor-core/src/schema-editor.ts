@@ -48,7 +48,7 @@ function createAutoNodeId(path: string): string {
 
 function collectExistingNodeIds(value: unknown, ids: Set<string>): void {
   if (isSchemaNode(value) && typeof value.id === 'string' && value.id.trim().length > 0) {
-    ids.add(value.id.trim());
+    ids.add(value.id);
   }
 
   if (Array.isArray(value)) {
@@ -61,28 +61,16 @@ function collectExistingNodeIds(value: unknown, ids: Set<string>): void {
   }
 }
 
-function schemaNeedsNodeIdNormalization(value: unknown, usedIds = new Set<string>()): boolean {
-  let needsNormalization = false;
-
-  if (isSchemaNode(value)) {
-    const rawId = typeof value.id === 'string' ? value.id : '';
-    const trimmedId = rawId.trim();
-    if (!trimmedId || trimmedId !== rawId || usedIds.has(trimmedId)) {
-      needsNormalization = true;
-    } else {
-      usedIds.add(trimmedId);
-    }
-  }
+function schemaNeedsNodeIdNormalization(value: unknown): boolean {
+  const needsNormalization = isSchemaNode(value) && !Object.hasOwn(value, 'id');
 
   if (Array.isArray(value)) {
-    return (
-      value.some((item) => schemaNeedsNodeIdNormalization(item, usedIds)) || needsNormalization
-    );
+    return value.some((item) => schemaNeedsNodeIdNormalization(item)) || needsNormalization;
   }
 
   if (isRecord(value)) {
     return (
-      Object.values(value).some((item) => schemaNeedsNodeIdNormalization(item, usedIds)) ||
+      Object.values(value).some((item) => schemaNeedsNodeIdNormalization(item)) ||
       needsNormalization
     );
   }
@@ -116,16 +104,13 @@ function normalizeSchemaNodeId(
   path: string,
   usedIds: Set<string>,
   reservedIds: Set<string>,
-): string {
-  const rawId = typeof node.id === 'string' ? node.id.trim() : '';
-  if (rawId && !usedIds.has(rawId)) {
-    node.id = rawId;
-    usedIds.add(rawId);
-    return rawId;
+): void {
+  if (Object.hasOwn(node, 'id')) {
+    if (typeof node.id === 'string') usedIds.add(node.id);
+    return;
   }
 
   node.id = resolveUniqueAutoNodeId(path, usedIds, reservedIds);
-  return node.id;
 }
 
 function normalizeNodeArrayIds(
@@ -204,7 +189,7 @@ function normalizeSchemaNodeIds(
   usedIds: Set<string>,
   reservedIds: Set<string>,
 ): void {
-  const rawId = typeof node.id === 'string' ? node.id.trim() : '';
+  const rawId = typeof node.id === 'string' ? node.id : '';
   const hasUniqueExplicitId = Boolean(rawId && !usedIds.has(rawId));
   normalizeSchemaNodeId(node, path, usedIds, reservedIds);
   const childPathBase = hasUniqueExplicitId ? (node.id ?? path) : path;

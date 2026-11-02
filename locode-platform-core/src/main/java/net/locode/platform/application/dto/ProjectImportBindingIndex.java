@@ -56,30 +56,17 @@ public final class ProjectImportBindingIndex {
     }
 
     public record Binding(TypedKey source, TypedKey target, String mode, String requiredAccess,
-                          String expectedTargetDigest, Map<String, String> exactVersions) {
+                          String expectedTargetDigest) {
         public Binding {
             if (source == null || target == null || !source.kind().equals(target.kind())
                     || mode == null || !Set.of("NEW", "EXISTING", "RESOURCE", "EXTERNAL_FILE").contains(mode)
                     || requiredAccess == null || !Set.of("R", "W").contains(requiredAccess)) throw invalid();
             boolean resource = Set.of("service", "catalog", "rule", "formula").contains(source.kind());
-            if (resource != "RESOURCE".equals(mode) || "external-file".equals(source.kind()) != "EXTERNAL_FILE".equals(mode)) throw invalid();
+            boolean newCatalog = "catalog".equals(source.kind()) && "NEW".equals(mode) && "W".equals(requiredAccess);
+            if ((!newCatalog && resource != "RESOURCE".equals(mode)) || "external-file".equals(source.kind()) != "EXTERNAL_FILE".equals(mode)) throw invalid();
             if (!"NEW".equals(mode) && (expectedTargetDigest == null || !expectedTargetDigest.matches("[0-9a-f]{64}"))) throw invalid();
             if ("NEW".equals(mode) && expectedTargetDigest != null) throw invalid();
-            exactVersions = exactVersions == null ? Map.of() : Map.copyOf(exactVersions);
-            for (Map.Entry<String, String> version : exactVersions.entrySet())
-                if (!nativeVersion(source.kind(), version.getKey()) || !nativeVersion(target.kind(), version.getValue())) throw invalid();
         }
-    }
-
-    private static boolean nativeVersion(String kind, String version) {
-        if (version == null) return false;
-        if ("flow".equals(kind)) {
-            try { return version.matches("[1-9][0-9]*") && Integer.parseInt(version) > 0; }
-            catch (NumberFormatException error) { return false; }
-        }
-        if (Set.of("page", "api", "table", "relation", "ontology").contains(kind))
-            return version.matches("[1-9][0-9]{0,18}") || version.matches("[0-9a-f]{32}|[0-9a-f]{64}");
-        return false;
     }
 
     private static ObjectException invalid() {

@@ -21,7 +21,7 @@ import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
 import { workspaceCommitFailure } from '../src/workspaceCommitFailure.js';
 import { LocodePartialWriteError } from '../src/partialWrite.js';
 
-test('publication admission preserves real bounded issue totals before skills, permission or backend access', async () => {
+test('publication admission reports every schema issue before skills, permission or backend access', async () => {
   let publications = 0;
   let permissions = 0;
   const tool = createLocodeArtifactRuntimeTools({
@@ -40,7 +40,7 @@ test('publication admission preserves real bounded issue totals before skills, p
     {
       applicationId: 'app1',
       fileId: 7,
-      fileType: 'db',
+      docType: 'tableDesign',
       confirmPublish: 'yes',
       expectedDraftDigest: 7,
       unknownOne: 'private-value',
@@ -58,8 +58,8 @@ test('publication admission preserves real bounded issue totals before skills, p
     issues: string[];
   };
   assert.equal(diagnostic.issueCount, 6);
-  assert.equal(diagnostic.issuesTruncated, true);
-  assert.equal(diagnostic.issues.length, 4);
+  assert.equal(diagnostic.issuesTruncated, false);
+  assert.equal(diagnostic.issues.length, 6);
   assert.ok(!JSON.stringify(result).includes('private-value'));
   assert.equal(permissions, 0);
   assert.equal(publications, 0);
@@ -102,45 +102,6 @@ test('metadata verification failure retains original stage and receipt state wit
   assert.equal(diagnostic.verified, false);
   assert.equal(diagnostic.completedCount, 1);
   assert.equal(result.content.includes('do-not-echo'), false);
-});
-
-test('artifact verification targets come only from successful stage and committed results', () => {
-  const tools = createLocodeArtifactRuntimeTools({} as never);
-  const stage = tools.find((tool) => tool.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME)!;
-  const commit = tools.find((tool) => tool.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME)!;
-  const input = { paths: ['/workspace/unrelated.page.json'] };
-  assert.deepEqual(
-    stage.taskTargets!(input, {
-      content: '',
-      data: {
-        ok: true,
-        stageId: 'stage1',
-        artifacts: [{ path: '/workspace/fourth.page.json' }],
-      },
-    }),
-    ['/workspace/fourth.page.json'],
-  );
-  assert.deepEqual(
-    stage.taskTargets!(input, {
-      content: '',
-      data: {
-        ok: false,
-        artifacts: [{ path: '/workspace/fourth.page.json' }],
-      },
-    }),
-    [],
-  );
-  assert.deepEqual(
-    commit.taskTargets!(input, {
-      content: '',
-      data: {
-        stageId: 'stage1',
-        committed: [{ path: '/workspace/fourth.page.json' }, { fileId: 'unknown' }],
-      },
-    }),
-    ['/workspace/fourth.page.json'],
-  );
-  assert.deepEqual(commit.taskTargets!(input, { content: '', data: { error: 'uncertain' } }), []);
 });
 
 test('embedded commit preserves the same structured recovery as the external MCP server', async () => {
@@ -267,83 +228,27 @@ test('browser-safe id generation preserves the SHA-256 wire result', async () =>
   assert.deepEqual(result.ids, ['ba7816bf8f01cfea414140']);
 });
 
-test('artifact validation requires the matching Locode Skills before staging', async () => {
-  const provider = {
-    list: () => [],
-    read: (name: string) => `# ${name}`,
-    readSkills: new Set<string>(),
-    nativeSkillsReady: () => false,
-    bundleVersion: () => '1.0.4',
-  };
+test('artifact checks and staging do not depend on session Skill-read bookkeeping', async () => {
+  const calls: string[] = [];
   const service = {
-    withRequestSignal(signal: AbortSignal) {
-      signal.throwIfAborted();
-      return this;
+    validateArtifactsWithContext: async () => {
+      calls.push('validate');
+      return { ok: true, issues: [] };
     },
-    validateArtifacts: () => ({ ok: true, issues: [] }),
-    stageArtifacts: async () => ({
-      ok: true,
-      issues: [],
-      stageId: 'stage-should-not-be-used',
-      artifacts: [],
-    }),
+    stageArtifacts: async () => {
+      calls.push('stage');
+      return { ok: true, issues: [], artifacts: [], stageId: 'stage' };
+    },
   };
-  const input = {
-    artifacts: [
-      {
-        fileType: 'page',
-        fileId: 'page-1',
-        name: '页面',
-        content: {
-          id: 'page-1',
-          name: '页面',
-          body: { id: 'root', component: 'Container', children: [] },
-        },
-      },
-    ],
-  };
-  const blocked = (await executeLocodeArtifactTool(
-    service as never,
-    LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
-    input,
-    provider,
-  )) as {
-    ok?: boolean;
-    issues?: Array<{
-      code?: string;
-      requiredSkills?: string[];
-      installCommand?: string;
-      message?: string;
-    }>;
-  };
-  assert.equal(blocked.ok, false);
-  assert.equal(blocked.issues?.[0]?.code, 'LOCODE_SKILL_REQUIRED');
-  assert.deepEqual(blocked.issues?.[0]?.requiredSkills, [
-    'locode',
-    'locode-page',
-    'locode-page-theme',
-  ]);
-  assert.equal(
-    blocked.issues?.[0]?.installCommand,
-    'npx --yes @locode2/skills@1.0.4 install --client <codex|opencode|claude-code>',
-  );
-  assert.match(blocked.issues?.[0]?.message ?? '', /@locode2\/skills@1\.0\.4/);
-
-  for (const name of ['locode', 'locode-page', 'locode-page-theme']) {
-    provider.readSkills.add(name);
+  const input = { artifacts: [{ docType: 'api', content: { id: 'api', nodes: [], edges: [] } }] };
+  for (const name of [LOCODE_ARTIFACT_VALIDATE_TOOL_NAME, LOCODE_ARTIFACT_STAGE_TOOL_NAME]) {
+    const result = await executeLocodeArtifactTool(service as never, name, input);
+    assert.equal((result as { ok: boolean }).ok, true);
   }
-  const allowed = (await executeLocodeArtifactTool(
-    service as never,
-    LOCODE_ARTIFACT_STAGE_TOOL_NAME,
-    input,
-    provider,
-  )) as {
-    stageId?: string;
-  };
-  assert.equal(allowed.stageId, 'stage-should-not-be-used');
+  assert.deepEqual(calls, ['validate', 'stage']);
 });
 
-test('confirmed metadata writes fail closed until locode and locode-db are read', async () => {
+test('confirmed metadata writes reach the native service without Skill-read bookkeeping', async () => {
   let called = false;
   const service = {
     withRequestSignal(signal: AbortSignal) {
@@ -356,24 +261,9 @@ test('confirmed metadata writes fail closed until locode and locode-db are read'
       return { operation: 'update_metadata_columns', confirmed: true };
     },
   };
-  const blocked = (await executeLocodeArtifactTool(
-    service as never,
-    LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
-    {
-      tableId: 'table1',
-      updates: [{ columnName: 'ID', autoCreateRule: 'U' }],
-      confirmWrite: true,
-    },
-  )) as { ok?: boolean; issues?: Array<{ requiredSkills?: string[] }> };
-
-  assert.equal(called, false);
-  assert.equal(blocked.ok, false);
-  assert.deepEqual(blocked.issues?.[0]?.requiredSkills, ['locode', 'locode-db']);
-
   const provider = {
     list: () => [],
     read: () => '',
-    readSkills: new Set(['locode', 'locode-db']),
   };
   const result = (await executeLocodeArtifactTool(
     service as never,
@@ -423,7 +313,6 @@ test('dictionary runtime writes require permission and refresh only after confir
     skillProvider: {
       list: () => [],
       read: () => '',
-      readSkills: new Set(['locode']),
     },
     refreshWorkspace: () => {
       refreshes += 1;
@@ -646,7 +535,7 @@ test('batch verifier reads the persisted draft and validates that content instea
     },
     readFile: async (input: unknown) => {
       reads.push(input);
-      return { ref: { fileId: 'api-1', fileType: 'api', moduleId: 'module-1' }, content: stored };
+      return { ref: { fileId: 'api-1', docType: 'api', moduleId: 'module-1' }, content: stored };
     },
     applicationId: 'app1',
     observedProjectGeneration: () => '7',
@@ -678,20 +567,12 @@ test('batch verifier reads the persisted draft and validates that content instea
     applicationId: 'app1',
     generation: '7',
     fileId: 'api-1',
-    fileType: 'api',
+    docType: 'api',
     moduleId: 'module-1',
   });
   assert.equal(evidence.valid, true, 'Structural validity is separate from acceptance checks');
-  assert.deepEqual(reads, [{ fileId: 'api-1', fileType: 'api' }]);
+  assert.deepEqual(reads, [{ fileId: 'api-1', docType: 'api' }]);
   assert.deepEqual((validations[0] as Array<{ content: unknown }>)[0]!.content, stored);
-  assert.equal(
-    tools.find((tool) => tool.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME)!.taskEffect,
-    'prepare',
-  );
-  assert.equal(
-    tools.find((tool) => tool.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME)!.taskEffect,
-    'save',
-  );
 });
 
 test('Markdown batch verification compares full local source with independently read backend source', async () => {
@@ -706,7 +587,7 @@ test('Markdown batch verification compares full local source with independently 
     },
     readFile: async (input: unknown) => {
       reads.push(input);
-      return { ref: { fileId: 'doc-checkpoint', fileType: 'md' }, source: remoteSource };
+      return { ref: { fileId: 'doc-checkpoint', docType: 'requirement' }, source: remoteSource };
     },
     applicationId: 'app1',
     observedProjectGeneration: () => '7',
@@ -733,11 +614,11 @@ test('Markdown batch verification compares full local source with independently 
     applicationId: 'app1',
     generation: '7',
     fileId: 'doc-checkpoint',
-    fileType: 'md',
+    docType: 'requirement',
   });
   assert.equal(evidence.actual, remoteSource);
   assert.notEqual(evidence.actual, evidence.expected);
-  assert.deepEqual(reads, [{ path: 'docs/plan.md', fileType: 'md' }]);
+  assert.deepEqual(reads, [{ path: 'docs/plan.md' }]);
   assert.match(evidence.details.join(' '), /doc-checkpoint/);
   remoteSource = localSource;
   evidence = await verifier.read('/workspace/docs/plan.md', services);
@@ -789,9 +670,9 @@ for (const [name, input] of [
 }
 
 for (const ref of [
-  { fileId: '', fileType: 'api' },
-  { fileId: 'wrong', fileType: 'api' },
-  { fileId: 'api-1', fileType: 'page' },
+  { fileId: '', docType: 'api' },
+  { fileId: 'wrong', docType: 'api' },
+  { fileId: 'api-1', docType: 'page' },
 ]) {
   test(`batch verification rejects missing or mismatched backend identity ${JSON.stringify(ref)}`, async () => {
     let validations = 0;

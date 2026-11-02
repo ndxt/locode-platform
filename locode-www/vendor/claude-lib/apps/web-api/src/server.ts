@@ -39,17 +39,15 @@ import {
   MODEL_MALFORMED_TOOL_CALL_CODE,
   MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
   MODEL_TOOL_IDENTITY_MISSING_CODE,
-  TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   ToolCallAccumulator,
   ToolInputAdmissionError,
   createModelResearchSearchProvider,
   admitRuntimeToolCall,
-  assertDirectedToolInputRecoveryCalls,
   isStructuredModelError,
   parseRuntimeToolInput as parseAdmittedRuntimeToolInput,
-  resolveToolInputRecoveryTarget,
   sanitizeTraceErrorDetails,
-  toolInputRecoveryMessage,
+  toolInputRejectionMessage,
+  ToolLoopGuard,
   type PersonalTaskQueryService,
 } from '@local/claude-code-agent-runtime/core';
 import {
@@ -146,7 +144,6 @@ const DEFAULT_MAX_INSTRUCTION_CHARS = 100_000;
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_APPLICATIONS_PORT = 8890;
 const MAX_RUNTIME_TOOL_TURNS = 12;
-const MAX_RUNTIME_TOOL_INPUT_RECOVERY_ATTEMPTS = 1;
 const MAX_RUNTIME_OUTPUT_LIMIT_RECOVERY_ATTEMPTS = 1;
 const MODEL_OUTPUT_LIMIT_CODE = 'MODEL_OUTPUT_LIMIT';
 const MAX_REDIRECTS = 10;
@@ -915,19 +912,32 @@ export async function listLocodeGatewayApis(
   );
   const headers = buildForwardedLocodeHeaders(input.requestHeaders);
   headers.set('Accept', 'application/json');
-  const moduleId = `${applicationId}_files`;
-  const response = await fetcher(
-    buildLocodeApiUrl(baseUrl, `/dde/info/draft/module/${encodeURIComponent(moduleId)}`),
-    { headers },
-  );
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new Error(
-      `读取 Gateway API 列表失败 (${moduleId}): HTTP ${response.status}${text ? ` ${text}` : ''}`,
+  const rows: unknown[] = [];
+  const pageSize = 500;
+  for (let pageNo = 1; pageNo <= 1000; pageNo += 1) {
+    const query = new URLSearchParams({
+      applicationId,
+      pageNo: String(pageNo),
+      pageSize: String(pageSize),
+    });
+    const response = await fetcher(
+      buildLocodeApiUrl(baseUrl, `/dde/info/draft/query?${query.toString()}`),
+      { headers },
     );
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      throw new Error(
+        `读取 Gateway API 列表失败 (${applicationId}): HTTP ${response.status}${text ? ` ${text}` : ''}`,
+      );
+    }
+    const pageRows = extractLocodeGatewayApiRows(await readResponseJson(response));
+    rows.push(...pageRows);
+    if (pageRows.length < pageSize) break;
+    if (pageNo === 1000)
+      throw new Error(`读取 Gateway API 列表失败 (${applicationId}): 分页结果不完整`);
   }
 
-  return extractLocodeGatewayApiRows(await readResponseJson(response))
+  return rows
     .map(normalizeLocodeGatewayApiSummary)
     .filter((api): api is RuntimeAgentGatewayApiSummary => Boolean(api))
     .sort((left, right) =>
@@ -2869,12 +2879,6 @@ type RuntimeToolCall = {
   input: unknown;
 };
 
-type RuntimeToolInputRecovery = {
-  toolName: string;
-  attempt: number;
-  primaryErrorCode: string;
-};
-
 type RuntimePendingToolDecision = 'confirm' | 'cancel' | 'continue';
 
 function resolvePendingRuntimeToolDecision(
@@ -3007,7 +3011,7 @@ export async function* streamRuntimeAgentModelWithAdapter(
     return;
   }
 
-  let toolInputRecovery: RuntimeToolInputRecovery | undefined;
+  const loopGuard = new ToolLoopGuard();
   let outputLimitRecoveryAttempts = 0;
   let completedToolTurns = 0;
   let lastToolPreparedForm = false;
@@ -3020,16 +3024,22 @@ export async function* streamRuntimeAgentModelWithAdapter(
     let stopReason: string | null | undefined;
     let adapterToolInputError: ToolInputAdmissionError | undefined;
     const toolAccumulators = new ToolCallAccumulator();
-    const recoveryAtTurnStart = toolInputRecovery;
-    const requestTools = recoveryAtTurnStart
-      ? toolBindings.schemas.filter((tool) => tool.name === recoveryAtTurnStart.toolName)
-      : toolBindings.schemas;
+    const loop = loopGuard.continuation();
+    if (loop?.action === 'stalled')
+      throw Object.assign(new Error(loop.message), { code: 'AGENT_TASK_STALLED' });
+    if (loop)
+      messages.push({
+        id: `runtime_tool_loop_${turn}`,
+        role: 'user',
+        content: loop.message,
+        metadata: { runtime: 'tool_loop_diagnosis' },
+      });
+    const requestTools = toolBindings.schemas;
     for await (const event of adapter.stream({
       model: input.profile.model || config.model,
       system: buildRuntimeAgentSystemPrompt(input.profile),
       messages,
       tools: requestTools,
-      ...(recoveryAtTurnStart ? { toolChoice: 'required' } : {}),
       thinking: { mode: 'none', enabled: false, type: 'disabled' },
       metadata: {
         querySource: 'runtime_agent',
@@ -3076,11 +3086,11 @@ export async function* streamRuntimeAgentModelWithAdapter(
                   : 'the model provider rejected malformed tool arguments',
             ],
             message: identityMissing
-              ? 'Model provider rejected tool arguments without a stable tool identity. No tool was executed and automatic recovery was not attempted.'
+              ? 'Model provider rejected tool arguments without a stable tool identity. No tool was executed.'
               : event.error.code === MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE
                 ? `Model provider returned conflicting streamed arguments for tool "${toolName}". No tool was executed.`
                 : `Model provider returned malformed arguments for tool "${toolName}". No tool was executed.`,
-            retryable: !identityMissing,
+            retryable: true,
           });
           adapterToolInputError.details = {
             ...adapterToolInputError.details,
@@ -3115,47 +3125,35 @@ export async function* streamRuntimeAgentModelWithAdapter(
         throw runtimeOutputLimitError(toolAccumulators, stopReason);
       }
       toolCalls = parseRuntimeToolCalls(toolAccumulators);
-      if (recoveryAtTurnStart) {
-        assertDirectedToolInputRecoveryCalls(toolCalls, recoveryAtTurnStart.toolName);
-      }
       for (const toolCall of toolCalls) {
         admitRuntimeToolCall(toolCall, requestTools);
       }
     } catch (error) {
       const toolInputError = normalizeRuntimeToolInputError(error);
       if (!toolInputError) throw error;
-      const recoveryTarget = resolveToolInputRecoveryTarget(toolInputError, toolBindings.schemas);
-      if (!recoveryAtTurnStart && recoveryTarget) {
-        toolInputRecovery = {
-          toolName: recoveryTarget.name,
-          attempt: 1,
-          primaryErrorCode: toolInputError.primaryErrorCode,
-        };
-        messages.push({
-          id: `runtime_tool_input_recovery_${turn}_${recoveryTarget.name}`,
-          role: 'user',
-          content: toolInputRecoveryMessage(
-            toolInputError,
-            1,
-            MAX_RUNTIME_TOOL_INPUT_RECOVERY_ATTEMPTS,
-          ),
-          metadata: {
-            runtime: 'tool_input_recovery',
-            attempt: 1,
-            maxAttempts: MAX_RUNTIME_TOOL_INPUT_RECOVERY_ATTEMPTS,
-            errorCode: toolInputError.code,
-            primaryErrorCode: toolInputError.primaryErrorCode,
-            toolName: recoveryTarget.name,
-          },
-        });
-        continue;
-      }
-      if (recoveryAtTurnStart) {
-        throw runtimeToolInputRecoveryExhausted(toolInputError, recoveryAtTurnStart);
-      }
-      throw toolInputError;
+      if (!toolInputError.retryable) throw toolInputError;
+      const content = toolInputRejectionMessage(toolInputError);
+      const decision = loopGuard.after(
+        {
+          id: `runtime_rejected_${turn}`,
+          name: toolInputError.toolName,
+          input: { code: toolInputError.code, issues: toolInputError.issues },
+        },
+        { isError: true, errorCode: toolInputError.code, content },
+        { effects: { workspace: 'none' } },
+      );
+      messages.push({
+        id: `runtime_tool_input_rejected_${turn}`,
+        role: 'user',
+        content: decision.result.modelVisibleContent ?? content,
+        metadata: {
+          runtime: 'tool_input_rejected',
+          errorCode: toolInputError.code,
+          toolName: toolInputError.toolName,
+        },
+      });
+      continue;
     }
-    if (recoveryAtTurnStart) toolInputRecovery = undefined;
     if (toolCalls.length === 0) {
       return;
     }
@@ -3190,6 +3188,11 @@ export async function* streamRuntimeAgentModelWithAdapter(
         return;
       }
       const result = await executeTool({ tool, input: toolCall.input, session: input.session });
+      loopGuard.after(toolCall, {
+        content: JSON.stringify(result) ?? '',
+        data: result,
+        isError: !isSuccessfulToolResult(result),
+      });
       lastToolPreparedForm =
         Boolean(tool.formReference) &&
         isSuccessfulToolResult(result) &&
@@ -3368,7 +3371,7 @@ function parseRuntimeToolCalls(accumulators: ToolCallAccumulator): RuntimeToolCa
         issues: [
           `tool call at stream index ${accumulator.index ?? accumulator.ordinal} is missing a name`,
         ],
-        retryable: false,
+        retryable: true,
       });
     }
     let parsedInput: unknown;
@@ -3400,27 +3403,6 @@ function isRuntimeOutputLimitStopReason(stopReason: string | null | undefined): 
   );
 }
 
-function runtimeToolInputRecoveryExhausted(
-  error: ToolInputAdmissionError,
-  recovery: RuntimeToolInputRecovery,
-): Error {
-  const exhausted = Object.assign(
-    new Error(
-      `[${TOOL_INPUT_RECOVERY_EXHAUSTED_CODE}] Tool input recovery for "${recovery.toolName}" failed after one directed retry; no rejected tool call was executed.`,
-    ),
-    {
-      code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
-      details: {
-        ...sanitizeTraceErrorDetails(error.details),
-        toolName: recovery.toolName,
-        primaryErrorCode: recovery.primaryErrorCode,
-      },
-    },
-  );
-  (exhausted as Error & { cause?: unknown }).cause = error;
-  return exhausted;
-}
-
 function normalizeRuntimeToolInputError(error: unknown): ToolInputAdmissionError | undefined {
   if (error instanceof ToolInputAdmissionError) return error;
   if (!isStructuredModelError(error)) return undefined;
@@ -3442,7 +3424,7 @@ function normalizeRuntimeToolInputError(error: unknown): ToolInputAdmissionError
         ? 'the streamed tool-call snapshots conflicted during assembly'
         : 'the streamed tool arguments were not valid JSON',
     ],
-    retryable: toolName !== 'unknown tool',
+    retryable: true,
     message: error.message,
   });
   normalized.details = {

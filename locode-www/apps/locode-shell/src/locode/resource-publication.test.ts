@@ -26,7 +26,7 @@ function status(
   return {
     resourceId,
     name: '业务助手',
-    fileType: 'page',
+    docType: 'page',
     status: 'unpublished',
     hasPublishedVersion: false,
     draftDigest: 'draft-1',
@@ -43,7 +43,7 @@ function fixture() {
     remoteId: row.resourceId,
     name: '业务助手',
     type: 'file',
-    fileType: 'page',
+    docType: 'page',
     path: '/业务助手.page.json',
     parentId: null,
   } as FSNodeMetadata;
@@ -81,7 +81,7 @@ function fixture() {
   const target: ResourcePublicationTarget = {
     resourceId: row.resourceId,
     name: row.name,
-    fileType: 'page',
+    docType: 'page',
     fileId: node.id,
     status: { ...row },
     relatedFileIds: [node.id],
@@ -122,7 +122,7 @@ describe('page publication', () => {
       .mockResolvedValueOnce({ optApiId: 'api/one' });
     const api = new ResourcePublicationApi('app', { request } as unknown as LocodeApiClient);
     expect(await api.list(undefined, 'api')).toEqual([
-      expect.objectContaining({ resourceId: 'api/one', name: '查询接口', fileType: 'api' }),
+      expect.objectContaining({ resourceId: 'api/one', name: '查询接口', docType: 'api' }),
     ]);
     await api.publish('api/one', 'expected', '9007199254740993', undefined, 'api');
     expect(request).toHaveBeenLastCalledWith(
@@ -150,26 +150,23 @@ describe('page publication', () => {
 
   it('keeps API and page identities distinct even if their backend IDs coincide', async () => {
     const { vfs, row, node } = fixture();
-    vi.mocked(vfs.listTree).mockResolvedValue([
-      node,
-      { ...node, id: 'local-api', fileType: 'api' },
-    ]);
+    vi.mocked(vfs.listTree).mockResolvedValue([node, { ...node, id: 'local-api', docType: 'api' }]);
     const targets = await loadResourcePublicationTargets(vfs, 'project', [
       row,
-      { ...row, fileType: 'api', name: '接口' },
+      { ...row, docType: 'api', name: '接口' },
     ]);
     expect(targets).toHaveLength(2);
     expect(new Set(targets.map(publicationKey))).toEqual(
       new Set(['page:remote-1', 'api:remote-1']),
     );
-    expect(targets.find((target) => target.fileType === 'api')?.fileId).toBe('local-api');
+    expect(targets.find((target) => target.docType === 'api')?.fileId).toBe('local-api');
   });
 
   it('saves an inactive dirty API and publishes its remote identity after synchronization', async () => {
     const { host, target, row, node, dirty, saveFile, publish } = fixture();
-    row.fileType = 'api';
-    node.fileType = 'api';
-    target.fileType = 'api';
+    row.docType = 'api';
+    node.docType = 'api';
+    target.docType = 'api';
     target.status = { ...row };
     dirty.add(node.id);
     const results = await publishResourceBatch(host, [target], vi.fn());
@@ -181,7 +178,7 @@ describe('page publication', () => {
       undefined,
       'api',
     );
-    expect(results[0]).toMatchObject({ phase: 'success', fileType: 'api' });
+    expect(results[0]).toMatchObject({ phase: 'success', docType: 'api' });
   });
 
   it('queries application-scoped status and sends a digest to the existing publish endpoint', async () => {
@@ -323,8 +320,8 @@ describe('page publication', () => {
   it('includes saved React module failures even when the entry only has directory changes', async () => {
     const { vfs, row, node, sync } = fixture();
     row.status = 'published';
-    row.fileType = 'react-page';
-    node.fileType = 'react-page';
+    row.docType = 'react-page';
+    node.docType = 'react-page';
     sync.status = 'pending';
     sync.pendingChange = 'metadata';
     const moduleState: WorkspaceFileSyncState = {
@@ -401,7 +398,7 @@ describe('page publication', () => {
     };
     vfs.getSyncDetails = vi.fn(async () => ({ summary: blocked, operations: [], conflicts: [] }));
     vfs.getNode = vi.fn<PublicationVfs['getNode']>(async (_project, id) =>
-      id === 'local-api' ? { ...node, id, fileType: 'api', name: '空白证保存接口' } : node,
+      id === 'local-api' ? { ...node, id, docType: 'api', name: '空白证保存接口' } : node,
     );
     const onResult = vi.fn();
     const results = await publishResourceBatch(host, [target], onResult);
@@ -442,7 +439,7 @@ describe('page publication', () => {
     vfs.getNode = vi.fn<PublicationVfs['getNode']>(async () => ({
       ...node,
       id: 'local-api',
-      fileType: 'api',
+      docType: 'api',
       name: '查询接口',
     }));
     await expect(saveAndSyncResourceDraft(host, target)).rejects.toMatchObject({
@@ -712,9 +709,9 @@ describe('page publication', () => {
 
   it('includes dirty React source modules before saving the entry and publishing', async () => {
     const { host, target, vfs, dirty, saveFile, row, node } = fixture();
-    target.fileType = 'react-page';
-    row.fileType = 'react-page';
-    node.fileType = 'react-page';
+    target.docType = 'react-page';
+    row.docType = 'react-page';
+    node.docType = 'react-page';
     target.relatedFileIds = ['module-1', 'local-1'];
     vi.mocked(vfs.getResourcePublicationFileIds!).mockResolvedValue(target.relatedFileIds);
     dirty.add('module-1');

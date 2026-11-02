@@ -4,6 +4,7 @@ import { isPlanFilePath, isPlanModeActive } from '../../runtime/planMode.js';
 import { randomUUID } from '../../runtime/ids.js';
 import type { RuntimeTool } from '../types.js';
 import { toolError, toolResult } from '../types.js';
+import { persistenceNotice } from './persistenceNotice.js';
 import { applyEditsToFile, findActualString, getPatchForEdit } from './editSemantics.js';
 import { refreshFileStateAfterWrite } from './refreshFileState.js';
 import { incompleteReadError } from './incompleteReadError.js';
@@ -19,7 +20,7 @@ export function createEditTool(): RuntimeTool {
   return {
     name: 'Edit',
     description: [
-      'Performs exact string replacement in a text file. The full file must be read first.',
+      'Performs exact string replacement in a text file. Read the file or relevant range first. Partial reads require a whole-file hash or version from the workspace to detect stale content.',
       'Use the smallest old_string that uniquely identifies the target, usually 2-4 adjacent lines.',
       'Avoid 10+ lines of context unless shorter text is not unique. This is not a full-file rewrite or unified diff tool.',
     ].join(' '),
@@ -63,14 +64,20 @@ export function createEditTool(): RuntimeTool {
       if (!priorRead) {
         return toolError('File has not been read yet. Read it first before writing to it.');
       }
-      if (priorRead.isPartialView) {
-        return incompleteReadError(fullPath);
-      }
-
       const current = await workspace.readTextWithMetadata(fullPath);
       context.services.abortSignal.throwIfAborted();
       if (!current.exists) return toolError('File does not exist.');
-      if (current.content !== priorRead.content) {
+      const comparableHash = Boolean(current.contentHash && priorRead.contentHash);
+      const comparableVersion = Boolean(current.version && priorRead.version);
+      if (priorRead.isPartialView && !comparableHash && !comparableVersion) {
+        return incompleteReadError(fullPath);
+      }
+      const changedSinceRead = priorRead.isPartialView
+        ? comparableHash
+          ? current.contentHash !== priorRead.contentHash
+          : current.version !== priorRead.version
+        : current.content !== priorRead.content;
+      if (changedSinceRead) {
         return toolError('File has been modified since read. Read it again before editing.');
       }
       const actualOldString = findActualString(current.content, parsed.old_string);
@@ -134,7 +141,6 @@ export function createEditTool(): RuntimeTool {
             'AGENT_WRITE_CONFLICT',
           );
         }
-        await context.services.checkpointFileIntent?.(fullPath, commit.content);
         context.services.abortSignal.throwIfAborted();
         const result = await workspace.writeTextAtomic(fullPath, commit.content, {
           encoding: beforeCommit.encoding,
@@ -160,11 +166,17 @@ export function createEditTool(): RuntimeTool {
           userModified: commit.userModified,
         };
         return {
-          ...toolResult(`The file ${fullPath} has been updated successfully.`, {
-            filePath: fullPath,
-            structuredPatch: patch,
-            userModified: commit.userModified,
-          }),
+          ...toolResult(
+            result.persistence
+              ? `Workspace file ${fullPath} was updated.${persistenceNotice(result.persistence)}`
+              : `The file ${fullPath} has been updated successfully.`,
+            {
+              filePath: fullPath,
+              structuredPatch: patch,
+              userModified: commit.userModified,
+              ...(result.persistence ? { persistence: result.persistence } : {}),
+            },
+          ),
           contextPatch: { refreshSkills: true },
         };
       } finally {

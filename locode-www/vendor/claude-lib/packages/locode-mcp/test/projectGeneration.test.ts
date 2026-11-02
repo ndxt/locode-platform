@@ -145,7 +145,7 @@ function fixture(options: { loseReceipt?: boolean; unknownReceipt?: boolean } = 
 test('artifact dispatch sends the frozen generation and retains its rejected request', async () => {
   const f = fixture();
   const stage = await f.service.stageArtifacts([
-    { fileType: 'md', name: 'Reviewed', source: '# Reviewed' },
+    { docType: 'requirement', name: 'Reviewed', source: '# Reviewed' },
   ]);
   assert.equal(stage.ok, true);
   const frozen = JSON.stringify((await f.repository.get(stage.stageId!))!.preparedRequest);
@@ -167,7 +167,7 @@ test('artifact dispatch sends the frozen generation and retains its rejected req
 test('a reconstructed newer session cannot send an unsent artifact from an old generation', async () => {
   const f = fixture();
   const stage = await f.service.stageArtifacts([
-    { fileType: 'md', name: 'Reviewed', source: '# Reviewed' },
+    { docType: 'requirement', name: 'Reviewed', source: '# Reviewed' },
   ]);
   const frozen = JSON.stringify((await f.repository.get(stage.stageId!))!.preparedRequest);
   f.replaceProject();
@@ -186,7 +186,7 @@ for (const kind of ['artifact', 'file-operation'] as const) {
       const stage =
         kind === 'artifact'
           ? await f.service.stageArtifacts([
-              { fileType: 'md', name: 'Reviewed', source: '# Reviewed' },
+              { docType: 'requirement', name: 'Reviewed', source: '# Reviewed' },
             ])
           : await f.service.stageFileOperations([{ action: 'mkdir', newName: 'Reviewed' }]);
       assert.equal(stage.ok, true);
@@ -231,7 +231,7 @@ test('confirmed ordinary writes without a project baseline fail before backend r
   await assert.rejects(
     f.service.publishArtifact({
       fileId: 'api1',
-      fileType: 'api',
+      docType: 'api',
       confirmPublish: true,
       expectedDraftDigest: 'reviewed',
     }),

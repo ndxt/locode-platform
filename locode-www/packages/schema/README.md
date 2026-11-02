@@ -2,6 +2,12 @@
 
 `@shenbi/schema` 是整个仓库的类型与组件契约源头。后续新增功能时，凡是涉及页面 Schema、动作、组件契约、表达式上下文的类型定义，都应先看这个包。
 
+审批宏的唯一构造入口为 `buildWorkflowApprovalFragment`（`types/workflow-approval.ts`）。
+它返回普通 canonical 节点/边片段，S/O/W 为 G(U)→C→结果分支，L/F 为 C→结果分支；
+持久结果变量和出口条件来自实际 `nodeCode`。调用者提供 ID 工厂和应用绑定，显式审批配置完整保留；
+缺省拒绝策略为 `end`，W/L 参数不代填。编辑器与 Agent 共用此纯函数和模式切换语义，
+不触发资源读取、保存、发布或业务运行，也不把片段构造成功视为流程可办理。
+
 ## 这个包负责什么
 
 业务本体的唯一正文规则入口为 `@shenbi/schema/ontology`，源在 `contracts/ontology/`：canonical JSON Schema、`validateOntologySources`（分组先检查再合并、引用/语义/诊断归属）和主动调用的 `validateOntologyArtifacts`。编辑器、Browser/Node ShenBi 和 Skill CLI 共用该实现；输入原文、未知关联和扩展不被改写。工件核对接收宿主已有清单与文件 reader，不持有网络客户端、持久缓存或轮询；清单缺项和事实不足保持待核实，不冒充删除、发布或运行证据。后端存储、权限及评审版本一致性保护独立保留。
@@ -10,7 +16,7 @@
 
 Gateway `meta.optDesc` 是展示说明，保存时与后台统一截取至 256 个 UTF-16 单元（H2 `VARCHAR(256)` 的实际计数方式），边界不会拆开 emoji 的代理对；超长说明不阻止保存。编辑器、MCP 和回读使用同一规范值；节点逻辑、SQL、脚本、请求响应合同及独立详细正文保持完整。
 
-Gateway `flow-query` 的 `queryType: definition` 默认返回可启动的正式流程版本摘要；范围由当前接口的可信应用、租户和当前/通用模块限定，不使用调用参数覆盖归属。可选 `queryParams.includeDefinition: true` 在该记录的 `definition` 中附带同一正式版本的原生 `firstNodeId`、`nodeList`、`transList` 及 `flowCode/flowVersion/applicationId/topUnit/moduleId`；节点包含岗位、机构表达式和直接的 PageBinding `optParam`，不依赖设计器 `flowJsonDesc.attrs` 的版本或默认值。查询结果不是启动授权凭据，也不持有跨节点发布锁，`create-flow` 仍在共享草稿锁内再次核验所选正版本、启用状态和归属。读取 N 后并发发布 N+1 会使新建 N 被拒绝，重试需重新读取；不能传版本 0 并复用 N 的节点 ID。既有实例恢复不重新选择流程版本。
+Gateway `flow-query` 的 `queryType: definition` 默认返回可启动的正式流程版本摘要；范围由当前接口的可信应用、租户和当前/通用模块限定，不使用调用参数覆盖归属。可选 `queryParams.includeDefinition: true` 在该记录的 `definition` 中附带同一正式版本的原生 `firstNodeId`、`nodeList`、`transList` 及 `flowCode/flowVersion/applicationId/topUnit/moduleId`；节点包含岗位、机构表达式和直接的 PageBinding `optParam`，不依赖设计器 `flowJsonDesc.attrs` 的版本或默认值。查询可指定读取的定义版本，不是启动授权凭据，也不持有跨节点发布锁。`create-flow` 省略 `optParams.flowVersion` 或设为 null 时，由引擎在共享草稿锁内选择最新正式版本；显式正数则使用指定正式版本，继续核验启用状态和归属。不自动把查询版本写入启动参数，也不混用不同版本的节点 ID。创建后的实例固化实际运行版本，既有实例恢复不重新选择流程版本。
 
 Gateway 查询节点的数据集按实际节点 ID 引用，输出端口名只是连线身份，不会增加 JSON 包装层。
 `flow-query` 的 `flow/node/definition` 与 `task-list` 常规查询在 `isReturnPageInfo=false` 时根为
@@ -26,8 +32,8 @@ Java `PageQueryResult`：`var q = bizModel.getDataSet('nodeId')` 后用 `q.getOb
 
 Gateway JS 由真实 Graal 执行，`BizModel.getDataSet` 不会先把 JavaBean 转成 HTTP JSON。
 `__session_user` 用 `getUserCode()` / `getUserName()` 读取必要字段，不返回整个用户对象；
-`create-flow` 直接返回 `FlowInstance`，内部用 `getFlowInstId()` / `getInstState()`，不读取
-`flow.flowInstId` 或不存在的 `flowId` 包装。typed 模板/公式通过反射访问
+`create-flow` 的 `instance` 输出端口直接返回 `FlowInstance`，内部用 `getFlowInstId()` / `getInstState()`。
+端口不增加数据集包装字段。typed 模板/公式通过反射访问
 `node_create_flow.flowInstId` 仍正确；不要全局替换为 JS 调用。
 JSONObject/Map 的字段可用 `get('字段')`，JSONArray/List 的索引和 `map` 仍可用。
 脚本返回的对象数组跨节点会成为脱离上下文的 Java `ArrayList<Map>`，直接 `JSON.stringify` 可能得到
@@ -207,7 +213,7 @@ propEntry(
 
 ## 独立工作流拓扑
 
-`collectFlowTopologyIssues` 和 `getFlowNodeMaxOutgoing` 是工作流画布与 Locode MCP 共用的纯校验入口。普通节点最多一条出线，结束无出线、开始无入线；分支条件非空，ELSE 可选且最多一条。校验展开分组边界，但不修改输入或条件；不适用于页面 ActionChain。审批跨节点分流使用持久化的 `_approveResult_<nodeCode>`。
+页面、移动页面、Gateway 与独立工作流共用 `validateDocument`，唯一规则目录为 `validation/`，结果统一为 `ValidationIssue`（code/level/messageKey/params/JSON Pointer target）。各领域只维护一份必要规则；工作流复用分组展开，审批结果变量为 `_approveResult_<nodeCode>`。`getFlowNodeMaxOutgoing` 只提供实际画布连接能力，不是另一套文件检查。检查只提醒，不阻断保存发布，调用方不改级别、不隐藏结果。
 
 ### Authored flow save projection
 
@@ -244,7 +250,7 @@ operational node/transition tables do not expose presentation provenance.
 The host prepares expected content from authored workspace source through the same pure
 projection. Actual content comes from an independent native read and codec. No backend
 roundtrip supplies frozen expected content, and no readback difference is mirrored into intent.
-The standalone validator consumes generated workflow-flow-intent.mjs from this same source.
+The portable definition checker consumes the generated document-validation.mjs bundle from the shared schema validateDocument source. Diagnostics are reminders and do not block saving or publication.
 
 Current parameter semantics retain the existing MCP parsing of any remaining JSON object
 string after the D+S script, M event and D+C placeholder branches. Array and null literal
@@ -265,7 +271,7 @@ Recompute presentation with locale in a UI memo dependency. Keep runtime/store/g
 
 Gateway `sql-run.runParamTypes` 是静态的命名参数类型映射，目前仅支持 `CLOB`。声明值须为字符串或 null，空串为 SQL NULL；重复占位符独立绑定。此配置不改变原 SQL、结果参数、普通参数或事务，也不接收请求提供的 JDBC 类型或 Java 对象。
 
-`collectTableDesignStructureIssues` / `assertTableDesignStructure` define the current live V2 tableDesign envelope and canonical ColumnDef placement. They preserve input bytes and do not prove native source existence. Native source authorization/readback belongs to the backend document write guard; offline nodes/edges are separate proposals.
+`collectTableDesignStructureIssues` / `assertTableDesignStructure` define the current live V2 tableDesign envelope and canonical ColumnDef placement. These structural checks preserve input bytes and do not prove native source existence. The backend document write guard separately checks native identity and authorization, and refreshes changed source snapshots from their authoritative definitions before saving; shared table definitions are never written by document saves. Offline nodes/edges are separate proposals.
 
 ## 工作区增量合同
 

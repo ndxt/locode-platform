@@ -13,6 +13,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { type LocodeArtifactService } from './artifactService.js';
 import { LocodeWorkspaceCommitError } from './workspaceCommitFailure.js';
+import { flowModuleContextFailure } from './flowModuleContextFailure.js';
 import {
   createLocodeMultiApplicationRuntimeFromEnv,
   LocodeMultiApplicationRuntime,
@@ -39,12 +40,9 @@ const MCP_HEARTBEAT_INTERVAL_MS = 30_000;
 const MCP_STAGE_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 const MCP_LIST_TOOLS_ACTIVITY_NAME = 'tools_list';
 function createSessionSkillProvider() {
-  const readSkills = new Set<string>();
   return {
     list: listLocodeSkills,
     read: readLocodeSkillFile,
-    readSkills,
-    recordRead: (name: string) => readSkills.add(name),
     bundleVersion: getLocodeSkillsBundleVersion,
   };
 }
@@ -69,7 +67,7 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
         prompts: {},
       },
       instructions:
-        'Locode generation must follow the bundled Locode Skills. Route requirements-only work directly to locode-requirements. For app development use locode to read modules/pages context, then route page work to locode-page (and locode-page-theme for visible admin pages), ActionChains to locode-flow, Gateway APIs to locode-api, database metadata to locode-db, menus to locode-menu, mobile pages to locode-mobile, and explicit TSX to locode-react-page. Prefer client-native Skills when installed; otherwise call skill_list and skill_read or read locode://skills resources. Use context_get before generation, validate before staging, and commit only within the user-authorized reviewed scope. External stdio clients may use one localFiles entry instead of artifacts for a large file only when LOCODE_MCP_LOCAL_ARTIFACT_ROOT is explicitly configured; never send both modes together.',
+        'Use relevant Locode Skills as guidance. Route requirements-only work directly to locode-requirements. For app development use locode to read modules/pages context, then route page work to locode-page (and locode-page-theme as useful for visible admin pages), ActionChains to locode-flow, Gateway APIs to locode-api, database metadata to locode-db, menus to locode-menu, mobile pages to locode-mobile, and explicit TSX to locode-react-page. Prefer client-native Skills when installed; otherwise call skill_list and skill_read or read locode://skills resources. Read context and run diagnostics when needed; commit within the user-authorized scope. External stdio clients may use localFiles entries instead of artifacts for large files only when LOCODE_MCP_LOCAL_ARTIFACT_ROOT is explicitly configured; never send both modes together.',
     },
   );
 
@@ -108,8 +106,14 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
       await notifyProgress(0, '正在执行并持久化乐扣变更…');
       const execution =
         runtime instanceof LocodeMultiApplicationRuntime
-          ? await runtime.executeToolWithActivity(request.params.name, input, skillProvider, { sessionId: researchSessionId, signal: extra.signal })
-          : await executeSingleApplicationTool(runtime, request.params.name, input, skillProvider, { sessionId: researchSessionId, signal: extra.signal });
+          ? await runtime.executeToolWithActivity(request.params.name, input, skillProvider, {
+              sessionId: researchSessionId,
+              signal: extra.signal,
+            })
+          : await executeSingleApplicationTool(runtime, request.params.name, input, skillProvider, {
+              sessionId: researchSessionId,
+              signal: extra.signal,
+            });
       const failed = isLocodeExecutionFailure(request.params.name, execution.result);
       await notifyProgress(
         1,
@@ -152,9 +156,16 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
           structuredContent: { error: diagnostic },
         };
       }
+      const contextFailure = flowModuleContextFailure(request.params.name, error);
       return {
         isError: true,
-        content: [{ type: 'text', text: errorToMessage(error) }],
+        content: [
+          {
+            type: 'text',
+            text: contextFailure ? JSON.stringify(contextFailure, null, 2) : errorToMessage(error),
+          },
+        ],
+        ...(contextFailure ? { structuredContent: { error: contextFailure } } : {}),
       };
     }
   });
@@ -206,7 +217,6 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
     if (!name) throw new Error('Skill resource URI requires a skill name.');
     const path = pathParts.join('/') || 'SKILL.md';
     const text = readLocodeSkillFile(name, path);
-    skillProvider.recordRead?.(name);
     return {
       contents: [
         {
@@ -252,7 +262,6 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
     if (request.params.name === 'locode_skill') {
       const name = request.params.arguments?.name;
       if (!name) throw new Error('name is required.');
-      skillProvider.recordRead?.(name);
       return {
         description: `Load ${name}`,
         messages: [
@@ -303,7 +312,13 @@ async function executeSingleApplicationTool(
     source: 'stdio',
     lastToolName: resolveLocodeToolWireName(name),
   });
-  return await executeLocodeArtifactToolWithActivity(service, name, input, skillProvider, hostContext);
+  return await executeLocodeArtifactToolWithActivity(
+    service,
+    name,
+    input,
+    skillProvider,
+    hostContext,
+  );
 }
 
 async function recordConnectionHeartbeat(runtime: LocodeServerRuntime): Promise<void> {

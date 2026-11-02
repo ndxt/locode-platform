@@ -26,7 +26,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function fixture(count = 1, fileType: 'page' | 'db' | 'md' = 'page', docType?: string) {
+async function fixture(
+  count = 1,
+  docType: 'page' | 'tableDesign' | 'requirement' | 'plan' = 'page',
+) {
   const projectId = `orphan-recovery-${Math.random()}`;
   const fileIds = Array.from({ length: count }, (_, index) => `page-${index + 1}`);
   const remoteNodes = new Map<string, WorkspaceSyncManifestNode>(
@@ -36,7 +39,7 @@ async function fixture(count = 1, fileType: 'page' | 'db' | 'md' = 'page', docTy
         id,
         remoteId: `remote-${id}`,
         type: 'file',
-        fileType,
+        docType,
         ...(docType ? { docType } : {}),
         name: id,
         parentId: null,
@@ -93,7 +96,7 @@ async function fixture(count = 1, fileType: 'page' | 'db' | 'md' = 'page', docTy
           return {
             remoteId,
             nodeId: node.id,
-            fileType: 'page',
+            docType: 'page',
             status: 'ok',
             nodeRevision: node.nodeRevision,
             contentRevision: node.contentRevision,
@@ -167,6 +170,7 @@ async function fixture(count = 1, fileType: 'page' | 'db' | 'md' = 'page', docTy
     });
     adapters.push(adapter);
     await adapter.initialize(projectId);
+    await adapter.captureReadyProjectGeneration(projectId);
     await adapter.getSyncSummary(projectId);
     return adapter;
   };
@@ -204,14 +208,14 @@ async function fixture(count = 1, fileType: 'page' | 'db' | 'md' = 'page', docTy
 
 describe('orphaned pending workspace files', () => {
   it('clears deleted database residues atomically and stays clear after restart without uploading', async () => {
-    const f = await fixture(2, 'db');
+    const f = await fixture(2, 'tableDesign');
     for (const fileId of f.fileIds) {
       await f.markPendingWithoutBody(fileId);
       await saveLocodeDraftLink(
         {
           projectId: f.projectId,
           fileId,
-          fileType: 'db',
+          docType: 'tableDesign',
           remoteId: `remote-${fileId}`,
           remoteExists: true,
           syncStatus: 'pending',
@@ -459,12 +463,11 @@ describe('orphaned pending workspace files', () => {
 
   it.each([
     ['requirement', 'plan'],
-    [undefined, 'plan'],
-    ['plan', undefined],
-  ])(
+    ['plan', 'requirement'],
+  ] as const)(
     'reports docType-only differences (%s → %s) without changing local data',
     async (local, remote) => {
-      const f = await fixture(1, 'md', local);
+      const f = await fixture(1, local);
       const id = f.fileIds[0]!;
       const localBefore = await f.base.getNode(f.projectId, id);
       expect(localBefore?.docType).toBe(local ?? 'requirement');
@@ -491,16 +494,16 @@ describe('orphaned pending workspace files', () => {
     },
   );
 
-  it.each(['plan', 'requirement', undefined])(
+  it.each(['plan', 'requirement'] as const)(
     'does not report matching docType %s',
     async (docType) => {
-      const f = await fixture(1, 'md', docType);
+      const f = await fixture(1, docType);
       expect((await f.adapter.inspectSharedFileTree(f.projectId)).metadataDifferent).toEqual([]);
     },
   );
 
   it('continues to skip a protected document whose remote docType differs', async () => {
-    const f = await fixture(1, 'md', 'requirement');
+    const f = await fixture(1, 'requirement');
     const id = f.fileIds[0]!;
     await f.markPendingWithoutBody(id);
     f.remoteNodes.set(id, { ...f.remoteNodes.get(id)!, docType: 'plan' });
@@ -567,7 +570,7 @@ describe('orphaned pending workspace files', () => {
       {
         projectId: f.projectId,
         fileId,
-        fileType: 'page',
+        docType: 'page',
         remoteId: `remote-${fileId}`,
         remoteExists: true,
         syncStatus: 'pending',

@@ -303,7 +303,6 @@ export function collectWorkflowFlowSaveIssues(input: unknown): FlowIntentIssue[]
     '',
   );
   nonempty(document.id, '/id');
-  nonempty(document.name, '/name');
   if (document.type !== 'workflow-flow') issue('/type', 'Expected workflow-flow.');
   if (!record(document.attrs)) issue('/attrs', 'Flow attrs must be an object.');
   else {
@@ -362,15 +361,12 @@ export function collectWorkflowFlowSaveIssues(input: unknown): FlowIntentIssue[]
         return;
       }
       keys(node, ['id', 'type', 'x', 'y', 'properties', 'ports', 'layout'], path);
-      nonempty(node.id, path + '/id');
       finite(node.x, path + '/x');
       finite(node.y, path + '/y');
       const identity =
         typeof node.type === 'string' && own(WORKFLOW_FLOW_NODE_IDENTITIES, node.type)
           ? WORKFLOW_FLOW_NODE_IDENTITIES[node.type as WorkflowFlowKind]
           : undefined;
-      if (!identity)
-        issue(path + '/type', 'Unknown current node kind; no implicit commonly/branch mapping.');
       if (!record(node.properties)) {
         issue(path + '/properties', 'Properties must be an object.');
         return;
@@ -394,20 +390,6 @@ export function collectWorkflowFlowSaveIssues(input: unknown): FlowIntentIssue[]
             'This node has no routing discriminator.',
             'FLOW_INTENT_CONFLICT',
           );
-        if (identity.nodeType === 'C' && own(props, 'optParam') && props.optParam !== null) {
-          if (typeof props.optParam === 'string' && props.optParam.trim()) {
-            try {
-              if (!record(JSON.parse(props.optParam)))
-                issue(path + '/properties/optParam', 'PageBinding must describe a JSON object.');
-            } catch {
-              issue(path + '/properties/optParam', 'PageBinding must describe a JSON object.');
-            }
-          } else if (typeof props.optParam !== 'string' && !record(props.optParam))
-            issue(
-              path + '/properties/optParam',
-              'PageBinding must be an object or JSON object string.',
-            );
-        }
       }
       if (own(node, 'layout')) elementLayout(node.layout, path + '/layout');
       if (own(node, 'ports')) {
@@ -437,7 +419,6 @@ export function collectWorkflowFlowSaveIssues(input: unknown): FlowIntentIssue[]
         ],
         path,
       );
-      for (const key of ['id', 'startNodeId', 'endNodeId']) nonempty(edge[key], path + '/' + key);
       if (own(edge, 'type') && edge.type !== 'customLine')
         issue(path + '/type', 'Current transition renderer is customLine.');
       if (!record(edge.properties))

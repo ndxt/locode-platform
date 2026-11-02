@@ -16,17 +16,15 @@
 -- 1. 待办行表（原"工作流待办同步"P3 方案，性能专项主推）
 --
 -- 同步语义（对账式，不物理删除）：
---   upsert：平台 lastUpdateNode 返回的行按 NODE_INST_ID 存在更新/不存在插入
---           （含关闭态更新 = 同步关闭本地）；
---   收敛：仍为活动态但 SYNC_BATCH 不是本批次号的行置 NODE_STATE='F'
---         （窗口外历史遗漏）；
+--   全量：完整取得 nodeList 后按 NODE_INST_ID upsert，再将本实例仍为活动态
+--         且 SYNC_BATCH 不是本批次号的行置 NODE_STATE='F'；读取失败不收敛。
+--   增量：lastUpdateNode 仅 upsert 明确返回的行（含关闭态更新）；
+--         窗口外缺席或空结果不关闭本地待办。
 --   仅 deleteFlow 分支物理删除本实例全部行。
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS biz_flow_task (
     NODE_INST_ID     varchar(32)  NOT NULL COMMENT '平台待办行锚点（主键）',
     FLOW_INST_ID     varchar(32)  NOT NULL,
-    FLOW_CODE        varchar(32)  NULL,
-    NODE_CODE        varchar(100) NULL,
     NODE_NAME        varchar(200) NULL,
     USER_CODE        varchar(32)  NULL COMMENT '办理人',
     UNIT_CODE        varchar(32)  NULL COMMENT '办理机构',

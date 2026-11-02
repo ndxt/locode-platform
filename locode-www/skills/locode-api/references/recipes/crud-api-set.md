@@ -1,8 +1,9 @@
 # CRUD API Set Recipe
 
-Use this when generating or reviewing the API files used by one list/form/detail page set.
+Use when a CRUD set is needed. Reuse existing APIs and omit unrequested roles; this is not a
+mandatory four-document set for every API task.
 
-## Required documents
+## Common roles
 
 | File role      | HTTP     | Path pattern         | Preferred node                                       | Page consumer                           |
 | -------------- | -------- | -------------------- | ---------------------------------------------------- | --------------------------------------- |
@@ -13,7 +14,7 @@ Use this when generating or reviewing the API files used by one list/form/detail
 
 ## Consistency rules
 
-- All four API document ids must be actual target ids.
+- Each referenced API document id is an actual target id.
 - `query.config.tableId` and `update.config.tableId` must reference the same metadata table id for ordinary single-table CRUD.
 - Metadata column `propertyName` is the runtime API field key. Pages, API `params`,
   `__request_params`, `__request_body`, response objects, detail primary key params, and `update.data`
@@ -24,6 +25,12 @@ Use this when generating or reviewing the API files used by one list/form/detail
   set `isAppendRequestParams: true` on the metadata `queryType: "get"` node. Do not rename
   `userCode` to `id` unless the metadata primary key is actually named `id`, and do not use
   `id_eq` / `userCode_eq`.
+- The default detail success payload is the existing record object. Metadata `get` can produce
+  null for an absent row, but returning that null directly through `end(data/raw)` is a native 604
+  error, not successful null data. Do not declare this default API's successful business result as
+  nullable. If the business requires an ordinary empty result, explicitly select the nullable
+  `{ item: record-or-null }` recipe and have its caller consume `.item`; keep the flat contract for
+  existing flat-response consumers. See [response shapes](response-shapes.md).
 - Save APIs should read `__request_body`.
 - Save/update APIs should send object fields with raw metadata `propertyName` values; PUT/update is
   not a filter and must not use `_eq` suffixes.
@@ -31,6 +38,15 @@ Use this when generating or reviewing the API files used by one list/form/detail
   APIs are opt-in for explicit batch/bulk/multi-select requests and should use primary-key object
   rows such as `[{ userCode }]` unless the contract explicitly says `{ ids }`. Keep the field name
   aligned with metadata, for example `userCode`, not `id` and not `userCode_eq`.
+- Project only the declared primary-key fields into `update.data`; do not pass the whole
+  `__request_params` map. A three-node `start → update → end` delete normally ends with
+  `resultType: "state"` and omits `returnData`. This returns the platform execution status without
+  echoing request fields. The update node dataset retains its input (with generated values where
+  applicable); it is not an affected-row count or a status object. If the caller needs business
+  fields, explicitly construct those fields in `end.returnData`; never return the whole request
+  map or assume `node_update` is a clean response. Do not invent `deletedCount` from input length
+  or HTTP success. See [response shapes](response-shapes.md) and
+  [update output](../usage/gateway-database/update.md).
 - Use `sql-query` only for joins, aggregation, or custom projection that metadata `query` cannot express.
 
 ## Related references

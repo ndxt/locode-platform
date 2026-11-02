@@ -13,7 +13,7 @@ import java.util.Map;
 /** SOURCE_ID is native provenance, independent of actual typed primary keys and reference paths. */
 final class ProjectImportSourceIdentity {
     private static final Map<String, String> FIELDS = Map.of("module", "moduleId", "page", "pageId",
-            "api", "optApiId", "flow", "flowCode", "table", "tableId");
+            "api", "optApiId", "flow", "flowCode", "table", "tableId", "catalog", "catalogCode");
 
     private ProjectImportSourceIdentity() { }
 
@@ -52,13 +52,13 @@ final class ProjectImportSourceIdentity {
                 com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue));
         body.put("sourceId", definition.sourceKey().getString(FIELDS.get(definition.kind())));
         return new SnapshotDefinition(definition.kind(), definition.sourceKey(), definition.state(), definition.version(),
-                definition.fileType(), definition.scope(), body);
+                definition.docType(), definition.scope(), body);
     }
 
     static SnapshotDefinition exportDocumentDefinition(SnapshotDefinition definition) {
         if (!"document".equals(definition.kind())) return definition;
         return new SnapshotDefinition(definition.kind(), definition.sourceKey(), definition.state(), definition.version(),
-                definition.fileType(), definition.scope(), ProjectDocumentArchiveFormat.toArchive(definition.body()));
+                definition.docType(), definition.scope(), ProjectDocumentArchiveFormat.toArchive(definition.body()));
     }
 
     private static ObjectException invalid() {

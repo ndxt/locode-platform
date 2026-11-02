@@ -268,7 +268,6 @@ it('atomically allocates four pure plans to three host-confirmed layers without 
   expect(migrated[0]!.checks).toEqual([...before.items[1]!.checks, ...before.items[2]!.checks]);
   expect(migrated[1]!.dependencies).toEqual([native[0]]);
   expect(migrated[2]!.dependencies).toEqual([native[1]]);
-  expect(after.settled).toBe(false);
   const audit = after.databaseAllocations![0]!;
   expect(audit.planningItems).toEqual(before.items.slice(1, 5));
   expect(audit.coverage[0]!.nativeTargets).toEqual(native);
@@ -287,7 +286,6 @@ it.each(['lower', 'upper'] as const)(
     const f = fixture();
     const logicalName = rule === 'lower' ? 'AI_TABLE' : 'ai_table';
     const nativeName = rule === 'lower' ? 'ai_table' : 'AI_TABLE';
-    const before = structuredClone(f.batch);
     f.setReader(async (path) => {
       const value = await f.reader(path);
       const layer = path === native[0] ? 'draft' : path === native[1] ? 'metadata' : 'physical';

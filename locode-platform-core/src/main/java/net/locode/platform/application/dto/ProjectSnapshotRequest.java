@@ -7,10 +7,16 @@ import net.locode.platform.framework.common.I18nSupport;
 
 import java.util.List;
 
-/** 只读采集选择；CURRENT开发来源在归档合同中表示为DRAFT。 */
+/** 只读采集用途：DRAFT 保存研发设计，CURRENT 交换开发内容，RELEASE 采集正式来源。 */
 public record ProjectSnapshotRequest(SnapshotType snapshotType, SelectionMode mode,
                                      List<String> requestedNodeIds, List<JSONObject> requestedObjectKeys) {
-    public enum SnapshotType { DRAFT, RELEASE }
+    public enum SnapshotType {
+        DRAFT, CURRENT, RELEASE;
+
+        public String archiveType() {
+            return this == CURRENT ? DRAFT.name() : name();
+        }
+    }
     public enum SelectionMode { ALL, SELECTED }
 
     public ProjectSnapshotRequest {

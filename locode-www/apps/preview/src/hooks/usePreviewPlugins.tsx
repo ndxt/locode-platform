@@ -7,7 +7,6 @@ import {
   createWorkspaceFilesHostAdapter,
   type FilesHostAdapter,
   useDiagnosticStore,
-  getPresentedFileErrorCountMap,
   connectDebugWorkspace,
 } from '@shenbi/editor-ui';
 import { type VirtualFileSystemAdapter } from '@shenbi/editor-core';
@@ -221,7 +220,10 @@ export function usePreviewPlugins({
   );
 
   const diagnosticFiles = useDiagnosticStore((state) => state.files);
-  const problemCountByFileId = useMemo(() => getPresentedFileErrorCountMap(), [diagnosticFiles]);
+  const problemCountByFileId = useMemo(
+    () => useDiagnosticStore.getState().getFileIssueCountMap(),
+    [diagnosticFiles],
+  );
 
   // Stable ref for the files host adapter — updated each render.
   const filesHostAdapterRef = useRef<FilesHostAdapter>(

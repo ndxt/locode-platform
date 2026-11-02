@@ -1,10 +1,18 @@
 import { erText, ErDisplayError, erMessage } from './i18n';
 import { normalizeDatabaseIdentifier, tableIdentityKey } from './table-identity';
 import { canPublishTable } from './compare-kind';
+import {
+  assessTableStructure,
+  getTableStructureStatusLabel,
+  getTableStructureStatusDescription,
+} from './table-structure-status';
 import type {
   DatabaseCompareResult,
   DatabaseSchemaBundle,
   DatabaseTablePublishPreview,
+  DatabaseTablePublishReceipt,
+  DraftPublishStatus,
+  TableStructureStatus,
 } from './types';
 
 export type TableOperation = 'sync' | 'revert' | 'publish';
@@ -20,6 +28,10 @@ export interface TableOperationRow {
   tableId?: string;
   pendingDraft: boolean;
   status: string;
+  structureStatus?: TableStructureStatus;
+  publicationStatus?: DraftPublishStatus;
+  publishStatusCheckError?: string;
+  pendingRebuild?: boolean;
   eligible: boolean;
   reason: string;
 }
@@ -35,6 +47,7 @@ export type TableOperationPhase =
 export interface TableOperationResult {
   phase: TableOperationPhase;
   message: string;
+  publicationReceipt?: DatabaseTablePublishReceipt;
 }
 export const tableOperationKey = (name: string, resourceId?: string) =>
   resourceId ? tableIdentityKey(resourceId, name) : normalizeDatabaseIdentifier(name);
@@ -81,6 +94,23 @@ export function buildTableOperationRows(
     const meta = metadata.get(key);
     const real = physical.get(key);
     const publishStatus = draft?.publishStatus ?? table?.publishStatus;
+    const hasDraftTable = comparison.draftSnapshot.source !== 'document' && Boolean(draft);
+    const assessment = assessTableStructure({
+      draft: comparison.draftSnapshot.source === 'document' ? undefined : draft,
+      metadata: meta,
+      physical: real,
+      comparison: table,
+      draftReadStatus:
+        comparison.draftSnapshot.source === 'document'
+          ? 'incomplete'
+          : comparison.draftSnapshot.readStatus,
+      metadataReadStatus: comparison.metadataSnapshot.readStatus,
+      draftTableReadStatus: comparison.draftSnapshot.tableReadStatus?.[key],
+      metadataTableReadStatus: comparison.metadataSnapshot.tableReadStatus?.[key],
+      physicalDrift: comparison.physicalDrift,
+    });
+    const structureStatus = table?.structureStatus ?? assessment.structureStatus;
+    const pendingRebuild = assessment.pendingRebuild;
     const pendingDraft = publishStatus === 'N' || publishStatus === 'W';
     // Type Z is a metadata-only placeholder, not a physical table.
     const physicalExists = Boolean(real?.physicalTable && real.physicalTable.tableType !== 'Z');
@@ -90,49 +120,40 @@ export function buildTableOperationRows(
         : (table?.compareKind ?? (draft ? 'draft_only' : meta ? 'metadata_only' : 'physical_only'));
     const tableId = draft?.id ?? table?.draftTableId;
     const completed =
-      operation === 'publish' || operation === 'revert'
-        ? publishStatus === 'S'
-        : kind === 'physical_missing'
-          ? // 物理表已被删除：反向工程的完成态是"已标记待重建"（草稿回到新建 N），
-            // 物理表在重建发布前仍缺失属预期，不能按 matched 核验。
-            publishStatus === 'N'
-          : Boolean(meta && real?.status === 'matched');
+      operation === 'publish'
+        ? publishStatus === 'S' && structureStatus === 'synced'
+        : operation === 'revert'
+          ? publishStatus === 'S'
+          : kind === 'physical_missing'
+            ? // 物理表已被删除：反向工程的完成态是"已标记待重建"（草稿回到新建 N），
+              // 物理表在重建发布前仍缺失属预期，不能按 matched 核验。
+              pendingRebuild && publishStatus === 'N'
+            : Boolean(meta && real?.status === 'matched');
     const eligible =
       operation === 'publish'
-        ? Boolean(tableId && canPublishTable(kind, publishStatus))
+        ? Boolean(
+            hasDraftTable &&
+            tableId &&
+            canPublishTable(kind, publishStatus, structureStatus, hasDraftTable),
+          )
         : operation === 'revert'
-          ? Boolean(meta && publishStatus !== 'S')
+          ? Boolean(meta && publishStatus !== 'S' && structureStatus !== 'unverified')
           : // 反向工程对物理表已删除的表也可执行：服务端会标记待重建而不报错。
-            physicalExists || Boolean(meta);
-    const status = () =>
-      kind === 'physical_missing'
-        ? publishStatus === 'N'
-          ? erText('ui.pendingRebuild')
-          : erText('ui.physicalTableMissing')
-        : publishStatus === 'N'
-          ? erText('ui.unpublished')
-          : publishStatus === 'W'
-            ? erText('ui.updatePendingPublication')
-            : kind === 'physical_only'
-              ? erText('ui.physicalTableOnly')
-              : real?.status === 'different'
-                ? erText('ui.physicalStructureChanged')
-                : publishStatus === 'S'
-                  ? erText('ui.published')
-                  : erText('ui.noDraft');
+            structureStatus !== 'unverified' && (physicalExists || Boolean(meta));
+    const status = () => getTableStructureStatusLabel(structureStatus);
     const reason = () =>
       eligible
         ? ''
-        : operation === 'sync'
-          ? erText('ui.thereIsNoPhysicalTableOrMetadataReverseEngineeringIsUnnecessary')
-          : operation === 'revert'
-            ? !meta
-              ? erText('ui.theNewDraftHasNoPublishedMetadataItIsPreservedAndSkipped')
-              : erText('ui.noChangesToRevert')
-            : !tableId
-              ? erText('ui.noTableDefinitionDraft')
-              : kind === 'physical_missing'
-                ? erText('ui.thePhysicalTableWasDeletedReverseEngineerItFirstToMarkIt')
+        : structureStatus === 'unverified' || structureStatus === 'db_meta_different'
+          ? getTableStructureStatusDescription(structureStatus)
+          : operation === 'sync'
+            ? erText('ui.thereIsNoPhysicalTableOrMetadataReverseEngineeringIsUnnecessary')
+            : operation === 'revert'
+              ? !meta
+                ? erText('ui.theNewDraftHasNoPublishedMetadataItIsPreservedAndSkipped')
+                : erText('ui.noChangesToRevert')
+              : !hasDraftTable || !tableId
+                ? erText('ui.noTableDefinitionDraft')
                 : publishStatus === 'S'
                   ? erText('ui.noChangesToPublish')
                   : erText('ui.resolvePhysicalTableAndMetadataDifferencesFirst');
@@ -151,6 +172,12 @@ export function buildTableOperationRows(
       ...(meta?.id ? { metadataTableId: meta.id } : {}),
       completed,
       pendingDraft,
+      structureStatus,
+      ...(publishStatus ? { publicationStatus: publishStatus } : {}),
+      ...(draft?.publishStatusCheckError
+        ? { publishStatusCheckError: draft.publishStatusCheckError }
+        : {}),
+      pendingRebuild,
       get status() {
         return status();
       },
@@ -230,7 +257,7 @@ export async function executeTableOperation(
         return {
           phase: 'failed',
           get message() {
-            return erText('ui.theDraftPublishedBaselineOrMetadataChangedPreviewAndConfirmAgain');
+            return erText('ui.tablePreviewStateChanged');
           },
         };
       }
@@ -263,6 +290,23 @@ export async function executeTableOperation(
       },
     };
   } catch (error) {
+    // The host attaches only the server receipt matching the requested database and draft.
+    // Keep partial execution evidence instead of reducing a SQL failure to a generic message.
+    const publicationReceipt =
+      operation === 'publish'
+        ? (error as { publicationReceipt?: DatabaseTablePublishReceipt } | null)?.publicationReceipt
+        : undefined;
+    const details = publicationReceipt ? { publicationReceipt } : {};
+    const publicationOutcomeUnknown =
+      operation === 'publish' &&
+      (error as { publicationOutcomeUnknown?: boolean } | null)?.publicationOutcomeUnknown === true;
+    const message = publicationReceipt?.errors.length
+      ? publicationReceipt.errors[0]!.split(/\r?\n/, 1)[0]!
+      : errorMessage(error);
+    if (publicationReceipt?.status === 'failed')
+      // An explicit failure can include completed DDL. It is neither an unknown timeout nor
+      // proof of rollback; retain the receipt and require a fresh preview for any retry.
+      return { phase: 'failed', message, ...details };
     // Metadata readback cannot confirm that a physical table was added to this design/group.
     if (row.associate || (error as { code?: string })?.code === 'DATABASE_IMPORT_INCOMPLETE')
       return { phase: 'failed', message: errorMessage(error) };
@@ -287,7 +331,7 @@ export async function executeTableOperation(
           });
         },
       };
-    if (!writeStarted) return { phase: 'failed', message: errorMessage(error) };
+    if (!writeStarted) return { phase: 'failed', message, ...details };
     report({
       phase: 'checking',
       get message() {
@@ -299,6 +343,7 @@ export async function executeTableOperation(
       if (completed(rows, row))
         return {
           phase: 'success',
+          ...details,
           get message() {
             return erText('ui.serverOperationSuccessVerified');
           },
@@ -307,8 +352,15 @@ export async function executeTableOperation(
       /* Keep the write outcome uncertain if readback is unavailable. */
     }
     return {
-      phase: !writeReturned && isDefiniteRejection(error) ? 'failed' : 'uncertain',
-      message: errorMessage(error),
+      phase:
+        !publicationReceipt &&
+        !publicationOutcomeUnknown &&
+        !writeReturned &&
+        isDefiniteRejection(error)
+          ? 'failed'
+          : 'uncertain',
+      message,
+      ...details,
     };
   }
 }
@@ -324,6 +376,7 @@ export function reconcileTableOperationResults(
         key,
         result.phase === 'uncertain' && row && completed(rows, row)
           ? {
+              ...result,
               phase: 'success',
               get message() {
                 return erText('ui.serverOperationSuccessVerified');

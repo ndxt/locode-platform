@@ -46,7 +46,14 @@ export const createFlowProps: ContractProps = [
   propEntry('globalVariables', mapTableProp('流程全局变量', '变量名', '变量值')),
   propEntry('workTeam', mapTableProp('办件角色人员', '角色代码', '人员代码')),
   propEntry('flowOrganize', mapTableProp('流程机构角色', '角色代码', '机构代码')),
-  propEntry('optParams', mapTableProp('其他操作参数', '参数名', '参数值')),
+  propEntry(
+    'optParams',
+    mapTableProp(
+      '其他操作参数；flowVersion 可选，省略或 null 使用最新正式版本，正数指定正式版本；支持 moduleId、timeLimitStr、skipFirstNode 等',
+      '参数名',
+      '参数值',
+    ),
+  ),
 ];
 
 export const createFlowContract: GatewayNodeContract = {
@@ -56,18 +63,25 @@ export const createFlowContract: GatewayNodeContract = {
   category: 'gateway-workflow',
   icon: 'Plus',
   color: '#3b82f6',
-  description: '创建新流程实例',
+  description: '创建新流程实例，默认使用最新正式版本，可通过 optParams.flowVersion 指定正式版本',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: createFlowProps,
   ports: {
-    inputs: [{ id: 'params', label: '参数', dataType: 'object' }],
+    inputs: [
+      {
+        id: 'input',
+        label: '执行输入',
+        dataType: 'any',
+        description: '确定执行先后；flowCode 等业务参数从 config 读取',
+      },
+    ],
     outputs: [
       {
-        id: 'flowId',
+        id: 'instance',
         label: '流程实例对象（FlowInstance）',
         dataType: 'object',
         description:
-          "flowId 是连线端口名，不是数据集包装字段；节点数据集直接为 Java FlowInstance。内部 JS 用 var flow = bizModel.getDataSet('node_create_flow') 后调用 flow.getFlowInstId() 和 flow.getInstState()，不要读取 flow.flowInstId 或 node_create_flow.flowId。typed 模板/公式仍可通过反射使用 node_create_flow.flowInstId；HTTP 序列化后的 JSON 才用 flowInstId 字段，不把整个实例做 JSON.parse 转换",
+          "instance 是连线端口名，不增加数据集包装字段；节点数据集直接为 Java FlowInstance。内部 JS 用 var flow = bizModel.getDataSet('node_create_flow') 后调用 flow.getFlowInstId() 和 flow.getInstState()。typed 模板/公式通过反射使用 node_create_flow.flowInstId；HTTP 序列化后的 JSON 使用 flowInstId 字段",
       },
     ],
   },

@@ -2,7 +2,9 @@ package net.locode.platform.ontology.service;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
+import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
@@ -88,7 +90,7 @@ public class OntologyDocumentStore {
         ApplicationDocument row = find(app, module, type, key);
         if (row != null) return documents.getDocumentForUpdate(row.getDocId());
         row = new ApplicationDocument();
-        row.setDocId(UUID.randomUUID().toString().replace("-", ""));
+        row.setDocId(UuidOpt.getUuidAsString22());
         row.setApplicationId(app);
         row.setModuleId(module);
         row.setDocType(type);
@@ -105,7 +107,7 @@ public class OntologyDocumentStore {
         String identity = key(row);
         JSONObject value = JSONObject.parseObject(content);
         if (ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(row.getDocType())) value.put(GROUP_KEY, identity);
-        row.setDocContent(value.toJSONString());
+        row.setDocContent(value.toJSONString(JSONWriter.Feature.WriteMapNullValue));
         row.setLastUpdator(user);
         row.setLastUpdateTime(now);
         boolean creating = documents.getDocumentById(row.getDocId()) == null;
@@ -129,7 +131,6 @@ public class OntologyDocumentStore {
             if (!creating) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "模型缺少 workspace 登记，请先执行数据迁移");
             // 自动生成明确选择根目录；文件面板创建由其 parentId 决定目录。
             node = JSONObject.of("id", row.getDocId(), "remoteId", row.getDocId(), "type", "file",
-                "fileType", ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(row.getDocType()) ? "ontology" : "document",
                 "docType", row.getDocType(), "name", row.getDocName(), "parentId", null, "createdAt", now.getTime());
         }
         node.put("updatedAt", Math.max(now.getTime(), node.getLongValue("updatedAt") + 1));
@@ -137,7 +138,7 @@ public class OntologyDocumentStore {
         operation.setKind("metadata");
         operation.setNodeId(node.getString("id"));
         operation.setRemoteId(row.getDocId());
-        operation.setFileType(node.getString("fileType"));
+        operation.setDocType(node.getString("docType"));
         operation.setNode(node);
         WorkspaceSyncCommitCommand command = new WorkspaceSyncCommitCommand();
         command.setOperationId(UUID.randomUUID().toString());

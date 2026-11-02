@@ -1,0 +1,108 @@
+{
+  "nodes": [
+    { "id": "start", "type": "start", "name": "Start", "callParams": {} },
+    {
+      "id": "count",
+      "type": "sqlQuery",
+      "name": "Count pages",
+      "callParams": {
+        "databaseId": "paged-sync-source",
+        "querySql": "select count(*) total_rows, ceiling(count(*) / 2.0) page_count from paged_sync_source",
+        "firstRowAsObject": true
+      }
+    },
+    {
+      "id": "each_page",
+      "type": "cycle",
+      "name": "Each page",
+      "callParams": {
+        "cycleType": "range",
+        "rangeBegin": 1,
+        "rangeEnd": { "__type__": "template", "value": "=count.pageCount + 1" },
+        "rangeStep": 1,
+        "maxLoopTimes": 100
+      }
+    },
+    {
+      "id": "read",
+      "type": "sqlQuery",
+      "name": "Read one page",
+      "callParams": {
+        "databaseId": "paged-sync-source",
+        "querySql": "select id, name, updated_at from paged_sync_source order by id",
+        "isPaging": true,
+        "isReturnPageInfo": false,
+        "pageNo": { "__type__": "template", "value": "=each_page" },
+        "pageSize": 2
+      }
+    },
+    {
+      "id": "write",
+      "type": "sqlWrite",
+      "name": "Merge one page",
+      "callParams": {
+        "tableId": "paged-sync-target",
+        "data": { "__type__": "variable", "value": "read" },
+        "writeType": "merge",
+        "saveAsWhole": true,
+        "fieldMap": { "id": "id", "name": "name", "updatedAt": "updatedAt" }
+      }
+    },
+    {
+      "id": "finish",
+      "type": "finishCycle",
+      "name": "Finish page",
+      "callParams": {}
+    },
+    {
+      "id": "end",
+      "type": "results",
+      "name": "Result",
+      "callParams": { "resultType": "model" }
+    }
+  ],
+  "edges": [
+    {
+      "id": "start-count",
+      "sourceNodeId": "start",
+      "targetNodeId": "count",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "count-each",
+      "sourceNodeId": "count",
+      "targetNodeId": "each_page",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "each-read",
+      "sourceNodeId": "each_page",
+      "targetNodeId": "read",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "read-write",
+      "sourceNodeId": "read",
+      "targetNodeId": "write",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "write-finish",
+      "sourceNodeId": "write",
+      "targetNodeId": "finish",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "finish-end",
+      "sourceNodeId": "finish",
+      "targetNodeId": "end",
+      "stepOrder": "1",
+      "edgeType": "T"
+    }
+  ]
+}

@@ -94,6 +94,65 @@ class ApplicationVersionOperationH2Test {
     }
 
     @Test
+    void reconciliationWaitsForActualImportTransactionAndNeverOverwritesItsCommit() throws Exception {
+        DriverManagerDataSource platform = database(); JdbcTemplate jdbc = new JdbcTemplate(platform);
+        schema(jdbc, ApplicationInfo.class); schema(jdbc, ApplicationVersionOperation.class);
+        jdbc.execute("create table TEST_IMPORT_EFFECT (OBJECT_ID varchar(32) primary key)");
+        jdbc.update("insert into F_APPLICATION_INFO (APPLICATION_ID,TOP_UNIT,APP_STATUS,PROJECT_IDENTITY,PROJECT_REVISION,GENERATION) values (?,?,?,?,?,?)",
+                "app", "tenant", "T", "ABCDEFGHIJKLMNOPQRSTUV", 3L, 7L);
+        ApplicationInfoDao applications = new ApplicationInfoDao(); applications.setDataSource(platform);
+        ApplicationVersionOperationDao operations = new ApplicationVersionOperationDao(); operations.setDataSource(platform);
+        ApplicationVersionOperationManagerImpl target = new ApplicationVersionOperationManagerImpl();
+        ReflectionTestUtils.setField(target, "applicationInfoDao", applications); ReflectionTestUtils.setField(target, "operationDao", operations);
+        DataSourceTransactionManager transactions = new DataSourceTransactionManager(platform);
+        ProxyFactory proxy = new ProxyFactory(target); proxy.setInterfaces(ApplicationVersionOperationManager.class);
+        proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
+        ApplicationVersionOperationManager manager = (ApplicationVersionOperationManager) proxy.getProxy();
+        UserInfo user = new UserInfo(); user.setUserCode("creator");
+        String id;
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            id = manager.begin("app", ApplicationVersionOperation.Type.IMPORT, "live-import", fingerprint, "3", "7", JSONObject.of("contentDigest", digest), user).operation().getOperationId();
+            manager.recordPhase("app", id, ApplicationVersionOperation.Phase.PREPARED, ApplicationVersionOperation.Phase.ARTIFACT_READY,
+                    null, "ops/" + id + "/import.zip", null, digest, user);
+        }
+        var holding = new java.util.concurrent.CountDownLatch(1); var commit = new java.util.concurrent.CountDownLatch(1);
+        var reviewing = new java.util.concurrent.CountDownLatch(1);
+        var workers = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var writer = workers.submit(() -> {
+                try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+                    new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                        ApplicationVersionOperation locked = manager.getForUpdate("app", id, user);
+                        Assertions.assertEquals("RUNNING", locked.getOperationState());
+                        jdbc.update("insert into TEST_IMPORT_EFFECT values ('page')"); holding.countDown();
+                        try { Assertions.assertTrue(commit.await(10, java.util.concurrent.TimeUnit.SECONDS)); }
+                        catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw new IllegalStateException(interrupted); }
+                        manager.recordDbApplied("app", id, ApplicationVersionOperation.Phase.ARTIFACT_READY, new JSONObject(),
+                                JSONObject.of("changed", true, "appliedRevision", "4", "generation", "8"), user);
+                    });
+                }
+            });
+            Assertions.assertTrue(holding.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            var reviewer = workers.submit(() -> {
+                try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+                    reviewing.countDown();
+                    // The original displayed state may become stale while waiting: it must be refused, never changed to FAILED.
+                    return manager.reconcile("app", id, JSONObject.of("expectedState", "RUNNING", "expectedPhase", "ARTIFACT_READY"), user);
+                }
+            });
+            Assertions.assertTrue(reviewing.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            Assertions.assertFalse(reviewer.isDone()); commit.countDown(); writer.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            Assertions.assertThrows(java.util.concurrent.ExecutionException.class, () -> reviewer.get(10, java.util.concurrent.TimeUnit.SECONDS));
+            Assertions.assertEquals(1, jdbc.queryForObject("select count(*) from TEST_IMPORT_EFFECT", Integer.class));
+            try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+                Assertions.assertEquals("DB_APPLIED", manager.getOperation("app", id, user).getString("phase"));
+                JSONObject result = manager.reconcile("app", id, JSONObject.of("expectedState", "RUNNING", "expectedPhase", "DB_APPLIED"), user);
+                Assertions.assertEquals("SUCCEEDED", result.getString("state")); Assertions.assertTrue(result.getBooleanValue("dbApplied"));
+            }
+        } finally { commit.countDown(); workers.shutdownNow(); }
+    }
+
+    @Test
     void releaseReservationAndFinalReceiptShareRealVersionTransactions() {
         DriverManagerDataSource platform = database(); JdbcTemplate jdbc = new JdbcTemplate(platform);
         schema(jdbc, ApplicationInfo.class); schema(jdbc, ApplicationVersionOperation.class); schema(jdbc, ApplicationVersion.class);
@@ -180,7 +239,7 @@ class ApplicationVersionOperationH2Test {
         if (type == ApplicationVersion.class) {
             jdbc.execute("create unique index uk_version_label on F_APPLICATION_VERSION(TOP_UNIT,APPLICATION_ID,VERSION_LABEL)");
             jdbc.execute("create unique index uk_version_operation on F_APPLICATION_VERSION(OPERATION_ID)");
-            jdbc.execute("create unique index uk_version_tag on F_APPLICATION_VERSION(REPOSITORY_KEY,TAG_NAME)");
+            jdbc.execute("create unique index uk_version_tag on F_APPLICATION_VERSION(PROJECT_IDENTITY,TAG_NAME)");
         }
     }
 

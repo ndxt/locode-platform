@@ -78,6 +78,115 @@ class ApplicationVersionOperationManagerTest {
     }
 
     @Test
+    void explicitRestoreAbandonmentIsTerminalAndPreservesOpaqueEvidenceAndOriginalReceipt() {
+        ApplicationVersionOperation original = ready(ApplicationVersionOperation.Type.RESTORE, "abandon"); String id = original.getOperationId();
+        ApplicationVersionOperation storedOperation = stored.get(id); storedOperation.setOperationState("NEEDS_REVIEW"); storedOperation.setOperationPhase("LOCAL_COMMITTED");
+        storedOperation.setCheckpointJson(JSONObject.of("dbApplied", true, "commitId", commit,
+                ProjectRestoreAppliedArchiveSupport.ARCHIVE_FIELD, JSONObject.of("damagedEvidence", "must remain unchanged")));
+        storedOperation.setResultJson(JSONObject.of("appliedRevision", "9007199254740994", "appliedGeneration", "8", "changed", true));
+        byte[] receipt = net.locode.platform.application.utils.ProjectArchiveSupport.canonicalBytes(storedOperation.getResultJson());
+        JSONObject command = JSONObject.of("expectedState", "NEEDS_REVIEW", "expectedPhase", "LOCAL_COMMITTED", "confirmStopGitSync", true);
+        Assertions.assertTrue(manager.getOperation(app.getApplicationId(), id, user).getBooleanValue("canAbandonGitSync"));
+        JSONObject result = manager.abandonGitSync(app.getApplicationId(), id, command, user);
+        Assertions.assertEquals("ABANDONED", result.getString("state")); Assertions.assertEquals("LOCAL_COMMITTED", result.getString("phase"));
+        Assertions.assertEquals("GIT_SYNC_ABANDONED", result.getString("syncStatus")); Assertions.assertTrue(result.getBooleanValue("dbApplied"));
+        Assertions.assertFalse(result.getBooleanValue("canRetry")); Assertions.assertFalse(result.getBooleanValue("canAbandonGitSync"));
+        Assertions.assertTrue(result.getJSONObject("checkpoint").getBooleanValue("gitSyncAbandoned"));
+        Assertions.assertEquals(commit, result.getJSONObject("checkpoint").getString("commitId"));
+        Assertions.assertArrayEquals(receipt, net.locode.platform.application.utils.ProjectArchiveSupport.canonicalBytes(stored.get(id).getResultJson()));
+        Assertions.assertEquals("must remain unchanged", stored.get(id).getCheckpointJson().getJSONObject(ProjectRestoreAppliedArchiveSupport.ARCHIVE_FIELD).getString("damagedEvidence"));
+        Assertions.assertEquals(result, manager.abandonGitSync(app.getApplicationId(), id, command, user));
+        Assertions.assertThrows(ObjectException.class, () -> manager.retry(app.getApplicationId(), id, ApplicationVersionOperation.Phase.LOCAL_COMMITTED, user));
+        Assertions.assertThrows(ObjectException.class, () -> manager.markFailed(app.getApplicationId(), id, ApplicationVersionOperation.Phase.LOCAL_COMMITTED, "LATE_FAILURE", "Late", user));
+        Assertions.assertEquals(9007199254740993L, app.getProjectRevision()); Assertions.assertEquals(7L, app.getGeneration());
+    }
+
+    @Test
+    void abandonmentRejectsUnconfirmedStaleRunningForeignAndUnappliedOperationsAndCasLoss() {
+        ApplicationVersionOperation original = ready(ApplicationVersionOperation.Type.RESTORE, "abandon-safety"); String id = original.getOperationId();
+        ApplicationVersionOperation value = stored.get(id); value.setOperationState("NEEDS_REVIEW"); value.setOperationPhase("DB_APPLIED");
+        value.setCheckpointJson(JSONObject.of("dbApplied", true));
+        JSONObject command = JSONObject.of("expectedState", "NEEDS_REVIEW", "expectedPhase", "DB_APPLIED", "confirmStopGitSync", true);
+        JSONObject noConfirmation = new JSONObject(command); noConfirmation.put("confirmStopGitSync", false);
+        Assertions.assertThrows(ObjectException.class, () -> manager.abandonGitSync(app.getApplicationId(), id, noConfirmation, user));
+        JSONObject stale = new JSONObject(command); stale.put("expectedPhase", "LOCAL_COMMITTED");
+        Assertions.assertThrows(ObjectException.class, () -> manager.abandonGitSync(app.getApplicationId(), id, stale, user));
+        value.setOperationState("RUNNING"); Assertions.assertThrows(ObjectException.class, () -> manager.abandonGitSync(app.getApplicationId(), id, command, user));
+        value.setOperationState("NEEDS_REVIEW"); value.getCheckpointJson().put("dbApplied", false);
+        Assertions.assertThrows(ObjectException.class, () -> manager.abandonGitSync(app.getApplicationId(), id, command, user)); value.getCheckpointJson().put("dbApplied", true);
+        value.setOperationType("IMPORT"); Assertions.assertThrows(ObjectException.class, () -> manager.abandonGitSync(app.getApplicationId(), id, command, user)); value.setOperationType("RESTORE");
+        UserInfo other = new UserInfo(); other.setUserCode("other"); Assertions.assertThrows(ObjectException.class, () -> manager.abandonGitSync(app.getApplicationId(), id, command, other));
+        Mockito.when(operations.compareAndSet(Mockito.any(), Mockito.eq("NEEDS_REVIEW"), Mockito.eq("DB_APPLIED"))).thenReturn(0);
+        Assertions.assertThrows(ObjectException.class, () -> manager.abandonGitSync(app.getApplicationId(), id, command, user));
+        Assertions.assertEquals("NEEDS_REVIEW", stored.get(id).getOperationState()); Assertions.assertFalse(stored.get(id).getCheckpointJson().containsKey("gitSyncAbandoned"));
+    }
+
+    @Test
+    void automaticGitAbandonmentUsesExactTypePhaseStateAndDatabaseReceiptMatrix() {
+        for (ApplicationVersionOperation.Type type : ApplicationVersionOperation.Type.values()) {
+            for (ApplicationVersionOperation.Phase phase : ApplicationVersionOperation.Phase.values()) {
+                for (boolean dbApplied : new boolean[]{false, true}) {
+                    for (ApplicationVersionOperation.State state : ApplicationVersionOperation.State.values()) {
+                        String key = "stop-" + type + "-" + phase.ordinal() + "-" + dbApplied + "-" + state.ordinal();
+                        ApplicationVersionOperation intent = begin(ApplicationVersionOperation.Type.SNAPSHOT, key).operation();
+                        ApplicationVersionOperation operation = stored.get(intent.getOperationId());
+                        operation.setOperationType(type.name()); operation.setOperationPhase(phase.name()); operation.setOperationState(state.name());
+                        operation.setCheckpointJson(JSONObject.of("dbApplied", dbApplied));
+                        if (phase != ApplicationVersionOperation.Phase.ARTIFACT_READY) operation.getCheckpointJson().put("commitId", commit);
+                        operation.setResultJson(JSONObject.of("syncStatus", "original-receipt"));
+                        operation.setErrorCode("ORIGINAL_UNKNOWN"); operation.setErrorDetail("Original result remains unknown");
+                        operation.setArtifactKey("ops/frozen/source.zip");
+                        boolean permittedPhase = switch (type) {
+                            case SNAPSHOT -> !dbApplied && java.util.Set.of("ARTIFACT_READY", "LOCAL_COMMITTED", "BRANCH_PUSHED", "REMOTE_VERIFIED").contains(phase.name());
+                            case RELEASE -> !dbApplied && java.util.Set.of("ARTIFACT_READY", "LOCAL_COMMITTED", "TAG_CREATED", "BRANCH_PUSHED", "TAG_PUSHED", "REMOTE_VERIFIED").contains(phase.name());
+                            case RESTORE -> dbApplied && java.util.Set.of("DB_APPLIED", "LOCAL_COMMITTED", "BRANCH_PUSHED", "REMOTE_VERIFIED").contains(phase.name());
+                            default -> false;
+                        };
+                        boolean allowed = permittedPhase && java.util.Set.of("FAILED", "NEEDS_REVIEW").contains(state.name());
+                        String requestedState = state == ApplicationVersionOperation.State.FAILED ? "FAILED" : "NEEDS_REVIEW";
+                        JSONObject command = JSONObject.of("expectedState", requestedState, "expectedPhase", phase.name(), "confirmStopGitSync", true);
+                        Assertions.assertEquals(allowed, manager.getOperation(app.getApplicationId(), operation.getOperationId(), user).getBooleanValue("canAbandonGitSync"), key);
+                        if (!allowed) {
+                            Assertions.assertThrows(ObjectException.class,
+                                    () -> manager.abandonGitSync(app.getApplicationId(), operation.getOperationId(), command, user), key);
+                            Assertions.assertEquals(state.name(), stored.get(operation.getOperationId()).getOperationState(), key);
+                            continue;
+                        }
+                        byte[] originalResult = net.locode.platform.application.utils.ProjectArchiveSupport.canonicalBytes(operation.getResultJson());
+                        byte[] originalInput = net.locode.platform.application.utils.ProjectArchiveSupport.canonicalBytes(operation.getFrozenInputJson());
+                        JSONObject stopped = manager.abandonGitSync(app.getApplicationId(), operation.getOperationId(), command, user);
+                        Assertions.assertEquals("ABANDONED", stopped.getString("state"), key);
+                        Assertions.assertEquals(phase.name(), stopped.getString("phase"), key);
+                        Assertions.assertEquals("GIT_SYNC_ABANDONED", stopped.getString("syncStatus"), key);
+                        Assertions.assertTrue(stopped.getJSONObject("checkpoint").getBooleanValue("gitSyncAbandoned"), key);
+                        Assertions.assertEquals(dbApplied, stopped.getBooleanValue("dbApplied"), key);
+                        if (phase == ApplicationVersionOperation.Phase.ARTIFACT_READY) Assertions.assertFalse(stopped.getJSONObject("checkpoint").containsKey("commitId"), key);
+                        ApplicationVersionOperation saved = stored.get(operation.getOperationId());
+                        Assertions.assertEquals("ORIGINAL_UNKNOWN", saved.getErrorCode(), key);
+                        Assertions.assertEquals("ops/frozen/source.zip", saved.getArtifactKey(), key);
+                        Assertions.assertArrayEquals(originalResult, net.locode.platform.application.utils.ProjectArchiveSupport.canonicalBytes(saved.getResultJson()), key);
+                        Assertions.assertArrayEquals(originalInput, net.locode.platform.application.utils.ProjectArchiveSupport.canonicalBytes(saved.getFrozenInputJson()), key);
+                        Assertions.assertEquals(stopped, manager.abandonGitSync(app.getApplicationId(), operation.getOperationId(), command, user), key);
+                        Assertions.assertThrows(ObjectException.class, () -> manager.retry(app.getApplicationId(), operation.getOperationId(), phase, user), key);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void localFrozenRepositoryAllowsEmptyUrlButRejectsMalformedOrSecretBearingUrls() {
+        JSONObject frozen = JSONObject.of("repository", JSONObject.of("enabled", false, "repositoryUrl", ""));
+        Assertions.assertTrue(manager.begin(app.getApplicationId(), ApplicationVersionOperation.Type.SNAPSHOT,
+                "local-empty-remote", fingerprint, "9007199254740993", "7", frozen, user).created());
+        for (String url : new String[]{"relative/path", "https://user:secret@example.test/repo", "https://example.test/repo?token=secret"}) {
+            JSONObject invalid = JSONObject.of("repository", JSONObject.of("enabled", false, "repositoryUrl", url));
+            Assertions.assertThrows(ObjectException.class, () -> manager.begin(app.getApplicationId(), ApplicationVersionOperation.Type.SNAPSHOT,
+                    "invalid-url-" + url.length(), fingerprint, "9007199254740993", "7", invalid, user));
+        }
+    }
+
+    @Test
     void canonicalActualScopeAndStaleCounterReuseNeverCreateAnotherIntent() {
         OperationBeginResult first = begin(ApplicationVersionOperation.Type.SNAPSHOT, "key"); Assertions.assertTrue(first.created());
         Assertions.assertEquals("actual-app", first.operation().getApplicationId()); Assertions.assertEquals("actual-tenant", first.operation().getTopUnit());
@@ -229,10 +338,12 @@ class ApplicationVersionOperationManagerTest {
                 operation = manager.beginInTransaction(app.getApplicationId(), type, "phase-" + type, fingerprint, "9007199254740993", "7", JSONObject.of("contentDigest", digest), user).operation();
                 operation = manager.recordPhase(app.getApplicationId(), operation.getOperationId(), ApplicationVersionOperation.Phase.PREPARED,
                         ApplicationVersionOperation.Phase.ARTIFACT_READY, new JSONObject(), "ops/" + operation.getOperationId() + "/release.zip", null, digest, user);
-            } else operation = ready(type, "phase-" + type);
+            } else if (type == ApplicationVersionOperation.Type.GIT_SYNC) operation = begin(type, "phase-" + type).operation();
+            else operation = ready(type, "phase-" + type);
             String id = operation.getOperationId();
-            Assertions.assertThrows(ObjectException.class, () -> manager.recordPhase(app.getApplicationId(), id, ApplicationVersionOperation.Phase.ARTIFACT_READY, ApplicationVersionOperation.Phase.DB_APPLIED, new JSONObject(), null, null, null, user));
-            Assertions.assertThrows(ObjectException.class, () -> manager.recordPhase(app.getApplicationId(), id, ApplicationVersionOperation.Phase.ARTIFACT_READY, ApplicationVersionOperation.Phase.COMPLETED, new JSONObject(), null, null, null, user));
+            ApplicationVersionOperation.Phase before = operation.getPhase();
+            Assertions.assertThrows(ObjectException.class, () -> manager.recordPhase(app.getApplicationId(), id, before, ApplicationVersionOperation.Phase.DB_APPLIED, new JSONObject(), null, null, null, user));
+            Assertions.assertThrows(ObjectException.class, () -> manager.recordPhase(app.getApplicationId(), id, before, ApplicationVersionOperation.Phase.COMPLETED, new JSONObject(), null, null, null, user));
             if (type != ApplicationVersionOperation.Type.RESTORE) {
                 stored.get(id).setOperationPhase("DB_APPLIED");
                 Assertions.assertThrows(ObjectException.class, () -> manager.recordPhase(app.getApplicationId(), id, ApplicationVersionOperation.Phase.DB_APPLIED, ApplicationVersionOperation.Phase.DB_APPLIED, new JSONObject(), null, null, null, user));
@@ -250,6 +361,85 @@ class ApplicationVersionOperationManagerTest {
         ProjectArchivePackage archive = ProjectRestoreAppliedArchiveSupportTest.archive(app.getApplicationId(), app.getTopUnit(), app.getProjectIdentity(), 9007199254740994L, "Original");
         Assertions.assertThrows(ObjectException.class, () -> manager.recordDbApplied(app.getApplicationId(), imported.getOperationId(), ApplicationVersionOperation.Phase.ARTIFACT_READY, ProjectRestoreAppliedArchiveSupport.checkpoint(archive), receipt, user));
         Assertions.assertEquals(ApplicationVersionOperation.Phase.ARTIFACT_READY, manager.getInternal(app.getApplicationId(), restore.getOperationId(), user).getPhase());
+    }
+
+    @Test
+    void missingRequestIsDurablyFencedAndAnAcceptedRequestIsNeverCalledNotAccepted() {
+        JSONObject tracking = JSONObject.of("kind", "import", "command", JSONObject.of("planId", "ABCDEFGHIJKLMNOPQRSTUV",
+                "fingerprint", fingerprint, "idempotencyKey", "lost-response", "expectedRevision", "9007199254740993", "expectedGeneration", "7"));
+        JSONObject resolved = manager.resolveUnaccepted(app.getApplicationId(), tracking, user);
+        Assertions.assertEquals("NOT_ACCEPTED", resolved.getString("resolution"));
+        Assertions.assertEquals("ABANDONED", resolved.getJSONObject("operation").getString("state"));
+        Assertions.assertEquals(resolved, manager.resolveUnaccepted(app.getApplicationId(), tracking, user));
+        Assertions.assertThrows(ObjectException.class, () -> begin(ApplicationVersionOperation.Type.IMPORT, "lost-response"));
+        Assertions.assertEquals(1, stored.size());
+        begin(ApplicationVersionOperation.Type.IMPORT, "accepted-response");
+        tracking.getJSONObject("command").put("idempotencyKey", "accepted-response");
+        JSONObject existing = manager.resolveUnaccepted(app.getApplicationId(), tracking, user);
+        Assertions.assertEquals("EXISTING", existing.getString("resolution"));
+        Assertions.assertEquals("RUNNING", existing.getJSONObject("operation").getString("state"));
+        Assertions.assertEquals(2, stored.size());
+    }
+
+    @Test
+    void reconciliationFencesUnappliedWorkerAndCompletesOnlyAnAtomicDatabaseReceipt() {
+        String unapplied = ready(ApplicationVersionOperation.Type.IMPORT, "unapplied").getOperationId();
+        JSONObject command = JSONObject.of("expectedState", "RUNNING", "expectedPhase", "ARTIFACT_READY");
+        JSONObject result = manager.reconcile(app.getApplicationId(), unapplied, command, user);
+        Assertions.assertEquals("FAILED", result.getString("state"));
+        Assertions.assertFalse(result.getBooleanValue("dbApplied"));
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        Assertions.assertEquals("FAILED", manager.getForUpdate(app.getApplicationId(), unapplied, user).getOperationState());
+        JSONObject receipt = JSONObject.of("changed", true, "appliedRevision", "9007199254740994", "appliedGeneration", "8");
+        Assertions.assertThrows(ObjectException.class, () -> manager.recordDbApplied(app.getApplicationId(), unapplied,
+                ApplicationVersionOperation.Phase.ARTIFACT_READY, new JSONObject(), receipt, user));
+        String applied = ready(ApplicationVersionOperation.Type.IMPORT, "applied").getOperationId();
+        manager.recordDbApplied(app.getApplicationId(), applied, ApplicationVersionOperation.Phase.ARTIFACT_READY, new JSONObject(), receipt, user);
+        byte[] originalReceipt = net.locode.platform.application.utils.ProjectArchiveSupport.canonicalBytes(stored.get(applied).getResultJson());
+        result = manager.reconcile(app.getApplicationId(), applied, JSONObject.of("expectedState", "RUNNING", "expectedPhase", "DB_APPLIED"), user);
+        Assertions.assertEquals("SUCCEEDED", result.getString("state")); Assertions.assertTrue(result.getBooleanValue("dbApplied"));
+        Assertions.assertArrayEquals(originalReceipt, net.locode.platform.application.utils.ProjectArchiveSupport.canonicalBytes(stored.get(applied).getResultJson()));
+        Assertions.assertEquals(9007199254740993L, app.getProjectRevision());
+    }
+
+    @Test
+    void takeoverRetainsCreatorRequiresManagerAndFencesOldOperator() {
+        String id = ready(ApplicationVersionOperation.Type.IMPORT, "takeover").getOperationId();
+        UserInfo reviewer = new UserInfo(); reviewer.setUserCode("reviewer");
+        JSONObject command = JSONObject.of("expectedState", "RUNNING", "expectedPhase", "ARTIFACT_READY", "reason", "Original operator unavailable");
+        Assertions.assertThrows(ObjectException.class, () -> manager.takeOver(app.getApplicationId(), id, command, reviewer));
+        security.when(() -> SecurityMetadata.isTenantAdmin(app.getTopUnit(), reviewer.getUserCode())).thenReturn(true);
+        manager.takeOver(app.getApplicationId(), id, command, reviewer);
+        Assertions.assertEquals(user.getUserCode(), stored.get(id).getCreator());
+        Assertions.assertEquals(reviewer.getUserCode(), stored.get(id).getCheckpointJson().getString("reviewOperator"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.getInternal(app.getApplicationId(), id, user));
+        Assertions.assertEquals(id, manager.getInternal(app.getApplicationId(), id, reviewer).getOperationId());
+        Assertions.assertThrows(ObjectException.class, () -> manager.recordPhase(app.getApplicationId(), id,
+                ApplicationVersionOperation.Phase.ARTIFACT_READY, ApplicationVersionOperation.Phase.ARTIFACT_READY, new JSONObject(), null, null, null, user));
+        app.setProjectIdentity("ZYXWVUTSRQPONMLKJIHGFE");
+        Assertions.assertThrows(ObjectException.class, () -> manager.takeOver(app.getApplicationId(), id, command, reviewer));
+    }
+
+    @Test
+    void trackingResetIsAdminOnlyIdempotentAndStopsWhenServerWorkIsUncertain() {
+        var gate = Mockito.mock(net.locode.platform.application.service.ProjectWriteGateManager.class);
+        ReflectionTestUtils.setField(manager, "writeGate", gate);
+        JSONObject command = JSONObject.of("expectedRevision", "9007199254740993", "expectedGeneration", "7",
+                "idempotencyKey", "reset-corrupt-tracking", "evidenceDigest", digest, "reason", "Local tracking bytes are corrupt");
+        Assertions.assertThrows(ObjectException.class, () -> manager.resetTracking(app.getApplicationId(), command, user));
+        security.when(() -> SecurityMetadata.isTenantAdmin(app.getTopUnit(), user.getUserCode())).thenReturn(true);
+        Mockito.when(operations.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(java.util.List.of(new ApplicationVersionOperation()));
+        Assertions.assertThrows(ObjectException.class, () -> manager.resetTracking(app.getApplicationId(), command, user));
+        Mockito.verifyNoInteractions(gate);
+        Mockito.when(operations.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(java.util.List.of());
+        Mockito.when(gate.execute(Mockito.anyString(), Mockito.anyString(), Mockito.eq(user), Mockito.any(), Mockito.any()))
+                .thenAnswer(call -> ((java.util.function.Supplier<?>) call.getArgument(4)).get());
+        Mockito.when(gate.projectState(app.getApplicationId())).thenReturn(JSONObject.of("projectRevision", "9007199254740994", "generation", "8"));
+        JSONObject receipt = manager.resetTracking(app.getApplicationId(), command, user);
+        Assertions.assertEquals("TRACKING_RESET", receipt.getString("resolution")); Assertions.assertEquals("8", receipt.getString("generation"));
+        Assertions.assertEquals(receipt, manager.resetTracking(app.getApplicationId(), command, user));
+        Mockito.verify(gate, Mockito.times(1)).markChanged(app.getApplicationId());
+        Assertions.assertThrows(ObjectException.class, () -> begin(ApplicationVersionOperation.Type.IMPORT, command.getString("idempotencyKey")));
     }
 
     @Test

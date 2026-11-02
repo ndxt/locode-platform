@@ -34,11 +34,11 @@ export async function readOntologyVerification(
   signal?: AbortSignal,
 ) {
   signal?.throwIfAborted();
-  const saved = await readFile({ ...input, fileType: 'ontology' });
+  const saved = await readFile({ ...input, docType: 'ontology' });
   const { ref, content: definition } = saved;
   if (
     !ref?.fileId?.trim() ||
-    ref.fileType !== 'ontology' ||
+    ref.docType !== 'ontology' ||
     !ref.moduleId?.trim() ||
     !isRecord(definition) ||
     (input.fileId && input.fileId !== ref.fileId)
@@ -84,13 +84,13 @@ export async function readOntologyVerification(
     canonicalJson(selected[0].definition) !== canonicalJson(definition)
   )
     throw new Error('Ontology workspace report differs from the selected saved input or revision.');
-  const reread = await readFile({ fileId: ref.fileId, fileType: 'ontology' });
+  const reread = await readFile({ fileId: ref.fileId, docType: 'ontology' });
   const after = await readReport(ref.moduleId);
   signal?.throwIfAborted();
   if (
     canonicalJson(definition) !== canonicalJson(reread.content) ||
     reread.ref?.fileId !== ref.fileId ||
-    reread.ref.fileType !== ref.fileType ||
+    reread.ref.docType !== ref.docType ||
     reread.ref.moduleId !== ref.moduleId ||
     !isRecord(after) ||
     ['generation', 'inputHash', 'draftRevisions', 'definition', 'sources'].some(
@@ -111,7 +111,7 @@ export async function readOntologyVerification(
       artifactCheck: report.artifactCheck,
       diagnostics,
     },
-    identity: { fileId: ref.fileId, fileType: ref.fileType, moduleId: ref.moduleId },
+    identity: { fileId: ref.fileId, docType: ref.docType, moduleId: ref.moduleId },
     valid: !diagnostics.some((value) => value.severity === 'error'),
     details: [
       ...diagnostics.map(

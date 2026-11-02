@@ -1,5 +1,0 @@
-- `[x]` Execute Database ER UX/UI Master Plan
-  - `[x]` Update `ColumnDef` in `types.ts` with Comments, Not Null, etc.
-  - `[x]` Add missing field editing to `TableManager.tsx`
-  - `[x]` Implement Delete Table and Delete Edge UI handlers
-  - `[x]` Create Global Sync Button and Batch DDL Preview in `ErCanvas`

@@ -5,7 +5,9 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./validation": "./src/diagnostics/validation-message.ts",
     "./canvas-controls": "./src/canvas-controls.ts",
+    "./workbench-navigation": "./src/ui/WorkbenchNavigation.tsx",
     ".": "./src/index.ts",
     "./canvas-preview": "./src/canvas-preview.ts",
     "./context-schema-editor": "./src/context-schema-editor.tsx",

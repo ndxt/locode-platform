@@ -26,7 +26,7 @@ function createCanvasPlugin() {
       canvasRenderers: [
         {
           id: 'preview.ai-auxiliary-panel-e2e-canvas-renderer',
-          fileTypes: ['api'],
+          docTypes: ['api'],
           render: () => (
             <main className="ai-auxiliary-panel-e2e__canvas" data-testid="workspace-canvas">
               <div className="ai-auxiliary-panel-e2e__canvas-card">
@@ -45,7 +45,7 @@ const canvasTab: FileTabState = {
   kind: 'file',
   fileId: 'ai-auxiliary-panel-e2e-canvas',
   filePath: '/ai-auxiliary-panel-e2e.api.json',
-  fileType: 'api',
+  docType: 'api',
   fileName: 'AI 浮窗验收画布',
   isDirty: false,
 };

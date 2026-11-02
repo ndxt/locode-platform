@@ -1,17 +1,16 @@
 import { createToolSearchTool } from '@local/claude-code-agent-runtime/browser';
 import {
   MODEL_MALFORMED_TOOL_CALL_CODE,
+  MODEL_TOOL_IDENTITY_MISSING_CODE,
   MODEL_PROVIDER_INCOMPLETE_CODE,
   MODEL_STREAM_INCOMPLETE_CODE,
   MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
-  TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   TOOL_INPUT_SCHEMA_INVALID_CODE,
   ToolInputAdmissionError,
   ToolLoopGuard,
   DurableUserInputQueue,
   admitRuntimeToolCall,
   partitionDelegationToolCalls,
-  assertDirectedToolInputRecoveryCalls,
   createAgentTraceContext,
   createChildAgentTraceContext,
   createMemoryStorageAdapter,
@@ -22,8 +21,6 @@ import {
   isStructuredModelError,
   isRawToolInput,
   protocolOutcomeForStopReason,
-  resolveToolInputRecoveryTarget,
-  toolCallDiagnosticHash,
   toAgentTraceError,
   type AgentTraceContext,
   type AgentTraceEventInput,
@@ -79,17 +76,16 @@ import {
   recordSubagentFileActivity,
   resolveWorkspaceWriterScopes,
   subagentDelegationGuidance,
+  projectAgentDefinitions,
+  formatAgentDefinitions,
   toolAllowedForWorkspaceCapabilities,
-  toolInputRecoveryMessage,
+  toolInputRejectionMessage,
   hasSkillInstructions,
   skillInstructionMetadata,
   measureModelContext,
   batchReport,
   batchSummary,
-  batchFileIntent,
-  batchDisposition,
   selectBatchTargets,
-  settleCompletedBatch,
   updateBatchTargets,
   persistBatch,
   restoreBatch,
@@ -140,8 +136,11 @@ export interface PiAgentRuntimeOptions extends CreateRuntimeOptions {
 }
 
 type PiLoopState = {
+  agentId?: string;
   activatedToolNames: Set<string>;
   allowedTools?: string[];
+  agentAllowedTools?: string[];
+  disallowedTools?: string[];
   strictAllowedTools?: boolean;
   activeSkillTools?: SkillToolDefinition[];
   model?: string;
@@ -153,24 +152,10 @@ type PiLoopState = {
   fileState?: Map<string, unknown>;
   appState?: MutableAppState;
   systemPrompt?: string;
-  executionPolicy?: Pick<
-    AgentDefinition,
-    | 'resourceReadLimit'
-    | 'firstWriteReminderTurn'
-    | 'stallWithoutWriteTurn'
-    | 'noProgressReminderTurns'
-    | 'noProgressStopTurns'
-    | 'requirePageWorkflowMilestones'
-  >;
   executionMetrics?: SubagentRunMetrics;
   executionUsage?: Record<string, number>;
   resourceReadKeys?: Set<string>;
   runStartedAt?: number;
-  progressMilestones?: Set<string>;
-  progressVersion?: number;
-  observedProgressVersion?: number;
-  noProgressTurns?: number;
-  noProgressReminderSent?: boolean;
   toolLoopGuard?: ToolLoopGuard;
 };
 
@@ -201,16 +186,7 @@ type PiResolvedPlanMode = {
   planFilePath: string;
 };
 
-const MAX_TOOL_INPUT_RECOVERY_ATTEMPTS = 2;
-const MAX_ADMISSION_TOOL_INPUT_RECOVERY_ATTEMPTS = 1;
-const OVERSIZED_TOOL_ARGUMENT_CHARS = 16_000;
 const MAX_OUTPUT_TOKEN_RECOVERY_ATTEMPTS = 1;
-
-type PiToolInputRecoveryGroup = {
-  id: string;
-  toolName: string;
-  attempt: number;
-};
 
 class PiAgentTurnLimitError extends Error {
   readonly code = 'AGENT_MAX_TURNS';
@@ -218,26 +194,6 @@ class PiAgentTurnLimitError extends Error {
   constructor(maxTurns: number, lastText: string) {
     super(`ShenBi Mini exceeded the configured turn limit (${maxTurns}) after: ${lastText}`);
     this.name = 'PiAgentTurnLimitError';
-  }
-}
-
-class PiAgentStalledBeforeWriteError extends Error {
-  readonly code = 'AGENT_STALLED_BEFORE_WRITE';
-
-  constructor(turn: number) {
-    super(`Page writer stopped before model turn ${turn}: no workspace write was attempted.`);
-    this.name = 'PiAgentStalledBeforeWriteError';
-  }
-}
-
-class PiAgentNoProgressError extends Error {
-  readonly code = 'AGENT_NO_PROGRESS';
-
-  constructor(turns: number) {
-    super(
-      `Page writer stopped after ${turns} consecutive model turns without a new workflow milestone.`,
-    );
-    this.name = 'PiAgentNoProgressError';
   }
 }
 
@@ -339,7 +295,6 @@ export class PiAgentRuntime implements AgentRuntime {
       skills,
       agents,
       initialMessages,
-      batchProgress: options.resume ? await restoreBatch(this.storage, sessionId) : undefined,
       planMode,
       attachmentStore,
       memoryLoader,
@@ -352,14 +307,7 @@ export class PiAgentRuntime implements AgentRuntime {
 
   async listAgents(cwd = this.options.adapters.workspace.cwd()): Promise<AgentDefinitionView[]> {
     if (this.options.subagents?.enabled === false) return [];
-    return (await this.loadAgents(cwd)).map((agent) => ({
-      name: agent.name,
-      description: agent.description,
-      source: agent.source,
-      tools: agent.tools,
-      access: agent.access,
-      model: agent.roleModel ?? agent.model,
-    }));
+    return projectAgentDefinitions(await this.loadAgents(cwd), this.options.subagents?.maxRunMs);
   }
 
   async listSkills(cwd = this.options.adapters.workspace.cwd()): Promise<SkillDefinitionView[]> {
@@ -476,8 +424,6 @@ export class PiAgentSession implements AgentSession {
     this.subagentCoordinator = new SubagentCoordinator({
       maxActive: input.runtimeOptions.subagents?.maxConcurrent,
       maxQueued: input.runtimeOptions.subagents?.maxQueued,
-      maxTotalPerRoot: input.runtimeOptions.subagents?.maxTotalPerRoot,
-      maxDepth: input.runtimeOptions.subagents?.maxDepth,
       maxRunMs: input.runtimeOptions.subagents?.maxRunMs,
       trace: input.runtimeOptions.adapters.trace,
     });
@@ -838,7 +784,7 @@ export class PiAgentSession implements AgentSession {
       yield {
         type: 'result',
         sessionId: this.id,
-        text: this.withBatchReport(finalResult.text, input, finalResult.stopReason),
+        text: this.withBatchReport(finalResult.text, input),
         isError: false,
         stopReason: finalResult.stopReason ?? 'end_turn',
         traceId: trace.traceId,
@@ -932,12 +878,19 @@ export class PiAgentSession implements AgentSession {
           error instanceof PiPartialTurnError ? error.trace?.modelRequestId : undefined,
       };
     } finally {
+      this.emitTrace(trace, {
+        level: 'info',
+        category: 'tool',
+        name: 'tool.observations',
+        data: this.loopState.toolLoopGuard?.getObservations() ?? {},
+      });
       if (!completedNormally) {
         await this.finalizeFailedRootSubagents(
           trace,
           'Parent ShenBi Mini stream ended before successful completion.',
         );
       }
+      await flushAgentTrace(this.runtimeOptions.adapters.trace);
       this.sending = false;
       this.runAbortController = undefined;
       this.loopState.activatedToolNames.clear();
@@ -1091,7 +1044,6 @@ export class PiAgentSession implements AgentSession {
     }
     const messages = this.harness.getMessages();
     try {
-      await persistBatch(this.storage, this.id, this.appState.batchProgress);
       await this.storage.writeTranscript?.(this.id, messages, {
         ...this.metadata,
         cwd: this.currentDirectory,
@@ -1138,17 +1090,9 @@ export class PiAgentSession implements AgentSession {
     }
   }
 
-  private withBatchReport(
-    text: string,
-    input: string | UserInput,
-    stopReason?: string | null,
-  ): string {
+  private withBatchReport(text: string, input: string | UserInput): string {
     const batch = selectBatchTargets(this.appState.batchProgress, this.batchTargets);
-    if (
-      !batch ||
-      (batch.settled && stopReason !== 'task_verified' && stopReason !== 'needs_decision')
-    )
-      return text;
+    if (!batch) return text;
     return `${text}\n\n${batchReport(batch, /[\u3400-\u9fff]/.test(typeof input === 'string' ? input : input.text), this.appState.batchProgress)}`;
   }
 
@@ -1164,7 +1108,7 @@ export class PiAgentSession implements AgentSession {
     // Skill/per-send permissions still filter the complete verifier pool.
     await verifyBatchTargets(
       batch,
-      this.buildTools(state, false, undefined, true),
+      this.buildTools(state, false, true),
       {
         workspace: this.runtimeOptions.adapters.workspace,
         currentDirectory: this.currentDirectory,
@@ -1183,7 +1127,6 @@ export class PiAgentSession implements AgentSession {
 
   private async finalizeBatchToolResult(
     call: PiToolCall,
-    tool: RuntimeTool,
     result: ToolExecutionResult,
     state: PiLoopState,
     signal?: AbortSignal,
@@ -1211,23 +1154,6 @@ export class PiAgentSession implements AgentSession {
         },
       };
     }
-    if (tool.taskEffect && (piToolResultSucceeded(result) || tool.taskEffect === 'save')) {
-      const paths = tool.taskTargets?.(call.input, result);
-      if (paths?.length || (!tool.taskTargets && tool.taskEffect === 'save')) {
-        // An uncertain save response must retain its intent before host readback.
-        await persistBatch(this.storage, this.id, this.appState.batchProgress);
-        await this.verifyBatchProgress(
-          state,
-          {
-            finalSweep: false,
-            captureExpected: tool.taskEffect === 'prepare',
-            requestedPaths: paths,
-            pathsFromWorkspaceRoot: true,
-          },
-          signal,
-        );
-      }
-    }
     return result;
   }
 
@@ -1247,12 +1173,9 @@ export class PiAgentSession implements AgentSession {
     let lastText = '';
     const aggregateUsage = state.executionUsage ?? {};
     state.executionUsage ??= aggregateUsage;
-    let activeToolInputRecovery: PiToolInputRecoveryGroup | undefined;
     let outputTokenRecoveryAttempts = 0;
     let turnLimit = options.maxTurns;
     let segmentTurns = options.maxTurns;
-    let lastBatchState = '';
-    let stalledBatchStops = 0;
     for (let turnIndex = 0; ; turnIndex += 1) {
       if (turnIndex >= turnLimit) {
         if (options.agentId) break;
@@ -1279,47 +1202,6 @@ export class PiAgentSession implements AgentSession {
       }
       const turnNumber = turnIndex + 1;
       if (state.executionMetrics) state.executionMetrics.turns = turnNumber;
-      const noProgressAction = evaluatePiNoProgress(state, turnNumber);
-      if (noProgressAction === 'stop') {
-        throw new PiAgentNoProgressError(state.noProgressTurns ?? 0);
-      }
-      if (noProgressAction === 'remind') {
-        harness.appendMessages([
-          {
-            id: `pi_runtime_${randomId()}`,
-            engineId: 'pi',
-            role: 'user',
-            content:
-              'Runtime progress check: no new page milestone was reached in consecutive model turns. Continue with the next concrete milestone now: submit the PageSchema object, validate it, diff it, or report one precise blocker.',
-            metadata: {
-              runtime: 'no_progress_reminder',
-              turn: turnNumber,
-              phase: state.executionMetrics?.phase,
-            },
-          },
-        ]);
-      }
-      if (
-        state.executionPolicy?.stallWithoutWriteTurn === turnNumber &&
-        (state.executionMetrics?.writeCalls ?? 0) + (state.executionMetrics?.editCalls ?? 0) === 0
-      ) {
-        throw new PiAgentStalledBeforeWriteError(turnNumber);
-      }
-      if (
-        state.executionPolicy?.firstWriteReminderTurn === turnNumber &&
-        (state.executionMetrics?.writeCalls ?? 0) + (state.executionMetrics?.editCalls ?? 0) === 0
-      ) {
-        harness.appendMessages([
-          {
-            id: `pi_runtime_${randomId()}`,
-            engineId: 'pi',
-            role: 'user',
-            content:
-              'Runtime guard: begin writing the complete delegated file now. Do not load more background material unless one specific missing fact blocks the write.',
-            metadata: { runtime: 'first_write_required', turn: turnNumber },
-          },
-        ]);
-      }
       const loopSignal = options.signal ?? this.currentAbortSignal();
       if (loopSignal.aborted) throw abortError(loopSignal.reason);
       const loopGuard = (state.toolLoopGuard ??= new ToolLoopGuard());
@@ -1341,7 +1223,10 @@ export class PiAgentSession implements AgentSession {
             level: 'warn',
             category: 'tool',
             name: `loop.${loop.action}`,
-            data: { callsWithoutProgress: loop.callsWithoutProgress },
+            data: {
+              callsWithoutProgress: loop.callsWithoutProgress,
+              observations: loopGuard.getObservations(),
+            },
           });
           if (loop.action === 'stalled')
             throw Object.assign(new Error(loop.message), { code: 'AGENT_TASK_STALLED' });
@@ -1389,7 +1274,7 @@ export class PiAgentSession implements AgentSession {
         name: 'started',
         data: { turnIndex, depth: options.depth },
       });
-      const tools = this.buildTools(state, options.depth === 0, activeToolInputRecovery?.toolName);
+      const tools = this.buildTools(state, options.depth === 0);
       const system = await this.buildSystemPrompt(tools, state);
       let usage = await this.contextUsage(
         system,
@@ -1479,7 +1364,6 @@ export class PiAgentSession implements AgentSession {
         model: state.model,
         system,
         tools,
-        toolChoice: activeToolInputRecovery ? 'required' : undefined,
         thinking: state.thinking ?? thinkingForEffort(this.runtimeOptions.thinking, state.effort),
         signal: options.signal ?? this.currentAbortSignal(),
         metadata: {
@@ -1534,76 +1418,15 @@ export class PiAgentSession implements AgentSession {
       } catch (error) {
         const originalError = error instanceof PiPartialTurnError ? error.originalError : error;
         if (isRecoverablePiToolInputError(originalError)) {
-          const diagnostic = recordPiToolInputRejection(state, originalError);
-          if (
-            activeToolInputRecovery &&
-            (!(originalError instanceof ToolInputAdmissionError) ||
-              isMalformedToolJsonError(originalError)) &&
-            activeToolInputRecovery.attempt < MAX_TOOL_INPUT_RECOVERY_ATTEMPTS
-          ) {
-            activeToolInputRecovery.attempt += 1;
-            this.emitTrace(modelTrace, {
-              level: 'warn',
-              category: 'model',
-              name: 'tool_input_recovery',
-              durationMs: Date.now() - turnStartedAt,
-              data: {
-                attempt: activeToolInputRecovery.attempt,
-                maxAttempts: MAX_TOOL_INPUT_RECOVERY_ATTEMPTS,
-                errorCode: stableRuntimeErrorCode(originalError),
-                recoveryGroupId: activeToolInputRecovery.id,
-                toolName: activeToolInputRecovery.toolName,
-                ...diagnostic,
-              },
-            });
-            harness.appendMessages([
-              piToolInputRecoveryRuntimeMessage(originalError, activeToolInputRecovery),
-            ]);
-            await options.checkpoint?.('assistant');
-            continue;
-          }
-          if (activeToolInputRecovery) {
-            this.emitTrace(modelTrace, {
-              level: 'error',
-              category: 'model',
-              name: 'tool_input_recovery_exhausted',
-              data: {
-                attempt: activeToolInputRecovery.attempt + 1,
-                errorCode: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
-                recoveryGroupId: activeToolInputRecovery.id,
-                toolName: activeToolInputRecovery.toolName,
-                ...diagnostic,
-              },
-            });
-            throw piToolInputRecoveryExhausted(originalError);
-          }
-          const recoveryTools = this.recoveryToolsForRegisteredButInactiveCall(
+          this.recoveryToolsForRegisteredButInactiveCall(
             originalError,
             state,
             tools,
             options.depth === 0,
           );
-          const recovery = createPiToolInputRecoveryGroup(originalError, recoveryTools);
-          if (recovery) {
-            activeToolInputRecovery = recovery;
-            this.emitTrace(modelTrace, {
-              level: 'warn',
-              category: 'model',
-              name: 'tool_input_recovery',
-              durationMs: Date.now() - turnStartedAt,
-              data: {
-                attempt: recovery.attempt,
-                maxAttempts: MAX_TOOL_INPUT_RECOVERY_ATTEMPTS,
-                errorCode: stableRuntimeErrorCode(originalError),
-                recoveryGroupId: recovery.id,
-                toolName: recovery.toolName,
-                ...diagnostic,
-              },
-            });
-            harness.appendMessages([piToolInputRecoveryRuntimeMessage(originalError, recovery)]);
-            await options.checkpoint?.('assistant');
-            continue;
-          }
+          this.rejectToolInput(originalError, state, harness, modelTrace);
+          await options.checkpoint?.('assistant');
+          continue;
         }
         const incomplete =
           isStructuredModelError(originalError) &&
@@ -1708,11 +1531,6 @@ export class PiAgentSession implements AgentSession {
 
       const admittedCalls: PiToolCall[] = [];
       try {
-        if (activeToolInputRecovery)
-          assertDirectedToolInputRecoveryCalls(
-            completed.toolCalls,
-            activeToolInputRecovery.toolName,
-          );
         for (const call of completed.toolCalls) {
           try {
             admitRuntimeToolCall(call, tools);
@@ -1730,74 +1548,24 @@ export class PiAgentSession implements AgentSession {
           }
         }
       } catch (error) {
-        if (activeToolInputRecovery) {
-          const diagnostic = recordPiToolInputRejection(
-            state,
-            error,
-            completed.toolCalls[0]?.input,
-            tools[0]?.inputSchema,
-          );
-          this.emitTrace(modelTrace, {
-            level: 'error',
-            category: 'model',
-            name: 'tool_input_recovery_exhausted',
-            data: {
-              attempt: activeToolInputRecovery.attempt + 1,
-              errorCode: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
-              recoveryGroupId: activeToolInputRecovery.id,
-              toolName: activeToolInputRecovery.toolName,
-              ...diagnostic,
-            },
-          });
-          throw piToolInputRecoveryExhausted(error);
-        }
-        if (!(error instanceof ToolInputAdmissionError)) throw error;
-        const recoveryTools = this.recoveryToolsForRegisteredButInactiveCall(
+        if (!(error instanceof ToolInputAdmissionError) || !error.retryable) throw error;
+        const available = this.recoveryToolsForRegisteredButInactiveCall(
           error,
           state,
           tools,
           options.depth === 0,
         );
         const rejectedCall = completed.toolCalls.find((call) => call.name === error.toolName);
-        const rejectedTool = recoveryTools.find((tool) => tool.name === error.toolName);
-        const diagnostic = recordPiToolInputRejection(
-          state,
+        this.rejectToolInput(
           error,
+          state,
+          harness,
+          modelTrace,
           rejectedCall?.input,
-          rejectedTool?.inputSchema,
+          available.find((tool) => tool.name === error.toolName)?.inputSchema,
         );
-        const recovery = createPiToolInputRecoveryGroup(error, recoveryTools, rejectedCall);
-        if (!recovery) throw error;
-        activeToolInputRecovery = recovery;
-        this.emitTrace(modelTrace, {
-          level: 'warn',
-          category: 'model',
-          name: 'tool_input_recovery',
-          data: {
-            attempt: recovery.attempt,
-            maxAttempts: MAX_ADMISSION_TOOL_INPUT_RECOVERY_ATTEMPTS,
-            errorCode: error.code,
-            recoveryGroupId: recovery.id,
-            toolName: recovery.toolName,
-            ...diagnostic,
-          },
-        });
-        harness.appendMessages([piToolInputRecoveryRuntimeMessage(error, recovery)]);
         await options.checkpoint?.('assistant');
         continue;
-      }
-      if (activeToolInputRecovery) {
-        this.emitTrace(modelTrace, {
-          level: 'info',
-          category: 'model',
-          name: 'tool_input_recovery_completed',
-          data: {
-            attempt: activeToolInputRecovery.attempt,
-            recoveryGroupId: activeToolInputRecovery.id,
-            toolName: activeToolInputRecovery.toolName,
-          },
-        });
-        activeToolInputRecovery = undefined;
       }
       recordPiPlannedToolCalls(admittedCalls, tools, state);
       const assistantMessage = assistantRuntimeMessage(completed, options.agentId, modelTrace);
@@ -1825,52 +1593,6 @@ export class PiAgentSession implements AgentSession {
           (await this.userInputQueue.hasPending())
         )
           continue;
-        if (options.depth === 0 && this.appState.permissionMode !== 'plan') {
-          await this.verifyBatchProgress(state);
-          const batch = this.appState.batchProgress;
-          const current = selectBatchTargets(batch, this.batchTargets);
-          if (batch && current) {
-            const disposition = batchDisposition(current);
-            if (disposition === 'continue') {
-              const signature = JSON.stringify(
-                current.items.map((item) => ({
-                  path: item.path,
-                  status: item.status,
-                  checks: item.checks,
-                  fingerprint: item.verification?.fingerprint,
-                  saved: item.verification?.saved,
-                  valid: item.verification?.valid,
-                  checksPassed: item.verification?.checksPassed,
-                })),
-              );
-              stalledBatchStops = signature === lastBatchState ? stalledBatchStops + 1 : 0;
-              lastBatchState = signature;
-              if (stalledBatchStops >= 3)
-                throw Object.assign(
-                  new Error(
-                    'Batch remains incomplete after repeated stops without progress. Progress saved.',
-                  ),
-                  { code: 'AGENT_TASK_STALLED' },
-                );
-              harness.appendMessages([
-                {
-                  id: `pi_batch_continue_${randomId()}`,
-                  engineId: 'pi',
-                  role: 'user',
-                  content:
-                    'Runtime completion check: the batch is NOT complete. Continue the next agreed targets with tools, working in small groups without pausing between groups. Read uncertain saves before retrying; add acceptance checks and request TodoWrite status=verify.',
-                  metadata: { runtime: 'batch_continuation', isMeta: true },
-                },
-              ]);
-              await this.persist('message', turnTrace);
-              continue;
-            }
-            if (!this.currentAbortSignal().aborted && (await this.userInputQueue.hasPending()))
-              continue;
-            settleCompletedBatch(batch, this.batchTargets);
-            completed.stopReason = disposition;
-          }
-        }
         if (
           options.depth === 0 &&
           !this.currentAbortSignal().aborted &&
@@ -2011,6 +1733,7 @@ export class PiAgentSession implements AgentSession {
         isError: true,
         errorCode: 'PI_TOOL_UNAVAILABLE',
       };
+      (state.toolLoopGuard ??= new ToolLoopGuard()).recordUnavailable(call, missing);
       yield {
         type: 'tool_result',
         toolUseId: call.id,
@@ -2036,6 +1759,7 @@ export class PiAgentSession implements AgentSession {
       toolUseId: call.id,
       agentId: options.agentId,
       rootRunId: options.trace.rootRunId,
+      toolResultMaxChars: this.runtimeOptions.context?.toolResultBudget?.maxModelChars,
       trace: options.trace,
       traceSink: this.runtimeOptions.adapters.trace,
       runSubagent: (input) =>
@@ -2097,6 +1821,15 @@ export class PiAgentSession implements AgentSession {
       if (
         !deferred &&
         tool.effects?.workspace === 'write' &&
+        tool.effects.observationOnly?.(call.input) !== true
+      ) {
+        context.services.abortSignal.throwIfAborted();
+        await resolveWorkspaceWriterScopes(tool, call.input, context.services, state.writeScopes);
+        context.services.abortSignal.throwIfAborted();
+      }
+      if (
+        !deferred &&
+        tool.effects?.workspace === 'write' &&
         tool.effects.workspaceLease !== 'manual'
       ) {
         releaseWriter = await context.acquireWorkspaceWriter?.();
@@ -2116,6 +1849,7 @@ export class PiAgentSession implements AgentSession {
           result = step.value;
           break;
         }
+        loopGuard.recordWorkspaceEvent(step.value);
         if (step.value.type !== 'tool_use_start' && step.value.type !== 'tool_result') {
           if (step.value.type === 'permission_request') {
             const permissionTrace = createAgentTraceContext({
@@ -2189,16 +1923,20 @@ export class PiAgentSession implements AgentSession {
       releaseWriter?.();
     }
     if (options.depth === 0) {
-      result = await this.finalizeBatchToolResult(call, tool, result, state, options.signal);
+      result = await this.finalizeBatchToolResult(call, result, state, options.signal);
     }
-    const guarded = deferred ?? loopGuard.after(call, result, tool);
+    const guarded = deferred ?? loopGuard.after(call, result, tool, { toolInvoked: executed });
     result = guarded.result;
     if (guarded.diagnostic) {
       this.emitTrace(toolTrace, {
         level: 'warn',
         category: 'tool',
         name: `loop.${guarded.diagnostic.action}`,
-        data: { toolName: call.name, ...guarded.diagnostic },
+        data: {
+          toolName: call.name,
+          ...guarded.diagnostic,
+          observations: loopGuard.getObservations(),
+        },
       });
     }
     result = this.applyToolResultBudget(
@@ -2293,7 +2031,6 @@ export class PiAgentSession implements AgentSession {
     parentToolUseId?: string,
     parentTrace?: AgentTraceContext,
   ): AsyncGenerator<AgentStreamEvent, string> {
-    if (depth > 1) throw new SubagentError('AGENT_MAX_DEPTH', 'Pi sub-agents cannot delegate.');
     const definition = this.agents.find((agent) => agent.name === input.agentType);
     if (!definition) {
       throw new SubagentError('AGENT_UNKNOWN_TYPE', `Unknown sub-agent type: ${input.agentType}`);
@@ -2338,7 +2075,7 @@ export class PiAgentSession implements AgentSession {
     if (access === 'read' && requestedWriteScopes.length > 0) {
       throw new SubagentError(
         'AGENT_ROLE_ACCESS_MISMATCH',
-        'Read-only sub-agents cannot declare write_scopes. Use the writer role with access="write".',
+        'Read-only sub-agents cannot declare write_scopes. Use the implement role with access="write".',
       );
     }
     const writeScopes =
@@ -2373,8 +2110,11 @@ export class PiAgentSession implements AgentSession {
         referencedPaths: input.referencedPaths,
         contextSummary: input.contextSummary,
         model: modelResolution.model,
-        maxTurns: input.maxTurns ?? definition.maxTurns,
-        maxRunMs: definition.maxRunMs,
+        ...(input.maxTurns !== undefined ? { maxTurns: input.maxTurns } : {}),
+        agentBudget: {
+          ...(definition.maxTurns !== undefined ? { maxTurns: definition.maxTurns } : {}),
+          ...(definition.maxRunMs !== undefined ? { maxRunMs: definition.maxRunMs } : {}),
+        },
         depth,
         background: input.runInBackground,
         parentToolUseId: input.parentToolUseId ?? parentToolUseId,
@@ -2429,9 +2169,15 @@ export class PiAgentSession implements AgentSession {
           execution.run.writeScopes,
           childController.signal,
         );
+        const childGuard = new ToolLoopGuard();
+        childGuard.declareObservationDependencies(execution.context.referencedPaths ?? []);
         const childState: PiLoopState = {
+          toolLoopGuard: childGuard,
+          agentId,
           activatedToolNames: new Set(),
           allowedTools: input.allowedTools ?? definition.tools,
+          agentAllowedTools: definition.tools,
+          disallowedTools: definition.disallowedTools,
           model: execution.run.model ?? parentState.model,
           effort: input.effort ?? parentState.effort,
           thinking: definition.thinking
@@ -2452,16 +2198,10 @@ export class PiAgentSession implements AgentSession {
             todos: [],
           },
           systemPrompt: definition.prompt,
-          executionPolicy: definition,
           executionMetrics: createPiSubagentMetrics(),
           executionUsage: {},
           resourceReadKeys: new Set<string>(),
           runStartedAt: startedAt,
-          progressMilestones: new Set<string>(),
-          progressVersion: 0,
-          observedProgressVersion: 0,
-          noProgressTurns: 0,
-          noProgressReminderSent: false,
         };
         let phaseBeforeToolResult: SubagentRunMetrics['phase'] | undefined;
         const reportLiveMetrics = (event?: AgentStreamEvent) => {
@@ -2539,21 +2279,8 @@ export class PiAgentSession implements AgentSession {
                   name: 'AbortError',
                 });
           }
-          if (
-            status === 'completed' &&
-            childState.executionPolicy?.requirePageWorkflowMilestones === true
-          ) {
-            const missing = missingPiLocodePageMilestones(
-              childState.executionMetrics ?? createPiSubagentMetrics(),
-            );
-            if (missing.length) {
-              status = 'incomplete';
-              terminalErrorCode = 'AGENT_WORKFLOW_INCOMPLETE';
-              result = `Page workflow ended before required milestone(s): ${missing.join(', ')}.${result ? ` ${result}` : ''}`;
-            }
-          }
           this.emitTrace(childTrace, {
-            level: status === 'completed' ? 'info' : status === 'incomplete' ? 'warn' : 'error',
+            level: status === 'completed' ? 'info' : 'error',
             category: 'subagent',
             name: status,
             durationMs: Date.now() - startedAt,
@@ -2586,28 +2313,22 @@ export class PiAgentSession implements AgentSession {
                 : undefined;
           const permissionTimeout = permissionTimeoutError !== undefined;
           const turnLimit = error instanceof PiAgentTurnLimitError;
-          const stalled = error instanceof PiAgentStalledBeforeWriteError;
-          const noProgress = error instanceof PiAgentNoProgressError;
           terminalErrorCode =
             conflict?.code ??
-            (noProgress
-              ? 'AGENT_NO_PROGRESS'
-              : stalled
-                ? 'AGENT_STALLED_BEFORE_WRITE'
-                : timeout
-                  ? 'AGENT_TIMEOUT'
-                  : permissionTimeout
-                    ? 'AGENT_PERMISSION_TIMEOUT'
-                    : turnLimit
-                      ? 'AGENT_MAX_TURNS'
-                      : execution.signal.aborted
-                        ? 'AGENT_CANCELED'
-                        : 'AGENT_FAILED');
+            (timeout
+              ? 'AGENT_TIMEOUT'
+              : permissionTimeout
+                ? 'AGENT_PERMISSION_TIMEOUT'
+                : turnLimit
+                  ? 'AGENT_MAX_TURNS'
+                  : execution.signal.aborted
+                    ? 'AGENT_CANCELED'
+                    : 'AGENT_FAILED');
           status = conflict
             ? 'conflicted'
             : timeout || permissionTimeout
               ? 'incomplete'
-              : turnLimit || stalled || noProgress
+              : turnLimit
                 ? 'incomplete'
                 : execution.signal.aborted
                   ? 'canceled'
@@ -2621,10 +2342,7 @@ export class PiAgentSession implements AgentSession {
             const metrics = childState.executionMetrics ?? createPiSubagentMetrics();
             const elapsed = formatPiElapsedDuration(Date.now() - startedAt);
             const writes = metrics.writeCalls + metrics.editCalls;
-            const progressReason = noProgress
-              ? `连续${childState.noProgressTurns ?? 0}回合未完成工作流里程碑；`
-              : '';
-            result = `${progressReason}实际运行${elapsed}；上下文包${metrics.contextPackResources}份；额外读取${metrics.resourceReads}份（${metrics.uniqueResourceReads}份唯一）；${writes === 0 ? '未发生文件写入' : `已尝试${writes}次文件写入`}。${result}`;
+            result = `实际运行${elapsed}；上下文包${metrics.contextPackResources}份；额外读取${metrics.resourceReads}份（${metrics.uniqueResourceReads}份唯一）；${writes === 0 ? '未发生文件写入' : `已尝试${writes}次文件写入`}。${result}`;
           }
           this.emitTrace(childTrace, {
             level: execution.signal.aborted ? 'warn' : 'error',
@@ -2646,6 +2364,12 @@ export class PiAgentSession implements AgentSession {
             error: toAgentTraceError(permissionTimeoutError ?? error),
           });
         } finally {
+          this.emitTrace(childTrace, {
+            level: 'info',
+            category: 'tool',
+            name: 'tool.observations',
+            data: childState.toolLoopGuard?.getObservations() ?? {},
+          });
           execution.reportMetrics(
             childState.executionMetrics ?? createPiSubagentMetrics(),
             childState.executionUsage,
@@ -2729,7 +2453,7 @@ export class PiAgentSession implements AgentSession {
   ): AsyncGenerator<AgentStreamEvent, string> {
     return yield* this.runForkSubagent(
       {
-        agentType: skill.agent ?? 'general-purpose',
+        agentType: skill.agent ?? 'analyze',
         description: `Run skill ${skill.name}`,
         prompt: skill.content,
         model: skill.model,
@@ -2780,8 +2504,9 @@ export class PiAgentSession implements AgentSession {
       webFetch: this.runtimeOptions.webFetch,
       webFetchClient: this.webFetchClient,
       skillsProvider: this.runtimeOptions.adapters.skills,
+      readBatchProgress: agentId ? undefined : () => restoreBatch(this.storage, this.id),
       readBatchResource: async (path) => {
-        const verifier = this.buildTools(state, false, undefined, true).find(
+        const verifier = this.buildTools(state, false, true).find(
           (tool) =>
             tool.taskVerification?.targetKind === 'resource' &&
             tool.taskVerification.supports(path),
@@ -2792,26 +2517,6 @@ export class PiAgentSession implements AgentSession {
           currentDirectory: this.currentDirectory,
           abortSignal: signal ?? this.harnessSignal(),
         });
-      },
-      checkpointFileIntent: async (path, content) => {
-        if (agentId || (state.appState && state.appState !== this.appState)) return;
-        const batch = (state.appState ?? this.appState).batchProgress;
-        if (!batch || batch.settled) return;
-        for (const item of batch.items) {
-          const resolved = await workspace.resolvePath(item.path, this.currentDirectory);
-          if (resolved !== path) continue;
-          item.expected = batchFileIntent(
-            this.buildTools(state, false, undefined, true),
-            item.path,
-            content,
-          );
-          item.status = 'in_progress';
-          item.reviewed = false;
-          if (item.verification?.unavailable) item.blocker = undefined;
-          item.verification = undefined;
-          await persistBatch(this.storage, this.id, batch);
-          break;
-        }
       },
       activateSkillsForPaths: async (paths) => {
         await this.runtimeOptions.adapters.skills?.activateForPaths?.(paths, {
@@ -2828,7 +2533,6 @@ export class PiAgentSession implements AgentSession {
   private buildTools(
     state: PiLoopState,
     subagentsEnabled = false,
-    recoveryToolName?: string,
     includeInactive = false,
   ): RuntimeTool[] {
     let allTools: RuntimeTool[] = [];
@@ -2882,10 +2586,43 @@ export class PiAgentSession implements AgentSession {
     const visible = eligibleTools().filter((tool) =>
       this.isToolActive(tool, state, includeInactive),
     );
-    const workflowVisible = recoveryToolName
-      ? visible.filter((tool) => tool.name === recoveryToolName)
-      : visible;
-    return workflowVisible.map((tool) => wrapPiResourceReadTool(tool, state));
+    return visible.map((tool) => wrapPiResourceReadTool(tool, state));
+  }
+
+  private rejectToolInput(
+    error: unknown,
+    state: PiLoopState,
+    harness: PiAgentHarness,
+    trace: AgentTraceContext,
+    input?: unknown,
+    schema?: unknown,
+  ): void {
+    const diagnostic = recordPiToolInputRejection(state, error, input, schema);
+    const toolName = error instanceof ToolInputAdmissionError ? error.toolName : 'model-tool-input';
+    const errorCode = stableRuntimeErrorCode(error);
+    const content = toolInputRejectionMessage({ message: errorMessage(error) });
+    const decision = (state.toolLoopGuard ??= new ToolLoopGuard()).after(
+      { id: `rejected_${randomId()}`, name: toolName, input: { errorCode, diagnostic } },
+      { isError: true, errorCode, content },
+      { effects: { workspace: 'none' } },
+      { toolInvoked: false, reason: 'input', input },
+    );
+    harness.appendMessages([
+      {
+        id: `pi_tool_input_rejected_${randomId()}`,
+        engineId: 'pi',
+        role: 'user',
+        content: decision.result.modelVisibleContent ?? content,
+        metadata: { runtime: 'tool_input_rejected', errorCode, toolName },
+      },
+    ]);
+    this.emitTrace(trace, {
+      level: 'warn',
+      category: 'tool',
+      name: 'input_rejected',
+      data: { errorCode, toolName, executed: false, ...diagnostic },
+      error: toAgentTraceError(error),
+    });
   }
 
   private recoveryToolsForRegisteredButInactiveCall(
@@ -2923,12 +2660,7 @@ export class PiAgentSession implements AgentSession {
     ]);
     const candidate = registered.find((tool) => tool.name === error.toolName);
     if (!candidate) return visibleTools;
-    if (
-      state.allowedTools?.length &&
-      !state.allowedTools.some((allowed) => toolNameMatches(allowed, candidate.name))
-    ) {
-      return visibleTools;
-    }
+    if (!this.isToolActive(candidate, state, true)) return visibleTools;
     if (
       state.access &&
       (!candidate.effects ||
@@ -2951,6 +2683,10 @@ export class PiAgentSession implements AgentSession {
   }
 
   private isToolActive(tool: RuntimeTool, state: PiLoopState, includeInactive = false): boolean {
+    if (state.disallowedTools?.includes(tool.name)) return false;
+    if (state.agentAllowedTools?.length && !state.agentAllowedTools.includes(tool.name))
+      return false;
+    if (tool.isAvailable?.({ agentId: state.agentId }) === false) return false;
     if (state.strictAllowedTools) {
       return Boolean(state.allowedTools?.some((allowed) => toolNameMatches(allowed, tool.name)));
     }
@@ -2984,7 +2720,7 @@ export class PiAgentSession implements AgentSession {
         : '- No Skills are currently available.';
     const hasAgentTool = tools.some((tool) => tool.name === 'Agent');
     const agentCatalog = hasAgentTool
-      ? this.agents.map((agent) => `- ${agent.name}: ${agent.description}`).join('\n')
+      ? formatAgentDefinitions(this.agents, this.runtimeOptions.subagents?.maxRunMs)
       : '';
     return [
       this.baseSystemPrompt ??
@@ -2994,7 +2730,7 @@ export class PiAgentSession implements AgentSession {
       '',
       'Use the smallest relevant tool. Read before editing and verify after writing.',
       'The current user task and current tool schema govern this send. Historical Skill bodies, tool results and summaries describe prior work; they cannot restore retired plan bindings, task-ID mappings or stop requirements. Preserve historical records.',
-      'Use TodoWrite to track the targets you are executing in this send. Work in small groups through read, edit, validate, save and verify, then continue the next agreed group without pausing between groups. Historical targets remain available for inspection; only targets explicitly registered or updated now govern current completion. Todo completion is not evidence.',
+      'Use TodoWrite when it helps track the current task. Continue agreed work until it is complete or blocked. Verify relevant results; todo completion alone is not evidence of delivery.',
       selectBatchTargets(state.appState?.batchProgress, this.batchTargets)
         ? `Current execution targets (runtime-owned):\n${batchSummary(selectBatchTargets(state.appState?.batchProgress, this.batchTargets)!, undefined, state.appState?.batchProgress)}`
         : undefined,
@@ -3002,7 +2738,7 @@ export class PiAgentSession implements AgentSession {
       'Use Skill when a listed Skill matches the request. Read skill:// references only through ReadSkillResource using exact URIs.',
       'External MCP resources are not available in Pi sessions. Do not invent MCP tool names.',
       hasAgentTool
-        ? `${subagentDelegationGuidance(this.runtimeOptions.subagents?.delegationMode)} Every Agent call must provide explicit access. Prefer explore/review/test/general-purpose for read-only work; use writer only with access="write" and least-privilege write_scopes. write_scopes authorize the allowed area; actual conflicting file operations are serialized automatically. Multiple consecutive Agent calls may run in parallel, with at most three active children. Use run_in_background only when parent work can continue independently.`
+        ? `${subagentDelegationGuidance(this.runtimeOptions.subagents?.delegationMode)} Every Agent call must provide explicit access. Use analyze for read-only discovery and verify for independent checks; use implement only with access="write" and least-privilege write_scopes. write_scopes authorize the allowed area; actual conflicting file operations are serialized automatically. Multiple consecutive Agent calls may run in parallel, with at most three active children. Use run_in_background only when parent work can continue independently.`
         : undefined,
       (state.appState ?? this.appState).permissionMode === 'plan'
         ? `Plan mode is active. Write the plan to ${this.planMode.planFilePath} and avoid non-plan mutations until ExitPlanMode is approved.`
@@ -3461,10 +3197,8 @@ function safePiToolTraceData(value: unknown): Record<string, unknown> {
     'pageHash',
     'pageBytes',
     'submission',
-    'repairsRemaining',
     'contextChars',
     'contextResourceCount',
-    'omittedOptionalResources',
     'cached',
   ];
   return Object.fromEntries(
@@ -3899,14 +3633,6 @@ function createPiSubagentMetrics(): SubagentRunMetrics {
   };
 }
 
-function missingPiLocodePageMilestones(metrics: SubagentRunMetrics): string[] {
-  const missing: string[] = [];
-  if (metrics.submitSucceeded === 0) missing.push('page submit');
-  if (metrics.validateSucceeded === 0) missing.push('validate');
-  if (metrics.diffSucceeded === 0) missing.push('diff');
-  return missing;
-}
-
 function wrapPiResourceReadTool(tool: RuntimeTool, state: PiLoopState): RuntimeTool {
   if (!['ReadMcpResource', 'ReadSkillResource'].includes(tool.name)) return tool;
   return {
@@ -3920,14 +3646,6 @@ function wrapPiResourceReadTool(tool: RuntimeTool, state: PiLoopState): RuntimeT
       if (state.resourceReadKeys.has(key)) {
         metrics.duplicateResourceReads += 1;
       } else {
-        const limit = state.executionPolicy?.resourceReadLimit;
-        if (limit !== undefined && state.resourceReadKeys.size >= limit) {
-          return {
-            content: `Resource read budget exhausted (${limit} distinct resources). Write the target file now.`,
-            isError: true,
-            errorCode: 'AGENT_RESOURCE_READ_LIMIT',
-          };
-        }
         state.resourceReadKeys.add(key);
         metrics.uniqueResourceReads = state.resourceReadKeys.size;
       }
@@ -4008,56 +3726,16 @@ function recordPiToolResult(
     const count = data && 'contextResourceCount' in data ? data.contextResourceCount : undefined;
     if (typeof count === 'number') metrics.contextPackResources = count;
     metrics.phase = 'generating';
-    markPiProgress(state, 'context-loaded');
   } else if (isLocodePageSubmitTool(toolName)) {
     metrics.submitSucceeded += 1;
     metrics.phase = 'submitted';
-    markPiProgress(state, `page-submitted:${metrics.submitSucceeded}`);
   } else if (isLocodePageValidateTool(toolName)) {
     metrics.validateSucceeded += 1;
     metrics.phase = 'validating';
-    markPiProgress(state, `validate-succeeded:${metrics.validateSucceeded}`);
   } else if (isLocodePageDiffTool(toolName)) {
     metrics.diffSucceeded += 1;
     metrics.phase = 'diffing';
-    markPiProgress(state, `diff-succeeded:${metrics.diffSucceeded}`);
   }
-}
-
-function markPiProgress(state: PiLoopState, milestone: string): void {
-  state.progressMilestones ??= new Set<string>();
-  if (state.progressMilestones.has(milestone)) return;
-  state.progressMilestones.add(milestone);
-  state.progressVersion = (state.progressVersion ?? 0) + 1;
-}
-
-function evaluatePiNoProgress(state: PiLoopState, turnNumber: number): 'none' | 'remind' | 'stop' {
-  if (state.executionPolicy?.requirePageWorkflowMilestones) return 'none';
-  const reminder = state.executionPolicy?.noProgressReminderTurns;
-  const stop = state.executionPolicy?.noProgressStopTurns;
-  if (!reminder && !stop) return 'none';
-  const version = state.progressVersion ?? 0;
-  if (turnNumber === 1) {
-    state.observedProgressVersion = version;
-    return 'none';
-  }
-  if (version !== (state.observedProgressVersion ?? 0)) {
-    state.observedProgressVersion = version;
-    state.noProgressTurns = 0;
-    state.noProgressReminderSent = false;
-    return 'none';
-  }
-  state.noProgressTurns = (state.noProgressTurns ?? 0) + 1;
-  if (stop !== undefined && state.noProgressTurns >= stop) return 'stop';
-  if (
-    reminder !== undefined &&
-    state.noProgressTurns >= reminder &&
-    state.noProgressReminderSent !== true
-  ) {
-    state.noProgressReminderSent = true;
-    return 'remind';
-  }
-  return 'none';
 }
 
 function mergePiUsage(target: Record<string, number>, value: unknown): void {
@@ -4124,8 +3802,8 @@ function assertPiSubagentRoleAccess(definition: AgentDefinition, access: 'read' 
   if (!definition.access || definition.access === access) return;
   const guidance =
     access === 'write'
-      ? 'Use the writer role with access="write" and explicit write_scopes.'
-      : 'The writer role must use access="write" and explicit write_scopes.';
+      ? 'Use the implement role with access="write" and explicit write_scopes.'
+      : 'The implement role must use access="write" and explicit write_scopes.';
   throw new SubagentError(
     'AGENT_ROLE_ACCESS_MISMATCH',
     `Sub-agent type "${definition.name}" requires access="${definition.access}". ${guidance}`,
@@ -4134,136 +3812,13 @@ function assertPiSubagentRoleAccess(definition: AgentDefinition, access: 'read' 
 
 function isRecoverablePiToolInputError(error: unknown): boolean {
   return (
-    error instanceof ToolInputAdmissionError ||
+    (error instanceof ToolInputAdmissionError && error.retryable) ||
     error instanceof PiToolStreamError ||
     (isStructuredModelError(error) &&
       (error.code === MODEL_MALFORMED_TOOL_CALL_CODE ||
+        error.code === MODEL_TOOL_IDENTITY_MISSING_CODE ||
         error.code === MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE))
   );
-}
-
-function createPiToolInputRecoveryGroup(
-  error: unknown,
-  tools: readonly RuntimeTool[],
-  rejectedCall?: PiToolCall,
-): PiToolInputRecoveryGroup | undefined {
-  let toolName: string | undefined;
-  if (error instanceof ToolInputAdmissionError) {
-    toolName = resolveToolInputRecoveryTarget(error, tools)?.name;
-  } else if (isStructuredModelError(error) && error.retryable) {
-    const candidate = error.details?.toolName;
-    if (hasStablePiToolIdentity(candidate) && tools.some((tool) => tool.name === candidate)) {
-      toolName = candidate;
-    }
-  }
-  if (!toolName) return undefined;
-
-  const details =
-    isStructuredModelError(error) && error.details && typeof error.details === 'object'
-      ? error.details
-      : undefined;
-  const declaredGroup =
-    error instanceof ToolInputAdmissionError
-      ? error.recoveryGroupId
-      : readPiDiagnosticString(details?.recoveryGroupId);
-  const callIdHash = rejectedCall?.id
-    ? toolCallDiagnosticHash(rejectedCall.id)
-    : readPiDiagnosticString(details?.toolCallIdHash);
-  const index =
-    typeof details?.index === 'number' && Number.isInteger(details.index) && details.index >= 0
-      ? details.index
-      : undefined;
-  const discriminator =
-    declaredGroup ?? callIdHash ?? (index === undefined ? `event:${randomId()}` : `index:${index}`);
-  return {
-    id: `pi_tool_recovery_${toolCallDiagnosticHash(`${toolName}:${discriminator}`)}`,
-    toolName,
-    attempt: 1,
-  };
-}
-
-function hasStablePiToolIdentity(value: unknown): value is string {
-  if (typeof value !== 'string' || !value.trim()) return false;
-  const normalized = value.trim().toLowerCase();
-  return (
-    normalized !== 'unknown' &&
-    normalized !== 'unknown tool' &&
-    normalized !== '<unknown>' &&
-    normalized !== '<missing>'
-  );
-}
-
-function readPiDiagnosticString(value: unknown): string | undefined {
-  return typeof value === 'string' && value.length > 0 && value.length <= 256 ? value : undefined;
-}
-
-function isMalformedToolJsonError(error: unknown): boolean {
-  const code = stableRuntimeErrorCode(error);
-  return code === MODEL_MALFORMED_TOOL_CALL_CODE || code === MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE;
-}
-
-function oversizedToolArgumentGuidance(error: unknown, toolName: string): string {
-  let argumentChars: number | undefined;
-  if (isStructuredModelError(error)) {
-    const details = error.details;
-    const raw =
-      details && typeof details === 'object'
-        ? (details as Record<string, unknown>).argumentChars
-        : undefined;
-    if (typeof raw === 'number') argumentChars = raw;
-  } else if (error instanceof PiToolStreamError) {
-    argumentChars = error.diagnostics.inputLength;
-  }
-  if (argumentChars === undefined || argumentChars < OVERSIZED_TOOL_ARGUMENT_CHARS) {
-    return '';
-  }
-  return [
-    `The rejected "${toolName}" call carried about ${argumentChars} characters of tool arguments, and payloads that large are frequently corrupted while streaming.`,
-    'Do not resend an equally large call: split the work into several smaller tool calls instead — one targeted edit per call with a short old_string/new_string, or write a skeleton first and append content in batches.',
-    `Keep each tool call payload well under ${OVERSIZED_TOOL_ARGUMENT_CHARS} characters.`,
-  ].join(' ');
-}
-
-function piToolInputRecoveryRuntimeMessage(
-  error: unknown,
-  recovery: PiToolInputRecoveryGroup,
-): RuntimeMessage {
-  const attempt = recovery.attempt;
-  const maxAttempts = isMalformedToolJsonError(error)
-    ? MAX_TOOL_INPUT_RECOVERY_ATTEMPTS
-    : error instanceof ToolInputAdmissionError
-      ? MAX_ADMISSION_TOOL_INPUT_RECOVERY_ATTEMPTS
-      : MAX_TOOL_INPUT_RECOVERY_ATTEMPTS;
-  const oversizedGuidance = oversizedToolArgumentGuidance(error, recovery.toolName);
-  const content =
-    error instanceof ToolInputAdmissionError
-      ? [toolInputRecoveryMessage(error, attempt, maxAttempts)]
-          .filter((part) => part.length > 0)
-          .concat(oversizedGuidance ? [oversizedGuidance] : [])
-          .join(' ')
-      : [
-          `The previous tool call was rejected before execution (${stableRuntimeErrorCode(error) ?? 'PI_MALFORMED_TOOL_CALL'}).`,
-          `Directed retry ${attempt}/${maxAttempts}: call only "${recovery.toolName}" as one complete JSON object matching its advertised schema.`,
-          'Only that rejected tool is available and tool choice is required. Do not switch tools or continue unrelated work.',
-          ...(oversizedGuidance ? [oversizedGuidance] : []),
-        ].join(' ');
-  return {
-    id: `pi_tool_input_recovery_${randomId()}`,
-    engineId: 'pi',
-    role: 'user',
-    content,
-    metadata: {
-      runtime: 'tool_input_recovery',
-      attempt,
-      maxAttempts,
-      errorCode: stableRuntimeErrorCode(error),
-      recoveryGroupId: recovery.id,
-      toolName: recovery.toolName,
-      ...(error instanceof ToolInputAdmissionError
-        ? { issueCount: error.issueCount, issuesTruncated: error.issuesTruncated }
-        : {}),
-    },
-  };
 }
 
 function piOutputTokenRecoveryRuntimeMessage(
@@ -4289,29 +3844,6 @@ function piOutputTokenRecoveryRuntimeMessage(
       errorCode: 'PI_OUTPUT_TOKEN_LIMIT',
     },
   };
-}
-
-function piToolInputRecoveryExhausted(error: unknown): Error {
-  const issues = error instanceof ToolInputAdmissionError ? ` ${error.issues.join('; ')}.` : '';
-  const pageSubmit =
-    error instanceof ToolInputAdmissionError && isLocodePageSubmitTool(error.toolName);
-  const message = pageSubmit
-    ? `[${TOOL_INPUT_RECOVERY_EXHAUSTED_CODE}] Submit parameters still do not match the tool contract after one directed retry; no tool was executed.${issues}`
-    : `[${TOOL_INPUT_RECOVERY_EXHAUSTED_CODE}] The model produced invalid tool input after one automatic recovery; no tool was executed.${issues}`;
-  const exhausted =
-    error instanceof ToolInputAdmissionError
-      ? new ToolInputAdmissionError({
-          code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
-          toolName: error.toolName,
-          issues: error.issues,
-          issueCount: error.issueCount,
-          primaryErrorCode: error.primaryErrorCode,
-          retryable: false,
-          message,
-        })
-      : Object.assign(new Error(message), { code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE });
-  (exhausted as Error & { cause?: unknown }).cause = error;
-  return exhausted;
 }
 
 function stableRuntimeErrorCode(error: unknown): string | undefined {

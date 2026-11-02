@@ -63,6 +63,26 @@ class ProjectVersionArtifactManagerTest {
         }
     }
 
+    @Test void sameOriginalArchiveCanRestoreMissingAndCorruptStorageButCannotReplaceAnotherManifest() throws Exception {
+        ProjectVersionArtifactManagerImpl store = store(); ProjectArchivePackage original = archive();
+        String key = store.write(OPERATION, "import", original);
+        String digest = original.manifest().getString("contentDigest");
+        Files.delete(path(key));
+        store.restoreSameArchive(key, digest, original);
+        Assertions.assertEquals(original.manifest(), store.read(key, digest).manifest());
+        Files.writeString(path(key), "interrupted archive bytes");
+        store.restoreSameArchive(key, digest, original);
+        Assertions.assertEquals(original.manifest(), store.read(key, digest).manifest());
+        byte[] frozen = Files.readAllBytes(path(key));
+        JSONObject manifest = original.manifest(); manifest.put("createdBy", "another-capture");
+        ProjectArchivePackage different = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, original.files()));
+        Assertions.assertEquals(digest, different.manifest().getString("contentDigest"));
+        Assertions.assertThrows(ObjectException.class, () -> store.restoreSameArchive(key, digest, different));
+        Assertions.assertThrows(ObjectException.class, () -> store.restoreSameArchive(key, "0".repeat(64), original));
+        Assertions.assertThrows(ObjectException.class, () -> store.restoreSameArchive("../outside.zip", digest, original));
+        Assertions.assertArrayEquals(frozen, Files.readAllBytes(path(key)));
+    }
+
     @Test void restoreSourceProtectionAndAppliedResultHaveIndependentImmutableArtifacts() throws Exception {
         ProjectVersionArtifactManagerImpl store = store(); ProjectArchivePackage archive = archive();
         String source = store.write(OPERATION, "restore-source", archive), protection = store.write(OPERATION, "protection", archive), result = store.write(OPERATION, "restore", archive);
@@ -162,7 +182,7 @@ class ProjectVersionArtifactManagerTest {
         ApplicationProperties properties = new ApplicationProperties(); ApplicationProperties.AppConfig app = new ApplicationProperties.AppConfig();
         app.setRepoDir(temporary.toString()); properties.setApp(app);
         Path escape = Files.createDirectories(temporary.resolve("escape"));
-        Files.createSymbolicLink(temporary.resolve("project-version-artifacts"), escape);
+        createSymbolicLinkOrSkip(temporary.resolve("project-version-artifacts"), escape);
         ProjectVersionArtifactManagerImpl store = new ProjectVersionArtifactManagerImpl(properties);
         Assertions.assertThrows(ObjectException.class, () -> store.write(OPERATION, "snapshot", archive()));
     }
@@ -170,7 +190,7 @@ class ProjectVersionArtifactManagerTest {
     /** 存储根目录自身经过符号链接到达（如 macOS 的 /var）是配置方职责，应当放行。 */
     @Test void repoDirReachedThroughSymbolicLinkIsAccepted() throws Exception {
         Path real = Files.createDirectories(temporary.resolve("real-storage"));
-        Files.createSymbolicLink(temporary.resolve("link-storage"), real);
+        createSymbolicLinkOrSkip(temporary.resolve("link-storage"), real);
         ApplicationProperties properties = new ApplicationProperties(); ApplicationProperties.AppConfig app = new ApplicationProperties.AppConfig();
         app.setRepoDir(temporary.resolve("link-storage").toString()); properties.setApp(app);
         ProjectVersionArtifactManagerImpl store = new ProjectVersionArtifactManagerImpl(properties);
@@ -187,4 +207,18 @@ class ProjectVersionArtifactManagerTest {
         }
         return output.toByteArray();
     }
+    private void createSymbolicLinkOrSkip(Path link, Path target) throws java.io.IOException {
+        try {
+            Files.createSymbolicLink(link, target);
+        } catch (java.nio.file.FileSystemException failure) {
+            String reason = failure.getReason();
+            boolean privilegeMissing = "客户端没有所需的特权。".equals(reason)
+                    || "A required privilege is not held by the client.".equals(reason);
+            if (!System.getProperty("os.name", "").startsWith("Windows") || !privilegeMissing) throw failure;
+            org.junit.jupiter.api.Assumptions.abort("Windows symbolic-link privilege missing at " + link + ": " + failure.getReason());
+        } catch (UnsupportedOperationException failure) {
+            org.junit.jupiter.api.Assumptions.abort("Test filesystem does not support symbolic links");
+        }
+    }
+
 }

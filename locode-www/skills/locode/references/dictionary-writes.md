@@ -3,6 +3,13 @@
 Use this reference only when a live Locode application needs a new tenant dictionary or an
 incremental change to one of its associated custom dictionaries.
 
+Native administrative ranks/stations are different: the tenant's fixed RT/ST catalogs drive
+workflow assignment. Use `locode-flow` and
+`skill://locode-flow/references/approval-flow-patterns.md`, discover actual organization data,
+and use `mcp__locode_flow__update_organization_dictionary` for an authorized entry change.
+Do not create a custom D catalog to imitate those native directories or infer appointments
+from dictionary entries.
+
 ## Preview, Confirm, Verify
 
 1. Select the exact application and inspect existing catalogs with
@@ -10,12 +17,9 @@ incremental change to one of its associated custom dictionaries.
 2. Call `mcp__locode_dictionary__create` or `mcp__locode_dictionary__update` without
    `confirmWrite`. Review the derived tenant, normalized payload, entry diff, and application
    association plan.
-3. Satisfy the real session Skill gate before confirmation. An external stdio MCP session must call
-   `skill_read` for `locode`; an embedded Agent must load `locode` through its Skill provider.
-   Native installation or `skill_list` alone does not satisfy this gate.
-4. Confirm only the reviewed operation. Repeat the same call with `confirmWrite: true`; never add
+3. Confirm only the reviewed operation. Repeat the same call with `confirmWrite: true`; never add
    `topUnit`, `catalogStyle`, `dataStyle`, audit fields, or a different application association.
-5. Check `association.associated` or `association.alreadyAssociated` in the create result, then read
+4. Check `association.associated` or `association.alreadyAssociated` in the create result, then read
    the catalog again. Use the application's dictionary page or association API for the independent
    application-link check before using its code in metadata, APIs, or pages. `dictionary_list`
    proves tenant catalog visibility, not application association.
@@ -29,7 +33,7 @@ catalog creation and completes only the missing application association.
 ## Minimal Calls
 
 Preview a list dictionary, then repeat the identical input with `confirmWrite: true` only after
-review and Skill readiness:
+review within the existing task authorization:
 
 ```json
 {

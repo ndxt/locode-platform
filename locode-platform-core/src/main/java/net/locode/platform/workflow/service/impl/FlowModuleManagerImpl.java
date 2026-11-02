@@ -2,6 +2,7 @@ package net.locode.platform.workflow.service.impl;
 
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.framework.common.ArtifactIdentity;
 import net.locode.platform.workflow.dao.FlowOrganizeDefineDao;
 import net.locode.platform.workflow.dao.FlowRoleDefineDao;
 import net.locode.platform.workflow.dao.FlowStageDefineDao;
@@ -43,6 +44,7 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
 
     @Override
     public List<FlowRoleDefine> listFlowRoleDefines(String moduleId) {
+        moduleId = ArtifactIdentity.normalize(moduleId);
         List<FlowRoleDefine> result = flowRoleDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
         return result == null ? Collections.emptyList() : result;
     }
@@ -56,12 +58,14 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
     @Override
     @Transactional
     public void saveFlowRoleDefine(FlowRoleDefine optTeamRole) {
+        optTeamRole.setModuleId(ArtifactIdentity.normalize(optTeamRole.getModuleId()));
         flowRoleDefineDao.saveNewObject(optTeamRole);
     }
 
     @Override
     @Transactional
     public void updateFlowRoleDefine(FlowRoleDefine optTeamRole) {
+        optTeamRole.setModuleId(ArtifactIdentity.normalize(optTeamRole.getModuleId()));
         flowRoleDefineDao.updateObject(optTeamRole);
     }
 
@@ -69,11 +73,12 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
     @Transactional
     public void deleteFlowRoleDefine(String moduleId, String roleCode) {
         flowRoleDefineDao.deleteObjectById(
-                Map.of("moduleId", moduleId,"roleCode", roleCode));
+                Map.of("moduleId", ArtifactIdentity.normalize(moduleId),"roleCode", roleCode));
     }
 
     @Override
     public List<FlowVariableDefine> listFlowVariableDefines(String moduleId) {
+        moduleId = ArtifactIdentity.normalize(moduleId);
         List<FlowVariableDefine> result = flowVariableDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
         return result == null ? Collections.emptyList() : result;
     }
@@ -87,12 +92,14 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
     @Override
     @Transactional
     public void saveFlowVariableDefine(FlowVariableDefine optVariableDefine) {
+        optVariableDefine.setModuleId(ArtifactIdentity.normalize(optVariableDefine.getModuleId()));
         flowVariableDefineDao.saveNewObject(optVariableDefine);
     }
 
     @Override
     @Transactional
     public void updateFlowVariableDefine(FlowVariableDefine optVariableDefine) {
+        optVariableDefine.setModuleId(ArtifactIdentity.normalize(optVariableDefine.getModuleId()));
         flowVariableDefineDao.updateObject(optVariableDefine);
     }
 
@@ -100,11 +107,12 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
     @Transactional
     public void deleteFlowVariableDefine(String moduleId, String varName) {
         flowVariableDefineDao.deleteObjectById(
-                Map.of("moduleId", moduleId,"varName", varName));
+                Map.of("moduleId", ArtifactIdentity.normalize(moduleId),"varName", varName));
     }
 
     @Override
     public List<FlowStageDefine> listFlowStageDefines(String moduleId) {
+        moduleId = ArtifactIdentity.normalize(moduleId);
         List<FlowStageDefine> result = flowStageDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
         return result == null ? Collections.emptyList() : result;
     }
@@ -118,12 +126,18 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
     @Override
     @Transactional
     public void saveFlowStageDefine(FlowStageDefine flowStageDefine) {
+        flowStageDefine.setModuleId(ArtifactIdentity.normalize(flowStageDefine.getModuleId()));
+        flowStageDefine.setStageCode(ArtifactIdentity.normalize(flowStageDefine.getStageCode()));
+        flowStageDefine.setExpireCallApi(ArtifactIdentity.normalize(flowStageDefine.getExpireCallApi()));
         flowStageDefineDao.saveNewObject(flowStageDefine);
     }
 
     @Override
     @Transactional
     public void updateFlowStageDefine(FlowStageDefine flowStageDefine) {
+        flowStageDefine.setModuleId(ArtifactIdentity.normalize(flowStageDefine.getModuleId()));
+        flowStageDefine.setStageCode(ArtifactIdentity.normalize(flowStageDefine.getStageCode()));
+        flowStageDefine.setExpireCallApi(ArtifactIdentity.normalize(flowStageDefine.getExpireCallApi()));
         flowStageDefineDao.updateObject(flowStageDefine);
     }
 
@@ -131,11 +145,12 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
     @Transactional
     public void deleteFlowStageDefineById(String moduleId, String stageCode) {
         flowStageDefineDao.deleteObjectById(
-                Map.of("moduleId", moduleId,"stageCode", stageCode));
+                Map.of("moduleId", ArtifactIdentity.normalize(moduleId),"stageCode", ArtifactIdentity.normalize(stageCode)));
     }
 
     @Override
     public List<FlowOrganizeDefine> listFlowOrganizeDefines(String moduleId) {
+        moduleId = ArtifactIdentity.normalize(moduleId);
         List<FlowOrganizeDefine> result = flowOrganizeDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
         return result == null ? Collections.emptyList() : result;
     }
@@ -149,12 +164,16 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
     @Override
     @Transactional
     public void saveFlowOrganizeDefine(FlowOrganizeDefine flowOrganizeDefine) {
+        flowOrganizeDefine.setModuleId(ArtifactIdentity.normalize(flowOrganizeDefine.getModuleId()));
+        flowOrganizeDefine.setRoleCode(ArtifactIdentity.normalize(flowOrganizeDefine.getRoleCode()));
         flowOrganizeDefineDao.saveNewObject(flowOrganizeDefine);
     }
 
     @Override
     @Transactional
     public void updateFlowOrganizeDefine(FlowOrganizeDefine flowOrganizeDefine) {
+        flowOrganizeDefine.setModuleId(ArtifactIdentity.normalize(flowOrganizeDefine.getModuleId()));
+        flowOrganizeDefine.setRoleCode(ArtifactIdentity.normalize(flowOrganizeDefine.getRoleCode()));
         flowOrganizeDefineDao.updateObject(flowOrganizeDefine);
     }
 
@@ -162,7 +181,7 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
     @Transactional
     public void deleteFlowOrganizeDefineById(String moduleId, String roleCode) {
         flowOrganizeDefineDao.deleteObjectById(
-                Map.of("moduleId", moduleId,"roleCode", roleCode));
+                Map.of("moduleId", ArtifactIdentity.normalize(moduleId),"roleCode", ArtifactIdentity.normalize(roleCode)));
     }
 
     /**
@@ -176,6 +195,7 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
      */
     private <T> List<T> listOwnAndCommonDefinitions(String moduleId,
                                                     java.util.function.Function<String, List<T>> queryByModule) {
+        moduleId = ArtifactIdentity.normalize(moduleId);
         ModuleInfo moduleInfo = moduleInfoDao.getObjectById(moduleId);
         if (moduleInfo == null) {
             return Collections.emptyList();

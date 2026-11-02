@@ -275,14 +275,6 @@ class UploadControllerFolderAuthorizationTest {
     }
 
     @Test
-    void standaloneUploadPersistsNewIdentityWithoutImplicitMetadataDeduplication() {
-        Mockito.when(fileLibraryManager.isStandaloneFileLibrary(library)).thenReturn(true);
-        ReflectionTestUtils.invokeMethod(controller, "saveUploadedFileInfo", library, file);
-        Mockito.verify(fileManager).saveNewFileInfo(file);
-        Mockito.verify(fileManager, Mockito.never()).saveFileInfo(Mockito.any());
-    }
-
-    @Test
     void applicationWriterCannotOverwriteAnotherOwnersFileWithoutManagementPermission() {
         file.setFileId("owned-by-other");
         FileInfo existing = new FileInfo();
@@ -314,13 +306,6 @@ class UploadControllerFolderAuthorizationTest {
         Mockito.when(fileLibraryManager.checkTenantFileSpace(TOP_UNIT)).thenReturn(true);
         Assertions.assertDoesNotThrow(this::checkUserUploadFilePower);
         Mockito.verifyNoInteractions(developTaskManager);
-    }
-
-    @Test
-    void applicationUploadRetainsExistingPersistencePath() {
-        ReflectionTestUtils.invokeMethod(controller, "saveUploadedFileInfo", library, file);
-        Mockito.verify(fileManager).saveFileInfo(file);
-        Mockito.verify(fileManager, Mockito.never()).saveNewFileInfo(Mockito.any());
     }
 
     private FileFolderInfo folder(String folderId) {

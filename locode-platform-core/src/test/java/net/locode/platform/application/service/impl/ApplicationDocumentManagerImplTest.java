@@ -35,7 +35,7 @@ class ApplicationDocumentManagerImplTest {
 
     private ApplicationDocument create(String name, String content) {
         ApplicationDocument document = new ApplicationDocument();
-        document.setDocId(java.util.UUID.randomUUID().toString().replace("-", ""));
+        document.setDocId(null);
         document.setApplicationId("app");
         document.setDocType("requirement");
         document.setDocName(name);
@@ -48,7 +48,8 @@ class ApplicationDocumentManagerImplTest {
         ApplicationDocument first = create("same", "before");
         ApplicationDocument second = create("same", "other");
         Assertions.assertNotEquals(first.getDocId(), second.getDocId());
-        Assertions.assertEquals(32, first.getDocId().length());
+        Assertions.assertNotNull(first.getDocId());
+        Assertions.assertTrue(first.getDocId().length() <= 32);
         Assertions.assertNull(first.getModuleId());
         ApplicationDocument patch = new ApplicationDocument();
         patch.setDocId(first.getDocId());

@@ -16,13 +16,13 @@ export function createReactPagePlugin(): EditorPluginManifest {
       canvasRenderers: [
         {
           id: 'react-page-canvas',
-          fileTypes: ['react-page'],
+          docTypes: ['react-page'],
           order: 10,
           render: (context) => <ReactPageEditor {...context} />,
         },
         {
           id: 'react-page-module-editor',
-          fileTypes: ['react-page-module'],
+          docTypes: ['react-page-module'],
           order: 10,
           render: (context) => <ReactPageModuleEditor {...context} />,
         },

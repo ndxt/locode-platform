@@ -18,6 +18,18 @@ public class DataDictionaryDao extends BaseDaoImpl<DataDictionary, JSONObject> {
         return this.getObjectById(CollectionsOpt.createHashMap(
                 "catalogCode", catalogCode, "dataCode", dataCode));
     }
+
+    public DataDictionary getDataDictionaryForUpdate(String catalogCode, String dataCode) {
+        List<DataDictionary> rows = listObjectsBySql(
+            "select * from F_DATA_DICTIONARY where CATALOG_CODE = ? and DATA_CODE = ? for update",
+            new Object[]{catalogCode, dataCode});
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    public List<DataDictionary> listDataDictionaryForUpdate(String catalogCode) {
+        return listObjectsBySql("select * from F_DATA_DICTIONARY where CATALOG_CODE = ? order by DATA_CODE for update",
+            new Object[]{catalogCode});
+    }
     public void updateDictionary(DataDictionary dataDictionary) {
         this.updateObject(dataDictionary);
     }

@@ -5,9 +5,13 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.LeftRightPair;
 import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
+import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
+import net.locode.platform.file.service.FileLibraryManager;
 import net.locode.platform.file.service.FileManager;
+import net.locode.platform.file.service.impl.FileUploadManagerImpl;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -307,8 +311,75 @@ class OptNodeParamUtilExpressionTest {
         return transform(bizModel);
     }
 
+    @Test
+    void uploadResponsePathCanBeUsedUnchangedAsTypedFilePathInTheCurrentApplication() throws Exception {
+        FileInfo uploaded = new FileInfo();
+        uploaded.setFileId("UPLOADED-TEMPLATE");
+        uploaded.setLibraryId("APP1");
+        uploaded.setFolderId("templates-folder");
+        uploaded.setFileName("模板.xlsx");
+        uploaded.setFileMd5("template-content");
+        uploaded.setFileSize(8L);
+        FileFolderInfo folder = new FileFolderInfo();
+        folder.setFolderId("templates-folder");
+        folder.setLibraryId("APP1");
+        FileLibraryManager libraries = mock(FileLibraryManager.class);
+        when(libraries.getFileFolderInfoById("templates-folder")).thenReturn(folder);
+        when(libraries.getFileFolderPath(folder)).thenReturn("static/templates");
+        FileUploadManagerImpl uploads = new FileUploadManagerImpl();
+        ReflectionTestUtils.setField(uploads, "fileLibraryManager", libraries);
+        JSONObject response = uploads.uploadedFileInfo(uploaded);
+
+        FileManager files = mock(FileManager.class);
+        when(files.getLastVersionFileByPath("APP1", List.of("static", "templates"), "模板.xlsx"))
+            .thenReturn(uploaded);
+        when(files.loadFileStream("template-content"))
+            .thenReturn(new ByteArrayInputStream("template".getBytes(StandardCharsets.UTF_8)));
+        FileDataSet result = OptNodeParamUtil.getFileParam(
+            node(JSONObject.of("templateFile", JSONObject.of("__type__", "filePath", "value", response.getString("path")))),
+            transform(), files, "APP1", "templateFile");
+
+        assertEquals("static/templates/模板.xlsx", response.getString("path"));
+        assertEquals("模板.xlsx", result.getFileName());
+        try (var input = result.getFileInputStream()) {
+            assertEquals("template", new String(input.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        verify(files).getLastVersionFileByPath("APP1", List.of("static", "templates"), "模板.xlsx");
+        verify(files, never()).loadFileContent(anyString(), anyString());
+    }
+
     private void assertNumber(double expected, Object actual) {
         assertInstanceOf(Number.class, actual);
         assertEquals(expected, ((Number) actual).doubleValue(), 0.0001);
     }
+    @Test
+    void emptyMapValuesDoNotBecomeADataEntry() {
+        assertNull(OptNodeParamUtil.getMapParam(node(new JSONObject()), transform(), "p"));
+        for (Object value : new Object[]{new JSONObject(), new JSONArray(),
+                JSONObject.of("__type__", "list-as-map", "value", new JSONArray())}) {
+            Map<String, Object> result = OptNodeParamUtil.getMapParam(node(JSONObject.of("p", value)), transform(), "p");
+            assertTrue(result.isEmpty(), () -> "Empty map parameter became " + result);
+            result.put("callerMayAddAValue", true);
+        }
+        var model = bizModel();
+        model.putDataSet("emptyMapValue", new java.util.ArrayList<>());
+        Map<String, Object> result = OptNodeParamUtil.getMapParam(node(JSONObject.of("p",
+                JSONObject.of("__type__", "variable", "value", "emptyMapValue"))), transform(model), "p");
+        assertTrue(result.isEmpty());
+        result.put("callerMayAddAValue", true);
+    }
+
+    @Test
+    void nonemptyMapsAndTypedMapExpressionsKeepTheirValues() {
+        Object value = JSONObject.of("id", JSONObject.of("__type__", "variable", "value", "age"));
+        Map<String, Object> literal = OptNodeParamUtil.getMapParam(node(JSONObject.of("p", value)), transform(), "p");
+        assertEquals(1, literal.size());
+        assertNumber(18, literal.get("id"));
+        JSONObject typed = JSONObject.of("__type__", "list-as-map", "value", JSONArray.of(
+                JSONObject.of("key", "id", "value", JSONObject.of("__type__", "variable", "value", "age"))));
+        Map<String, Object> evaluated = OptNodeParamUtil.getMapParam(node(JSONObject.of("p", typed)), transform(), "p");
+        assertEquals(1, evaluated.size());
+        assertNumber(18, evaluated.get("id"));
+    }
+
 }

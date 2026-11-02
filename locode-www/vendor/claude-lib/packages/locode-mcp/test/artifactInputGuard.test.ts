@@ -31,25 +31,25 @@ const invalidArtifactBatches: Array<{ name: string; input: unknown }> = [
     name: '_raw alongside an otherwise valid artifact batch',
     input: {
       _raw: '{"truncated":true}',
-      artifacts: [{ fileType: 'page', content: validPageContent('raw-with-valid-artifact') }],
+      artifacts: [{ docType: 'page', content: validPageContent('raw-with-valid-artifact') }],
     },
   },
   { name: 'non-array artifacts', input: { artifacts: '{}' } },
   { name: 'empty artifacts', input: { artifacts: [] } },
   {
     name: 'Markdown requires text source',
-    input: { artifacts: [{ fileType: 'md', content: {} }] },
+    input: { artifacts: [{ docType: 'requirement', content: {} }] },
   },
   {
     name: 'Markdown cannot save a system document',
-    input: { artifacts: [{ fileType: 'md', source: '# x', docType: 'workspace' }] },
+    input: { artifacts: [{ source: '# x', docType: 'workspace' }] },
   },
   {
     name: 'database documents require the tableDesign docType',
     input: {
       artifacts: [
         {
-          fileType: 'db',
+          docType: 'page',
           name: 'tableDesign',
           path: 'tableDesign.db.json',
           fileId: 'table-design-doc',
@@ -63,7 +63,6 @@ const invalidArtifactBatches: Array<{ name: string; input: unknown }> = [
     input: {
       artifacts: [
         {
-          fileType: 'db',
           name: 'tableDesign',
           path: 'tableDesign.db.json',
           docType: 'workspace',
@@ -76,26 +75,30 @@ const invalidArtifactBatches: Array<{ name: string; input: unknown }> = [
   {
     name: 'a mixed batch containing a discarded item',
     input: {
-      artifacts: [{ fileType: 'page', content: validPageContent('valid-page') }, null],
+      artifacts: [{ docType: 'page', content: validPageContent('valid-page') }, null],
     },
   },
   {
-    name: 'an invalid fileType',
+    name: 'an invalid docType',
     input: {
-      artifacts: [{ fileType: 'not-a-locode-artifact', content: validPageContent('invalid-type') }],
+      artifacts: [{ docType: 'not-a-locode-artifact', content: validPageContent('invalid-type') }],
     },
   },
   {
     name: 'a page artifact without content',
-    input: { artifacts: [{ fileType: 'page', name: '缺少内容' }] },
+    input: { artifacts: [{ docType: 'page', name: '缺少内容' }] },
   },
   {
     name: 'a page artifact with string content',
-    input: { artifacts: [{ fileType: 'page', content: '{"body":{}}' }] },
+    input: { artifacts: [{ docType: 'page', content: '{"body":{}}' }] },
+  },
+  {
+    name: 'ontology candidate requires a JSON object body',
+    input: { artifacts: [{ docType: 'ontoCandidate', source: '# candidate' }] },
   },
   {
     name: 'a react page artifact without source',
-    input: { artifacts: [{ fileType: 'react-page', name: '缺少源码' }] },
+    input: { artifacts: [{ docType: 'react-page', name: '缺少源码' }] },
   },
 ];
 
@@ -154,7 +157,6 @@ test('artifact diff/validate/stage accept only explicitly typed tableDesign docu
     },
   };
   const artifact = {
-    fileType: 'db',
     fileId: 'table-design-doc',
     name: 'tableDesign',
     path: 'tableDesign.db.json',
@@ -179,7 +181,7 @@ test('artifact diff/validate/stage accept only explicitly typed tableDesign docu
   for (const call of calls) assert.deepEqual(call.artifacts, [artifact]);
 });
 
-test('tableDesign validation and staging require the locode-db Skill', async () => {
+test('tableDesign validation and staging do not require a Skill-read history', async () => {
   let serviceCalls = 0;
   const service = {
     validateArtifactsWithContext: async () => {
@@ -194,12 +196,10 @@ test('tableDesign validation and staging require the locode-db Skill', async () 
   const skillProvider = {
     list: () => [],
     read: () => '',
-    readSkills: new Set(['locode']),
   };
   const input = {
     artifacts: [
       {
-        fileType: 'db',
         fileId: 'table-design-doc',
         name: 'tableDesign',
         path: 'tableDesign.db.json',
@@ -216,13 +216,9 @@ test('tableDesign validation and staging require the locode-db Skill', async () 
       input,
       skillProvider,
     );
-    assert.equal((result as { ok: boolean }).ok, false);
-    assert.deepEqual(
-      (result as { issues: Array<{ requiredSkills: string[] }> }).issues[0]?.requiredSkills,
-      ['locode-db'],
-    );
+    assert.equal((result as { ok: boolean }).ok, true);
   }
-  assert.equal(serviceCalls, 0);
+  assert.equal(serviceCalls, 2);
 });
 
 test('artifact runtime reports malformed batches as an error instead of a successful empty stage', async () => {
@@ -251,7 +247,7 @@ test('embedded artifact runtime rejects structured artifacts and exposes paths o
     applicationId: 'app1',
     artifacts: [
       {
-        fileType: 'page',
+        docType: 'page',
         fileId: 'large-page',
         name: '大页面',
         content: {
@@ -348,7 +344,7 @@ test('runtime validate, diff, and stage hydrate a complete page artifact from a 
   for (const call of received) {
     assert.deepEqual(call.artifacts, [
       {
-        fileType: 'page',
+        docType: 'page',
         path: 'pages/dashboard.page.json',
         content: page,
         fileId: 'page-from-path',
@@ -393,7 +389,6 @@ test('embedded runtime accepts exact .page.tsx entries with an explicit code pag
       paths: [
         {
           path: '/workspace/pages/report.page.tsx',
-          codePageUseCase: 'explicit-user-confirmed',
         },
       ],
     },
@@ -404,10 +399,9 @@ test('embedded runtime accepts exact .page.tsx entries with an explicit code pag
   assert.deepEqual(received, [
     [
       {
-        fileType: 'react-page',
+        docType: 'react-page',
         path: 'pages/report.page.tsx',
         source,
-        codePageUseCase: 'explicit-user-confirmed',
       },
     ],
   ]);
@@ -468,7 +462,7 @@ test('trusted runtime React opt-in supports short TSX paths without affecting JS
         return { ok: true, issues: [] };
       },
     } as never,
-    { allowReactPageFiles: true, trustedReactPageCodeUseCase: 'json-impractical' },
+    { allowReactPageFiles: true },
   );
   const validate = tools.find((tool) => tool.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME);
   assert.ok(validate);
@@ -498,15 +492,14 @@ test('trusted runtime React opt-in supports short TSX paths without affecting JS
   assert.equal(jsonResult.isError, undefined, jsonResult.content);
   assert.deepEqual(received[0], [
     {
-      fileType: 'react-page',
+      docType: 'react-page',
       path: 'pages/complex.page.tsx',
       source: reactSource,
-      codePageUseCase: 'json-impractical',
     },
   ]);
   assert.deepEqual(received[1], [
     {
-      fileType: 'page',
+      docType: 'page',
       path: 'pages/ordinary.page.json',
       content: jsonPage,
       fileId: 'ordinary-json-page',
@@ -515,7 +508,7 @@ test('trusted runtime React opt-in supports short TSX paths without affecting JS
   ]);
 });
 
-test('embedded runtime rejects ambiguous TSX paths and missing or misplaced React opt-in', async () => {
+test('embedded runtime accepts TSX without a reason token and still rejects ambiguous extensions', async () => {
   let serviceCalls = 0;
   const tools = createLocodeArtifactRuntimeTools(
     {
@@ -546,24 +539,22 @@ test('embedded runtime rejects ambiguous TSX paths and missing or misplaced Reac
       paths: [
         {
           path: '/workspace/pages/ambiguous.tsx',
-          codePageUseCase: 'explicit-user-confirmed',
         },
       ],
     },
     workspace,
   );
-  const missingUseCase = await finishRuntimeTool(
+  const reactPage = await finishRuntimeTool(
     validate,
     { paths: ['/workspace/pages/missing.page.tsx'] },
     workspace,
   );
-  const misplacedUseCase = await finishRuntimeTool(
+  const ordinaryPage = await finishRuntimeTool(
     validate,
     {
       paths: [
         {
           path: '/workspace/pages/ordinary.page.json',
-          codePageUseCase: 'json-impractical',
         },
       ],
     },
@@ -572,11 +563,9 @@ test('embedded runtime rejects ambiguous TSX paths and missing or misplaced Reac
 
   assert.equal(ambiguous.isError, true);
   assert.match(ambiguous.content, /end exactly with \.page\.tsx/);
-  assert.equal(missingUseCase.isError, true);
-  assert.match(missingUseCase.content, /requires codePageUseCase/);
-  assert.equal(misplacedUseCase.isError, true);
-  assert.match(misplacedUseCase.content, /only valid for exact \.page\.tsx/);
-  assert.equal(serviceCalls, 0);
+  assert.equal(reactPage.isError, undefined);
+  assert.equal(ordinaryPage.isError, undefined);
+  assert.equal(serviceCalls, 2);
 });
 
 test('page runtime exposes read-only validation but keeps stage and commit as external writes', () => {
@@ -624,7 +613,7 @@ test('embedded Markdown checkpoints preserve remote identity and exact source ac
   assert.equal(received.length, 3);
   for (const artifacts of received) {
     assert.deepEqual(artifacts, [
-      { fileType: 'md', path: 'plan.md', fileId: 'existing-plan', docType: 'plan', source },
+      { path: 'plan.md', fileId: 'existing-plan', docType: 'plan', source },
     ]);
   }
   const stage = tools.find((candidate) => candidate.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME)!;
@@ -636,8 +625,8 @@ test('embedded Markdown checkpoints preserve remote identity and exact source ac
   assert.equal(existing.isError, undefined, existing.content);
   assert.equal(
     (received.at(-1)![0] as Record<string, unknown>).docType,
-    undefined,
-    'Let the service preserve the stored document type',
+    'requirement',
+    'The artifact carries one explicit document type',
   );
   for (const entry of [
     '/workspace/plan.md',
@@ -786,7 +775,7 @@ test('embedded stage waits for saved drafts and preserves the authoritative iden
         calls.push('stage');
         assert.deepEqual(artifacts, [
           {
-            fileType: 'page',
+            docType: 'page',
             fileId: 'remote-page',
             name: '测试页面',
             path: 'page.page.json',
@@ -921,7 +910,7 @@ test('flow owner preflight still stages only the fresh synchronized content and 
         calls.push('stage');
         assert.deepEqual(artifacts, [
           {
-            fileType: 'flow',
+            docType: 'flow',
             path: 'order.flow.json',
             fileId: 'remote-flow',
             name: 'Saved flow',
@@ -1104,11 +1093,11 @@ test('default embedded workspace hides React file capability and rejects before 
         return { ok: true };
       },
     } as never,
-    { trustedReactPageCodeUseCase: 'explicit-user-confirmed' },
+    {},
   );
   const validate = tools.find((tool) => tool.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME)!;
   assert.doesNotMatch(validate.description, /TSX|react-page/i);
-  assert.doesNotMatch(JSON.stringify(validate.inputSchema), /codePageUseCase|page\.tsx/);
+  assert.doesNotMatch(JSON.stringify(validate.inputSchema), /page\.tsx/);
   const workspace = {
     cwd: () => '/workspace',
     resolvePath: async (path: string) => {
@@ -1120,10 +1109,7 @@ test('default embedded workspace hides React file capability and rejects before 
       return { exists: true, content: '{}' };
     },
   };
-  for (const entry of [
-    '/workspace/a.page.tsx',
-    { path: '/workspace/a.page.json', codePageUseCase: 'json-impractical' },
-  ]) {
+  for (const entry of ['/workspace/a.page.tsx']) {
     const result = await finishRuntimeTool(
       validate,
       { paths: ['/workspace/valid.page.json', entry] },

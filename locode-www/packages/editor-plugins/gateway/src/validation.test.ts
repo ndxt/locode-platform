@@ -1,34 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { isPortTypeCompatible, isValidConnection } from './validation';
+import { isValidConnection } from './validation';
+import { getGatewayPorts } from '@shenbi/schema';
 import type { GatewayNode, GatewayEdge, GatewayNodeData } from './types';
-
-describe('isPortTypeCompatible', () => {
-  it('any is compatible with everything', () => {
-    expect(isPortTypeCompatible('any', 'string')).toBe(true);
-    expect(isPortTypeCompatible('string', 'any')).toBe(true);
-    expect(isPortTypeCompatible('any', 'any')).toBe(true);
-  });
-
-  it('same types are compatible', () => {
-    expect(isPortTypeCompatible('string', 'string')).toBe(true);
-    expect(isPortTypeCompatible('number', 'number')).toBe(true);
-    expect(isPortTypeCompatible('object', 'object')).toBe(true);
-    expect(isPortTypeCompatible('array', 'array')).toBe(true);
-  });
-
-  it('different types are incompatible', () => {
-    expect(isPortTypeCompatible('string', 'number')).toBe(false);
-    expect(isPortTypeCompatible('object', 'array')).toBe(false);
-    expect(isPortTypeCompatible('boolean', 'string')).toBe(false);
-  });
-
-  it('void is only compatible with void or any', () => {
-    expect(isPortTypeCompatible('void', 'any')).toBe(true);
-    expect(isPortTypeCompatible('void', 'void')).toBe(true);
-    expect(isPortTypeCompatible('void', 'string')).toBe(false);
-    expect(isPortTypeCompatible('string', 'void')).toBe(false);
-  });
-});
 
 describe('isValidConnection', () => {
   function makeNode(id: string, kind: string): GatewayNode {
@@ -54,6 +27,60 @@ describe('isValidConnection', () => {
     expect(result).toBe(true);
   });
 
+  it('allows start and prior query nodes to schedule define-data through its explicit input', () => {
+    expect(
+      isValidConnection(
+        { source: 'start-1', target: 'dd-1', sourceHandle: 'request', targetHandle: 'input' },
+        [startNode, dataDefNode],
+        [],
+      ),
+    ).toBe(true);
+    expect(
+      isValidConnection(
+        { source: 'sql-1', target: 'dd-1', sourceHandle: 'rows', targetHandle: 'input' },
+        [sqlNode, dataDefNode],
+        [],
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    { value: [{ id: 1 }], targetKind: 'loop-start', targetHandle: 'items' },
+    { value: { pageNo: 1 }, targetKind: 'sql-query', targetHandle: 'params' },
+    { value: 7, targetKind: 'assignment', targetHandle: 'input' },
+  ])(
+    'connects define-data value $value to $targetKind without claiming an object output',
+    ({ value, targetKind, targetHandle }) => {
+      const definition = makeNode('definition', 'define-data');
+      definition.data.config = { jsonValue: value };
+      const target = makeNode('target', targetKind);
+      if (targetKind === 'loop-start') {
+        target.data.config = { cycleType: 'forEach', loopObject: 'definition' };
+      }
+      expect(getGatewayPorts('define-data', definition.data.config, 'outputs')).toEqual([
+        expect.objectContaining({ id: 'output', dataType: 'any' }),
+      ]);
+      expect(
+        isValidConnection(
+          { source: definition.id, target: target.id, sourceHandle: 'output', targetHandle },
+          [definition, target],
+          [],
+        ),
+      ).toBe(true);
+    },
+  );
+
+  it.each([
+    {},
+    { firstRowAsObject: true },
+    { isPaging: true, isReturnPageInfo: true },
+    { offlineFile: true },
+  ])('describes the SQL result union for config %j without forcing an array', (config) => {
+    expect(getGatewayPorts('sql-query', config, 'outputs')).toEqual([
+      expect.objectContaining({ id: 'rows', dataType: 'any' }),
+    ]);
+  });
+
   it('allows valid connection: sql-query rows -> end (array -> any)', () => {
     const result = isValidConnection(
       { source: 'sql-1', target: 'end-1', sourceHandle: 'rows', targetHandle: 'result' },
@@ -72,7 +99,7 @@ describe('isValidConnection', () => {
     expect(result).toBe(false);
   });
 
-  it('rejects duplicate input edge on same target handle', () => {
+  it('allows distinct predecessors to converge on the same target handle', () => {
     const existingEdge: GatewayEdge = {
       id: 'e1',
       source: 'start-1',
@@ -85,7 +112,39 @@ describe('isValidConnection', () => {
       [startNode, sqlNode, dataDefNode],
       [existingEdge],
     );
-    expect(result).toBe(false);
+    expect(result).toBe(true);
+  });
+
+  it('rejects the same connection twice, even with a different edge id', () => {
+    const connection = {
+      source: 'start-1',
+      target: 'sql-1',
+      sourceHandle: 'request',
+      targetHandle: 'params',
+    };
+    expect(
+      isValidConnection(connection, [startNode, sqlNode], [{ id: 'existing', ...connection }]),
+    ).toBe(false);
+  });
+
+  it('allows different condition ports of one branch to share a target input', () => {
+    const branch = makeNode('choice', 'branch');
+    branch.data.config = { conditions: [{ id: 'selected', expression: '=true' }] };
+    expect(
+      isValidConnection(
+        { source: branch.id, sourceHandle: 'else', target: endNode.id, targetHandle: 'result' },
+        [branch, endNode],
+        [
+          {
+            id: 'selected-end',
+            source: branch.id,
+            sourceHandle: 'selected',
+            target: endNode.id,
+            targetHandle: 'result',
+          },
+        ],
+      ),
+    ).toBe(true);
   });
 
   it('rejects invalid port ids', () => {

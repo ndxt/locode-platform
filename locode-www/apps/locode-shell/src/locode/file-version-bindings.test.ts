@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FILE_VERSION_COMMANDS as IDS } from '@shenbi/editor-plugin-app-settings';
 import type { FileContent } from '@shenbi/editor-core';
+import { validateDocument } from '@shenbi/schema';
 import type { LocodeApiClient } from './client';
 import {
   createFileVersionCommandBindings,
@@ -27,11 +28,11 @@ const page = {
   dataStructure: JSON.stringify({ methods: { run: { body: [{ action: 'script', script }] } } }),
 };
 
-function harness() {
+function harness(identityDocType?: ActiveFileVersionDocument['docType']) {
   let nativeId: string | undefined = 'native-page';
   let active: ActiveFileVersionDocument | undefined = {
     fileId: 'workspace-page',
-    fileType: 'page',
+    docType: 'page',
     fileName: 'Current.page.json',
     activation: 1,
     document: fileVersionToDocument('page', page),
@@ -49,7 +50,7 @@ function harness() {
     applicationId: 'A',
     getActiveDocument: () => active,
     getActiveFile: () => active,
-    resolveFileIdentity: async () => ({ nativeId }),
+    resolveFileIdentity: async () => ({ nativeId, docType: identityDocType ?? active?.docType }),
     replaceDocument,
   });
   return {
@@ -69,13 +70,20 @@ function harness() {
 }
 
 describe('single file native version host', () => {
+  it('rejects a resolved identity whose document type differs from the active file', async () => {
+    const h = harness('api');
+    await expect(h.bindings[IDS.current]!({ fileId: 'workspace-page' })).rejects.toThrow();
+    expect(h.request).not.toHaveBeenCalled();
+    expect(h.replaceDocument).not.toHaveBeenCalled();
+  });
+
   it('reads history and preview while the active file body is still hydrating', async () => {
     const getActiveDocument = vi.fn(() => {
       throw new Error('body is still loading');
     });
     const getActiveFile = () => ({
       fileId: 'workspace-page',
-      fileType: 'page' as const,
+      docType: 'page' as const,
       fileName: 'Current',
       activation: 1,
     });
@@ -85,7 +93,7 @@ describe('single file native version host', () => {
       applicationId: 'A',
       getActiveFile,
       getActiveDocument,
-      resolveFileIdentity: async () => ({ nativeId: 'native-page' }),
+      resolveFileIdentity: async () => ({ nativeId: 'native-page', docType: 'page' }),
       replaceDocument: vi.fn(async () => undefined),
     });
     expect(await bindings[IDS.history]!({ fileId: 'workspace-page' })).toMatchObject({
@@ -471,18 +479,27 @@ describe('single file native version host', () => {
     });
   });
 
-  it('rejects malformed graph elements instead of dropping nodes or manufacturing a fallback graph', () => {
-    expect(() =>
-      fileVersionToDocument('flow', { flowJsonDesc: { nodeList: [{}], transList: [] } }),
-    ).toThrow('标识');
-    expect(() =>
-      fileVersionToDocument('flow', {
-        flowJsonDesc: { nodeList: [{ nodeId: 'n', nodeType: 'UNKNOWN' }], transList: [] },
-      }),
-    ).toThrow('节点类型');
-    expect(() =>
-      fileVersionToDocument('api', { dataOptDescJson: { nodes: [{}], edges: [] } }),
-    ).toThrow('标识');
+  it('retains unknown flow kinds for the shared report and rejects only lossy native conversion', () => {
+    const unrepresentable = { flowJsonDesc: { nodeList: [{}], transList: [] } };
+    const original = structuredClone(unrepresentable);
+    expect(() => fileVersionToDocument('flow', unrepresentable)).toThrow(
+      'FLOW_NATIVE_GRAPH_UNSUPPORTED',
+    );
+    expect(unrepresentable).toEqual(original);
+
+    const source = {
+      flowJsonDesc: { nodeList: [{ nodeId: 'n', nodeType: 'UNKNOWN' }], transList: [] },
+    };
+    const decoded = fileVersionToDocument('flow', source);
+    expect(decoded).toMatchObject({ nodes: [{ id: 'n', type: 'UNKNOWN' }] });
+    expect(validateDocument({ kind: 'flow', content: decoded })).toContainEqual(
+      expect.objectContaining({ target: expect.objectContaining({ path: '/nodes/0/type' }) }),
+    );
+    expect(source.flowJsonDesc.nodeList).toEqual([{ nodeId: 'n', nodeType: 'UNKNOWN' }]);
+
+    const api = { dataOptDescJson: { nodes: [{}], edges: [] } };
+    expect(() => fileVersionToDocument('api', api)).toThrow('GATEWAY_NATIVE_NODE_UNSUPPORTED');
+    expect(api).toEqual({ dataOptDescJson: { nodes: [{}], edges: [] } });
   });
 
   it('decodes unfinished graphs without imposing runnable or reference-closure rules', () => {
@@ -547,18 +564,18 @@ describe('single file native version host', () => {
       applicationId: 'A',
       getActiveDocument: () => ({
         fileId: 'flow-workspace',
-        fileType: 'flow',
+        docType: 'flow',
         fileName: 'Current flow',
         activation: 1,
         document,
       }),
       getActiveFile: () => ({
         fileId: 'flow-workspace',
-        fileType: 'flow',
+        docType: 'flow',
         fileName: 'Current flow',
         activation: 1,
       }),
-      resolveFileIdentity: async () => ({ nativeId: 'flow-target' }),
+      resolveFileIdentity: async () => ({ nativeId: 'flow-target', docType: 'flow' }),
       replaceDocument,
     });
     const current = (await bindings[IDS.current]!({ fileId: 'flow-workspace' })) as {
@@ -674,18 +691,18 @@ describe('single file native version host', () => {
       applicationId: 'A',
       getActiveDocument: () => ({
         fileId: 'flow-workspace',
-        fileType: 'flow',
+        docType: 'flow',
         fileName: 'Flow',
         activation: 1,
         document: fileVersionToDocument('flow', raw),
       }),
       getActiveFile: () => ({
         fileId: 'flow-workspace',
-        fileType: 'flow',
+        docType: 'flow',
         fileName: 'Flow',
         activation: 1,
       }),
-      resolveFileIdentity: async () => ({ nativeId: 'flow-target' }),
+      resolveFileIdentity: async () => ({ nativeId: 'flow-target', docType: 'flow' }),
       replaceDocument: vi.fn(async () => undefined),
     });
     const current = (await bindings[IDS.current]!({ fileId: 'flow-workspace' })) as {
@@ -737,18 +754,18 @@ describe('single file native version host', () => {
       applicationId: 'A',
       getActiveDocument: () => ({
         fileId: 'api-workspace',
-        fileType: 'api',
+        docType: 'api',
         fileName: 'Current API',
         activation: 1,
         document,
       }),
       getActiveFile: () => ({
         fileId: 'api-workspace',
-        fileType: 'api',
+        docType: 'api',
         fileName: 'Current API',
         activation: 1,
       }),
-      resolveFileIdentity: async () => ({ nativeId: 'api-A' }),
+      resolveFileIdentity: async () => ({ nativeId: 'api-A', docType: 'api' }),
       replaceDocument,
     });
     const current = (await bindings[IDS.current]!({ fileId: 'api-workspace' })) as {
@@ -872,15 +889,15 @@ describe('document file versions', () => {
     creator: 'owner-A',
   };
   function documentHarness(
-    fileType: ActiveFileVersionDocument['fileType'],
+    docType: ActiveFileVersionDocument['docType'],
     native: Record<string, unknown>,
   ) {
     let active: ActiveFileVersionDocument = {
       fileId: 'workspace-doc',
-      fileType,
+      docType,
       fileName: 'Current document',
       activation: 1,
-      document: fileVersionToDocument('document', native, fileType),
+      document: fileVersionToDocument('document', native, docType),
     };
     let nativeId: string | undefined = 'doc-A';
     const request = vi.fn(async () => ({
@@ -922,7 +939,7 @@ describe('document file versions', () => {
 
   it('exports latest Markdown verbatim and imports JSON-looking Markdown as text while preserving plan type', async () => {
     const native = { ...identity, docType: 'plan', docContent: '# Saved plan\r\n' };
-    const h = documentHarness('md', native);
+    const h = documentHarness(native.docType === 'plan' ? 'plan' : 'requirement', native);
     const markdown = '{"docContent":"this is Markdown, not an envelope"}\n';
     h.setDocument(markdown);
     const current = (await h.bindings[IDS.current]!({ fileId: 'workspace-doc' })) as {
@@ -953,7 +970,7 @@ describe('document file versions', () => {
 
   it('decodes Markdown from native Git bodies without rewriting text and rejects a changed working body', async () => {
     const native = { ...identity, docType: 'requirement', docContent: '# Requirement\n\n' };
-    const h = documentHarness('md', native);
+    const h = documentHarness(native.docType === 'plan' ? 'plan' : 'requirement', native);
     const preview = await h.bindings[IDS.preview]!({
       fileId: 'workspace-doc',
       content: JSON.stringify(native),
@@ -977,7 +994,7 @@ describe('document file versions', () => {
   });
 
   it('exports new unsaved plan text and empty history without creating a remote draft', async () => {
-    const h = documentHarness('md', { ...identity, docType: 'plan', docContent: 'Unsaved plan' });
+    const h = documentHarness('plan', { ...identity, docType: 'plan', docContent: 'Unsaved plan' });
     h.setNativeId(undefined);
     expect(await h.bindings[IDS.current]!({ fileId: 'workspace-doc' })).toMatchObject({
       content: 'Unsaved plan',
@@ -989,86 +1006,10 @@ describe('document file versions', () => {
     expect(h.request).not.toHaveBeenCalled();
   });
 
-  it('uses native envelopes for generic JSON objects and arrays and removes toolbar JSON input', async () => {
-    const native = { ...identity, docType: 'json', docContent: [{ script }] };
-    const h = documentHarness('document', native);
-    const current = (await h.bindings[IDS.current]!({ fileId: 'workspace-doc' })) as {
-      content: string;
-    };
-    expect(JSON.parse(current.content)).toMatchObject({
-      ...identity,
-      docType: 'json',
-      docContent: [{ script }],
-    });
-    await expect(
-      h.bindings[IDS.preview]!({ fileId: 'workspace-doc', content: JSON.stringify({ nodes: [] }) }),
-    ).rejects.toThrow('原生单文件');
-    await h.bindings[IDS.replace]!({
-      fileId: 'workspace-doc',
-      expectedContent: current.content,
-      content: JSON.stringify({
-        ...native,
-        docId: 'foreign',
-        applicationId: 'B',
-        docContent: { script },
-      }),
-      confirmed: true,
-    });
-    expect(h.replaceDocument.mock.calls[0]![2]).toEqual({ script });
-  });
-
-  it('converts only the current database text column into an embedded archive JSON value', async () => {
-    const body = { nested: { text: '{"keep":"literal"}', script }, values: [null, true, 3] };
-    const native = { ...identity, docType: 'json', docContent: body };
-    const h = documentHarness('document', native);
-    const current = (await h.bindings[IDS.current]!({ fileId: 'workspace-doc' })) as {
-      content: string;
-    };
-    expect(JSON.parse(current.content).docContent).toEqual(body);
-    expect(current.content).toContain('\n\t"docContent":{\n');
-    expect(current.content).not.toContain('"docContent":"{');
-    expect(native.docContent).toEqual(body);
-    expect(h.replaceDocument).not.toHaveBeenCalled();
-    const preview = (await h.bindings[IDS.preview]!({
-      fileId: 'workspace-doc',
-      content: current.content,
-      format: 'native',
-    })) as { document: unknown; content: string };
-    expect(preview.document).toEqual(body);
-    expect(JSON.parse(preview.content).docContent.nested.text).toBe('{"keep":"literal"}');
-    await h.bindings[IDS.replace]!({
-      fileId: 'workspace-doc',
-      expectedContent: current.content,
-      content: preview.content,
-      format: 'native',
-      confirmed: true,
-    });
-    expect(h.replaceDocument.mock.calls[0]![2]).toEqual(body);
-  });
-
-  it.each([null, false, 37, '{"literal":"JSON-looking string"}'])(
-    'previews archived JSON scalar %j directly without reparsing it as database text',
-    async (value) => {
-      const h = documentHarness('document', { ...identity, docType: 'json', docContent: {} });
-      const preview = (await h.bindings[IDS.preview]!({
-        fileId: 'workspace-doc',
-        content: JSON.stringify({ ...identity, docType: 'json', docContent: value }),
-        format: 'native',
-      })) as { document: unknown; content: string };
-      expect(preview.document).toEqual(value);
-      expect(JSON.parse(preview.content).docContent).toEqual(value);
-      expect(h.request).not.toHaveBeenCalled();
-      expect(h.replaceDocument).not.toHaveBeenCalled();
-    },
-  );
-
-  it('rejects an embedded object at the database text boundary instead of accepting a second contract', async () => {
-    const native = { ...identity, docType: 'json', docContent: {} };
-    const h = documentHarness('document', native);
-    h.request.mockResolvedValueOnce({ kind: 'document', sourceId: 'doc-A', body: native });
-    await expect(h.bindings[IDS.current]!({ fileId: 'workspace-doc' })).rejects.toThrow(
-      '当前文档正文必须使用数据库 JSON 文本合同',
-    );
+  it('rejects an unregistered document classification instead of guessing a JSON format', () => {
+    expect(() =>
+      fileVersionToDocument('document', { ...identity, docType: 'json', docContent: {} }),
+    ).toThrow();
   });
 
   it('normalizes database designs while retaining target graph/document identity', async () => {
@@ -1088,7 +1029,7 @@ describe('document file versions', () => {
       },
     };
     const native = { ...identity, docType: 'tableDesign', docContent: body };
-    const h = documentHarness('db', native);
+    const h = documentHarness('tableDesign', native);
     const current = (await h.bindings[IDS.current]!({ fileId: 'workspace-doc' })) as {
       content: string;
     };
@@ -1193,14 +1134,14 @@ describe('document file versions', () => {
       fileVersionToDocument(
         'document',
         { ...identity, docType: 'requirement', docContent: '# Text' },
-        'db',
+        'tableDesign',
       ),
     ).toThrow('文档类型');
     expect(() =>
       fileVersionToDocument(
         'document',
         { ...identity, docType: 'tableDesign', docContent: { nodes: [] } },
-        'db',
+        'tableDesign',
       ),
     ).toThrow('数据库模型');
   });

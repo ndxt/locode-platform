@@ -126,7 +126,7 @@ class ApplicationResourcesManagerImplTest {
             ArgumentCaptor<WorkspaceSyncOperation> operation = ArgumentCaptor.forClass(WorkspaceSyncOperation.class);
             verify(workspaceSyncManager).commitArtifact(eq("app-1"), operation.capture(), eq(currentUser));
             assertEquals("create", operation.getValue().getKind());
-            assertEquals("db", operation.getValue().getFileType());
+            assertEquals("tableDesign", operation.getValue().getDocType());
             assertEquals("订单库", operation.getValue().getNode().getString("name"));
             JSONObject content = JSON.parseObject(operation.getValue().getDraft().getString("docContent"));
             assertEquals("DB-1", content.getString("resourceId"));

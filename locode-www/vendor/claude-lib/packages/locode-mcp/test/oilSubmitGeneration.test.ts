@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-test('submit projection matches actual DDE evaluator fixture and stays blocked for publication', () => {
+test('submit projection matches the DDE evaluator fixture and reports unverified business acceptance', () => {
   const result = spawnSync(
     process.execPath,
     ['--import', 'tsx', 'test/generateOilSubmitDraft.ts'],
@@ -35,7 +35,12 @@ test('submit projection matches actual DDE evaluator fixture and stays blocked f
     ),
   );
   assert.deepEqual(report.backend, fixture);
-  assert.equal(report.validation.ok, true);
+  assert.ok(Array.isArray(report.validation));
+  assert.equal(
+    report.validation.some((issue: { level: string }) => issue.level === 'error'),
+    false,
+    JSON.stringify(report.validation),
+  );
   assert.equal(report.runnable, false);
   assert.equal(report.extProps.transactionErrorPolicy, 'rollbackOnError');
   assert.ok(report.blockers.some((value: string) => value.includes('atomicity')));

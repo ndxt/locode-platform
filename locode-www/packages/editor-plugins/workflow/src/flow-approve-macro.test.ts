@@ -1,26 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FLOW_APPROVE_PASS_CONDITION,
-  buildApprovePassCondition,
-  collectApproveExitCodeIssues,
-  FLOW_APPROVE_REJECT_CONDITION,
+  buildWorkflowApprovalFragment,
+  workflowApprovalPassCondition,
+  parseWorkflowApprovalMode,
+  type WorkflowApprovalIdFactory,
+} from '@shenbi/schema';
+import {
   buildApproveEdgeDefaults,
   buildApproveMacroGraph,
-  buildDefaultApproveRule,
-  nodeHasApproveRule,
-  parseApproveModeFromOptParam,
   switchApproveMacroStructure,
-  type ApproveMacroIdFactory,
 } from './flow-approve-macro';
-import {
-  parseApproveRuleValue,
-  serializeApproveRuleValue,
-  validateApproveRuleValue,
-} from './approve-rule-value';
+import { parseApproveRuleValue, serializeApproveRuleValue } from './approve-rule-value';
 import type { FlowCanvasEdge, FlowCanvasNode } from './types';
 
 /** 确定性 id 工厂（快照测试可复现） */
-function createSequentialIdFactory(): ApproveMacroIdFactory & { calls: string[] } {
+function createSequentialIdFactory(): WorkflowApprovalIdFactory & { calls: string[] } {
   const calls: string[] = [];
   let nodeIndex = 0;
   let edgeIndex = 0;
@@ -50,6 +44,56 @@ function createCanvasEdgeWithCondition(condition?: string): FlowCanvasEdge {
 }
 
 describe('buildApproveMacroGraph', () => {
+  it.each(['S', 'O', 'W', 'L', 'F'] as const)(
+    'renders the shared canonical %s fragment without a second approval rule or topology',
+    (mode) => {
+      const input = {
+        mode,
+        nodeCode: 'REVIEW',
+        param: 'configuredApprovers',
+        reject: 'route',
+        position: { x: 20, y: 30 },
+        approveProperties: {
+          roleType: 'BJ',
+          roleCode: 'reviewers',
+          optParam: JSON.stringify({
+            mode: 'form',
+            pageCode: 'review-page',
+            approve: { dedup: false },
+          }),
+        },
+        expansionProperties: { roleType: 'BJ', roleCode: 'reviewers' },
+      };
+      const canonical = buildWorkflowApprovalFragment({
+        ...input,
+        idFactory: createSequentialIdFactory(),
+      });
+      const rendered = buildApproveMacroGraph({
+        ...input,
+        existingIds: new Set(),
+        idFactory: createSequentialIdFactory(),
+      });
+      expect(
+        rendered.nodes.map((node) => ({
+          id: node.id,
+          type: node.data.nodeType,
+          x: node.position.x,
+          y: node.position.y,
+          properties: node.data.properties,
+        })),
+      ).toEqual(canonical.nodes);
+      expect(
+        rendered.edges.map((edge) => ({
+          id: edge.id,
+          startNodeId: edge.source,
+          endNodeId: edge.target,
+          properties: edge.data?.properties,
+        })),
+      ).toEqual(canonical.edges);
+      expect(rendered.resultVariable).toBe(canonical.resultVariable);
+    },
+  );
+
   it('并行模式（S/O/W）生成 G(U)+C 组合与内部连线', () => {
     for (const mode of ['S', 'O', 'W'] as const) {
       const factory = createSequentialIdFactory();
@@ -69,7 +113,7 @@ describe('buildApproveMacroGraph', () => {
         string,
         unknown
       >;
-      expect(optParam.approve).toEqual(buildDefaultApproveRule(mode));
+      expect(optParam.approve).toEqual({ mode, reject: 'end' });
       // 内部连线 G→C
       expect(graph.edges).toHaveLength(2);
       expect(graph.edges[0]?.source).toBe(router.id);
@@ -97,14 +141,19 @@ describe('buildApproveMacroGraph', () => {
     }
   });
 
-  it('缺省规则对齐后端归一（W 带票决参数、L 带列表变量名、reject 缺省 end 不序列化）', () => {
-    expect(buildDefaultApproveRule('S')).toEqual({ mode: 'S', reject: 'end' });
-    expect(buildDefaultApproveRule('W')).toEqual({ mode: 'W', reject: 'end', param: '2' });
-    expect(buildDefaultApproveRule('L')).toEqual({
-      mode: 'L',
-      reject: 'end',
-      param: 'approverList',
-    });
+  it('does not invent W/L parameters and preserves explicitly supplied rule values', () => {
+    for (const mode of ['W', 'L'] as const) {
+      const graph = buildApproveMacroGraph({
+        mode,
+        existingIds: new Set(),
+        idFactory: createSequentialIdFactory(),
+      });
+      const approval = graph.nodes.find((node) => node.id === graph.approveNodeId)!;
+      expect(JSON.parse(String(approval.data.properties.optParam)).approve).toEqual({
+        mode,
+        reject: 'end',
+      });
+    }
     expect(serializeApproveRuleValue({ mode: 'S', reject: 'end' })).toEqual({ mode: 'S' });
     expect(serializeApproveRuleValue({ mode: 'W', reject: 'end', param: '2' })).toEqual({
       mode: 'W',
@@ -154,34 +203,41 @@ describe('buildApproveEdgeDefaults（出线条件预填）', () => {
       transName: '审批通过',
       transCondition: "_approveResult_SIGN == 'agree'",
     });
-    expect(FLOW_APPROVE_PASS_CONDITION).toBe("_approveResult == 'agree'");
   });
 
   it('已有通过线时第二条预填否决线', () => {
     expect(
-      buildApproveEdgeDefaults([createCanvasEdgeWithCondition(FLOW_APPROVE_PASS_CONDITION)]),
-    ).toEqual({ transName: '审批否决', transCondition: FLOW_APPROVE_REJECT_CONDITION });
+      buildApproveEdgeDefaults(
+        [createCanvasEdgeWithCondition("_approveResult_SIGN == 'agree'")],
+        'SIGN',
+      ),
+    ).toEqual({ transName: '审批否决', transCondition: 'else' });
   });
 
   it('已有通过+否决双线后不再预填（线条件可读可改）', () => {
     expect(
-      buildApproveEdgeDefaults([
-        createCanvasEdgeWithCondition(FLOW_APPROVE_PASS_CONDITION),
-        createCanvasEdgeWithCondition('else'),
-      ]),
+      buildApproveEdgeDefaults(
+        [
+          createCanvasEdgeWithCondition("_approveResult_SIGN == 'agree'"),
+          createCanvasEdgeWithCondition('else'),
+        ],
+        'SIGN',
+      ),
     ).toEqual({});
   });
 
   it('E-4：带环节代码时预填 nodeCode 形式通过线（与下游消费同一写法）', () => {
-    expect(buildApprovePassCondition('SIGN')).toBe("_approveResult_SIGN == 'agree'");
-    expect(buildApprovePassCondition('')).toBe(FLOW_APPROVE_PASS_CONDITION);
+    expect(workflowApprovalPassCondition('SIGN')).toBe("_approveResult_SIGN == 'agree'");
     expect(buildApproveEdgeDefaults([], 'SIGN')).toEqual({
       transName: '审批通过',
       transCondition: "_approveResult_SIGN == 'agree'",
     });
     // nodeCode 形式也算已通过线 → 第二条预填 else
     expect(
-      buildApproveEdgeDefaults([createCanvasEdgeWithCondition("_approveResult_SIGN == 'agree'")]),
+      buildApproveEdgeDefaults(
+        [createCanvasEdgeWithCondition("_approveResult_SIGN == 'agree'")],
+        'SIGN',
+      ),
     ).toEqual({ transName: '审批否决', transCondition: 'else' });
   });
 
@@ -194,87 +250,6 @@ describe('buildApproveEdgeDefaults（出线条件预填）', () => {
     });
     const approveNode = graph.nodes.find((node) => node.id === graph.approveNodeId);
     expect(approveNode?.data.properties.nodeCode).toBe('APPROVE_2');
-  });
-});
-
-describe('collectApproveExitCodeIssues（复审整改：环节代码改名漂移防护）', () => {
-  const approveNode = (nodeCode: string) => ({
-    id: 'n-approve',
-    type: 'commonly' as const,
-    x: 0,
-    y: 0,
-    properties: {
-      nodeCode,
-      nodeName: '部门会签',
-      optParam: JSON.stringify({ approve: { mode: 'S', reject: 'route' } }),
-    },
-  });
-  const docEdge = (startNodeId: string, transCondition: string) => ({
-    id: `e-${startNodeId}`,
-    type: 'flowEdge' as const,
-    startNodeId,
-    endNodeId: 'n-next',
-    properties: { transCondition },
-  });
-
-  it('条件引用与当前环节代码一致 → 不报', () => {
-    const issues = collectApproveExitCodeIssues({
-      nodes: [approveNode('SIGN')],
-      edges: [docEdge('n-approve', "_approveResult_SIGN == 'agree'"), docEdge('n-approve', 'else')],
-    });
-    expect(issues).toEqual([]);
-  });
-
-  it('改名漂移 → 报错且附建议修复文本', () => {
-    const issues = collectApproveExitCodeIssues({
-      nodes: [approveNode('SIGN')],
-      edges: [docEdge('n-approve', "_approveResult_OLD == 'agree'")],
-    });
-    expect(issues).toHaveLength(1);
-    expect(issues[0]!.approveNodeId).toBe('n-approve');
-    expect(issues[0]!.message).toContain("_approveResult_SIGN == 'agree'");
-  });
-
-  it('裸名兼容写法与非审批节点不报', () => {
-    const plain = {
-      id: 'n-plain',
-      type: 'commonly' as const,
-      x: 0,
-      y: 0,
-      properties: { nodeCode: 'PLAIN' },
-    };
-    const issues = collectApproveExitCodeIssues({
-      nodes: [approveNode('SIGN'), plain],
-      edges: [
-        docEdge('n-approve', "_approveResult == 'agree'"),
-        docEdge('n-plain', "_approveResult_SIGN == 'agree'"),
-      ],
-    });
-    expect(issues).toEqual([]);
-  });
-});
-
-describe('nodeHasApproveRule', () => {
-  it('optParam JSON 带 approve 键的 C 节点识别为审批环节', () => {
-    const node = {
-      id: 'n-1',
-      type: 'flowNode' as const,
-      position: { x: 0, y: 0 },
-      data: {
-        nodeType: 'commonly' as const,
-        properties: {
-          optParam: JSON.stringify({ mode: 'form', approve: { mode: 'S', reject: 'end' } }),
-        },
-      },
-    };
-    expect(nodeHasApproveRule(node as never)).toBe(true);
-    expect(
-      nodeHasApproveRule({
-        ...node,
-        data: { ...node.data, properties: { optParam: '{"mode":"form"}' } },
-      } as never),
-    ).toBe(false);
-    expect(nodeHasApproveRule(undefined)).toBe(false);
   });
 });
 
@@ -296,16 +271,6 @@ describe('ApproveRule 序列化往返', () => {
     expect(parseApproveRuleValue('S')).toBeNull();
     expect(parseApproveRuleValue({ mode: 'X' })).toBeNull();
     expect(parseApproveRuleValue([1, 2])).toBeNull();
-  });
-
-  it('前端轻量校验与后端发布校验对齐', () => {
-    expect(validateApproveRuleValue({ mode: 'S', reject: 'end' })).toBeUndefined();
-    expect(validateApproveRuleValue({ mode: 'W', reject: 'end', param: '0.67' })).toBeUndefined();
-    expect(validateApproveRuleValue({ mode: 'W', reject: 'end', param: '3' })).toBeUndefined();
-    expect(validateApproveRuleValue({ mode: 'W', reject: 'end', param: '1.5' })).toBeTruthy();
-    expect(validateApproveRuleValue({ mode: 'W', reject: 'end' })).toBeTruthy();
-    expect(validateApproveRuleValue({ mode: 'L', reject: 'end' })).toBeTruthy();
-    expect(validateApproveRuleValue({ mode: 'F', reject: 'end' })).toBeTruthy();
   });
 });
 
@@ -348,15 +313,6 @@ describe('approve.urge 催办限次往返（H1）', () => {
       urge: { dailyLimit: '3' },
     });
     expect(numericString?.urge).toEqual({ dailyLimit: 3 });
-  });
-
-  it('非法 dailyLimit 面板轻量校验给出提示', () => {
-    expect(
-      validateApproveRuleValue({ mode: 'S', reject: 'end', urge: { dailyLimit: 1.5 } }),
-    ).toBeTruthy();
-    expect(
-      validateApproveRuleValue({ mode: 'S', reject: 'end', urge: { dailyLimit: 2 } }),
-    ).toBeUndefined();
   });
 });
 
@@ -474,9 +430,9 @@ describe('switchApproveMacroStructure 模式切换联动（M4）', () => {
   });
 
   it('optParam JSON 解析审批模式（坏 JSON / 无 approve 键返回 undefined）', () => {
-    expect(parseApproveModeFromOptParam(approveOptParam('W'))).toBe('W');
-    expect(parseApproveModeFromOptParam('{"mode":"form"}')).toBeUndefined();
-    expect(parseApproveModeFromOptParam('not-json')).toBeUndefined();
-    expect(parseApproveModeFromOptParam(undefined)).toBeUndefined();
+    expect(parseWorkflowApprovalMode(approveOptParam('W'))).toBe('W');
+    expect(parseWorkflowApprovalMode('{"mode":"form"}')).toBeUndefined();
+    expect(parseWorkflowApprovalMode('not-json')).toBeUndefined();
+    expect(parseWorkflowApprovalMode(undefined)).toBeUndefined();
   });
 });

@@ -167,14 +167,14 @@ Delete a property before save:
 
 ## Graph Shape
 
-`define-data` has no input port, so it is a source data node. Keep the shaping path serial from
-that source through the nodes that must run after it:
+`define-data.input` schedules the node after `start` or a required prior node. Keep the shaping
+path serial through the nodes that must run after it:
 
 ```text
-define-data(save_payload) -> sql-query/query -> assignment -> update/sql-run -> end
+start -> define-data(save_payload) -> sql-query/query -> assignment -> update/sql-run -> end
 ```
 
-The `start` node still declares the route and initializes request context; do not connect an edge
-into `define-data` because the node has no input handle. Do not fan out from one node to both
+Connect `start.request` to `define-data.input`; `jsonValue` reads context by name rather than
+copying edge data. A detached initializer does not execute. Do not fan out from one node to both
 `assignment` and `update`. If the update needs the shaped payload, connect through `assignment` and
 bind the downstream node to the writable dataset variable such as `save_payload`.

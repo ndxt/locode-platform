@@ -6,8 +6,8 @@ import {
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
-  LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_FLOW_LAYOUT_TOOL_NAME,
+  LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME,
   LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
   LOCODE_DB_REVERT_TABLE_TOOL_NAME,
   LOCODE_DB_SYNC_METADATA_TOOL_NAME,
@@ -71,8 +71,11 @@ export function getLocodeCapabilityMetadata(name: string): LocodeCapabilityMetad
 export function locodeToolEffects(name: string): LocodeToolEffects {
   name = resolveLegacyLocodeToolName(name);
   if (!definitionsByName.has(name)) throw new Error(`Unknown Locode capability: ${name}`);
-  if (name === LOCODE_FLOW_LAYOUT_TOOL_NAME) return { workspace: 'none', external: 'none' };
-  if (name === LOCODE_API_SKELETON_TOOL_NAME) return { workspace: 'none', external: 'read' };
+  if (
+    name === LOCODE_FLOW_LAYOUT_TOOL_NAME ||
+    name === LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME
+  )
+    return { workspace: 'none', external: 'none' };
   if (name === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME)
     return {
       workspace: 'none',
@@ -92,7 +95,7 @@ export function locodeToolEffects(name: string): LocodeToolEffects {
         isRecord(input) &&
         typeof input.fileId === 'string' &&
         !!input.fileId.trim() &&
-        ['api', 'page', 'mobile', 'flow'].includes(String(input.fileType)) &&
+        ['api', 'page', 'mobile', 'flow'].includes(String(input.docType)) &&
         (input.confirmPublish === undefined || input.confirmPublish === false),
     };
   const pathRead = supportsWorkspaceArtifactPaths(name);

@@ -3,7 +3,7 @@ package net.locode.platform.dde.utils;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.dde.po.OptApiInfo;
-import net.locode.platform.dde.vo.ApiDocView;
+import net.locode.platform.dde.dto.ApiDocView;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

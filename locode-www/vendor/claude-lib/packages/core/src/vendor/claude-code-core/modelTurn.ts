@@ -73,7 +73,6 @@ export async function* runModelTurn(input: {
   agentPrompt?: string;
   batchTargets?: ReadonlySet<string>;
   options?: RunModelTurnOptions;
-  activeToolInputRecoveryGroupId?: string;
   trace?: AgentTraceContext;
   compactMessages(
     options: CompactSessionOptions,
@@ -124,9 +123,7 @@ export async function* runModelTurn(input: {
         sessionId: container.sessionId,
         model: container.model,
         system,
-        messages: projectResourceMessages(
-          projectModelRecoveryMessages(candidateMessages, input.activeToolInputRecoveryGroupId),
-        ),
+        messages: projectResourceMessages(projectModelRecoveryMessages(candidateMessages)),
         tools: modelTools,
         agentId,
         modelRequestId: input.trace?.modelRequestId,
@@ -215,9 +212,7 @@ export async function* runModelTurn(input: {
       for await (const event of container.adapters.model.stream({
         model: container.model,
         system,
-        messages: projectResourceMessages(
-          projectModelRecoveryMessages(messages, input.activeToolInputRecoveryGroupId),
-        ),
+        messages: projectResourceMessages(projectModelRecoveryMessages(messages)),
         tools: modelTools,
         toolChoice: input.options?.toolChoice,
         thinking: container.thinking,
@@ -578,8 +573,8 @@ function parseToolCalls(
         code: MODEL_TOOL_IDENTITY_MISSING_CODE,
         toolName: '<missing>',
         issues: ['model output did not include a stable tool identity'],
-        retryable: false,
-        message: '模型工具调用缺少可验证的工具名称；未执行任何工具，也未尝试猜测或恢复。',
+        retryable: true,
+        message: '模型工具调用缺少可验证的工具名称；未执行任何工具。',
         diagnosticDetails: {
           ...accumulators.diagnosticsFor(accumulator, {
             inputUnavailable: !accumulator.inputText,

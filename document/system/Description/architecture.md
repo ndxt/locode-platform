@@ -20,7 +20,3 @@ SAML2、生物识别和平台作为代表用户授权服务器没有现行完整
 ## 缓存
 
 `SecurityMetadata`与`CodeRepositoryCache`当前使用RefreshableCache/Caffeine，权限外层用户缓存有容量与过期回收。角色/应用/目录变化须沿现有逐出入口失效关联缓存。旧CachedMap泄漏分析只作历史问题来源，不是当前仍未修复的结论。
-
-## 基础数据迁移
-
-迁移执行器读取已发布Gateway定义、平台事务数据库及私有FileStore状态，不读取仓库文档。定时代理跳过tenant-migration任务。对象映射、预检与执行规则见 [迁移说明](basic-data-migration.md)。

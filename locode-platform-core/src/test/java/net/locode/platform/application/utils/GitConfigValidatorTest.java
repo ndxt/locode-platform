@@ -9,20 +9,19 @@ import org.junit.jupiter.api.Test;
 
 class GitConfigValidatorTest {
     @Test
-    void defaultsUseProjectRepositoryBranchesWithoutIdentityPrefixes() {
+    void branchAndTagConventionsAreConstantsOutsidePersistedConfiguration() {
         JSONObject defaults = GitConfigValidator.defaults("0123456789abcdefghijAB");
-        Assertions.assertEquals("development", defaults.getString("developmentBranch"));
-        Assertions.assertEquals("release", defaults.getString("releaseBranch"));
-        Assertions.assertEquals("v", defaults.getString("tagPrefix"));
+        Assertions.assertEquals("development", GitConfigValidator.DEVELOPMENT_BRANCH);
+        Assertions.assertEquals("release", GitConfigValidator.RELEASE_BRANCH);
+        Assertions.assertEquals("V", GitConfigValidator.TAG_PREFIX);
+        Assertions.assertFalse(defaults.containsKey("developmentBranch"));
+        Assertions.assertFalse(defaults.containsKey("releaseBranch"));
+        Assertions.assertFalse(defaults.containsKey("tagPrefix"));
         Assertions.assertEquals(defaults, GitConfigValidator.defaults("abcdefghij0123456789AB"));
         GitConfigUpdateRequest request = new GitConfigUpdateRequest();
         request.setEnabled(false);
         Assertions.assertEquals(defaults, GitConfigValidator.normalize(request, "0123456789abcdefghijAB"));
-        JSONObject configured = new JSONObject(defaults);
-        configured.put("developmentBranch", "team/work");
-        configured.put("releaseBranch", "team/publish");
-        configured.put("tagPrefix", "version-");
-        Assertions.assertEquals(configured, GitConfigValidator.readStored(configured, "0123456789abcdefghijAB"));
+        Assertions.assertEquals(defaults, GitConfigValidator.readStored(defaults, "0123456789abcdefghijAB"));
     }
 
     @Test
@@ -52,5 +51,23 @@ class GitConfigValidatorTest {
         config.put("developmentBranch", "bad..branch");
         Assertions.assertThrows(ObjectException.class, () -> GitConfigValidator.validatePublic(config));
         Assertions.assertThrows(ObjectException.class, () -> GitConfigValidator.readStored(JSONObject.of("unknownField", "unknown-value"), "0123456789abcdefghijAB"));
+    }
+
+    @Test
+    void requestsAndStoredConfigurationsRejectAllConventionFieldsEvenAtTheirFixedValues() {
+        for (boolean enabled : new boolean[]{false, true}) {
+            JSONObject conventions = JSONObject.of("developmentBranch", GitConfigValidator.DEVELOPMENT_BRANCH,
+                    "releaseBranch", GitConfigValidator.RELEASE_BRANCH, "tagPrefix", GitConfigValidator.TAG_PREFIX);
+            for (String field : conventions.keySet()) {
+                JSONObject body = JSONObject.of("enabled", enabled, "repositoryUrl", enabled ? "https://git.example.test/project.git" : "");
+                body.put(field, conventions.get(field));
+                Assertions.assertThrows(ObjectException.class, () -> GitConfigUpdateRequest.fromJson(body));
+                JSONObject stored = GitConfigValidator.defaults("0123456789abcdefghijAB");
+                stored.put("enabled", enabled); stored.put("repositoryUrl", body.get("repositoryUrl"));
+                stored.put(field, conventions.get(field));
+                Assertions.assertThrows(ObjectException.class,
+                        () -> GitConfigValidator.readStored(stored, "0123456789abcdefghijAB"));
+            }
+        }
     }
 }

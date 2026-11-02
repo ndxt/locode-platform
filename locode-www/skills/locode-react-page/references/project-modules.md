@@ -11,7 +11,7 @@ Use this shape when generating a React Page project with local modules:
 
 ```json
 {
-  "fileType": "react-page",
+  "docType": "react-page",
   "source": "import Demo from './demo';\nexport default function Page(props) { return <Demo {...props} />; }",
   "entry": "index.page.tsx",
   "modules": {

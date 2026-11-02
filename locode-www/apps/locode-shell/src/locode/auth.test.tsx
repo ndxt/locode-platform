@@ -100,6 +100,48 @@ describe('useLocodeAuth', () => {
     vi.unstubAllGlobals();
   });
 
+  it('preserves credentials on a transient verification failure and allows verification to resume', async () => {
+    setLocodeCache({
+      accessToken: 'preserved-token',
+      user: { userCode: 'review-user', loginName: 'review-user' },
+    });
+    let offline = true;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/sys/auth/currentUser')) {
+        if (offline) throw new TypeError('connection unavailable');
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: { userCode: 'review-user', loginName: 'review-user', userName: 'Reviewer' },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/sys/auth/loginInfo'))
+        return new Response(
+          JSON.stringify({ code: 0, data: { accessToken: 'preserved-token', topUnit: 'tenant' } }),
+          { status: 200 },
+        );
+      return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const host = await renderAuth();
+    await waitForAssertion(() => expect(host.auth.state.status).toBe('unavailable'));
+    expect(getAccessToken()).toBe('preserved-token');
+    expect(host.auth.state.error).toBe('connection unavailable');
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/sys/auth/autoLogin'))).toBe(
+      false,
+    );
+    offline = false;
+    await act(async () => {
+      await host.auth.refreshSession();
+    });
+    await waitForAssertion(() => expect(host.auth.state.status).toBe('authenticated'));
+    expect(getAccessToken()).toBe('preserved-token');
+    await host.unmount();
+  });
+
   it('does not request loginInfo when currentUser returns 401', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -260,9 +302,9 @@ describe('useLocodeAuth', () => {
     await waitForAssertion(() => {
       expect(host.auth.state.status).toBe('authenticated');
     });
-    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/sys/auth/currentUser'))).toBe(
-      true,
-    );
+    expect(
+      fetchMock.mock.calls.some(([input]) => String(input).includes('/sys/auth/currentUser')),
+    ).toBe(true);
 
     await host.unmount();
   });

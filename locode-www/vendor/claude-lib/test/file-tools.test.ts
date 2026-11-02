@@ -19,6 +19,82 @@ import {
 } from './helpers.js';
 
 describe('file tools', () => {
+  it.each(['Write', 'Edit'])(
+    '%s distinguishes a workspace write from pending native persistence without replay',
+    async (name) => {
+      const workspace = await createTempWorkspace({ 'a.txt': 'original' });
+      try {
+        const container = createTestContainer({
+          cwd: workspace.cwd,
+          permissions: autoPermission(),
+        });
+        const persistence = {
+          syncStatus: 'pending',
+          fileId: 'local-file',
+          remoteId: 'native-file',
+          nativeSaved: false,
+          operations: [{ id: 'original-operation', state: 'retry', attempts: 1 }],
+          guidance: 'Read the current snapshot; do not replay the original operation.',
+        };
+        const write = container.adapters.workspace.writeTextAtomic.bind(
+          container.adapters.workspace,
+        );
+        const calls = vi.fn(async (...args: Parameters<typeof write>) => ({
+          ...(await write(...args)),
+          persistence,
+        }));
+        container.adapters.workspace.writeTextAtomic = calls;
+        await runTool(createReadTool(), { file_path: 'a.txt' }, container);
+        const { result } = await runTool(
+          name === 'Write' ? createWriteTool() : createEditTool(),
+          name === 'Write'
+            ? { file_path: 'a.txt', content: 'updated' }
+            : { file_path: 'a.txt', old_string: 'original', new_string: 'updated' },
+          container,
+        );
+        expect(result.data).toMatchObject({ persistence });
+        expect(result.content).toContain('pending');
+        expect(result.content).toContain('original-operation');
+        expect(result.content).not.toContain('written successfully');
+        expect(result.content).not.toContain('updated successfully');
+        expect(calls).toHaveBeenCalledOnce();
+        expect(await readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).toBe('updated');
+      } finally {
+        await workspace.cleanup();
+      }
+    },
+  );
+
+  it('Read exposes one current persistence snapshot without writing or claiming completion', async () => {
+    const workspace = await createTempWorkspace({ 'a.txt': 'working' });
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd });
+      const persistence = {
+        syncStatus: 'error',
+        fileId: 'local-file',
+        nativeSaved: false,
+        operations: [{ id: 'original-operation', state: 'failed', attempts: 1 }],
+        errorCode: 'LOCODE_API_ID_INVALID',
+        guidance: 'Inspect the original operation; do not replay.',
+      };
+      const read = container.adapters.workspace.readTextRange.bind(container.adapters.workspace);
+      container.adapters.workspace.readTextRange = async (...args) => ({
+        ...(await read(...args)),
+        persistence,
+      });
+      const write = vi.spyOn(container.adapters.workspace, 'writeTextAtomic');
+      const { result } = await runTool(createReadTool(), { file_path: 'a.txt' }, container);
+      expect(result.data).toMatchObject({ persistence });
+      expect(result.content).toContain('original-operation');
+      expect(write).not.toHaveBeenCalled();
+      const fullPath = await container.adapters.workspace.resolvePath('a.txt', workspace.cwd);
+      expect(container.fileState.get(fullPath)?.content).toBe('working');
+      expect(await readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).toBe('working');
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
   it.each(['Edit', 'Write'])(
     'permits %s when an explicit line limit returns the entire file',
     async (name) => {
@@ -70,44 +146,38 @@ describe('file tools', () => {
     }
   });
 
-  it.each(['Edit', 'Write'])(
-    'recovers %s from disjoint reads through the advertised full Read call',
-    async (name) => {
-      const workspace = await createTempWorkspace({ 'a.txt': 'one\ntwo\nthree' });
-      try {
-        const container = createTestContainer({
-          cwd: workspace.cwd,
-          permissions: autoPermission(),
-        });
-        await runTool(createReadTool(), { file_path: 'a.txt', offset: 1, limit: 2 }, container);
-        await runTool(createReadTool(), { file_path: 'a.txt', offset: 3, limit: 1 }, container);
-        const tool = name === 'Edit' ? createEditTool() : createWriteTool();
-        const input =
-          name === 'Edit'
-            ? { file_path: 'a.txt', old_string: 'two', new_string: 'TWO' }
-            : { file_path: 'a.txt', content: 'one\nTWO\nthree' };
-        const denied = await runTool(tool, input, container);
-        expect(denied.result.errorCode).toBe('AGENT_FILE_READ_INCOMPLETE');
-        expect(denied.result.content).toContain('omitting offset and limit');
-        const recovery = denied.result.data as {
-          nextRead: { toolName: string; input: { file_path: string } };
-          writeAttempted: boolean;
-        };
-        expect(recovery.writeAttempted).toBe(false);
-        expect(recovery.nextRead.toolName).toBe('Read');
-        await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe(
-          'one\ntwo\nthree',
-        );
-        await runTool(createReadTool(), recovery.nextRead.input, container);
-        expect((await runTool(tool, input, container)).result.isError).not.toBe(true);
-        await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe(
-          'one\nTWO\nthree',
-        );
-      } finally {
-        await workspace.cleanup();
-      }
-    },
-  );
+  it('recovers Write from disjoint reads through the advertised full Read call', async () => {
+    const workspace = await createTempWorkspace({ 'a.txt': 'one\ntwo\nthree' });
+    try {
+      const container = createTestContainer({
+        cwd: workspace.cwd,
+        permissions: autoPermission(),
+      });
+      await runTool(createReadTool(), { file_path: 'a.txt', offset: 1, limit: 2 }, container);
+      await runTool(createReadTool(), { file_path: 'a.txt', offset: 3, limit: 1 }, container);
+      const tool = createWriteTool();
+      const input = { file_path: 'a.txt', content: 'one\nTWO\nthree' };
+      const denied = await runTool(tool, input, container);
+      expect(denied.result.errorCode).toBe('AGENT_FILE_READ_INCOMPLETE');
+      expect(denied.result.content).toContain('omitting offset and limit');
+      const recovery = denied.result.data as {
+        nextRead: { toolName: string; input: { file_path: string } };
+        writeAttempted: boolean;
+      };
+      expect(recovery.writeAttempted).toBe(false);
+      expect(recovery.nextRead.toolName).toBe('Read');
+      await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe(
+        'one\ntwo\nthree',
+      );
+      await runTool(createReadTool(), recovery.nextRead.input, container);
+      expect((await runTool(tool, input, container)).result.isError).not.toBe(true);
+      await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe(
+        'one\nTWO\nthree',
+      );
+    } finally {
+      await workspace.cleanup();
+    }
+  });
 
   it('reads offset and limit with line-numbered output', async () => {
     const workspace = await createTempWorkspace({ 'a.txt': 'one\ntwo\nthree\n' });
@@ -135,27 +205,146 @@ describe('file tools', () => {
     }
   });
 
-  it('rejects edit after only a partial read', async () => {
-    const workspace = await createTempWorkspace({ 'a.txt': 'one\ntwo\nthree\n' });
-    try {
-      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
-      await runTool(createReadTool(), { file_path: 'a.txt', offset: 2, limit: 1 }, container);
+  it.each(['partial', 'full then partial', 'disjoint partials'])(
+    'edits after %s reads while preserving unread content',
+    async (mode) => {
+      const workspace = await createTempWorkspace({ 'a.txt': 'one\ntwo\nthree\n' });
+      try {
+        const container = createTestContainer({
+          cwd: workspace.cwd,
+          permissions: autoPermission(),
+        });
+        if (mode === 'full then partial')
+          await runTool(createReadTool(), { file_path: 'a.txt' }, container);
+        await runTool(createReadTool(), { file_path: 'a.txt', offset: 2, limit: 1 }, container);
+        if (mode === 'disjoint partials')
+          await runTool(createReadTool(), { file_path: 'a.txt', offset: 3, limit: 1 }, container);
 
+        const { result } = await runTool(
+          createEditTool(),
+          { file_path: 'a.txt', old_string: 'two', new_string: 'TWO' },
+          container,
+        );
+
+        expect(result.isError).not.toBe(true);
+        await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe(
+          'one\nTWO\nthree\n',
+        );
+      } finally {
+        await workspace.cleanup();
+      }
+    },
+  );
+
+  it('requires a whole-file hash or version for partial-read Edit', async () => {
+    const workspace = createMemoryWorkspaceAdapter({ 'a.txt': 'one\ntwo\nthree' });
+    const readRange = workspace.readTextRange.bind(workspace);
+    workspace.readTextRange = async (...args) => ({
+      ...(await readRange(...args)),
+      contentHash: undefined,
+      version: undefined,
+    });
+    const commit = vi.spyOn(workspace, 'writeTextAtomic');
+    const container = createTestContainer({ cwd: workspace.cwd(), permissions: autoPermission() });
+    container.adapters.workspace = workspace;
+    await runTool(createReadTool(), { file_path: 'a.txt', offset: 2, limit: 1 }, container);
+    const { result } = await runTool(
+      createEditTool(),
+      { file_path: 'a.txt', old_string: 'two', new_string: 'TWO' },
+      container,
+    );
+    expect(result.errorCode).toBe('AGENT_FILE_READ_INCOMPLETE');
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it('accepts a versioned partial-read Edit when the adapter has no range hash', async () => {
+    const workspace = createMemoryWorkspaceAdapter({ 'a.txt': 'one\ntwo\nthree' });
+    const readRange = workspace.readTextRange.bind(workspace);
+    workspace.readTextRange = async (...args) => ({
+      ...(await readRange(...args)),
+      contentHash: undefined,
+    });
+    const container = createTestContainer({ cwd: workspace.cwd(), permissions: autoPermission() });
+    container.adapters.workspace = workspace;
+    await runTool(createReadTool(), { file_path: 'a.txt', offset: 2, limit: 1 }, container);
+    const { result } = await runTool(
+      createEditTool(),
+      { file_path: 'a.txt', old_string: 'two', new_string: 'TWO' },
+      container,
+    );
+    expect(result.isError).not.toBe(true);
+    expect((await workspace.readTextWithMetadata('a.txt')).content).toBe('one\nTWO\nthree');
+  });
+
+  it('checks old_string uniqueness across unread content', async () => {
+    const workspace = createMemoryWorkspaceAdapter({ 'a.txt': 'same\noutside\nsame' });
+    const commit = vi.spyOn(workspace, 'writeTextAtomic');
+    const container = createTestContainer({ cwd: workspace.cwd(), permissions: autoPermission() });
+    container.adapters.workspace = workspace;
+    await runTool(createReadTool(), { file_path: 'a.txt', offset: 1, limit: 1 }, container);
+    const { result } = await runTool(
+      createEditTool(),
+      { file_path: 'a.txt', old_string: 'same', new_string: 'next' },
+      container,
+    );
+    expect(result.content).toContain('Found 2 matches');
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it.each(['after Read', 'during permission'])(
+    'rejects changes outside a partial read %s without overwriting them',
+    async (phase) => {
+      const workspace = createMemoryWorkspaceAdapter({ 'a.txt': 'old\noutside\n' });
+      const write = workspace.writeTextAtomic.bind(workspace);
+      const commit = vi.spyOn(workspace, 'writeTextAtomic');
+      const container = createTestContainer({ cwd: workspace.cwd(), permissions: askPermission() });
+      container.adapters.workspace = workspace;
+      await runTool(createReadTool(), { file_path: 'a.txt', offset: 1, limit: 1 }, container);
+      if (phase === 'after Read') await write('a.txt', 'old\nexternal change\n', {});
       const { result } = await runTool(
         createEditTool(),
-        { file_path: 'a.txt', old_string: 'two', new_string: 'TWO' },
+        { file_path: 'a.txt', old_string: 'old', new_string: 'new' },
         container,
+        async (event) => {
+          if (event.type !== 'permission_request') return;
+          await write('a.txt', 'old\nexternal change\n', {});
+          await container.permissionChannel.resolve(event.requestId, { behavior: 'allow' });
+        },
       );
+      expect(result.content).toContain(
+        phase === 'after Read' ? 'modified since read' : 'changed while waiting',
+      );
+      expect(commit).not.toHaveBeenCalled();
+      expect((await workspace.readTextWithMetadata('a.txt')).content).toBe(
+        'old\nexternal change\n',
+      );
+    },
+  );
 
-      expect(result.isError).toBe(true);
-      expect(result.content).toContain('partially read');
-      await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe(
-        'one\ntwo\nthree\n',
+  it.each(['after Read', 'during permission'])(
+    'edits a partial read when only metadata advances %s',
+    async (phase) => {
+      const content = 'old\noutside\n';
+      const workspace = createMemoryWorkspaceAdapter({ 'a.txt': content });
+      const write = workspace.writeTextAtomic.bind(workspace);
+      const container = createTestContainer({ cwd: workspace.cwd(), permissions: askPermission() });
+      container.adapters.workspace = workspace;
+      await runTool(createReadTool(), { file_path: 'a.txt', offset: 1, limit: 1 }, container);
+      if (phase === 'after Read') await write('a.txt', content, {});
+      const { result } = await runTool(
+        createEditTool(),
+        { file_path: 'a.txt', old_string: 'old', new_string: 'new' },
+        container,
+        async (event) => {
+          if (event.type !== 'permission_request') return;
+          await write('a.txt', content, {});
+          await container.permissionChannel.resolve(event.requestId, { behavior: 'allow' });
+        },
       );
-    } finally {
-      await workspace.cleanup();
-    }
-  });
+      expect(result.isError).not.toBe(true);
+      expect((await workspace.readTextWithMetadata('a.txt')).content).toBe('new\noutside\n');
+    },
+  );
 
   it('rejects edit before read and missing or ambiguous old_string', async () => {
     const workspace = await createTempWorkspace({ 'a.txt': 'same\nsame\n' });
@@ -443,7 +632,8 @@ describe('file tools', () => {
     );
 
     expect(result.isError).not.toBe(true);
-    expect(commit).toHaveBeenCalledExactlyOnceWith('/workspace/a.txt', 'new\nunchanged\n', {
+    expect(commit).toHaveBeenCalledOnce();
+    expect(commit).toHaveBeenCalledWith('/workspace/a.txt', 'new\nunchanged\n', {
       encoding: latest!.encoding,
       lineEndings: latest!.lineEndings,
       expectedMtimeMs: latest!.mtimeMs,
@@ -503,12 +693,16 @@ describe('file tools', () => {
     },
   );
 
-  it('keeps atomic CAS protection when content changes after the final Edit read', async () => {
+  it.each(['full', 'partial'])('keeps atomic CAS protection after a %s Edit read', async (mode) => {
     const workspace = createMemoryWorkspaceAdapter({ 'a.txt': 'old\nunchanged\n' });
     const write = workspace.writeTextAtomic.bind(workspace);
     const container = createTestContainer({ cwd: workspace.cwd(), permissions: autoPermission() });
     container.adapters.workspace = workspace;
-    await runTool(createReadTool(), { file_path: 'a.txt' }, container);
+    await runTool(
+      createReadTool(),
+      { file_path: 'a.txt', ...(mode === 'partial' ? { offset: 1, limit: 1 } : {}) },
+      container,
+    );
     const latest = await workspace.readTextWithMetadata('a.txt');
     const commit = vi.spyOn(workspace, 'writeTextAtomic').mockImplementation(async (...args) => {
       await write('a.txt', 'old\nexternal change\n', {});

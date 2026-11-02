@@ -8,4 +8,5 @@
 - Render context exposes `text`, `record`, `item`, and `index`.
 - Editable cell controls inside column renderers must be wrapped by `Form.Item` with a concrete
   `props.name` path, for example `["details", "{{ index }}", "applyBlankCertNum"]`.
-- Operation columns titled `操作` must include a render node, `fixed: "right"`, and a stable `width`.
+- For action columns, use a SchemaNode renderer for actual buttons. Fixed positioning/width are
+  layout choices, not requirements inferred from a column title.

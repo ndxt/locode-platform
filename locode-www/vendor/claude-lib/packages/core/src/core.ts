@@ -1,3 +1,4 @@
+export { isInternalRecoveryPrompt } from './runtime/modelRecoveryProjection.js';
 export { createClaudeCodeAgentRuntime } from './runtime/createRuntime.js';
 export { createAnthropicCompatibleModelAdapter } from './adapters/anthropicModel.js';
 export { createModelAdapter } from './adapters/modelFactory.js';
@@ -38,6 +39,7 @@ export {
 } from './protocol/trace.js';
 export {
   SubagentCoordinator,
+  resolveSubagentBudget,
   SubagentError,
   isTerminalSubagentState,
 } from './runtime/SubagentCoordinator.js';
@@ -54,23 +56,24 @@ export {
   toolAllowedForWorkspaceCapabilities,
   SubagentWorkspaceError,
 } from './runtime/scopedWorkspace.js';
-export { subagentDelegationGuidance } from './runtime/subagentDelegation.js';
+export {
+  subagentDelegationGuidance,
+  projectAgentDefinitions,
+  formatAgentDefinitions,
+} from './runtime/subagentDelegation.js';
 export { createToolPool } from './tools/createToolPool.js';
 export { commitAtomicTextWrite, workspaceTextFileChanged } from './tools/file/atomicTextWrite.js';
 export type { AtomicTextWriteInput, AtomicTextWriteResult } from './tools/file/atomicTextWrite.js';
 export {
   MODEL_TOOL_IDENTITY_MISSING_CODE,
-  TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   TOOL_INPUT_SCHEMA_INVALID_CODE,
   ToolInputAdmissionError,
   admitRuntimeToolCall,
-  assertDirectedToolInputRecoveryCalls,
   formatToolInputValidationIssue,
   isRawToolInput,
   isToolInputAdmissionError,
   parseRuntimeToolInput,
-  resolveToolInputRecoveryTarget,
-  toolInputRecoveryMessage,
+  toolInputRejectionMessage,
 } from './tools/toolInputAdmission.js';
 export { createBuiltInAgentDefinitions } from './providers/builtInAgents.js';
 export {
@@ -109,6 +112,7 @@ export type {
   SubagentExecutorContext,
   SubagentFileActivity,
   SubagentHandle,
+  SubagentBudget,
   SubagentResult,
   SubagentRunMetrics,
   SubagentPhase,
@@ -309,13 +313,10 @@ export { isSkillReferenceUri } from './adapters/contextSource.js';
 export {
   batchReport,
   batchSummary,
-  batchFileIntent,
   persistBatch,
   restoreBatch,
   verifyBatchTargets,
-  batchDisposition,
   selectBatchTargets,
-  settleCompletedBatch,
   todoWriteTargets,
   updateBatchTargets,
 } from './runtime/batchProgress.js';

@@ -16,6 +16,7 @@
     "@shenbi/editor-plugin-admin": "workspace:*",
     "@shenbi/editor-plugin-api": "workspace:*",
     "@shenbi/editor-plugin-permission": "workspace:*",
+    "@shenbi/editor-ui": "workspace:*",
     "@shenbi/i18n": "workspace:*",
     "lucide-react": "^0.575.0"
   },

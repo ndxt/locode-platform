@@ -1,7 +1,7 @@
 import {
   IndexedDBFileSystemAdapter,
   workspaceArchivedAliasKey,
-  type FileType,
+  type DocType,
   type RemoteFileRecoveryRequest,
 } from '@shenbi/editor-core';
 import { IDBFactory, IDBKeyRange, IDBRequest } from 'fake-indexeddb';
@@ -38,7 +38,7 @@ function fixture() {
     const items = command.items.map(({ identity }) => {
       const candidate = candidates.find((item) => item.identity === identity)!;
       const existing = nodes.find(
-        (node) => node.remoteId === candidate.remoteId && node.fileType === candidate.fileType,
+        (node) => node.remoteId === candidate.remoteId && node.docType === candidate.docType,
       );
       const nodeId = existing?.id ?? `node-${identity}`;
       if (!existing)
@@ -46,8 +46,7 @@ function fixture() {
           id: nodeId,
           remoteId: candidate.remoteId,
           type: 'file',
-          fileType: candidate.fileType,
-          ...(candidate.fileType === 'document' ? { docType: 'custom-document' } : {}),
+          docType: candidate.docType,
           name: candidate.proposedName,
           parentId: command.parentId,
           createdAt: 1,
@@ -57,7 +56,7 @@ function fixture() {
         });
       return {
         identity,
-        fileType: candidate.fileType,
+        docType: candidate.docType,
         remoteId: candidate.remoteId,
         nodeId,
         status: existing ? ('existing' as const) : ('recovered' as const),
@@ -159,10 +158,10 @@ function fixture() {
   };
 }
 
-function candidate(index: number, fileType: FileType = 'page'): WorkspaceReconciliationItem {
+function candidate(index: number, docType: DocType = 'page'): WorkspaceReconciliationItem {
   return {
-    identity: `${fileType}-${index}`,
-    fileType,
+    identity: `${docType}-${index}`,
+    docType,
     remoteId: `remote-${index}`,
     name: `文件${index}`,
     proposedName: `文件${index}`,
@@ -191,7 +190,7 @@ async function emptyAliasFixture() {
         id: 'old-local',
         name: '计划',
         type: 'file',
-        fileType: 'md',
+        docType: 'requirement',
         parentId: null,
         path: '/计划.md',
         createdAt: 1,
@@ -199,7 +198,7 @@ async function emptyAliasFixture() {
       },
       state: {
         fileId: 'old-local',
-        fileType: 'md',
+        docType: 'requirement',
         remoteId: 'remote',
         status: 'clean',
         localRevision: 0,
@@ -212,7 +211,7 @@ async function emptyAliasFixture() {
     {
       projectId: f.projectId,
       fileId: 'old-local',
-      fileType: 'md',
+      docType: 'requirement',
       remoteId: 'remote',
       syncStatus: 'synced',
       visibility: 'recovery',
@@ -224,7 +223,7 @@ async function emptyAliasFixture() {
     id: 'canonical',
     remoteId: 'remote',
     type: 'file',
-    fileType: 'md',
+    docType: 'requirement',
     name: '计划',
     parentId: null,
     createdAt: 1,
@@ -258,7 +257,7 @@ describe('workspace directory reconciliation', () => {
     const f = fixture();
     // Initialize storage only: the adapter bootstrap has never been started.
     await f.baseVfs.initialize(f.projectId);
-    const item = candidate(1, 'db');
+    const item = candidate(1, 'tableDesign');
     f.setCandidates([item]);
     const originalRecover = WorkspaceSyncOutbox.prototype.recover;
     let depth = 0;
@@ -266,7 +265,7 @@ describe('workspace directory reconciliation', () => {
     vi.spyOn(WorkspaceSyncOutbox.prototype, 'recover').mockImplementation(async function <T>(
       this: WorkspaceSyncOutbox,
       task: () => Promise<T>,
-      resumeSchedule = true,
+      options: Parameters<WorkspaceSyncOutbox['recover']>[1] = {},
     ): Promise<T> {
       if (depth > 0) {
         attemptedNestedLock = true;
@@ -275,7 +274,7 @@ describe('workspace directory reconciliation', () => {
       }
       depth++;
       try {
-        return (await originalRecover.call(this, task, resumeSchedule)) as T;
+        return (await originalRecover.call(this, task, options)) as T;
       } finally {
         depth--;
       }
@@ -303,8 +302,16 @@ describe('workspace directory reconciliation', () => {
   it('consistency skips protected files and never flushes queued bodies', async () => {
     const f = fixture();
     await f.start();
-    const first = { ...candidate(1, 'db'), nodeId: 'node-1', action: 'remove-stale' as const };
-    const second = { ...candidate(2, 'db'), nodeId: 'node-2', action: 'remove-stale' as const };
+    const first = {
+      ...candidate(1, 'tableDesign'),
+      nodeId: 'node-1',
+      action: 'remove-stale' as const,
+    };
+    const second = {
+      ...candidate(2, 'tableDesign'),
+      nodeId: 'node-2',
+      action: 'remove-stale' as const,
+    };
     f.setCandidates([first, second]);
     const registration = f.adapter.registerReconciliationProtection(f.projectId, () => ({
       'node-1': '正在生成，已跳过',
@@ -347,7 +354,11 @@ describe('workspace directory reconciliation', () => {
   it('rechecks protection after preview and stops uncertain replay without changing request identity', async () => {
     const f = fixture();
     await f.start();
-    const item = { ...candidate(1, 'db'), nodeId: 'node-1', action: 'remove-stale' as const };
+    const item = {
+      ...candidate(1, 'tableDesign'),
+      nodeId: 'node-1',
+      action: 'remove-stale' as const,
+    };
     f.setCandidates([item]);
     let dirty = false;
     const source = f.adapter.registerReconciliationProtection(f.projectId, () =>
@@ -387,7 +398,7 @@ describe('workspace directory reconciliation', () => {
           {
             identity: item.identity,
             remoteId: item.remoteId,
-            fileType: item.fileType,
+            docType: item.docType,
             nodeId: 'node-1',
             action: 'remove-stale',
             status: 'recovered',
@@ -411,7 +422,7 @@ describe('workspace directory reconciliation', () => {
   it('does not repair a file made dirty after a safe preview', async () => {
     const f = fixture();
     await f.start();
-    const item = { ...candidate(1, 'db'), nodeId: 'node-1' };
+    const item = { ...candidate(1, 'tableDesign'), nodeId: 'node-1' };
     f.setCandidates([item]);
     const preview = await f.adapter.inspectRemoteFileRecovery(f.projectId, {
       scope: 'consistency',
@@ -440,7 +451,7 @@ describe('workspace directory reconciliation', () => {
       id: `db-node-${index}`,
       remoteId: `design-${index}`,
       type: 'file',
-      fileType: 'db',
+
       docType: 'tableDesign',
       name: `设计${index}`,
       parentId: null,
@@ -452,7 +463,7 @@ describe('workspace directory reconciliation', () => {
     f.setNodes(nodes);
     await f.start();
     const candidates = [1, 2].map((index) => ({
-      ...candidate(index, 'db'),
+      ...candidate(index, 'tableDesign'),
       nodeId: `db-node-${index}`,
       remoteId: `design-${index}`,
       action: 'remove-stale' as const,
@@ -472,7 +483,7 @@ describe('workspace directory reconciliation', () => {
           identity: item.identity,
           nodeId: item.nodeId,
           remoteId: item.remoteId,
-          fileType: item.fileType,
+          docType: item.docType,
           action: item.action,
           status: 'recovered',
         })),
@@ -569,7 +580,7 @@ describe('workspace directory reconciliation', () => {
   it('normalizes omitted FastJSON root parentId fields before creating a recovery command', async () => {
     const f = fixture();
     await f.start();
-    const item = candidate(1, 'db');
+    const item = candidate(1, 'tableDesign');
     f.setCandidates([item]);
     const { parentId: _omittedRoot, ...wireItem } = item;
     expect(_omittedRoot).toBeNull();
@@ -602,19 +613,19 @@ describe('workspace directory reconciliation', () => {
     async (scope) => {
       const f = fixture();
       await f.start();
-      const fileTypes: FileType[] = [
+      const docTypes: DocType[] = [
         'page',
         'mobile',
         'react-page',
         'api',
         'flow',
-        'db',
+        'tableDesign',
         'ontology',
-        'md',
-        'document',
+        'requirement',
+        'plan',
       ];
       const candidates = Array.from({ length: 205 }, (_, index) =>
-        candidate(index, fileTypes[index % fileTypes.length]!),
+        candidate(index, docTypes[index % docTypes.length]!),
       );
       f.setCandidates(candidates);
       const result = await f.adapter.recoverRemoteFiles(f.projectId, {
@@ -715,7 +726,7 @@ describe('workspace directory reconciliation', () => {
         id: 'canonical',
         remoteId: 'remote',
         type: 'file',
-        fileType: 'api',
+        docType: 'api',
         apiTaskType: 'P',
         name: '接口',
         parentId: null,
@@ -740,10 +751,10 @@ describe('workspace directory reconciliation', () => {
     const f = fixture();
     await f.start();
     const body = { id: 'canonical', text: '本地未同步内容' };
-    await f.baseVfs.createFile(f.projectId, null, '原名', 'md', body, { id: 'canonical' });
+    await f.baseVfs.createFile(f.projectId, null, '原名', 'requirement', body, { id: 'canonical' });
     await f.baseVfs.putFileSyncState(f.projectId, {
       fileId: 'canonical',
-      fileType: 'md',
+      docType: 'requirement',
       remoteId: 'remote',
       status: 'pending',
       localRevision: 7,
@@ -753,7 +764,7 @@ describe('workspace directory reconciliation', () => {
       {
         projectId: f.projectId,
         fileId: 'canonical',
-        fileType: 'md',
+        docType: 'requirement',
         remoteId: 'remote',
         syncStatus: 'pending',
         visibility: 'recovery',
@@ -766,7 +777,7 @@ describe('workspace directory reconciliation', () => {
         id: 'canonical',
         remoteId: 'remote',
         type: 'file',
-        fileType: 'md',
+        docType: 'requirement',
         name: '原名',
         parentId: null,
         createdAt: 1,
@@ -790,10 +801,10 @@ describe('workspace directory reconciliation', () => {
     const f = fixture();
     await f.start();
     const body = { id: 'old-local', text: '不可覆盖的本地副本' };
-    await f.baseVfs.createFile(f.projectId, null, '计划', 'md', body, { id: 'old-local' });
+    await f.baseVfs.createFile(f.projectId, null, '计划', 'requirement', body, { id: 'old-local' });
     await f.baseVfs.putFileSyncState(f.projectId, {
       fileId: 'old-local',
-      fileType: 'md',
+      docType: 'requirement',
       remoteId: 'remote',
       status: 'pending',
       localRevision: 9,
@@ -803,7 +814,7 @@ describe('workspace directory reconciliation', () => {
       {
         projectId: f.projectId,
         fileId: 'old-local',
-        fileType: 'md',
+        docType: 'requirement',
         remoteId: 'remote',
         syncStatus: 'pending',
         visibility: 'recovery',
@@ -831,7 +842,7 @@ describe('workspace directory reconciliation', () => {
         id: 'canonical',
         remoteId: 'remote',
         type: 'file',
-        fileType: 'md',
+        docType: 'requirement',
         name: '计划',
         parentId: null,
         createdAt: 1,
@@ -1069,13 +1080,13 @@ describe('workspace directory reconciliation', () => {
         f.projectId,
         null,
         '保留隔离',
-        'md',
+        'requirement',
         { text: '保留内容' },
         { id: 'hidden' },
       );
       await f.baseVfs.putFileSyncState(f.projectId, {
         fileId: 'hidden',
-        fileType: 'md',
+        docType: 'requirement',
         remoteId: 'remote',
         status: 'recovery',
         localRevision: 4,
@@ -1085,7 +1096,7 @@ describe('workspace directory reconciliation', () => {
         {
           projectId: f.projectId,
           fileId: 'hidden',
-          fileType: 'md',
+          docType: 'requirement',
           remoteId: 'remote',
           syncStatus: 'synced',
           visibility: 'recovery',
@@ -1098,7 +1109,7 @@ describe('workspace directory reconciliation', () => {
           id: 'hidden',
           remoteId: 'remote',
           type: 'file',
-          fileType: 'md',
+          docType: 'requirement',
           name: '保留隔离',
           parentId: null,
           createdAt: 1,
@@ -1107,7 +1118,12 @@ describe('workspace directory reconciliation', () => {
       ]);
       if (scenario === 'tombstone')
         f.setTombstones([
-          { id: 'hidden', remoteId: 'remote', fileType: 'md', deletedAt: new Date().toISOString() },
+          {
+            id: 'hidden',
+            remoteId: 'remote',
+            docType: 'requirement',
+            deletedAt: new Date().toISOString(),
+          },
         ]);
       await f.adapter.requestRemotePull(f.projectId, { fresh: true, fullSnapshot: true });
       expect(await f.adapter.listTree(f.projectId)).toEqual([]);
@@ -1134,7 +1150,7 @@ describe('workspace directory reconciliation', () => {
         id: 'late-node',
         remoteId: 'late-remote',
         type: 'file',
-        fileType: 'page',
+        docType: 'page',
         name: '补齐文件',
         parentId: null,
         createdAt: 1,
@@ -1189,7 +1205,7 @@ describe('workspace directory reconciliation', () => {
       items: [
         {
           identity: 'page-1',
-          fileType: 'page',
+          docType: 'page',
           remoteId: 'remote-1',
           nodeId: 'canonical',
           status: 'recovered',

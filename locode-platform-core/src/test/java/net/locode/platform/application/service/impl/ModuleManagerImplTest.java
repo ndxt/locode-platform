@@ -67,9 +67,8 @@ class ModuleManagerImplTest {
     }
 
     @Test
-    void ordinaryModuleCreationCannotReintroduceInternalModules() {
-        for (ModuleInfo input : new ModuleInfo[]{module("entry", "A"), module("common", "C"),
-                module("app_files", "O"), module("app_flow", "O")}) {
+    void ordinaryModuleCreationCannotCreateReservedModuleTypes() {
+        for (ModuleInfo input : new ModuleInfo[]{module("entry", "A"), module("common", "C")}) {
             Assertions.assertThrows(ObjectException.class, () -> manager.createModule(input, new UserInfo()));
         }
         Mockito.verifyNoInteractions(moduleDao);
@@ -148,4 +147,44 @@ class ModuleManagerImplTest {
         Mockito.verify(moduleDao).updateModuleInfo(existing);
         Mockito.verifyNoInteractions(pages);
     }
+    @Test
+    void moduleIdentityIsNormalizedBeforeLookupPersistenceAndOwnerComparison() {
+        String boundary = "M".repeat(32);
+        ModuleInfo input = module("  " + boundary + "  ", "O");
+        input.setApplicationId(" app ");
+        input.setPreModuleId(" parent ");
+        manager.createModule(input, new UserInfo());
+        Assertions.assertEquals(boundary, input.getModuleId());
+        Assertions.assertEquals("app", input.getApplicationId());
+        Assertions.assertEquals("parent", input.getPreModuleId());
+        Mockito.verify(moduleDao).getModuleById(boundary);
+        Mockito.verify(moduleDao).saveModuleInfo(input);
+        manager.getModuleById(" " + boundary + " ");
+        Mockito.verify(moduleDao, Mockito.times(2)).getModuleById(boundary);
+        ModuleInfo existing = module(boundary, "O");
+        input.setApplicationId(" app ");
+        input.setPreModuleId(" new-parent ");
+        manager.updateModuleInfo(existing, input, new UserInfo());
+        Assertions.assertEquals("new-parent", existing.getPreModuleId());
+        Assertions.assertEquals("app", input.getApplicationId());
+        ModuleInfo foreign = module(boundary, "O"); foreign.setApplicationId(" other ");
+        Assertions.assertThrows(ObjectException.class,
+            () -> manager.updateModuleInfo(existing, foreign, new UserInfo()));
+    }
+
+    @Test
+    void overlongIdentityAndPaddedCommonIdentityCannotBypassNativeProtection() {
+        for (String field : new String[]{"module", "parent", "page"}) {
+            ModuleInfo input = module("new", "O");
+            if ("module".equals(field)) input.setModuleId(" " + "M".repeat(33) + " ");
+            if ("parent".equals(field)) input.setPreModuleId("M".repeat(33));
+            if ("page".equals(field)) input.setPageCode("M".repeat(33));
+            Assertions.assertThrows(ObjectException.class, () -> manager.createModule(input, new UserInfo()));
+        }
+        Mockito.when(moduleDao.getModuleById("common")).thenReturn(module("common", "C"));
+        Assertions.assertThrows(ObjectException.class,
+            () -> manager.createModule(module(" common ", "O"), new UserInfo()));
+        Mockito.verify(moduleDao, Mockito.never()).saveModuleInfo(Mockito.any());
+    }
+
 }

@@ -4,12 +4,12 @@ import { createEditor } from './create-editor';
 import { i18n } from '@shenbi/i18n/core';
 import { getEditorCoreDisplayMessage } from './i18n';
 import {
-  FILE_TYPE_EXTENSIONS,
+  DOC_TYPE_EXTENSIONS,
   type FileContent,
   type FileMetadata,
   type FileStorageAdapter,
 } from './adapters/file-storage';
-import type { RecycleFileType, VirtualFileSystemAdapter } from './adapters/virtual-fs';
+import type { RecycleDocType, VirtualFileSystemAdapter } from './adapters/virtual-fs';
 import { TabManager } from './tab-manager';
 
 function createSchema(name: string): PageSchema {
@@ -101,8 +101,8 @@ function createMemoryStorage(initial: PageSchema = createSchema('loaded')): File
 function createMemoryVFS(
   initialSchema: FileContent = createSchema('loaded'),
 ): VirtualFileSystemAdapter {
-  const initialFileType =
-    typeof initialSchema === 'string' ? 'md' : 'body' in initialSchema ? 'page' : 'api';
+  const initialDocType =
+    typeof initialSchema === 'string' ? 'requirement' : 'body' in initialSchema ? 'page' : 'api';
   const nodes = new Map([
     [
       'demo',
@@ -113,9 +113,9 @@ function createMemoryVFS(
             ? 'demo'
             : ((initialSchema as { name?: string }).name ?? 'demo'),
         type: 'file' as const,
-        fileType: initialFileType,
+        docType: initialDocType,
         parentId: null,
-        path: `/demo${FILE_TYPE_EXTENSIONS[initialFileType]}`,
+        path: `/demo${DOC_TYPE_EXTENSIONS[initialDocType]}`,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       },
@@ -130,7 +130,7 @@ function createMemoryVFS(
     async listTree() {
       return [...nodes.values()];
     },
-    async createFile(_projectId, parentId, name, fileType, content, options) {
+    async createFile(_projectId, parentId, name, docType, content, options) {
       const id = options?.id ?? `file-${name}`;
       if (nodes.has(id)) {
         throw new Error(`File id already exists: ${id}`);
@@ -139,10 +139,10 @@ function createMemoryVFS(
         id,
         name,
         type: 'file' as const,
-        fileType,
+        docType,
         ...(options?.docType ? { docType: options.docType } : {}),
         parentId,
-        path: `/${name}${FILE_TYPE_EXTENSIONS[fileType]}`,
+        path: `/${name}${DOC_TYPE_EXTENSIONS[docType]}`,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };
@@ -249,23 +249,32 @@ describe('createEditor', () => {
     return { promise, resolve, reject };
   }
 
-  it.each(['page', 'mobile', 'api', 'flow', 'react-page', 'db', 'md', 'document'] as const)(
+  it.each([
+    'page',
+    'mobile',
+    'api',
+    'flow',
+    'react-page',
+    'tableDesign',
+    'requirement',
+    'plan',
+  ] as const)(
     'activates %s before reading content without creating a saveable placeholder',
-    async (fileType) => {
+    async (docType) => {
       const vfs = createMemoryVFS();
       const content =
-        fileType === 'md'
+        docType === 'requirement' || docType === 'plan'
           ? '# document'
-          : fileType === 'react-page'
+          : docType === 'react-page'
             ? 'export default () => null;'
             : createSchema('new content');
-      const node = await vfs.createFile('p', null, 'target', fileType, content);
+      const node = await vfs.createFile('p', null, 'target', docType, content);
       const read = deferred<FileContent>();
       const readFile = vi.spyOn(vfs, 'readFile').mockReturnValue(read.promise);
       const write = vi.spyOn(vfs, 'writeFile');
       const tabs = new TabManager();
       const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
-      const args = { fileId: node.id, fileName: node.name, filePath: node.path, fileType };
+      const args = { fileId: node.id, fileName: node.name, filePath: node.path, docType };
       const opening = editor.commands.execute('tab.open', args);
       expect(tabs.getActiveTab()).toMatchObject({ fileId: node.id, loadState: 'loading' });
       expect(editor.sessions.getSession(node.id)).toBeUndefined();
@@ -298,7 +307,7 @@ describe('createEditor', () => {
         fileId: node.id,
         fileName: node.name,
         filePath: node.path,
-        fileType: 'page',
+        docType: 'page',
         preview: false,
       });
     const openingA = open(a);
@@ -324,7 +333,7 @@ describe('createEditor', () => {
         fileId: 'demo',
         fileName: 'demo',
         filePath: '/demo.page.json',
-        fileType: 'page',
+        docType: 'page',
       });
       await vi.waitFor(() => expect(vfs.readFile).toHaveBeenCalled());
       if (action === 'destroy') editor.destroy();
@@ -334,7 +343,7 @@ describe('createEditor', () => {
           fileId: 'stream',
           fileName: 'stream',
           filePath: '/stream.md',
-          fileType: 'md',
+          docType: 'requirement',
           content: '# stream',
         });
       }
@@ -417,7 +426,7 @@ describe('createEditor', () => {
       fileId: 'demo',
       fileName: 'demo',
       filePath: '/demo.page.json',
-      fileType: 'page',
+      docType: 'page',
       content: createSchema('streamed'),
     });
     expect(tabs.getActiveTab()).toMatchObject({ loadState: 'ready' });
@@ -429,7 +438,7 @@ describe('createEditor', () => {
 
   it('resolving a tree node completes an already loading resource and preserves its newer content', async () => {
     const vfs = createMemoryVFS();
-    const target = await vfs.createFile('p', null, 'resource', 'db', { tables: [] });
+    const target = await vfs.createFile('p', null, 'resource', 'tableDesign', { tables: [] });
     const pending = deferred<FileContent>();
     vi.spyOn(vfs, 'readFile').mockReturnValue(pending.promise);
     const tabs = new TabManager();
@@ -440,7 +449,7 @@ describe('createEditor', () => {
       fileId: 'tree',
       fileName: '设计',
       filePath: '/design.db.json',
-      fileType: 'db',
+      docType: 'tableDesign',
       resolveFile: async () => ({ fileId: target.id, content: { tables: [{ name: 'orders' }] } }),
     });
     expect(tabs.getActiveTab()).toMatchObject({ fileId: target.id, loadState: 'ready' });
@@ -495,7 +504,7 @@ describe('createEditor', () => {
 
   it('resolves a resource-bound tree node without reactivating it after another selection', async () => {
     const vfs = createMemoryVFS();
-    const target = await vfs.createFile('p', null, 'resource', 'db', { tables: [] });
+    const target = await vfs.createFile('p', null, 'resource', 'tableDesign', { tables: [] });
     const resolved = deferred<{ fileId: string; content: FileContent }>();
     const resolveFile = vi.fn(() => resolved.promise);
     const tabs = new TabManager();
@@ -504,7 +513,7 @@ describe('createEditor', () => {
       fileId: 'tree-node',
       fileName: '设计文档',
       filePath: '/design.db.json',
-      fileType: 'db',
+      docType: 'tableDesign',
       resolveFile,
       preview: false,
     });
@@ -560,6 +569,104 @@ describe('createEditor', () => {
     });
     expect(await vfs.readFile('project-1', 'demo')).toMatchObject({ name: 'saved-version' });
   });
+  it.each(['unchanged', 'echo', 'newer-edit', 'newer-edit-and-external-write'])(
+    'acknowledges the actual VFS saved body while preserving %s renderer updates',
+    async (update) => {
+      const vfs = createVersionedMemoryVFS(createGatewaySchema('base'));
+      const tabManager = new TabManager();
+      const editor = createEditor({ tabManager, vfs, projectId: 'p' });
+      await editor.commands.execute('tab.open', { fileId: 'demo', preview: false });
+      const submitted = createGatewaySchema('edited');
+      const clearHistory = vi.spyOn(tabManager, 'clearHistorySnapshot');
+      const persisted = { ...submitted, meta: { taskType: 'G', routeUrl: '/records' } };
+      await editor.commands.execute('tab.syncState', {
+        fileId: 'demo',
+        schema: submitted,
+        isDirty: true,
+      });
+      const entered = deferred<void>();
+      const resume = deferred<void>();
+      const write = vfs.writeFileAtomic!.bind(vfs);
+      const conflict = vi.fn();
+      editor.eventBus.on('file:externalConflict', conflict);
+      let notification: Promise<unknown> | undefined;
+      const external = { ...persisted, name: 'external-change' };
+      vi.spyOn(vfs, 'writeFileAtomic').mockImplementation(
+        async (project, file, _content, options) => {
+          entered.resolve();
+          await resume.promise;
+          const written = await write(project, file, persisted, options);
+          if (update === 'newer-edit-and-external-write')
+            await vfs.writeFile(project, file, external);
+          notification = editor.commands.execute('tab.reloadFromVfs', {
+            fileId: file,
+            source: 'external',
+          });
+          // Workspace notifications need not wait for the remaining outbox work.
+          for (let turn = 0; turn < 3; turn += 1) await Promise.resolve();
+          return written;
+        },
+      );
+      const saving = editor.commands.execute('tab.saveFile', { fileId: 'demo', source: 'manual' });
+      await entered.promise;
+      const newer = { ...submitted, name: 'newer-edit' };
+      if (update !== 'unchanged')
+        await editor.commands.execute('tab.syncState', {
+          fileId: 'demo',
+          schema: update === 'echo' ? structuredClone(submitted) : newer,
+          isDirty: true,
+        });
+      resume.resolve();
+      await saving;
+      const savedRevision = editor.sessions.getSession('demo')!.revision;
+      await notification;
+      const session = editor.sessions.getSession('demo')!;
+      expect(session.revision).toBe(savedRevision);
+      expect(clearHistory).not.toHaveBeenCalled();
+      const hasNewEdit = update.startsWith('newer-edit');
+      expect(session.persistedContent).toEqual(persisted);
+      expect(session.workingContent).toEqual(hasNewEdit ? newer : persisted);
+      expect(session.dirty).toBe(hasNewEdit);
+      expect(tabManager.getTab('demo')?.isDirty).toBe(hasNewEdit);
+      expect(await vfs.readFile('p', 'demo')).toEqual(
+        update === 'newer-edit-and-external-write' ? external : persisted,
+      );
+      expect(conflict).toHaveBeenCalledTimes(update === 'newer-edit-and-external-write' ? 1 : 0);
+    },
+  );
+  it.each(['page', 'mobile'] as const)(
+    'keeps the %s editor and session aligned with the actual saved body',
+    async (docType) => {
+      const vfs = createVersionedMemoryVFS(createSchema('base'));
+      const node = await vfs.createFile('p', null, 'target', docType, createSchema('base'));
+      const editor = createEditor({ tabManager: new TabManager(), vfs, projectId: 'p' });
+      await editor.commands.execute('tab.open', { fileId: node.id });
+      const submitted = createSchema('edited');
+      await editor.commands.execute('schema.replace', { schema: submitted });
+      const persisted = { ...submitted, version: 'server-assigned' };
+      const write = vfs.writeFileAtomic!.bind(vfs);
+      vi.spyOn(vfs, 'writeFileAtomic').mockImplementationOnce((project, file, _content, options) =>
+        write(project, file, persisted, options),
+      );
+
+      await editor.commands.execute('tab.save');
+      expect(editor.state.getSchema()).toEqual(persisted);
+      expect(editor.sessions.getSession(node.id)).toMatchObject({
+        persistedContent: persisted,
+        workingContent: persisted,
+        dirty: false,
+      });
+
+      // Another ordinary edit must start from the accepted body, not resurrect
+      // the pre-save schema and erase fields supplied by the saved response.
+      await editor.commands.execute('schema.replace', {
+        schema: { ...editor.state.getSchema(), name: 'edited again' },
+      });
+      await editor.commands.execute('tab.save');
+      expect(await vfs.readFile('p', node.id)).toEqual({ ...persisted, name: 'edited again' });
+      editor.destroy();
+    },
+  );
   it('stays clean when a same-body renderer schema echo lands inside the save window', async () => {
     const vfs = createVersionedMemoryVFS(createGatewaySchema('base'));
     const tabManager = new TabManager();
@@ -639,6 +746,138 @@ describe('createEditor', () => {
     expect(tabManager.getTab('demo')?.isDirty).toBe(false);
   });
   it.each([createSchema, createGatewaySchema])(
+    'adopts a newer body when local content has not changed, including a stale dirty flag (%#)',
+    async (schema) => {
+      for (const dirty of [false, true]) {
+        const vfs = createVersionedMemoryVFS(schema('base'));
+        const tabs = new TabManager();
+        const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+        await editor.commands.execute('tab.open', { fileId: 'demo' });
+        if (dirty)
+          await editor.commands.execute('tab.syncState', {
+            fileId: 'demo',
+            schema: schema('base'),
+            isDirty: true,
+          });
+        await vfs.writeFile('p', 'demo', schema('newer'));
+        const write = vi.spyOn(vfs, 'writeFileAtomic');
+        const conflict = vi.fn();
+        editor.eventBus.on('file:saveConflict', conflict);
+        editor.eventBus.on('file:externalConflict', conflict);
+        await editor.commands.execute('tab.saveFile', { fileId: 'demo' });
+        expect(write).not.toHaveBeenCalled();
+        expect(conflict).not.toHaveBeenCalled();
+        expect(editor.sessions.getSession('demo')).toMatchObject({
+          workingContent: schema('newer'),
+          persistedContent: schema('newer'),
+          dirty: false,
+        });
+        expect(tabs.getTab('demo')?.isDirty).toBe(false);
+        if (schema === createSchema) expect(editor.state.getSchema()).toEqual(schema('newer'));
+        editor.destroy();
+      }
+    },
+  );
+
+  it.each([createSchema, createGatewaySchema])(
+    'preserves the original baseline when editing starts while a clean save reads a newer body (%#)',
+    async (schema) => {
+      const vfs = createVersionedMemoryVFS(schema('base'));
+      const editor = createEditor({ vfs, tabManager: new TabManager(), projectId: 'p' });
+      await editor.commands.execute('tab.open', { fileId: 'demo' });
+      await vfs.writeFile('p', 'demo', schema('external-edit'));
+      const entered = deferred<void>();
+      const resume = deferred<void>();
+      const read = vfs.readFileVersioned!.bind(vfs);
+      vi.spyOn(vfs, 'readFileVersioned').mockImplementationOnce(async (...args) => {
+        entered.resolve();
+        await resume.promise;
+        return read(...args);
+      });
+      const write = vi.spyOn(vfs, 'writeFileAtomic');
+      const conflict = vi.fn();
+      const external = vi.fn();
+      editor.eventBus.on('file:saveConflict', conflict);
+      editor.eventBus.on('file:externalConflict', external);
+      const saving = editor.commands.execute('tab.saveFile', { fileId: 'demo' });
+      const rejected = expect(saving).rejects.toMatchObject({ code: 'WORKSPACE_SESSION_STALE' });
+      await entered.promise;
+      await editor.commands.execute('tab.syncState', {
+        fileId: 'demo',
+        schema: schema('new-local-edit'),
+        isDirty: true,
+      });
+      resume.resolve();
+      await rejected;
+      expect(write).not.toHaveBeenCalled();
+      expect(editor.sessions.getSession('demo')).toMatchObject({
+        persistedContent: schema('base'),
+        workingContent: schema('new-local-edit'),
+        dirty: true,
+      });
+      expect(conflict).toHaveBeenCalledTimes(1);
+      expect(external).not.toHaveBeenCalled();
+      expect(await vfs.readFile('p', 'demo')).toEqual(schema('external-edit'));
+      editor.destroy();
+    },
+  );
+
+  it('retries a revision-only CAS race with the current revision without reporting a body conflict', async () => {
+    const vfs = createVersionedMemoryVFS(createSchema('base'));
+    const editor = createEditor({ vfs, tabManager: new TabManager(), projectId: 'p' });
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('schema.replace', { schema: createSchema('my-edit') });
+    await vfs.writeFile('p', 'demo', createSchema('base'));
+    const atomic = vfs.writeFileAtomic!.bind(vfs);
+    const write = vi.spyOn(vfs, 'writeFileAtomic').mockImplementationOnce(async (...args) => {
+      await vfs.writeFile('p', 'demo', createSchema('base'));
+      return atomic(...args);
+    });
+    const conflict = vi.fn();
+    editor.eventBus.on('file:saveConflict', conflict);
+    await editor.commands.execute('tab.saveFile', { fileId: 'demo' });
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(write.mock.calls[0]?.[3]?.expectedLocalRevision).toBe(2);
+    expect(write.mock.calls[1]?.[3]?.expectedLocalRevision).toBe(3);
+    expect(conflict).not.toHaveBeenCalled();
+    expect(await vfs.readFile('p', 'demo')).toEqual(createSchema('my-edit'));
+  });
+
+  it('acknowledges converged contents without overwriting the current VFS body', async () => {
+    const vfs = createVersionedMemoryVFS(createSchema('base'));
+    const editor = createEditor({ vfs, tabManager: new TabManager(), projectId: 'p' });
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('schema.replace', { schema: createSchema('same-edit') });
+    await vfs.writeFile('p', 'demo', createSchema('same-edit'));
+    const write = vi.spyOn(vfs, 'writeFileAtomic');
+    await editor.commands.execute('tab.saveFile', { fileId: 'demo' });
+    expect(write).not.toHaveBeenCalled();
+    expect(editor.sessions.getSession('demo')?.dirty).toBe(false);
+  });
+
+  it('adopts an identified normalization for a clean page without reverting its normalized body', async () => {
+    const submitted = createSchema('base');
+    const vfs = createVersionedMemoryVFS(submitted);
+    const editor = createEditor({ vfs, tabManager: new TabManager(), projectId: 'p' });
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    const normalized = { ...submitted, version: 'server-assigned' };
+    await vfs.writeFile('p', 'demo', normalized);
+    const read = vfs.readFileVersioned!.bind(vfs);
+    vi.spyOn(vfs, 'readFileVersioned').mockImplementation(async (...args) => ({
+      ...(await read(...args)),
+      acknowledgedNormalization: { submittedContent: submitted },
+    }));
+    await editor.commands.execute('tab.saveFile', { fileId: 'demo' });
+    expect(await vfs.readFile('p', 'demo')).toEqual(normalized);
+    expect(editor.state.getSchema()).toEqual(normalized);
+    expect(editor.sessions.getSession('demo')).toMatchObject({
+      workingContent: normalized,
+      persistedContent: normalized,
+      dirty: false,
+    });
+  });
+
+  it.each([createSchema, createGatewaySchema])(
     'rejects a stale session save even when the other-tab broadcast was missed (%#)',
     async (schema) => {
       const vfs = createVersionedMemoryVFS(schema('base'));
@@ -652,7 +891,9 @@ describe('createEditor', () => {
       });
       await vfs.writeFile('p', 'demo', schema('recovered-in-other-tab'));
       const conflict = vi.fn();
-      editor.eventBus.on('file:externalConflict', conflict);
+      editor.eventBus.on('file:saveConflict', conflict);
+      const external = vi.fn();
+      editor.eventBus.on('file:externalConflict', external);
       const atomic = vi.spyOn(vfs, 'writeFileAtomic');
       const history = editor.history.getSize();
 
@@ -666,6 +907,7 @@ describe('createEditor', () => {
       expect(tabs.getTab('demo')?.isDirty).toBe(true);
       expect(editor.history.getSize()).toBe(history);
       expect(conflict).toHaveBeenCalledWith(expect.objectContaining({ fileId: 'demo' }));
+      expect(external).not.toHaveBeenCalled();
     },
   );
 
@@ -682,7 +924,7 @@ describe('createEditor', () => {
     });
     await vfs.writeFile('locale-conflict', 'demo', createGatewaySchema('external-change'));
     const event = vi.fn();
-    editor.eventBus.on('file:externalConflict', event);
+    editor.eventBus.on('file:saveConflict', event);
     const atomic = vi.spyOn(vfs, 'writeFileAtomic');
     const read = vi.spyOn(vfs, 'readFileVersioned');
     const history = editor.history.getSize();
@@ -696,9 +938,15 @@ describe('createEditor', () => {
     const session = editor.sessions.getSession('demo');
     const reads = read.mock.calls.length;
     expect(getEditorCoreDisplayMessage(failure)).toContain('未保存');
+    expect(getEditorCoreDisplayMessage(failure)).toContain('/demo');
+    expect(getEditorCoreDisplayMessage(failure)).toContain('本地编辑与最新已保存内容不同');
+    expect(getEditorCoreDisplayMessage(failure)).toContain('选择本地或服务器内容');
+    expect(getEditorCoreDisplayMessage(failure)).not.toContain('已被其他标签页');
 
     await i18n.changeLanguage('en-US');
     expect(getEditorCoreDisplayMessage(failure)).toContain('Your unsaved changes are retained');
+    expect(getEditorCoreDisplayMessage(failure)).toContain('local edits differ');
+    expect(getEditorCoreDisplayMessage(failure)).toContain('choose the local or server content');
     expect(getEditorCoreDisplayMessage(payload)).toBe(getEditorCoreDisplayMessage(failure));
     expect((failure as Error).message).toBe(canonicalMessage);
     expect(payload.message).toBe(canonicalMessage);
@@ -883,12 +1131,43 @@ describe('createEditor', () => {
     expect(tabManager.getTab('demo')).toBeTruthy();
   });
 
-  it('schema.replace validates input', async () => {
+  it('schema.replace checks the command envelope and JSON object carrier', async () => {
     const editor = createEditor();
     await expect(editor.commands.execute('schema.replace', {})).rejects.toThrow('expects args');
-    await expect(
-      editor.commands.execute('schema.replace', { schema: { id: 1, body: [] } }),
-    ).rejects.toThrow('schema.id must be a string');
+    await expect(editor.commands.execute('schema.replace', { schema: [] })).rejects.toThrow(
+      'schema must be an object',
+    );
+  });
+
+  it.each([{ id: 1, name: false }, { body: null }, { body: [{}] }])(
+    'schema.replace and restore preserve incomplete page content: %j',
+    async (schema) => {
+      const editor = createEditor();
+      await editor.commands.execute('schema.replace', { schema });
+      expect(editor.state.getSchema()).toEqual(schema);
+      await editor.commands.execute('schema.restore', { schema });
+      expect(editor.state.getSchema()).toEqual(schema);
+    },
+  );
+
+  it('opens, edits and saves a page with definition issues without discarding its content', async () => {
+    const initial = { id: 'incomplete', name: 'Incomplete', body: [{}] };
+    const vfs = createMemoryVFS(initial as PageSchema);
+    const tabManager = new TabManager();
+    const editor = createEditor({ vfs, projectId: 'project-1', tabManager });
+    const write = vi.spyOn(vfs, 'writeFile');
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    expect(tabManager.getTab('demo')?.loadState).toBe('ready');
+    expect(editor.state.getSchema()).toEqual(initial);
+    const changed = { ...initial, body: null };
+    await editor.commands.execute('tab.syncState', {
+      fileId: 'demo',
+      schema: changed,
+      isDirty: true,
+    });
+    await editor.commands.execute('tab.save', { fileId: 'demo' });
+    expect(write).toHaveBeenCalledWith('project-1', 'demo', changed);
+    expect(await vfs.readFile('project-1', 'demo')).toEqual(changed);
   });
 
   it('schema.replace 会统一补齐缺失的组件节点 id', async () => {
@@ -1102,7 +1381,7 @@ describe('createEditor', () => {
       name: id,
       path: `/${id}`,
       type: 'file',
-      fileType: 'page',
+      docType: 'page',
       parentId: null,
       createdAt: 0,
       updatedAt: 0,
@@ -1131,7 +1410,7 @@ describe('createEditor', () => {
         name: id,
         path: `/${id}`,
         type: 'file',
-        fileType: 'page',
+        docType: 'page',
         parentId: null,
         createdAt: 0,
         updatedAt: 0,
@@ -1202,7 +1481,7 @@ describe('createEditor', () => {
     await expect(editor.commands.execute('fs.listRecycleFiles')).resolves.toEqual([]);
     await expect(
       editor.commands.execute('fs.restoreRecycleFiles', {
-        targets: [{ id: 'page-1', fileType: 'page' }],
+        targets: [{ id: 'page-1', docType: 'page' }],
       }),
     ).rejects.toThrow('VFS recycle bin is not supported');
   });
@@ -1213,7 +1492,7 @@ describe('createEditor', () => {
       {
         id: 'page-1',
         name: 'Deleted Page',
-        fileType: 'page' as const,
+        docType: 'page' as const,
       },
     ]);
     const restoreRecycleFiles = vi.fn(async () => undefined);
@@ -1234,19 +1513,19 @@ describe('createEditor', () => {
     const recycleChanged = vi.fn();
     editor.eventBus.on('fs:treeChanged', treeChanged);
     editor.eventBus.on('fs:recycleChanged', recycleChanged);
-    const targets = (['page', 'api', 'flow', 'md', 'db', 'ontology', 'document'] as const).map(
-      (fileType: RecycleFileType) => ({ id: `${fileType}-1`, fileType }),
-    );
+    const targets = (
+      ['page', 'api', 'flow', 'requirement', 'tableDesign', 'ontology', 'plan'] as const
+    ).map((docType: RecycleDocType) => ({ id: `${docType}-1`, docType }));
     const unsavedPage = createSchema('unrelated unsaved page');
     editor.sessions.ensureSession({
       fileId: 'unrelated-page',
-      fileType: 'page',
+      docType: 'page',
       content: unsavedPage,
       dirty: true,
     });
 
     await expect(editor.commands.execute('fs.listRecycleFiles')).resolves.toEqual([
-      { id: 'page-1', name: 'Deleted Page', fileType: 'page' },
+      { id: 'page-1', name: 'Deleted Page', docType: 'page' },
     ]);
     await editor.commands.execute('fs.restoreRecycleFiles', {
       targets,
@@ -1279,11 +1558,11 @@ describe('createEditor', () => {
       await expect(
         editor.commands.execute(commandId, {
           targets: [
-            { id: 'db-1', fileType: 'db' },
-            { id: 'invalid', fileType: 'unknown' },
+            { id: 'db-1', docType: 'tableDesign' },
+            { id: 'invalid', docType: 'unknown' },
           ],
         }),
-      ).rejects.toThrow('expects targets: { id, fileType }[]');
+      ).rejects.toThrow('expects targets: { id, docType }[]');
       expect(restoreRecycleFiles).not.toHaveBeenCalled();
       expect(deleteRecycleFiles).not.toHaveBeenCalled();
     },
@@ -1688,7 +1967,7 @@ describe('createEditor', () => {
       fileId: 'stream:plan',
       filePath: '/workspace/PLAN.md',
       fileName: 'PLAN',
-      fileType: 'md',
+      docType: 'requirement',
       content: '# PLAN\n',
       readOnlyReason: 'AI 正在写入文档',
       generationUpdatedAt: 10,
@@ -1697,7 +1976,7 @@ describe('createEditor', () => {
     expect(tabManager.getActiveTab()).toMatchObject({
       fileId: 'stream:plan',
       filePath: '/workspace/PLAN.md',
-      fileType: 'md',
+      docType: 'requirement',
       fileName: 'PLAN',
       isGenerating: true,
       readOnlyReason: 'AI 正在写入文档',
@@ -1962,7 +2241,7 @@ describe('createEditor', () => {
     const created = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: '订单列表页',
-      fileType: 'page',
+      docType: 'page',
       content: createSchema('订单列表页'),
     })) as { id: string };
 
@@ -1993,7 +2272,7 @@ describe('createEditor', () => {
       id: '3f2a1b0c',
       parentId: null,
       name: '指定ID页面',
-      fileType: 'page',
+      docType: 'page',
       content: createSchema('指定ID页面'),
     })) as { id: string };
 
@@ -2003,7 +2282,7 @@ describe('createEditor', () => {
         id: '3f2a1b0c',
         parentId: null,
         name: '重复ID页面',
-        fileType: 'page',
+        docType: 'page',
         content: createSchema('重复ID页面'),
       }),
     ).rejects.toThrow('File id already exists: 3f2a1b0c');
@@ -2020,11 +2299,11 @@ describe('createEditor', () => {
     const created = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: '考勤菜单',
-      fileType: 'menu',
-    })) as { id: string; fileType: string };
+      docType: 'menu',
+    })) as { id: string; docType: string };
 
     const content = await vfs.readFile('project-1', created.id);
-    expect(created.fileType).toBe('menu');
+    expect(created.docType).toBe('menu');
     expect(content).toMatchObject({
       name: '考勤菜单',
       type: 'permission-menu',
@@ -2044,11 +2323,11 @@ describe('createEditor', () => {
     const created = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: '移动首页',
-      fileType: 'mobile',
-    })) as { id: string; fileType: string };
+      docType: 'mobile',
+    })) as { id: string; docType: string };
 
     const content = await vfs.readFile('project-1', created.id);
-    expect(created.fileType).toBe('mobile');
+    expect(created.docType).toBe('mobile');
     expect(content).toMatchObject({
       name: '移动首页',
       surface: 'mobile',
@@ -2071,11 +2350,11 @@ describe('createEditor', () => {
     const created = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: 'README',
-      fileType: 'md',
-    })) as { id: string; fileType: string };
+      docType: 'requirement',
+    })) as { id: string; docType: string };
 
     const content = await vfs.readFile('project-1', created.id);
-    expect(created.fileType).toBe('md');
+    expect(created.docType).toBe('requirement');
     expect(content).toBe('# README\n');
   });
 
@@ -2092,12 +2371,10 @@ describe('createEditor', () => {
     const created = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: '迭代计划',
-      fileType: 'md',
       docType: 'plan',
-    })) as { id: string; fileType: string; docType?: string };
+    })) as { id: string; docType: string };
 
     const content = await vfs.readFile('project-1', created.id);
-    expect(created.fileType).toBe('md');
     expect(created.docType).toBe('plan');
     expect(content).toEqual(expect.any(String));
     expect(content).toMatch(/^# 迭代计划\n/);
@@ -2113,7 +2390,7 @@ describe('createEditor', () => {
     const tree = await vfs.listTree('project-1');
     expect(tree.find((node) => node.id === created.id)?.docType).toBe('plan');
     await editor.commands.execute('tab.open', { fileId: created.id });
-    expect(tabManager.getTab(created.id)).toMatchObject({ fileType: 'md', docType: 'plan' });
+    expect(tabManager.getTab(created.id)).toMatchObject({ docType: 'plan' });
   });
 
   it('refreshes a Markdown tab display subtype from VFS without saving or changing its content', async () => {
@@ -2136,7 +2413,6 @@ describe('createEditor', () => {
 
     expect(tabManager.getTab('demo')).toMatchObject({
       fileId: 'demo',
-      fileType: 'md',
       docType: 'plan',
       isDirty: false,
     });
@@ -2156,17 +2432,16 @@ describe('createEditor', () => {
     const plain = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: '需求A',
-      fileType: 'md',
+      docType: 'requirement',
     })) as { id: string; docType?: string };
     const requirement = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: '需求B',
-      fileType: 'md',
       docType: 'requirement',
     })) as { id: string; docType?: string };
 
     expect(await vfs.readFile('project-1', plain.id)).toBe('# 需求A\n');
-    expect(plain.docType).toBeUndefined();
+    expect(plain.docType).toBe('requirement');
     expect(await vfs.readFile('project-1', requirement.id)).toBe('# 需求B\n');
     expect(requirement.docType).toBe('requirement');
   });
@@ -2182,11 +2457,11 @@ describe('createEditor', () => {
     const created = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: '订单库',
-      fileType: 'db',
-    })) as { id: string; fileType: string };
+      docType: 'tableDesign',
+    })) as { id: string; docType: string };
 
     const content = await vfs.readFile('project-1', created.id);
-    expect(created.fileType).toBe('db');
+    expect(created.docType).toBe('tableDesign');
     expect(content).toMatchObject({
       type: 'database-er-module-table-design',
       version: 2,
@@ -2217,11 +2492,11 @@ describe('createEditor', () => {
     const created = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: 'React 工作台',
-      fileType: 'react-page',
-    })) as { id: string; fileType: string };
+      docType: 'react-page',
+    })) as { id: string; docType: string };
 
     const content = await vfs.readFile('project-1', created.id);
-    expect(created.fileType).toBe('react-page');
+    expect(created.docType).toBe('react-page');
     expect(content).toContain('export default function Page');
     expect(content).toContain('<Card title="React 工作台">');
   });
@@ -2258,7 +2533,7 @@ describe('createEditor', () => {
     const created = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: 'ReactPage',
-      fileType: 'react-page',
+      docType: 'react-page',
       content: 'export default function Page() { return null; }',
     })) as { id: string };
 
@@ -2640,13 +2915,13 @@ describe('createEditor', () => {
   });
 
   it.each(['getNode', 'readFile'] as const)(
-    'guards forced reload when renderer dirty changes without a revision during %s',
+    'guards forced reload when renderer content changes during %s',
     async (readMethod) => {
       const vfs = createMemoryVFS(createGatewaySchema('base'));
       const tabs = new TabManager();
       const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
       await editor.commands.execute('tab.open', { fileId: 'demo' });
-      const revision = editor.sessions.getSession('demo')!.revision;
+      const compared = structuredClone(editor.sessions.getSession('demo')!.workingContent);
       const entered = deferred<void>();
       const finish = deferred<void>();
       if (readMethod === 'getNode') {
@@ -2666,52 +2941,61 @@ describe('createEditor', () => {
       const reload = editor.commands.execute('tab.reloadFromVfs', {
         fileId: 'demo',
         force: true,
-        expectedSessionRevision: revision,
-        expectedSessionDirty: false,
+        expectedSessionContent: compared,
       });
       await entered.promise;
-      // Renderers can signal editing before delivering their next schema snapshot.
-      await editor.commands.execute('tab.syncState', { fileId: 'demo', isDirty: true });
-      expect(editor.sessions.getSession('demo')!.revision).toBe(revision);
+      await editor.commands.execute('tab.syncState', {
+        fileId: 'demo',
+        schema: createGatewaySchema('new edit'),
+        isDirty: true,
+      });
       finish.resolve();
       await expect(reload).resolves.toEqual({ reloaded: false, reason: 'session-changed' });
-      expect(editor.sessions.getSession('demo')?.workingContent).toMatchObject({ name: 'base' });
+      expect(editor.sessions.getSession('demo')?.workingContent).toMatchObject({
+        name: 'new edit',
+      });
       expect(tabs.getTab('demo')?.isDirty).toBe(true);
       await expect(
         editor.commands.execute('tab.close', {
           fileId: 'demo',
-          expectedSessionRevision: revision,
-          expectedSessionDirty: false,
+          expectedSessionContent: compared,
         }),
       ).resolves.toEqual({ closed: false, reason: 'session-changed' });
       expect(tabs.getTab('demo')).toBeDefined();
     },
   );
 
-  it('allows explicitly compared dirty sessions to reload or close and validates dirty guard types', async () => {
+  it('allows compared content to reload despite revision and dirty mirror echoes', async () => {
     const vfs = createMemoryVFS(createGatewaySchema('base'));
     const tabs = new TabManager();
     const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
     await editor.commands.execute('tab.open', { fileId: 'demo' });
+    const compared = structuredClone(editor.sessions.getSession('demo')!.workingContent);
     await editor.commands.execute('tab.syncState', { fileId: 'demo', isDirty: true });
+    editor.sessions.updateWorkingContent('demo', structuredClone(compared), false);
+    // The tab and active shell can still carry an old dirty signal after the
+    // session has been marked clean. They do not represent different content.
+    expect(tabs.getTab('demo')?.isDirty).toBe(true);
     await vfs.writeFile('p', 'demo', createGatewaySchema('recovered'));
     await expect(
       editor.commands.execute('tab.reloadFromVfs', {
         fileId: 'demo',
         force: true,
-        expectedSessionRevision: editor.sessions.getSession('demo')!.revision,
-        expectedSessionDirty: true,
+        expectedSessionContent: compared,
       }),
     ).resolves.toEqual({ reloaded: true });
     expect(editor.sessions.getSession('demo')?.workingContent).toMatchObject({ name: 'recovered' });
     for (const command of ['tab.reloadFromVfs', 'tab.close']) {
       await expect(
-        editor.commands.execute(command, { fileId: 'demo', expectedSessionDirty: 'false' }),
-      ).rejects.toThrow('expectedSessionDirty must be a boolean');
+        editor.commands.execute(command, { fileId: 'demo', expectedSessionContent: false }),
+      ).rejects.toThrow('expectedSessionContent must be file content');
     }
     await editor.commands.execute('tab.syncState', { fileId: 'demo', isDirty: true });
     await expect(
-      editor.commands.execute('tab.close', { fileId: 'demo', expectedSessionDirty: true }),
+      editor.commands.execute('tab.close', {
+        fileId: 'demo',
+        expectedSessionContent: createGatewaySchema('recovered'),
+      }),
     ).resolves.toEqual({ closed: true });
   });
 
@@ -2725,7 +3009,7 @@ describe('createEditor', () => {
       projectId: 'project-1',
     });
     await editor.commands.execute('tab.open', { fileId: 'demo' });
-    const compared = editor.sessions.getSession('demo')!.revision;
+    const compared = structuredClone(editor.sessions.getSession('demo')!.workingContent);
     await editor.commands.execute('tab.syncState', {
       fileId: 'demo',
       schema: createSchema('new-edit'),
@@ -2735,18 +3019,18 @@ describe('createEditor', () => {
       editor.commands.execute('tab.reloadFromVfs', {
         fileId: 'demo',
         force: true,
-        expectedSessionRevision: compared,
+        expectedSessionContent: compared,
       }),
     ).resolves.toEqual({ reloaded: false, reason: 'session-changed' });
     await expect(
-      editor.commands.execute('tab.close', { fileId: 'demo', expectedSessionRevision: compared }),
+      editor.commands.execute('tab.close', { fileId: 'demo', expectedSessionContent: compared }),
     ).resolves.toEqual({ closed: false, reason: 'session-changed' });
     expect(tabManager.getTab('demo')).toBeDefined();
     expect(editor.state.getSchema()).toMatchObject({ name: 'new-edit' });
     await expect(
       editor.commands.execute('tab.close', {
         fileId: 'demo',
-        expectedSessionRevision: editor.sessions.getSession('demo')!.revision,
+        expectedSessionContent: editor.sessions.getSession('demo')!.workingContent,
       }),
     ).resolves.toEqual({ closed: true });
   });
@@ -2838,14 +3122,14 @@ describe('createEditor', () => {
         {
           fileId: 'b',
           filePath: '/b.page.json',
-          fileType: 'page',
+          docType: 'page',
           fileName: 'B',
           isDirty: false,
         },
         {
           fileId: 'a',
           filePath: '/a.page.json',
-          fileType: 'page',
+          docType: 'page',
           fileName: 'A',
           isDirty: true,
         },

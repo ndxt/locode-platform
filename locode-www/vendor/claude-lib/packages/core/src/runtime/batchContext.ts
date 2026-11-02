@@ -136,7 +136,6 @@ export function batchSummary(
       ? "This send's selected targets only; remaining excludes blocked. Ledger counts include earlier work. Markdown plan completeness is not inferred."
       : 'Registered ledger targets only; remaining excludes blocked. Markdown plan completeness is not inferred.',
     id: batch.id,
-    settled: batch.settled === true,
     objective: brief(batch.objective),
     ...(batch.objective.length > 320 ? { objectiveTruncated: true } : {}),
     scopeCount: batch.scopes.length,

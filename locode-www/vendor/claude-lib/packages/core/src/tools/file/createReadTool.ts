@@ -1,6 +1,7 @@
 import { addLineNumbers } from '../../utils/lineNumbers.js';
 import type { RuntimeTool } from '../types.js';
 import { toolError, toolResult } from '../types.js';
+import { persistenceNotice } from './persistenceNotice.js';
 
 type ReadInput = {
   file_path?: string;
@@ -13,7 +14,7 @@ export function createReadTool(): RuntimeTool {
   return {
     name: 'Read',
     description:
-      'Reads a file from the local workspace. Supports offset and limit for line ranges. Before Edit/Write, read the whole file in one untruncated call; omit offset and limit. Separate partial reads do not combine into a full-file write precondition.',
+      'Reads a file from the local workspace. Supports offset and limit for line ranges. Edit may follow a partial read when the workspace supplies a whole-file hash or version. Before overwriting with Write, read the whole file in one untruncated call; omit offset and limit. Separate partial reads do not combine into a full-file overwrite precondition.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -40,6 +41,7 @@ export function createReadTool(): RuntimeTool {
       context.services.fileState.set(fullPath, {
         content: range.content,
         timestamp: range.mtimeMs,
+        contentHash: range.contentHash,
         version: range.version,
         offset: range.startLine,
         limit: parsed.limit,
@@ -57,13 +59,14 @@ export function createReadTool(): RuntimeTool {
       };
       const content = addLineNumbers(range.content, range.startLine);
       return {
-        ...toolResult(content, {
+        ...toolResult(content + persistenceNotice(range.persistence), {
           filePath: fullPath,
           startLine: range.startLine,
           numLines: range.numLines,
           totalLines: range.totalLines,
           version: range.version,
           truncated: range.truncated === true,
+          ...(range.persistence ? { persistence: range.persistence } : {}),
         }),
         ...(range.contextSource === 'skill_reference'
           ? { contextSource: 'skill_reference' as const }

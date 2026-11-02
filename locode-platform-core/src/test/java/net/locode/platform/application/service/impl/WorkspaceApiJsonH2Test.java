@@ -80,7 +80,7 @@ class WorkspaceApiJsonH2Test {
             OptApiDraft saved = environment.drafts.getObjectById("workspace-api");
             Assertions.assertEquals(example(), JSON.parse(saved.getFakeData()));
             JSONObject readback = environment.workspace.getContents("app", JSONArray.of(
-                    JSONObject.of("remoteId", "workspace-api", "fileType", "api")))
+                    JSONObject.of("remoteId", "workspace-api", "docType", "api")))
                     .getJSONArray("items").getJSONObject(0).getJSONObject("draft");
             Assertions.assertEquals(example(), readback.getJSONObject("schemaProps")
                     .getJSONObject("gatewayEditorDocument").getJSONObject("meta").get("fakeData"));
@@ -114,7 +114,7 @@ class WorkspaceApiJsonH2Test {
             Assertions.assertEquals(executableBefore, saved.getDataOptDescJson().toJSONString());
             Assertions.assertEquals(metadataBefore, saved.getExtProps().toJSONString());
             JSONObject readback = environment.workspace.getContents("app", JSONArray.of(
-                    JSONObject.of("remoteId", "long-description", "fileType", "api")))
+                    JSONObject.of("remoteId", "long-description", "docType", "api")))
                     .getJSONArray("items").getJSONObject(0).getJSONObject("draft");
             assertDescription(readback.toJavaObject(OptApiDraft.class), "a".repeat(255));
             saved.setOptDesc("😀".repeat(129));
@@ -195,7 +195,7 @@ class WorkspaceApiJsonH2Test {
         String id = draft.getString("optApiId");
         WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("upsert", "api", id, "API sample", draft);
         operation.setNodeId(id);
-        operation.setNode(JSONObject.of("id", id, "remoteId", id, "type", "file", "fileType", "api",
+        operation.setNode(JSONObject.of("id", id, "remoteId", id, "type", "file", "docType", "api",
                 "name", "sample.api.json", "apiTaskType", "G", "createdAt", 1, "updatedAt", 1));
         WorkspaceSyncCommitCommand command = new WorkspaceSyncCommitCommand();
         command.setOperationId("client-operation"); command.setTransactionId("client-transaction");

@@ -271,7 +271,7 @@
       "stopAll": "Stop all",
       "roleModels": "Role models (same provider)",
       "inheritModel": "Inherit primary · {{model}}",
-      "empty": "When enabled, subagents can independently search, review, test, and implement bounded changes.",
+      "empty": "When enabled, subagents can take on analysis, implementation, and verification tasks.",
       "active": "Active",
       "running": "Running",
       "waiting": "Waiting",
@@ -285,15 +285,13 @@
       "limitDimension": "Limit: {{dimension}}",
       "attempt": "Attempt {{attempt}}",
       "queueWait": "Queued {{duration}}",
-      "metrics": "{{phase}} · {{turns}} turns/{{requests}} requests/{{modelTime}} · tokens {{input}}/{{cache}} cached/{{output}} out · context pack {{contextPack}} · extra reads {{resources}} ({{unique}} unique) · submits {{submits}} ({{rejected}} rejected) · writes {{writes}} · validate {{validates}} · diff {{diffs}}"
+      "metrics": "{{phase}} · {{turns}} turns/{{requests}} requests/{{modelTime}} · tokens {{input}}/{{cache}} cached/{{output}} out · context pack {{contextPack}} · extra reads {{resources}} ({{unique}} unique) · submits {{submits}} ({{rejected}} rejected) · writes {{writes}} · validate {{validates}} · diff {{diffs}}",
+      "previousRoleModels": "Previous role models: {{choices}}. Conflicting verification choices inherit the main model until selected above."
     },
     "roles": {
-      "explore": "Explore",
-      "review": "Review",
-      "test": "Test",
-      "writer": "Writer",
-      "plan": "Plan",
-      "general-purpose": "General",
+      "analyze": "Analyze",
+      "implement": "Implement",
+      "verify": "Verify",
       "locode-page-writer": "Locode page"
     },
     "phases": {
@@ -337,7 +335,7 @@
     "placeholder": "Message {{agent}}...",
     "modeLabel": "Chat mode",
     "mode": {
-      "assistant": "Assistant",
+      "assistant": "Auto",
       "design": "Plan"
     },
     "removeAttachment": "Remove attachment",

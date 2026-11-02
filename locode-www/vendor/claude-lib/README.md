@@ -10,12 +10,16 @@
 ## 安装与构建
 
 ```powershell
-npm install
-npm run check
-npm run check:browser
-npm test
-npm run build
+pnpm install --no-frozen-lockfile
+pnpm -r build
+pnpm check
+pnpm check:browser
+pnpm test:exports
+pnpm test
 ```
+
+当前部分 `check` 和导出检查会重建共享依赖并清空旧产物。`pnpm check` 已将递归检查设为单包并发，
+构建、导出检查与测试顺序执行，避免在另一进程读取依赖时清空 `dist`。
 
 ## Locode 集成严格检查
 
@@ -25,6 +29,12 @@ npm run build
 包自身的常规 `check` / `check:browser` / `build` 与这个集成检查分别运行和报告。
 修复可选字段时按字段合同处理省略与显式清空；可变账本和 stage 的 `undefined` 槽位必须保留
 已有对象键存在性、结构克隆与指纹语义。原生回读正文缺失仍返回实际结构校验诊断。
+
+## 子代理预算与结果
+
+Max/Mini 的角色目录与协调器使用同一预算解析；目录显示默认值，run/result 的 `budget` 记录实际值、默认值和显式覆盖。许可等待仍按原规则暂停执行计时，不把预算到限当作任务完成。
+
+前台 Agent、后台通知、AgentList/AgentWait 共用有界预览，保留原状态、错误和文件活动；专用 API/Page 委派保留各自交付语义并附同一预览，不重复复制全文。被省略的结构字段可通过 AgentWait 的 `result_field` 从原结果续读，摘要和 JSON 文本统一按 Unicode 码点分页，不重新委派或新建存储。完整合同见 [子代理协议](packages/core/src/protocol/subagents.ts)；文件变化不证明原生保存或业务验收。
 
 ## 入口拆分
 
@@ -108,7 +118,7 @@ Pi 引擎有独立测量链，尚未接入这项来源统计；旧记录没有�
 
 ### 持久化批量任务（共享账本，Claude / Pi 引擎）
 
-批量工件任务先通过 `TodoWrite.batch` 登记完整目标：
+需要持久记录选定目标时，可通过 `TodoWrite.batch` 登记：
 
 ```json
 {
@@ -122,10 +132,11 @@ Pi 引擎有独立测量链，尚未接入这项来源统计；旧记录没有�
 
 按当前委托处理依赖就绪的目标。`updates` 按 `path` 更新，`status: "in_progress"` 表示开始处理；
 核对实际实现后登记 `checks`（JSON Pointer 的 `equals` 或文本 `contains`），保存后用
-`status: "verify"` 请求核对。`updates` 单次最多10项，这是参数容量，不是执行配额或暂停边界。
+`status: "verify"` 显式请求宿主回读。普通 todos 无需登记批次；账本状态不控制工具执行、
+会话启动或当前任务结束，也不能代替业务验收。
 目标集合只追加，不会因为一次更新遗漏目标而缩小。
 后续阶段可以登记不同的稳定 batch ID；`scopes` 保留各阶段范围，旧目标的状态、约束、预期内容和
-回读证据继续保留。保存与恢复都会核对阶段 ID、活跃目标说明及阶段目标并集与完整清单的一致性；
+回读证据继续保留。显式操作账本时，会核对阶段 ID、活跃目标说明及阶段目标并集与完整清单的一致性；
 不再推断或迁移缺少 `scopes` 的旧格式。不一致时明确报错并保留原存储快照，不重置或覆盖进度。
 活跃阶段优先提示，不会缩小总范围。该检查不能代替需求到目标清单的完整性验收。
 需求、目标与完成条件来自当前用户委托和实际材料；普通 Markdown 计划不解析为机器要求或分配表。
@@ -137,11 +148,11 @@ Pi 引擎有独立测量链，尚未接入这项来源统计；旧记录没有�
 `updates.dependencies` 追加已登记的上游路径或原生资源 URI，拒绝循环、自依赖和悬空身份。
 复核按依赖顺序进行，并保存上游内容指纹；版本改变、证据不可用或未决疑点只重新打开相关依赖闭包，
 历史成功保留但不能复用为当前完成。显式核验下游会先回读其祖先，每个身份本轮最多一次；
-增量调度不耗费名额读取等待依赖的目标。上游需要决策时，Max/Pi 都保留完整未完成范围并停止空转。
+等待依赖或需要决策的目标保留原记录，不影响其他工作。
 运行中的 `completionScope` 明确顶层计数只对应本次send已选择目标；可选 `ledger` 单列包含本次的历史账本总计，
 不表示全部历史重新核验，也不推断整份Markdown计划完成。独立账本摘要则明确是已登记目标范围。
 `remaining` 排除blocked，用户报告的未完成项包含blocked；上下文只带相关计数与少量待办/疑点。正文预览有截断标记，约束仅报数量，
-不会把冻结内容或历史成功证据反复注入。`TodoWrite.list` 按 `kind: targets/scopes` 分页，默认 25、最高 100；
+不会把冻结内容或历史成功证据反复注入。`TodoWrite.list` 按 `kind: targets/scopes` 分页，默认 25；
 目标支持 `scopeId`、`status` 筛选，返回完整及匹配分母和 `nextOffset`。分页是当前视图，状态变化后应从
 首页重新核对。用 `inspect` 读取一个目标的完整约束/预期内容/审计；list/inspect 与更新互斥。
 `verify` 同步返回 `requestedVerification`，逐项列出本次请求目标的状态、回读与重试时间，
@@ -165,11 +176,10 @@ CAS 后原子绑定三层 URI。已有同一真实层可合并，冻结 expected
 `concern` 单独记录语义疑点，不妨碍当前描述任务和其他目标；`blocked` 必须写明 `reason`，
 在最终报告中仍计为未完成。不要为解决描述中的疑点而修改业务逻辑。
 
-运行时只有在已请求复核、至少登记一项约束、实际回读与预期内容匹配、结构校验和全部约束
-通过后才标记目标完成。普通 todos 的 `completed` 不算完成证据。模型停止调用工具时，
-当前任务仍有待处理项就提示继续；只对当前相关目标执行必要回读，不自动全量扫描历史账本。
-重复停止且没有进展会返回 `task_stalled`，轮次预算耗尽仍返回 `max_turns`，均保留未完成状态，
-不假报成功。结构校验及已登记约束不能证明 SQL／脚本的全部业务语义。
+显式请求复核后，只有已登记约束、实际回读与预期内容匹配、结构校验和全部约束通过，
+才把该目标的账本状态标记为完成。普通 todos 的 `completed` 不算完成证据。
+模型正常结束不会因账本未完成而被强制续跑或合成 `task_verified` / `needs_decision` 终态。
+已登记约束与结构校验也不能证明 SQL／脚本的全部业务语义。
 
 普通进度更新和技术存储不停止运行。持续完成当前委托的就绪工作，不固定每批目标数，
 不在每个文件或诊断次数后结束当前轮。实际用户停止、许可等待与运行限制仍有效。
@@ -179,14 +189,15 @@ CAS 后原子绑定三层 URI。已有同一真实层可合并，冻结 expected
 该快照是内部持久化，不是模型可调用的暂停命令，不要求用户因保存快照而再次继续。
 仅当该storage最近成功owner仍是同一SID和账本对象、原始结构未变时省去重复快照写入；
 归属切换、失败、重叠写及恢复竞态不能沿用旧快照。
-普通todos不复制完整账本；真实更改仍先落写前意图，保存/显式verify/最终复核后正常落证据，核验触发不减少。
-`Write/Edit` 在写入前持久化预期内容，避免后台丢字段后本地刷新掩盖差异。
-宿主可用 `taskVerification.intentNormalizer` 提供纯、幂等的预期内容投影；保存前冻结和
-已存冻结意图使用同一投影，不读取实际保存内容来替换意图。旧意图的形状纠正保存在
+普通 todos 不复制完整账本；`Write/Edit` 不自动生成账本意图、触发核验或更新完成状态。
+只有显式账本操作才读取、更新和持久保存这份记录；损坏记录的错误局限于该操作，
+普通聊天和其他会话仍可恢复，原存储值不会被自动重置或覆盖。
+宿主可用 `taskVerification.intentNormalizer` 提供纯、幂等的预期内容投影；显式核验时，
+已存意图使用该投影，不读取实际保存内容来替换意图。旧意图的形状纠正保存在
 `intentNormalizations`，含原值、规范化值、规则身份和时点；仍须正常回读与全部约束通过。
 Locode 本体意图包装为 `definition`，只剔除后台管理的版本和审批字段，保留全部业务字段。
 若压缩后需要恢复遗漏字段，可用 `TodoWrite.inspect` 读取单个目标的预期快照，避免重新载入整个目录。
-用同一 `sessionId` 和 `resume: true` 重建会话，下一次发送只核当前任务相关记录与依赖，再继续工作；
+用同一 `sessionId` 和 `resume: true` 重建会话后，按当前请求继续工作；账本仅在显式请求时读取或核验。
 保存结果不明时不会自动重放写入。浏览器关闭或 HMR 之后不在后台自行发起新的模型请求。
 HTTP 402、取消等中断保留存储快照；暂时性模型请求失败沿用现有模型适配器的重试策略。
 
@@ -211,12 +222,12 @@ flush 完成，宿主随后才能关闭存储。该清理只处理当前活动�
 
 宿主通过 `RuntimeTool.taskVerification` 提供只读的 `supports/prepare/read` 适配。
 `read` 返回本地预期内容、真实已保存内容、结构校验结果及诊断；模型不能自行提交这些证据。
-`taskEffect: "prepare"` 冻结提交前内容，`"save"` 触发回读。
+`TodoWrite` 的 `status: "verify"` 请求使用这些适配器回读；普通工具写入没有自动账本副作用。
 Locode 已接入 API、PageSchema、移动页面和流程 JSON 工件，使用后台草稿回读与现有校验服务；
 仅在明确需要核验整篇 Markdown 保存结果、并将该文档登记为目标时，比较完整本地文本与独立后台 `source`，约束使用空 JSON Pointer。
 普通计划读取、局部编辑或进度维护不自动成为整篇账本验收任务；全文匹配也不代表业务语义验收。
 不支持的类型显式记录为验证能力缺失的 blocked/unknown，仍计为未完成；宿主增加验证器后可重新复核，
-不会自动解除用户登记的业务或权限阻塞。其他引擎需另行接入此执行机制。已登记目标完成也不能替代
+不会自动解除用户登记的业务或权限阻塞。Max/Mini 共用显式核验合同。已登记目标完成也不能替代
 当前用户委托范围核对；仅在本次明确委托包含后续阶段时继续，历史计划不自动扩大新请求。
 
 ### 重复工具调用退避（Claude / Pi）
@@ -412,7 +423,7 @@ for await (const event of session.send('/plan 先阅读代码并制定修改计�
 }
 ```
 
-`/plan` 使用的计划文件也会走同一个 `WorkspaceAdapter.writeTextAtomic`，默认路径为 `.agent-runtime/plans/<sessionId>.md`。测试夹具 [test/browserHarness.ts](D:/Code/agents/claude-lib/test/browserHarness.ts) 提供了一个完整的内存 workspace 示例，可作为浏览器宿主实现的参考。
+`/plan` 使用的计划文件也会走同一个 `WorkspaceAdapter.writeTextAtomic`，默认路径为 `.agent-runtime/plans/<sessionId>.md`。测试夹具 [test/browserHarness.ts](test/browserHarness.ts) 提供了一个完整的内存 workspace 示例，可作为浏览器宿主实现的参考。
 
 ## 最小聊天集成
 
@@ -512,7 +523,7 @@ AGENT_MAX_TURNS=80
 然后运行：
 
 ```powershell
-pnpm run example:basic -- --cwd C:\path\to\workspace
+pnpm run example:basic --cwd C:\path\to\workspace
 ```
 
 CLI 启动后，在聊天窗口输入创建项目的提示词。例如：
@@ -528,9 +539,9 @@ CLI 启动后，在聊天窗口输入创建项目的提示词。例如：
 也可以通过命令行切换供应商或模型：
 
 ```powershell
-pnpm run example:basic -- --provider qwen --model qwen3.6-plus
-pnpm run example:basic -- --model qwen3.5-plus
-pnpm run example:basic -- --max-turns 120
+pnpm run example:basic --provider qwen --model qwen3.6-plus
+pnpm run example:basic --model qwen3.5-plus
+pnpm run example:basic --max-turns 120
 ```
 
 选择结果会保存到 `.agent-runtime.local.json`，该文件已被 git 忽略。后续运行会复用该供应商和模型，除非再次传入其他 `--provider` 或 `--model`。如果只想临时运行一次，可使用 `--no-save-selection`。
@@ -540,10 +551,10 @@ pnpm run example:basic -- --max-turns 120
 示例默认将可恢复会话存储在 `./.agent-runtime/sessions` 下。再次运行 `pnpm run example:basic` 时，会恢复所选工作区的最新会话。如需显式控制，可使用以下参数：
 
 ```powershell
-pnpm run example:basic -- --list-sessions
-pnpm run example:basic -- --new-session
-pnpm run example:basic -- --resume session_...
-pnpm run example:basic -- --session-store C:\path\to\sessions
+pnpm run example:basic --list-sessions
+pnpm run example:basic --new-session
+pnpm run example:basic --resume session_...
+pnpm run example:basic --session-store C:\path\to\sessions
 ```
 
 旧版 `OPENAI_*` 变量仍可作为回退配置：
@@ -596,7 +607,7 @@ Read 仅支持实际已声明只读、无 Skill availability provider、具明�
 不据此声称覆盖整个历史会话的所有三次无变化情形。判定快照仅在本次发送内存中存在，
 不写入 transcript、trace 或持久 metadata，也不替代宿主对连续无进展的观察与停止。
 
-执行 `Edit` 和 `Write` 时，CLI 会打印结构化补丁预览并请求确认。输入 `a` / `all` / `always` 可允许当前变更以及本进程后续的所有权限请求。也可以使用 `pnpm run example:basic -- --allow-all` 启动示例，或设置 `AGENT_ALLOW_ALL=1`。这对应宿主集成的预期流程：先渲染 `permission_request.preview`，再调用 `session.resolvePermission(...)`。
+执行 `Edit` 和 `Write` 时，CLI 会打印结构化补丁预览并请求确认。输入 `a` / `all` / `always` 可允许当前变更以及本进程后续的所有权限请求。也可以使用 `pnpm run example:basic --allow-all` 启动示例，或设置 `AGENT_ALLOW_ALL=1`。这对应宿主集成的预期流程：先渲染 `permission_request.preview`，再调用 `session.resolvePermission(...)`。
 
 如果助手表示将检查文件，但没有出现 `[tool]` 行，说明供应商没有返回 OpenAI `tool_calls`。请在 `.env.local` 中设置 `MODEL_DEBUG=1` 并重新运行示例；调试输出会为每个流式片段打印 `toolCallCount` 和 `finishReason`。真正的 Agent 循环需要支持 Chat Completions 函数调用的模型/供应商组合。
 
@@ -616,9 +627,9 @@ Read 仅支持实际已声明只读、无 Skill availability provider、具明�
 
 ```powershell
 pnpm run logs
-pnpm run logs -- --text
-pnpm run logs -- --raw --type model_input,model_output
-pnpm run logs -- --file C:\path\to\basic-chat.jsonl
+pnpm run logs --text
+pnpm run logs --raw --type model_input,model_output
+pnpm run logs --file C:\path\to\basic-chat.jsonl
 ```
 
 每个用户回合都会在 `turn_end` / `turn_error` 中记录 `durationMs`。CLI 会在最终的 `[log:complete]` 或 `[log:error]` 行打印该值，`pnpm run logs` 会将其显示为 `elapsed=...`。
@@ -761,7 +772,7 @@ const session = await runtime.createSession({
 
 - 输入为 `file_path`、`old_string`、`new_string`，以及可选的 `replace_all`。
 - 它执行精确字符串替换，不是 unified diff 协议。
-- 文件必须先被显式完整读取；部分读取仍被跟踪，但不足以授权编辑。
+- 精确 Edit 可在附带整文件内容指纹或强版本的局部 Read 后执行；写前先核对完整快照，再检查替换片段的唯一性。没有整文件快照的局部读取须补读全文，全文件 Write 仍要求显式完整读取。
 - 以已读取的正文检查是否过期；正文相同、仅版本号或修改时间变化可以继续，正文真实变化仍拒绝。
 - 缺失的 `old_string` 会被拒绝；多处匹配须明确提供 `replace_all: true`。
 - 它会发出结构化补丁预览，供 UI 展示。

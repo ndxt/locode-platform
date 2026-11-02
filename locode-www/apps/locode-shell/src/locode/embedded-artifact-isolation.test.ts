@@ -57,7 +57,7 @@ async function fixture() {
     {
       id: 'requirement-node',
       type: 'file',
-      fileType: 'md',
+
       docType: 'requirement',
       remoteId: 'new-requirement',
       name: 'New',
@@ -70,7 +70,7 @@ async function fixture() {
     {
       id: 'api-node',
       type: 'file',
-      fileType: 'api',
+      docType: 'api',
       remoteId: 'old-api',
       name: 'Old',
       parentId: null,
@@ -132,7 +132,7 @@ async function fixture() {
         items: [
           {
             remoteId: 'new-requirement',
-            fileType: 'md',
+            docType: 'requirement',
             nodeId: 'requirement-node',
             status: 'ok',
             nodeRevision: '2',
@@ -184,12 +184,14 @@ async function fixture() {
     'requirement-node',
     source,
     (await base.getFileSyncState(projectId, 'requirement-node'))!,
+    '7',
   );
   await base.writeRemoteFileAtomic(
     projectId,
     'api-node',
     oldApi,
     (await base.getFileSyncState(projectId, 'api-node'))!,
+    '7',
   );
   await base.writeFileAtomic(projectId, 'api-node', oldApi);
   const workspace = createLocodeWorkspaceAdapter({ projectId, vfs });
@@ -224,6 +226,8 @@ async function fixture() {
         abortSignal: new AbortController().signal,
         appState: { get: () => ({}) },
         permissionChannel: {
+          // The permission protocol returns its decision as the generator's completion value.
+          // eslint-disable-next-line require-yield
           async *request() {
             return { behavior: 'allow' };
           },
@@ -293,7 +297,7 @@ describe('embedded artifact target isolation through the native VFS and runtime 
         paths: ['/workspace/Old.api.json'],
       });
       expect(validated.isError).not.toBe(true);
-      expect(JSON.stringify(validated)).toContain('end-node-count-invalid');
+      expect(JSON.stringify(validated)).toContain('gateway.endRequired');
       const staged = await f.run('mcp__locode_artifact__stage', {
         paths: ['/workspace/Old.api.json'],
       });

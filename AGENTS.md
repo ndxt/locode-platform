@@ -4,6 +4,10 @@ Guidance for AI coding agents operating in this repository.
 
 ## Pre-release Simplification
 
+Before introducing any new application or control database table, discuss its purpose, necessity,
+and alternatives with the user and obtain their decision. Do not create a new table or migration
+for it autonomously. This does not prohibit isolated test database fixtures.
+
 This system has not launched. Do not add code, aliases, fallback branches, or resource copies solely
 for compatibility with earlier versions. When replacing a tool or contract, remove the obsolete
 implementation and update all active callers, skills, docs, and tests together. Preserve current
@@ -241,8 +245,9 @@ No static imports. Wildcard imports used selectively for annotation-heavy packag
 - Gateway node kinds, ports, colors, and component contract metadata come from
   `locode-www/packages/schema/contracts/gateway/` (`index.ts` assembles the contract list from
   `nodes/`, `props.ts`, `shared.ts`); if drag/drop or generated node JSON looks wrong, inspect
-  contracts there before patching the canvas. Operator registration must stay four-source in sync
-  (backend / Gateway contracts / fixtures / AI prompt descriptors) — check with
+  contracts there before patching the canvas. Keep backend registrations, Gateway contracts and
+  executable fixtures aligned. AI references are generated from the contracts; do not maintain a
+  separate hand-written prompt descriptor inventory. Check alignment with
   `pnpm dde:operators:check` in `locode-www`.
 
 ## Documentation Retrieval

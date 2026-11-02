@@ -25,6 +25,8 @@ public interface WorkspaceSyncManager {
     JSONObject previewReconciliation(String applicationId, String parentId);
 
     JSONObject previewConsistency(String applicationId, String parentId);
+    /** Read-only validation of the entire target tree after a frozen import node projection. */
+    void validateImportNodes(String applicationId, java.util.List<JSONObject> nodes);
 
     JSONObject reconcile(String applicationId, JSONObject command, UserInfo currentUser);
 

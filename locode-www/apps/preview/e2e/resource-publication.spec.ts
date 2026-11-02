@@ -10,7 +10,7 @@ async function backend(page: Page) {
   ].map(([id, name, type]) => ({
     resourceId: `remote-${id}`,
     name: name!,
-    fileType: type as ResourcePublicationStatus['fileType'],
+    docType: type as ResourcePublicationStatus['docType'],
     status: 'unpublished',
     hasPublishedVersion: false,
     draftDigest: 'initial',
@@ -34,7 +34,7 @@ async function backend(page: Page) {
         : {
             code: 0,
             data: rows
-              .filter((row) => row.fileType !== 'api')
+              .filter((row) => row.docType !== 'api')
               .map((row) => ({ ...row, pageId: row.resourceId, pageName: row.name })),
           },
     });
@@ -47,7 +47,7 @@ async function backend(page: Page) {
         : {
             code: 0,
             data: rows
-              .filter((row) => row.fileType === 'api')
+              .filter((row) => row.docType === 'api')
               .map((row) => ({ ...row, optApiId: row.resourceId, optName: row.name })),
           },
     });
@@ -94,7 +94,7 @@ async function backend(page: Page) {
     await route.fulfill({
       json: {
         code: 0,
-        data: row.fileType === 'api' ? { optApiId: resourceId } : { pageId: resourceId },
+        data: row.docType === 'api' ? { optApiId: resourceId } : { pageId: resourceId },
       },
     });
   });

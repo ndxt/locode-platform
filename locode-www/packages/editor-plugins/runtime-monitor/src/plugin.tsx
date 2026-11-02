@@ -11,7 +11,6 @@ import { RuntimeMonitorSidebar } from './RuntimeMonitorSidebar';
 import { RuntimeApiLogsView } from './RuntimeApiLogsView';
 import { FileApiLogsView } from './FileApiLogsView';
 import { RuntimeSystemLogsView } from './RuntimeSystemLogsView';
-import './styles.css';
 
 export function createRuntimeMonitorPlugin() {
   return defineEditorPlugin({
@@ -24,7 +23,7 @@ export function createRuntimeMonitorPlugin() {
       bottomPanelTabs: [
         {
           id: 'output',
-          fileTypes: ['api'],
+          docTypes: ['api'],
           get label() {
             return i18n.t('console.output', { ns: 'editorUi' });
           },

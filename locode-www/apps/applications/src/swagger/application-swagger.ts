@@ -41,7 +41,7 @@ interface FileTreeDirectoryNode {
 interface FileTreeFileNode {
   id: string;
   type: 'file';
-  fileType: string;
+  docType: string;
   name: string;
   parentId: string | null;
   remoteId: string;
@@ -127,15 +127,15 @@ function normalizeFileTreeNodes(value: unknown, applicationId: string): FileTree
         },
       ];
     }
-    const fileType = firstString(item, ['fileType']);
-    if (item.type !== 'file' || fileType !== 'api') {
+    const docType = firstString(item, ['docType']);
+    if (item.type !== 'file' || docType !== 'api') {
       return [];
     }
     return [
       {
         id,
         type: 'file',
-        fileType,
+        docType,
         name,
         parentId,
         remoteId: firstString(item, ['remoteId']) ?? id,
@@ -312,7 +312,7 @@ export async function loadApplicationSwaggerGroups(
   );
   const apiNodeByRemoteId = new Map(
     fileTreeResult.nodes.flatMap((node) =>
-      node.type === 'file' && node.fileType === 'api' ? ([[node.remoteId, node]] as const) : [],
+      node.type === 'file' && node.docType === 'api' ? ([[node.remoteId, node]] as const) : [],
     ),
   );
   candidates.sort((left, right) => {

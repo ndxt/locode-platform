@@ -942,6 +942,7 @@ export interface FlowEdgeContextMenuState {
 }
 
 export interface FlowCanvasProps {
+  fileId?: string | undefined;
   layoutDirectionRequest?: { direction: FlowStageLayoutDirection; token: number } | undefined;
   documentSnapshot?: FlowDocumentSchema | undefined;
   nodes: FlowCanvasNode[];
@@ -969,7 +970,7 @@ export interface FlowCanvasProps {
     layout?: WorkflowDocumentLayout,
     canonicalDocument?: FlowDocumentSchema,
   ) => void;
-  onSelectElement: (selection: FlowSelection) => void;
+  onSelectElement: (selection: FlowSelection, reveal?: boolean) => void;
 }
 
 export interface FlowEdgeAddNodePayload {
@@ -980,6 +981,7 @@ export interface FlowEdgeAddNodePayload {
 }
 
 export interface FlowCanvasCallbacks {
+  fileId?: string | undefined;
   onEdgeRouteChange?: ((edgeId: string, points: FlowEdgeWaypoint[] | null) => void) | undefined;
   onAddNodeFromEdge?: ((payload: FlowEdgeAddNodePayload) => void) | undefined;
   onSelectNode?: ((nodeId: string) => void) | undefined;
@@ -992,6 +994,7 @@ export interface FlowCanvasCallbacks {
 }
 
 export interface FlowNodeConfigPanelProps {
+  fileId?: string | undefined;
   selectedNode?: FlowCanvasNode | undefined;
   selectedEdge?: FlowCanvasEdge | undefined;
   selectedStage?: FlowStage | undefined;
@@ -1068,6 +1071,7 @@ export interface FlowEdgeContextMenuProps {
 
 export interface FlowEditorProps {
   documentSchema?: FlowDocumentSchema | undefined;
+  isDirty?: boolean | undefined;
   fileId?: string | undefined;
   fileName?: string | undefined;
   pluginContext?: PluginContext | undefined;
@@ -1516,11 +1520,6 @@ export interface FlowInspectorState {
   onBranchRouteRemove?: ((edgeId: string) => void) | undefined;
 }
 
-export interface FlowValidationIssue {
-  field: string;
-  message: string;
-}
-
 export interface FlowHistoryCacheEntry {
   snapshot: HistorySnapshot<FlowDocumentSchema>;
   savedSnapshot: FlowDocumentSchema;
@@ -1535,7 +1534,7 @@ export interface FlowHistoryState {
   replaceRemoteSnapshot: (document: FlowDocumentSchema) => void;
   undo: () => FlowDocumentSchema | undefined;
   redo: () => FlowDocumentSchema | undefined;
-  markSaved: () => void;
+  markSaved: (document: FlowDocumentSchema) => void;
   reset: (document: FlowDocumentSchema) => void;
 }
 

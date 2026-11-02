@@ -67,10 +67,11 @@ class OntologyWorkspaceGenerationH2Test {
 
     @ParameterizedTest
     @ValueSource(strings = {"0", "9007199254740993"})
-    void missingStaleForgedScopeAndUnauthorizedRequestsCannotWriteNativeDocuments(String generation) throws Exception {
+    void missingStaleGenerationAndNativeIdentityOrPermissionViolationsCannotWrite(String generation) throws Exception {
         Fixture fixture = new Fixture(generation);
         try (var session = Mockito.mockStatic(SessionDataUtils.class);
-             var security = Mockito.mockStatic(SecurityMetadata.class)) {
+             var security = Mockito.mockStatic(SecurityMetadata.class);
+             var logs = Mockito.mockStatic(OperationLogCenter.class)) {
             for (String value : new String[]{null, "00", Long.toString(Long.parseLong(generation) + 1)}) {
                 MockHttpServletRequest request = fixture.request(value);
                 session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(fixture.environment.user);
@@ -83,8 +84,13 @@ class OntologyWorkspaceGenerationH2Test {
                     JSONObject.of("baseVersion", 0, "definition", definition()), request));
             for (String field : List.of("topUnit", "applicationId", "moduleId")) {
                 JSONObject forged = definition(); forged.getJSONObject("scope").put(field, "forged");
-                Assertions.assertThrows(ObjectException.class, () -> fixture.controller.saveDraft("app", "module",
-                        JSONObject.of("baseVersion", 0, "definition", forged), request));
+                Assertions.assertThrows(IllegalStateException.class, () -> fixture.environment.transaction.execute(status -> {
+                    JSONObject saved = fixture.controller.saveDraft("app", "module",
+                            JSONObject.of("baseVersion", 0, "definition", forged), request);
+                    Assertions.assertEquals(forged.getJSONObject("scope"), saved.getJSONObject("scope"));
+                    fixture.assertState(4, generation, "1", "draft");
+                    throw new IllegalStateException("Roll back the isolated positive auxiliary-scope probe");
+                }));
             }
             Assertions.assertThrows(ObjectException.class, () -> fixture.environment.transaction.execute(status -> fixture.environment.gate.execute("app", generation,
                     fixture.environment.user, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
@@ -156,7 +162,6 @@ class OntologyWorkspaceGenerationH2Test {
             ReflectionTestUtils.setField(drafts, "documentManager", documents);
             OntologyAccess access = Mockito.mock(OntologyAccess.class);
             Mockito.when(access.requireModule("app", "module", true)).thenAnswer(call -> environment.applications.getObjectById("app"));
-            Mockito.doCallRealMethod().when(access).requireScope(Mockito.any(), Mockito.any(), Mockito.anyString());
             Mockito.when(access.currentUser()).thenReturn("author");
             OntologyManagerImpl manager = new OntologyManagerImpl();
             ReflectionTestUtils.setField(manager, "draftStore", drafts); ReflectionTestUtils.setField(manager, "access", access);

@@ -73,7 +73,7 @@ async function fixture(factory: Factory) {
     name: 'Read',
     description: 'Independent native identity read',
     inputSchema: { type: 'object' },
-    effects: { external: 'read' },
+    effects: { workspace: 'none', external: 'read' },
     taskVerification: {
       targetKind: 'resource',
       supports: (path) => paths.includes(path),
@@ -130,7 +130,6 @@ async function fixture(factory: Factory) {
     const value = (await restoreBatch(storage, sessionId))!;
     assert.equal(value.items.length, 15);
     assert.deepEqual((value as unknown as typeof batch).requirements, batch.requirements);
-    assert.notEqual(value.settled, true);
     return value;
   };
   const open = async (
@@ -150,7 +149,7 @@ async function fixture(factory: Factory) {
   const close = async () => {
     await runtime?.dispose();
   };
-  const resume = async (inspect?: string) => {
+  const resume = async (inspect?: string, tools: RuntimeTool[] = []) => {
     let turn = 0;
     const model = new ScriptedBrowserModel(() => {
       if (++turn === 1 && inspect)
@@ -166,18 +165,15 @@ async function fixture(factory: Factory) {
       if (turn === 2 && inspect) return call({ inspect });
       return done();
     });
-    await open(model);
+    await open(model, {}, tools);
     const events = await collectBrowserEvents(
       session.send('Read only the requested recovery state; never replay an operation.'),
     );
-    assert.equal(
-      events.findLast((e) => e.type === 'result')?.stopReason,
-      inspect ? 'needs_decision' : 'stop',
-    );
+    assert.equal(events.findLast((e) => e.type === 'result')?.stopReason, 'stop');
     assert.equal(model.requests.length, inspect ? 3 : 1);
     assert.ok(!model.requests[0]!.system.includes('"total":15'));
     await ledger();
-    return model;
+    return { model, events };
   };
   return {
     storage,
@@ -210,7 +206,7 @@ export const recoveryCases: Record<string, (factory: Factory) => Promise<void>> 
         })),
       );
       let summaryCalls = 0;
-      const model = new ScriptedBrowserModel((request) => {
+      const model: ScriptedBrowserModel & ModelAdapter = new ScriptedBrowserModel((request) => {
         if (request.metadata?.querySource === 'compact_summary') {
           summaryCalls++;
           return browserStreamEvents([
@@ -282,7 +278,7 @@ export const recoveryCases: Record<string, (factory: Factory) => Promise<void>> 
         { cwd: '/workspace' },
       );
       let summaryFailures = 0;
-      const model = new ScriptedBrowserModel((request) => {
+      const model: ScriptedBrowserModel & ModelAdapter = new ScriptedBrowserModel((request) => {
         assert.equal(request.metadata?.querySource, 'compact_summary');
         summaryFailures++;
         return browserStreamEvents([
@@ -340,7 +336,7 @@ export const recoveryCases: Record<string, (factory: Factory) => Promise<void>> 
           name: 'Write',
           description: 'Must not execute',
           inputSchema: { type: 'object' },
-          effects: { external: 'write' },
+          effects: { workspace: 'none', external: 'write' },
           async *execute() {
             yield* [];
             dispatches++;
@@ -392,7 +388,7 @@ export const recoveryCases: Record<string, (factory: Factory) => Promise<void>> 
       assert.equal(requests, 1);
       assert.equal(rateLimited, 1);
       assert.ok(Date.now() - started < 1000, 'Pause must abort 120-second Retry-After');
-      assert.notEqual(events.findLast((e) => e.type === 'result')?.stopReason, 'task_verified');
+      assert.equal(events.findLast((e) => e.type === 'result')?.isError, true);
       await f.ledger();
       await f.close();
       globalThis.fetch = originalFetch;
@@ -458,13 +454,18 @@ for (const outcome of ['committed', 'not-committed', 'unknown'] as const) {
     f.expected.set(api, intended);
     let saves = 0;
     try {
+      // This fixture represents an explicitly retained intent, not an automatic Write/Edit effect.
+      const retained = await f.ledger();
+      const target = retained.items.find((item) => item.path === api)!;
+      target.expected = structuredClone(intended);
+      target.status = 'in_progress';
+      target.reviewed = false;
+      await persistBatch(f.storage, f.sessionId, retained);
       const writer: RuntimeTool = {
         name: 'Edit',
         description: 'Native save loses its receipt',
         inputSchema: { type: 'object' },
-        effects: { external: 'write' },
-        taskEffect: 'save',
-        taskTargets: () => [api],
+        effects: { workspace: 'none', external: 'write' },
         async *execute() {
           yield* [];
           saves++;
@@ -475,38 +476,26 @@ for (const outcome of ['committed', 'not-committed', 'unknown'] as const) {
           return { content: 'Injected receipt lost', isError: true };
         },
       };
-      const prepare: RuntimeTool = {
-        name: 'Write',
-        description: 'Freeze intended native save',
-        inputSchema: { type: 'object' },
-        effects: { workspace: 'write' },
-        taskEffect: 'prepare',
-        taskTargets: () => [api],
-        async *execute() {
-          yield* [];
-          return { content: 'Intended content staged' };
-        },
-      };
       let turn = 0;
       await f.open(
         new ScriptedBrowserModel(() =>
           ++turn === 1
             ? call({ updates: [{ path: api, status: 'in_progress' }] })
             : turn === 2
-              ? call({ path: api }, 'Write')
-              : turn === 3
-                ? call({ path: api, operationId: 'operation-original' }, 'Edit')
-                : browserStreamEvents([
-                    { type: 'error', error: new Error('Injected owner disconnected') },
-                  ]),
+              ? call({ path: api, operationId: 'operation-original' }, 'Edit')
+              : browserStreamEvents([
+                  { type: 'error', error: new Error('Injected owner disconnected') },
+                ]),
         ),
         {},
-        [prepare, writer],
+        [writer],
       );
       await collectBrowserEvents(f.session().send('Save exactly original identity once'));
       assert.equal(saves, 1);
       await f.close();
-      const model = await f.resume(api);
+      const readCount = f.reads.filter((path) => path === api).length;
+      // The original writer remains registered after reconstruction; observation must not invoke it.
+      const { events } = await f.resume(api, [writer]);
       const value = await f.ledger(),
         item = value.items.find((i) => i.path === api)!;
       assert.deepEqual(item.expected, intended);
@@ -519,12 +508,8 @@ for (const outcome of ['committed', 'not-committed', 'unknown'] as const) {
       );
       assert.equal(saves, 1);
       assert.deepEqual(f.writes, ['operation-original']);
-      assert.ok(f.reads.filter((path) => path === api).length > 1);
-      assert.ok(
-        JSON.stringify(model.requests[2]!.messages).includes(
-          `\\"readback\\":\\"${item.verification?.readback}\\"`,
-        ),
-      );
+      assert.equal(f.reads.filter((path) => path === api).length, readCount + 1);
+      assert.deepEqual(events.findLast((event) => event.type === 'tool_result')?.result, item);
     } finally {
       await f.close();
     }
@@ -563,6 +548,16 @@ for (const fault of ['version', 'identity', 'read-failure'] as const) {
       await f.resume(api);
       const value = await f.ledger();
       assert.equal(value.items.find((i) => i.path === api)!.status, 'in_progress');
+      const current = value.items.find((item) => item.path === api)!;
+      assert.equal(
+        current.verification?.readback,
+        fault === 'read-failure' ? 'unknown' : fault === 'version' ? 'mismatch' : 'matched',
+      );
+      if (fault === 'identity') {
+        assert.deepEqual(current.verification?.identity, { fileId: 'replacement-api' });
+        assert.equal(current.reviewed, false);
+        assert.notEqual(current.verification?.fingerprint, prior?.fingerprint);
+      }
       assert.equal(value.items.find((i) => i.path === page)!.status, 'completed');
       assert.equal(value.items.find((i) => i.path === other)!.status, 'completed');
       assert.deepEqual(value.items.find((i) => i.path === api)!.lastSuccessfulVerification, prior);
@@ -584,9 +579,7 @@ for (const boundary of ['permission', 'model-stream', 'save'] as const) {
         name: 'Write',
         description: 'Pause boundary probe',
         inputSchema: { type: 'object' },
-        effects: { external: 'write' },
-        taskEffect: 'save',
-        taskTargets: () => [api],
+        effects: { workspace: 'none', external: 'write' },
         async *execute(_input, context) {
           const services = context.services;
           if (boundary === 'permission') {
@@ -640,7 +633,7 @@ for (const boundary of ['permission', 'model-stream', 'save'] as const) {
       assert.equal(injections, 1);
       assert.equal(dispatches, boundary === 'save' ? 1 : 0);
       assert.equal(model.requests.length, 1);
-      assert.notEqual(events.findLast((e) => e.type === 'result')?.stopReason, 'task_verified');
+      assert.equal(events.findLast((e) => e.type === 'result')?.isError, true);
       await f.ledger();
       await f.close();
       await f.open(

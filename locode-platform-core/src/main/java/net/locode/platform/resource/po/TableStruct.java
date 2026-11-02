@@ -19,7 +19,7 @@ import jakarta.persistence.*;
 import lombok.Data;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.resource.utils.TableStructureState;
-import net.locode.platform.resource.vo.TableIndexInfo;
+import net.locode.platform.resource.dto.TableIndexInfo;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.*;
@@ -74,6 +74,11 @@ public class TableStruct {
     @Column(name = "PUBLISH_STATUS")
     @Schema(title = "发布状态", description = "发布状态：新建 N 待发布 W、已发布 S")
     private String publishStatus;
+
+    @Transient
+    @JSONField(deserialize = false)
+    @Schema(title = "本次发布状态核验未完成的原因，不持久化")
+    private String publishStatusCheckError;
 
     @Column(name = "last_updator")
     @Schema(title = "修改人", description = "修改人")

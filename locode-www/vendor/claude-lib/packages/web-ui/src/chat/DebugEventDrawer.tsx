@@ -349,61 +349,65 @@ export function DebugEventDrawer({
       {debug?.warning ? <div className="debug-warning">{debug.warning}</div> : null}
 
       <div className="debug-filters">
-        <label className="debug-search">
-          <Search size={14} />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={i18n.t('debug.search', { ns: 'agentChat' })}
-          />
-        </label>
-        <select value={source} onChange={(event) => setSource(event.target.value)}>
-          <option value="all">{i18n.t('debug.allSources', { ns: 'agentChat' })}</option>
-          {sources.map((value) => (
-            <option value={value} key={value}>
-              {value}
-            </option>
-          ))}
-        </select>
-        <select value={level} onChange={(event) => setLevel(event.target.value)}>
-          <option value="all">{i18n.t('debug.allLevels', { ns: 'agentChat' })}</option>
-          <option value="debug">debug</option>
-          <option value="info">info</option>
-          <option value="warn">warn</option>
-          <option value="error">error</option>
-        </select>
-        <select value={eventType} onChange={(event) => setEventType(event.target.value)}>
-          <option value="all">{i18n.t('debug.allEvents', { ns: 'agentChat' })}</option>
-          {eventTypes.map((value) => (
-            <option value={value} key={value}>
-              {value}
-            </option>
-          ))}
-        </select>
-        <select value={agent} onChange={(event) => setAgent(event.target.value)}>
-          <option value="all">{i18n.t('debug.allAgents', { ns: 'agentChat' })}</option>
-          {agents.map((value) => (
-            <option value={value} key={value}>
-              {value}
-            </option>
-          ))}
-        </select>
-        <select value={tool} onChange={(event) => setTool(event.target.value)}>
-          <option value="all">{i18n.t('debug.allTools', { ns: 'agentChat' })}</option>
-          {tools.map((value) => (
-            <option value={value} key={value}>
-              {value}
-            </option>
-          ))}
-        </select>
-        <select value={model} onChange={(event) => setModel(event.target.value)}>
-          <option value="all">{i18n.t('debug.allModels', { ns: 'agentChat' })}</option>
-          {models.map((value) => (
-            <option value={value} key={value}>
-              {value}
-            </option>
-          ))}
-        </select>
+        <div className="debug-filter-row debug-filter-row-primary">
+          <label className="debug-search">
+            <Search size={14} />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={i18n.t('debug.search', { ns: 'agentChat' })}
+            />
+          </label>
+          <select value={source} onChange={(event) => setSource(event.target.value)}>
+            <option value="all">{i18n.t('debug.allSources', { ns: 'agentChat' })}</option>
+            {sources.map((value) => (
+              <option value={value} key={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+          <select value={level} onChange={(event) => setLevel(event.target.value)}>
+            <option value="all">{i18n.t('debug.allLevels', { ns: 'agentChat' })}</option>
+            <option value="debug">debug</option>
+            <option value="info">info</option>
+            <option value="warn">warn</option>
+            <option value="error">error</option>
+          </select>
+        </div>
+        <div className="debug-filter-row">
+          <select value={eventType} onChange={(event) => setEventType(event.target.value)}>
+            <option value="all">{i18n.t('debug.allEvents', { ns: 'agentChat' })}</option>
+            {eventTypes.map((value) => (
+              <option value={value} key={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+          <select value={agent} onChange={(event) => setAgent(event.target.value)}>
+            <option value="all">{i18n.t('debug.allAgents', { ns: 'agentChat' })}</option>
+            {agents.map((value) => (
+              <option value={value} key={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+          <select value={tool} onChange={(event) => setTool(event.target.value)}>
+            <option value="all">{i18n.t('debug.allTools', { ns: 'agentChat' })}</option>
+            {tools.map((value) => (
+              <option value={value} key={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+          <select value={model} onChange={(event) => setModel(event.target.value)}>
+            <option value="all">{i18n.t('debug.allModels', { ns: 'agentChat' })}</option>
+            {models.map((value) => (
+              <option value={value} key={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {pageCount > 1 ? (

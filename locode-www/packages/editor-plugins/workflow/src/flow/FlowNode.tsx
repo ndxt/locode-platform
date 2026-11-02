@@ -3,7 +3,7 @@ import { useCurrentLocale } from '@shenbi/i18n';
 import { workflowText } from '../i18n';
 import React, { useEffect, useRef } from 'react';
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
-import { FloatingTooltip } from '@shenbi/editor-ui';
+import { FloatingTooltip, formatValidationIssue } from '@shenbi/editor-ui';
 import {
   Bot,
   Circle,
@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import type { FlowCanvasNode, FlowNodeType } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
-import { validateFlowNodeProperties } from '../flow-validation';
+import { useFlowValidationIssues } from '../use-flow-validation';
 import { FLOW_BRANCH_EMPTY_ROUTE_HANDLE_ID } from '../flow-branch-routes';
 import {
   clampFlowNodePortOffset,
@@ -188,7 +188,7 @@ function renderRouteLabel(args: {
 }
 
 function renderNodeBadge(args: {
-  variant: 'error' | 'instance-count';
+  variant: 'error' | 'warning' | 'instance-count';
   text: string;
   tooltip: string;
   ariaLabel: string;
@@ -199,7 +199,11 @@ function renderNodeBadge(args: {
       {(triggerProps) => (
         <span
           {...triggerProps}
-          className={variant === 'error' ? 'flow-node__error-badge' : 'flow-node__instance-count'}
+          className={
+            variant === 'instance-count'
+              ? 'flow-node__instance-count'
+              : `flow-node__error-badge${variant === 'warning' ? ' flow-node__error-badge--warning' : ''}`
+          }
           tabIndex={0}
           aria-label={ariaLabel}
         >
@@ -215,8 +219,9 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
   const nodeRef = useRef<HTMLDivElement>(null);
   const portDragCleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => () => portDragCleanupRef.current?.(), []);
-  const { onNodePortChange, onNodePortPreviewChange, onNodePortReset, onSelectNode } =
+  const { fileId, onNodePortChange, onNodePortPreviewChange, onNodePortReset, onSelectNode } =
     useFlowCanvasCallbacks();
+  const validationIssues = useFlowValidationIssues(fileId);
   const updateNodeInternals = useUpdateNodeInternals();
   // 端口/分支路由把手集合变化时（选中物化、拖拽调整、增删流转线）主动触发 RF 重测
   // handleBounds——节点对象携带 measured 后 RF 不再自动重测，缺这一步线会锚到过时坐标。
@@ -241,8 +246,9 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
       : '';
   const originalNodeName = getFlowNodePresentation(definition).label;
   const showOriginalNodeName = Boolean(customNodeName && customNodeName !== definition.label);
-  const issues = validateFlowNodeProperties(nodeType, data.properties);
+  const issues = validationIssues.filter((issue) => issue.target.nodeId === id);
   const issueCount = issues.length;
+  const hasError = issues.some((issue) => issue.level === 'error');
   const ports = readNodePorts(data.ports);
   const hasPorts = ports.length > 0;
   const editablePortIds = new Set(
@@ -355,7 +361,7 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
     <div
       data-layout-direction={data.layoutDirection ?? 'vertical'}
       ref={nodeRef}
-      className={`flow-node flow-node--${nodeType}${isRouteNode ? ' flow-node--route' : ''}${visuallySelected ? ' flow-node--selected' : ''}${issueCount > 0 ? ' flow-node--error' : ''}`}
+      className={`flow-node flow-node--${nodeType}${isRouteNode ? ' flow-node--route' : ''}${visuallySelected ? ' flow-node--selected' : ''}${hasError ? ' flow-node--error' : ''}`}
       style={
         {
           '--flow-node-color': definition.color,
@@ -439,9 +445,9 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
         : null}
       {issueCount > 0
         ? renderNodeBadge({
-            variant: 'error',
+            variant: hasError ? 'error' : 'warning',
             text: issueCount > 9 ? '9+' : `${issueCount}`,
-            tooltip: issues[0]?.message ?? '',
+            tooltip: issues[0] ? formatValidationIssue(issues[0]) : '',
             ariaLabel: workflowText('flowNode.validationIssueCount', { count: issueCount }),
           })
         : null}

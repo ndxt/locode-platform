@@ -56,10 +56,10 @@ describe('unit-admin-host', () => {
 
     const executeCommand = vi.fn(async (commandId: string) => {
       if (commandId === LOCODE_ADMIN_UNIT_COMMAND_IDS.listUnitUsers) {
-        return {
-          objList: [{ userUnitId: 'rel-1', userCode: 'u-1', userName: '张三' }],
-          pageDesc: { totalRows: 1 },
-        };
+        return [
+          { userUnitId: 'rel-1', userCode: 'u-1', userName: '张三' },
+          { userUnitId: 'rel-2', userCode: 'u-2', userName: '李四' },
+        ];
       }
       if (commandId === LOCODE_ADMIN_UNIT_COMMAND_IDS.listPendingUsers) {
         return {
@@ -88,7 +88,7 @@ describe('unit-admin-host', () => {
           scope: 'unitUsers',
           record: { unitCode: 'UNIT_A' },
           query: { userName: '张' },
-          page: { pageNo: 2, pageSize: 10 },
+          page: { pageNo: 1, pageSize: 10 },
         },
       },
       runtimeContext,
@@ -97,9 +97,6 @@ describe('unit-admin-host', () => {
     expect(executeCommand).toHaveBeenNthCalledWith(1, LOCODE_ADMIN_UNIT_COMMAND_IDS.listUnitUsers, {
       topUnit: 'tenant-a',
       unitCode: 'UNIT_A',
-      '(like)userName_lk': '张',
-      pageNo: 2,
-      pageSize: 10,
     });
     expect(unitUsersResult).toMatchObject({
       ok: true,

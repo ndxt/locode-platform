@@ -58,8 +58,8 @@ A root `moduleId`, a workspace folder name, or a stage-tool argument does not se
     "expireOpt": "O",
     "optCode": "6e3d9a21a017",
     "optType": "A",
-    "roleType": "EN",
-    "powerExp": "hasRole('attendance-approver')"
+    "roleType": "BJ",
+    "roleCode": "<actual-module-participant-role-code>"
   }
 }
 ```
@@ -150,7 +150,10 @@ A minimal approval workflow contains exactly one `start`, at least one `commonly
 start -> commonly -> end
 ```
 
-The `commonly` node's `optCode` must point to the approval handling page. If the user did not specify the approver role, ask for it before generating the workflow.
+The `commonly` node's `optCode` must point to the actual approval handling page. Resolve the
+assignment from the business rule and current module/organization context first: BJ for
+instance participants, XZ/GW for organizational approval, RO only for an explicit permission-role
+rule. Clarify only missing or ambiguous mappings; never invent a role code from a business title.
 
 ### Authored flow save projection
 
@@ -187,4 +190,4 @@ operational node/transition tables do not expose presentation provenance.
 The host prepares expected content from authored workspace source through the same pure
 projection. Actual content comes from an independent native read and codec. No backend
 roundtrip supplies frozen expected content, and no readback difference is mirrored into intent.
-The standalone validator consumes generated workflow-flow-intent.mjs from this same source.
+The portable definition checker consumes the generated document-validation.mjs bundle from the shared schema validateDocument source. Diagnostics are reminders and do not block saving or publication.

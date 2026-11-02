@@ -54,15 +54,6 @@ public final class OntologyDesignReview {
         return approved;
     }
 
-    public static void requireApproved(JSONObject definition, JSONObject revisions) {
-        JSONObject receipt = OntologyDocumentValues.object(definition, FIELD);
-        if (receipt == null || !"approved".equals(receipt.getString("status"))
-                || !hash(definition).equals(receipt.getString("contentHash"))
-                || !sameRevisions(revisions, OntologyDocumentValues.object(receipt, "draftRevisions"))) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ONT-REV-702 当前草稿尚未完成有效设计评审");
-        }
-    }
-
     /** JSON round trips may turn small Long revisions into Integer values. */
     public static boolean sameRevisions(JSONObject expected, JSONObject actual) {
         return expected != null && actual != null

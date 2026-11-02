@@ -6,8 +6,6 @@ import { Trash2 } from 'lucide-react';
 import { Field, SelectField } from './FlowFields';
 import {
   parseApproveRuleValue,
-  serializeApproveRuleValue,
-  validateApproveRuleValue,
   type ApproveRuleMode,
   type ApproveRuleValue,
 } from '../approve-rule-value';
@@ -15,8 +13,7 @@ import {
 /**
  * 审批规则结构化编辑（A3-2，workflow-approve-mode-plan §4.3/§4.4/§4.5）：
  * optParam JSON 的 approve 键 —— {mode, param, reject, maxChainLength, urge}，
- * 与 viewPageId/params 同居（PageBinding JSON）。后端 PageBindingSupport
- * 发布时校验（W 票决参数形态 / L 列表变量名 / F 首审人必填）。
+ * 与 viewPageId/params 同居（PageBinding JSON）。
  * urge.dailyLimit 为催办限次：催办与系统超时预警同概念（同一定时提醒通道），
  * 该值是节点每日提醒合计上限，留空不限。
  */
@@ -111,7 +108,7 @@ export function ApproveRuleField({
   disabled?: boolean | undefined;
   onChange: (value: ApproveRuleValue | null) => void;
 }) {
-  const locale = useCurrentLocale();
+  useCurrentLocale();
   const rule = parseApproveRuleValue(value);
   const [draft, setDraft] = React.useState<ApproveRuleValue | null>(rule);
   // E-6：L 逐层人员来源（变量/表达式 vs 指定有序人员列表）——初始按 param 是否
@@ -127,7 +124,6 @@ export function ApproveRuleField({
   // 模式切换时重推断人员来源（参数编辑不打断用户的来源选择）
   React.useEffect(() => {
     setLSource(draft?.param?.includes(',') ? 'users' : 'variable');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft?.mode]);
 
   if (!draft) {
@@ -149,8 +145,6 @@ export function ApproveRuleField({
     onChange(next);
   };
 
-  const error = validateApproveRuleValue(draft);
-
   return (
     <div style={{ display: 'grid', gap: 8 }}>
       <SelectField
@@ -163,12 +157,6 @@ export function ApproveRuleField({
           const nextMode = mode as ApproveRuleMode;
           // 切换模式时清理不匹配的参数（W/L/F 需重新填写）
           const patch: Partial<ApproveRuleValue> = { mode: nextMode, param: undefined };
-          if (nextMode === 'W') {
-            patch.param = '2';
-          }
-          if (nextMode === 'L') {
-            patch.param = 'approverList';
-          }
           commit(patch);
         }}
       />
@@ -344,7 +332,6 @@ export function ApproveRuleField({
           />
         </div>
       ) : null}
-      {error ? <div style={{ color: '#d46b08', fontSize: 12 }}>{error}</div> : null}
       <div style={{ color: 'var(--flow-field-hint, #98a2b3)', fontSize: 12 }}>
         {workflowText(
           'approveRuleField.ApproveRuleField.edgeConventionTheFirstEdgeDefaultsToApproval',

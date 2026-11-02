@@ -126,7 +126,12 @@ class OntologyStage5IntegrationTest {
                 Assertions.assertTrue(inferred.getJSONObject("provenance").toJSONString().contains("inferred"));
                 // Candidate mappings are pending business review in the committed fixture.
                 tx.execute(s -> manager.saveDraft(appId, module, null, candidate, 0, user));
-                Assertions.assertThrows(ObjectException.class, () -> tx.execute(s -> manager.publishOntology(appId, module, user)));
+                Assertions.assertThrows(IllegalStateException.class, () -> tx.execute(s -> {
+                    var unreviewed = manager.publishOntology(appId, module, user);
+                    Assertions.assertEquals(1, unreviewed.getVersion());
+                    Assertions.assertTrue(unreviewed.getDefinitionJson().contains("inferred"));
+                    throw new IllegalStateException("Roll back the isolated unreviewed publication probe");
+                }));
 
                 JSONObject reviewed = JSONObject.parseObject(candidate.toJSONString());
                 for (Object category : reviewed.getJSONObject("provenance").values()) {
@@ -148,17 +153,20 @@ class OntologyStage5IntegrationTest {
                 wire(impact, "dependencyDao", dependencies); wire(impact, "access", access);
                 Assertions.assertTrue(impact.impactOfSource(published.getOntologyId(), "dde-api", "stage5.appendLog").toJSONString().contains("appendLog"));
                 Assertions.assertFalse(impact.impactOfSource(published.getOntologyId(), "column", "stage5TestDb:biz_flow_info.INST_STATE").isEmpty());
-                var contextPolicy = new OntologyContextPolicy(); wire(contextPolicy, "access", access);
-                var context = new OntologyContextService(); wire(context, "ontologyManager", manager); wire(context, "contextPolicy", contextPolicy);
+                var context = new OntologyContextService(); wire(context, "ontologyManager", manager);
                 try (var roles = Mockito.mockStatic(SecurityMetadata.class)) {
                     roles.when(() -> SecurityMetadata.getUserRolesByTopUnit(tenant, user)).thenReturn(List.of("stage5-reader"));
                     JSONObject full = context.full(published.getOntologyId(), "flowInfo"); Assertions.assertNotNull(full);
-                    Assertions.assertFalse(full.toJSONString().contains("appendLog"));
+                    Assertions.assertFalse(full.toJSONString().contains("appendLog"),
+                            "Object detail keeps its target-specific projection");
+                    Assertions.assertTrue(context.full(published.getOntologyId(), "operationLog")
+                            .toJSONString().contains("appendLog"),
+                            "A model discoverable flag does not restrict native-authorized requirements");
                     JSONObject taskContext = context.full(published.getOntologyId(), "flowTask");
                     Assertions.assertNotNull(taskContext);
-                    Assertions.assertFalse(taskContext.toJSONString().contains("optParams"), "Hidden properties must not reach context");
+                    Assertions.assertTrue(taskContext.toJSONString().contains("optParams"), "Model visibility markers do not restrict native-authorized requirements");
                     roles.when(() -> SecurityMetadata.getUserRolesByTopUnit(tenant, user)).thenReturn(List.of());
-                    Assertions.assertNull(context.full(published.getOntologyId(), "flowInfo"));
+                    Assertions.assertNotNull(context.full(published.getOntologyId(), "flowInfo"));
                 }
                 // Source edits do not rewrite stored ontology associations.
                 JSONObject changedDesign = JSONObject.parseObject(fixture.getJSONObject("sourceDesign").toJSONString());

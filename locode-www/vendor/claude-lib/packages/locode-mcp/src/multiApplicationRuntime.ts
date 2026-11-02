@@ -11,6 +11,7 @@ import {
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_ID_GENERATE_TOOL_NAME,
   LOCODE_FLOW_LAYOUT_TOOL_NAME,
+  LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
   resolveLegacyLocodeToolName,
@@ -47,7 +48,6 @@ function createFileSystemSkillProvider(): LocodeSkillToolProvider {
   return {
     list: listLocodeSkills,
     read: readLocodeSkillFile,
-    readSkills: new Set<string>(),
     bundleVersion: getLocodeSkillsBundleVersion,
   };
 }
@@ -210,7 +210,8 @@ export class LocodeMultiApplicationRuntime {
         name === LOCODE_SKILL_LIST_TOOL_NAME ||
         name === LOCODE_SKILL_READ_TOOL_NAME ||
         name === LOCODE_ID_GENERATE_TOOL_NAME ||
-        name === LOCODE_FLOW_LAYOUT_TOOL_NAME) &&
+        name === LOCODE_FLOW_LAYOUT_TOOL_NAME ||
+        name === LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME) &&
       !readApplicationId(input)
     ) {
       return {
@@ -317,7 +318,9 @@ export class LocodeMultiApplicationRuntime {
       ...(this.mcpStatusScope ? { mcpStatusScope: this.mcpStatusScope } : {}),
       ...(this.mcpStatusToken ? { mcpStatusToken: this.mcpStatusToken } : {}),
       stageRepository: this.stageRepository,
-      ...(this.options.researchSourceFactory ? { researchSourceFactory: this.options.researchSourceFactory } : {}),
+      ...(this.options.researchSourceFactory
+        ? { researchSourceFactory: this.options.researchSourceFactory }
+        : {}),
     };
     const service = new LocodeArtifactService(serviceOptions);
     this.services.set(applicationId, service);

@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-/** 平台库一致性读→不可变manifest2；无数据库写入、业务库查询或网络Git操作。 */
+/** 平台库一致性采集→不可变manifest2；仅初始化空来源ID，不连接业务库或执行网络Git操作。 */
 @Service("projectSnapshotManager")
 public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
     @Autowired private ApplicationInfoDao applicationInfoDao;
@@ -37,9 +37,9 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
     @Autowired private ProjectWriteGateManager writeGate;
 
     @Override
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
+    @Transactional(isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
     public ProjectArchivePackage capture(String applicationId, ProjectSnapshotRequest request, UserInfo user) {
-        ApplicationInfo application = applicationInfoDao.getObjectById(applicationId);
+        ApplicationInfo application = applicationInfoDao.getApplicationForUpdate(applicationId);
         return capture(application, request, user);
     }
 
@@ -75,7 +75,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         // 原生BODY只解码一次用于选取与依赖预检，不经过编辑器文件格式转换。
         List<ProjectArchiveIO.DecodedDefinition> decoded = ProjectArchiveIO.decodeDefinitions(source);
         JSONObject sourceManifest = source.manifest();
-        if (!selection.snapshotType().name().equals(sourceManifest.getString("snapshotType"))) throw invalid("invalid_selection");
+        if (!selection.snapshotType().archiveType().equals(sourceManifest.getString("snapshotType"))) throw invalid("invalid_selection");
         if (selection.mode() == ProjectSnapshotRequest.SelectionMode.ALL) return source;
         List<SnapshotDefinition> definitions = new ArrayList<>();
         for (ProjectArchiveIO.DecodedDefinition definition : decoded) {
@@ -85,7 +85,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         }
         Map<String, byte[]> sourceFiles = source.files();
         JSONObject context = JSON.parseObject(sourceFiles.get(".locode/application.json"));
-        JSONArray nativeNodes = JSON.parseArray(new String(sourceFiles.get(".locode/workspace-nodes.json"), StandardCharsets.UTF_8));
+        JSONArray nativeNodes = ProjectArchiveIO.workspaceNodes(source);
         ApplicationInfo application = new ApplicationInfo();
         application.setApplicationId(sourceManifest.getString("sourceApplicationId")); application.setTopUnit(sourceManifest.getString("sourceTopUnit"));
         application.setProjectIdentity(sourceManifest.getString("sourceProjectIdentity")); application.setProjectRevision(Long.valueOf(sourceManifest.getString("captureRevision")));
@@ -129,7 +129,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                 continue;
             }
             if (defaults.isEmpty()) excluded.add(JSONObject.of("objectKey", entry.getValue().get(0).objectKey(), "reason", "UNAVAILABLE_IN_SOURCE_STATE"));
-            else objects.put(entry.getKey(), defaults);
+            else objects.put(entry.getKey(), new ArrayList<>(defaults));
         }
         for (Object value : diagnostics) {
             JSONObject diagnostic = (JSONObject) value;
@@ -153,7 +153,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
             String kind = "directory".equals(node.getString("type")) ? "directory" : "file-node";
             SnapshotDefinition definition = new SnapshotDefinition(kind, JSONObject.of("id", nodeId), "CURRENT", null, null, "PROJECT", node);
             if ("file-node".equals(kind)) {
-                String family = family(node.getString("fileType"));
+                String family = family(node.getString("docType"));
                 String primaryField = Map.of("page", "pageId", "api", "optApiId", "flow", "flowCode", "document", "docId").get(family);
                 String artifact = family + ":" + ProjectArchiveSupport.portableKey(family, JSONObject.of(primaryField, node.getString("remoteId")));
                 if (objects.containsKey(artifact)) { nodeArtifact.put(nodeId, artifact); artifactNode.put(artifact, nodeId); }
@@ -193,6 +193,10 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
             }
         }
         Set<String> included = request.mode() == ProjectSnapshotRequest.SelectionMode.ALL ? new TreeSet<>(objects.keySet()) : new TreeSet<>(requested);
+        // Every content subset retains the frozen source database inventory, including unused databases.
+        for (Map.Entry<String, List<SnapshotDefinition>> entry : objects.entrySet())
+            if (entry.getValue().stream().anyMatch(value -> "service".equals(value.kind()) && "D".equals(value.body().getString("serviceType"))))
+                included.add(entry.getKey());
         Deque<String> pending = new ArrayDeque<>(included);
         Set<String> processed = new HashSet<>();
         Map<String, JSONObject> dependencies = new TreeMap<>();
@@ -205,7 +209,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                 SnapshotDefinition referenceSource = definition;
                 if (request.mode() == ProjectSnapshotRequest.SelectionMode.SELECTED && "application".equals(definition.kind())) {
                     JSONObject body = JSON.parseObject(JSON.toJSONString(definition.body(), JSONWriter.Feature.WriteMapNullValue)); body.remove("appSetUp");
-                    referenceSource = new SnapshotDefinition(definition.kind(), definition.sourceKey(), definition.state(), definition.version(), definition.fileType(), definition.scope(), body);
+                    referenceSource = new SnapshotDefinition(definition.kind(), definition.sourceKey(), definition.state(), definition.version(), definition.docType(), definition.scope(), body);
                 }
                 List<SnapshotReference> references = new ArrayList<>(ProjectSnapshotReferences.extract(referenceSource));
                 if ("flow".equals(definition.kind())) {
@@ -213,13 +217,13 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                     for (List<SnapshotDefinition> rows : objects.values()) for (SnapshotDefinition context : rows)
                         if (Set.of("flow-role", "flow-organize", "flow-stage", "flow-variable").contains(context.kind())
                                 && Objects.equals(context.sourceKey().getString("moduleId"), definition.body().getString("moduleId")))
-                            references.add(new SnapshotReference(context.kind(), context.sourceKey(), "$.moduleContext." + context.kind(), "PROJECT", true, null));
+                            references.add(new SnapshotReference(context.kind(), context.sourceKey(), "$.moduleContext." + context.kind(), "PROJECT", true));
                 }
                 if ("file-node".equals(definition.kind())) {
                     String artifact = nodeArtifact.get(definition.sourceKey().getString("id"));
                     if (artifact != null) {
                         SnapshotDefinition target = objects.get(artifact).get(0);
-                        references.add(new SnapshotReference(target.kind(), target.sourceKey(), "$.remoteId", "PROJECT", true, null));
+                        references.add(new SnapshotReference(target.kind(), target.sourceKey(), "$.remoteId", "PROJECT", true));
                     }
                 }
                 if (Set.of("service", "catalog", "rule", "formula").contains(definition.kind())) {
@@ -227,7 +231,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                         if ("resource-binding".equals(binding.kind()) && Objects.equals(binding.body().getString("resourceType"),
                                 Map.of("service", "1", "catalog", "2", "rule", "3", "formula", "4").get(definition.kind())) && Objects.equals(binding.body().getString("resourceId"),
                                 definition.sourceKey().values().iterator().next())) {
-                            references.add(new SnapshotReference("resource-binding", binding.sourceKey(), "$.authorizationBinding", "PROJECT", true, null));
+                            references.add(new SnapshotReference("resource-binding", binding.sourceKey(), "$.authorizationBinding", "PROJECT", true));
                         }
                     }
                 }
@@ -236,20 +240,10 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                             && "document".equals(definition.kind()) && reference.path().contains(".sources.draft")) continue;
                     JSONObject edge = JSONObject.of("fromObjectKey", definition.objectKey(), "toObjectKey", reference.objectKey(),
                             "referencePath", reference.path(), "dependencyType", reference.dependencyType(), "required", reference.required());
-                    if (reference.version() != null) edge.put("version", reference.version());
                     dependencies.put(JSON.toJSONString(edge, JSONWriter.Feature.WriteMapNullValue), edge);
                     if ("EXTERNAL_FILE".equals(reference.dependencyType())) continue;
-                    if (!objects.containsKey(reference.token())) {
-                        diagnostic(diagnostics, "dependency_missing", "ERROR", definition.objectKey(), reference.path());
-                        continue;
-                    }
-                    // 流程正整数是可选择的定义版本；本体表摘要/API发布时间等只作原生绑定receipt。
-                    if ("flow".equals(reference.kind()) && reference.version() != null && objects.get(reference.token()).stream().noneMatch(value -> reference.version().equals(value.version()))) {
-                        SnapshotDefinition exact = candidates.getOrDefault(reference.token(), List.of()).stream()
-                                .filter(value -> reference.version().equals(value.version()) && !deleted(value.body())).findFirst().orElse(null);
-                        if (exact == null) diagnostic(diagnostics, "dependency_version_missing", "ERROR", definition.objectKey(), reference.path());
-                        else { objects.get(reference.token()).add(exact); processed.remove(reference.token()); pending.add(reference.token()); }
-                    }
+                    // 来源引用是原始声明，不补选其他版本；目标引用证明属于导入预检。
+                    if (!objects.containsKey(reference.token())) continue;
                     if (included.add(reference.token())) pending.add(reference.token());
                 }
             }
@@ -300,7 +294,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                 objects.put(token, new ArrayList<>(List.of(new SnapshotDefinition("application", JSONObject.of("applicationId", loaded.application().getApplicationId()), "CURRENT", null, null, "PROJECT", applicationContext))));
             }
         }
-        if (request.mode() == ProjectSnapshotRequest.SelectionMode.SELECTED) diagnostics = partialDiagnostics(diagnostics, included, objects);
+        if (request.mode() == ProjectSnapshotRequest.SelectionMode.SELECTED) diagnostics = partialDiagnostics(diagnostics, included);
         putJson(files, mediaTypes, ".locode/application.json", applicationContext);
         JSONArray manifestObjects = new JSONArray();
         for (String token : included) {
@@ -327,7 +321,11 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                             : designArtifact && definition == primary ? ".locode/orphans/" + kind + "/" + safeKey(token) + "/definition.json"
                             : designArtifact ? ".locode/design/published/" + kind + "/" + safeKey(token) + "-" + safeKey(definition.state() + ":" + definition.version()) + ".json"
                             : systemPath(definition);
-                    if (designArtifact && nodeId == null && definition == primary) diagnostic(diagnostics, "object_without_node", "WARN", definition.objectKey(), path);
+                    if (designArtifact && nodeId == null && definition == primary) {
+                        JSONObject subjectKey = JSON.parseObject(JSON.toJSONString(definition.sourceKey(), JSONWriter.Feature.WriteMapNullValue));
+                        if ("document".equals(kind) && definition.docType() != null) subjectKey.put("docType", definition.docType());
+                        diagnostic(diagnostics, "object_without_node", "WARN", kind, definition.sourceKey(), subjectKey, path);
+                    }
                     if (!"application".equals(kind)) putJson(files, mediaTypes, path, definition.body());
                     locations.add(JSONObject.of("path", path, "role", "BODY"));
                 }
@@ -347,7 +345,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         for (JSONObject dependency : dependencies.values()) if (included.contains(keyToken(dependency.getJSONObject("fromObjectKey")))) dependencyList.add(dependency);
         JSONObject manifest = JSONObject.of("formatVersion", 2, "sourceProjectIdentity", loaded.application().getProjectIdentity(),
                 "sourceApplicationId", loaded.application().getApplicationId(), "sourceTopUnit", loaded.application().getTopUnit(),
-                "snapshotType", request.snapshotType().name(), "packageScope", request.mode() == ProjectSnapshotRequest.SelectionMode.ALL ? "FULL" : "PARTIAL",
+                "snapshotType", request.snapshotType().archiveType(), "packageScope", request.mode() == ProjectSnapshotRequest.SelectionMode.ALL ? "FULL" : "PARTIAL",
                 "selection", JSONObject.of("mode", request.mode().name(), "requestedNodeIds", request.requestedNodeIds(),
                         "requestedObjectKeys", request.requestedObjectKeys(), "requiredObjectKeys", requiredKeys, "contextNodeIds", contextNodes),
                 "captureRevision", loaded.application().getProjectRevision().toString(), "files", fileIndex, "objects", manifestObjects,
@@ -359,6 +357,21 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
 
     static List<SnapshotDefinition> defaultDefinitions(List<SnapshotDefinition> values, ProjectSnapshotRequest.SnapshotType type) {
         List<SnapshotDefinition> result = new ArrayList<>();
+        if (values.isEmpty()) return result;
+        String kind = values.get(0).kind();
+        if ("table".equals(kind) && type != ProjectSnapshotRequest.SnapshotType.DRAFT)
+            return values.stream().filter(value -> "FORMAL_BASELINE".equals(value.state()) && !deleted(value.body())).toList();
+        if (Set.of("page", "api").contains(kind)) {
+            String state = type == ProjectSnapshotRequest.SnapshotType.RELEASE ? "PUBLISHED" : "DRAFT";
+            return values.stream().filter(value -> state.equals(value.state()) && !deleted(value.body())).toList();
+        }
+        if ("flow".equals(kind)) {
+            if (type != ProjectSnapshotRequest.SnapshotType.RELEASE)
+                return values.stream().filter(value -> "DRAFT".equals(value.state()) && "0".equals(value.version()) && !deleted(value.body())).toList();
+            return values.stream().filter(value -> !deleted(value.body())
+                            && ("PUBLISHED".equals(value.state()) || "DRAFT".equals(value.state()) && "0".equals(value.version())))
+                    .max(Comparator.comparingLong(value -> numericVersion(value.version()))).map(List::of).orElse(List.of());
+        }
         if (type == ProjectSnapshotRequest.SnapshotType.DRAFT && values.stream().anyMatch(value -> "DRAFT".equals(value.state()) && deleted(value.body()))) return result;
         for (SnapshotDefinition value : values) if (!deleted(value.body()) && ("CURRENT".equals(value.state())
                 || type == ProjectSnapshotRequest.SnapshotType.DRAFT && "DRAFT".equals(value.state())
@@ -369,7 +382,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         return result;
     }
     private static SnapshotDefinition primary(List<SnapshotDefinition> values, ProjectSnapshotRequest.SnapshotType type) {
-        if (type == ProjectSnapshotRequest.SnapshotType.DRAFT) for (SnapshotDefinition value : values) if ("DRAFT".equals(value.state())) return value;
+        if (type != ProjectSnapshotRequest.SnapshotType.RELEASE) for (SnapshotDefinition value : values) if ("DRAFT".equals(value.state())) return value;
         SnapshotDefinition published = values.stream().filter(value -> "PUBLISHED".equals(value.state()))
                 .max(Comparator.comparingLong(value -> numericVersion(value.version()))).orElse(null);
         if (published != null) return published;
@@ -383,10 +396,10 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
     private static String nativeWorkspacePath(String idePath) {
         return idePath + (idePath.endsWith(".json") ? "" : ".json");
     }
-    private static String family(String fileType) {
-        if (Set.of("page", "mobile", "react-page").contains(StringUtils.defaultString(fileType))) return "page";
-        if ("api".equals(fileType) || "flow".equals(fileType)) return fileType;
-        if (Set.of("md", "db", "document", "ontology").contains(StringUtils.defaultString(fileType))) return "document";
+    private static String family(String docType) {
+        if (Set.of("page", "mobile", "react-page").contains(StringUtils.defaultString(docType))) return "page";
+        if ("api".equals(docType) || "flow".equals(docType)) return docType;
+        if (Set.of("requirement", "plan", "tableDesign", "ontology", "ontoCandidate").contains(StringUtils.defaultString(docType))) return "document";
         throw invalid("file_type_unknown");
     }
     private static String keyToken(JSONObject key) {
@@ -413,23 +426,22 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
     private static void put(Map<String, byte[]> files, Map<String, String> media, String path, byte[] value, String type) {
         if (files.putIfAbsent(path, value) != null) throw invalid("file_path_collision"); media.put(path, type);
     }
-    private static void diagnostic(JSONArray target, String code, String severity, JSONObject key, String path) {
-        target.add(JSONObject.of("code", "snapshot." + code, "severity", severity, "message", I18nSupport.getMessage("snapshot.diagnostic." + code), "objectKey", key, "referencePath", path));
+    private static void diagnostic(JSONArray target, String code, String severity, String kind,
+                                   JSONObject sourceKey, JSONObject subjectKey, String path) {
+        target.add(JSONObject.of("code", "snapshot." + code, "severity", severity,
+                "message", I18nSupport.getMessage("snapshot.diagnostic." + code),
+                "objectKey", ProjectArchiveSupport.objectKey(kind, sourceKey), "sourceKey", sourceKey,
+                "subject", JSONObject.of("kind", kind, "key", subjectKey), "referencePath", path));
     }
     private static void addDependency(Map<String, JSONObject> target, JSONObject from, JSONObject to, String path) {
         JSONObject edge = JSONObject.of("fromObjectKey", from, "toObjectKey", to, "referencePath", path, "dependencyType", "PROJECT", "required", true);
         target.put(JSON.toJSONString(edge, JSONWriter.Feature.WriteMapNullValue), edge);
     }
-    private static JSONArray partialDiagnostics(JSONArray source, Set<String> included, Map<String, List<SnapshotDefinition>> objects) {
-        Set<String> sourceIds = new HashSet<>();
-        for (String token : included) for (SnapshotDefinition value : objects.getOrDefault(token, List.of()))
-            sourceIds.addAll(value.sourceKey().values().stream().map(String::valueOf).toList());
+    private static JSONArray partialDiagnostics(JSONArray source, Set<String> included) {
         JSONArray result = new JSONArray();
         for (Object item : source) {
             JSONObject diagnostic = (JSONObject) item;
             if (diagnostic.getJSONObject("objectKey") != null && !included.contains(keyToken(diagnostic.getJSONObject("objectKey")))) continue;
-            if (diagnostic.getString("sourceId") != null && !sourceIds.contains(diagnostic.getString("sourceId"))
-                    && !Set.of("snapshot.workspace_invalid", "snapshot.workspace_missing").contains(diagnostic.getString("code"))) continue;
             result.add(diagnostic);
         }
         return result;

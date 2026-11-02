@@ -5,10 +5,12 @@ export const LOCODE_PROJECT_FILE_COMMAND_IDS = {
   updateFolder: 'locode.projectFiles.updateFolder',
   removeFolder: 'locode.projectFiles.removeFolder',
   upload: 'locode.projectFiles.upload',
+  uploadZip: 'locode.projectFiles.uploadZip',
   renameFile: 'locode.projectFiles.renameFile',
   moveFile: 'locode.projectFiles.moveFile',
   removeFile: 'locode.projectFiles.removeFile',
   downloadUrl: 'locode.projectFiles.downloadUrl',
   previewUrl: 'locode.projectFiles.previewUrl',
+  browseUrl: 'locode.projectFiles.browseUrl',
   detail: 'locode.projectFiles.detail',
 } as const;

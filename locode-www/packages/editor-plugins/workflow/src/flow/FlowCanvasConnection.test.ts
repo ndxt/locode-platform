@@ -1,10 +1,63 @@
 import { describe, expect, it } from 'vitest';
 import { canConnect } from './FlowCanvas';
 import { createFlowCanvasGroupNode, createFlowCanvasNode } from '../flow-document';
-import { getFlowSaveBlockReason } from '../flow-save-validation';
 import type { FlowCanvasEdge, FlowNodeType } from '../types';
+import { validateWorkflow } from '@shenbi/schema';
 
 describe('flow connection limits', () => {
+  it.each([
+    ['start', 'end', false],
+    ['end', 'auto', false],
+    ['auto', 'start', false],
+    ['auto', 'end', true],
+    ['branch', 'end', true],
+  ] as const)(
+    'uses the report boundary for %s → %s (existing output: %s)',
+    (sourceType, targetType, existing) => {
+      const nodes = [sourceType, targetType, 'auto'].map((type, index) =>
+        createFlowCanvasNode({
+          id: String(index),
+          type: type as FlowNodeType,
+          position: { x: index * 100, y: 0 },
+        }),
+      );
+      const edges = existing
+        ? [{ id: 'previous', source: '0', target: '2' } as FlowCanvasEdge]
+        : [];
+      const candidate = { source: '0', target: '1' };
+      const connectionIssues = validateWorkflow({
+        type: 'workflow-flow',
+        nodes: nodes.map((node) => ({
+          id: node.id,
+          type: node.data.nodeType,
+          properties: node.data.properties,
+        })),
+        edges: [...edges, { id: 'candidate', ...candidate }].map((edge) => ({
+          id: edge.id,
+          startNodeId: edge.source,
+          endNodeId: edge.target,
+          properties: {},
+        })),
+      }).filter((issue) => ['FLOW_OUTGOING_LIMIT', 'FLOW_START_INCOMING'].includes(issue.code));
+      expect(canConnect(candidate, nodes, edges)).toBe(connectionIssues.length === 0);
+    },
+  );
+
+  it('does not run full-document checks when another part of the graph is incomplete', () => {
+    const nodes = ['auto', 'end', 'start'].map((type, index) =>
+      createFlowCanvasNode({
+        id: String(index),
+        type: type as FlowNodeType,
+        position: { x: 0, y: 0 },
+      }),
+    );
+    expect(
+      canConnect({ source: '0', target: '1' }, nodes, [
+        { id: 'unrelated-invalid', source: '1', target: '2' } as FlowCanvasEdge,
+      ]),
+    ).toBe(true);
+  });
+
   it('counts group outlets against their internal node and checks the group entry', () => {
     const nodes = ['commonly', 'start', 'end', 'end'].map((type, index) =>
       createFlowCanvasNode({
@@ -68,20 +121,4 @@ describe('flow connection limits', () => {
       ).toBe(true);
     },
   );
-  it('prevents saving legacy multiple exits, without repairing their conditions', () => {
-    const document = {
-      nodes: [
-        { id: 'ordinary', type: 'auto' as const, x: 0, y: 0, properties: {} },
-        { id: 'a', type: 'end' as const, x: 0, y: 0, properties: {} },
-      ],
-      edges: ['one', 'two'].map((id) => ({
-        id,
-        startNodeId: 'ordinary',
-        endNodeId: 'a',
-        properties: { transCondition: id },
-      })),
-    };
-    expect(getFlowSaveBlockReason(document)).toContain('最多只能有一条出线');
-    expect(document.edges.map((edge) => edge.properties.transCondition)).toEqual(['one', 'two']);
-  });
 });

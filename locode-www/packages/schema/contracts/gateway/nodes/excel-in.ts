@@ -17,7 +17,7 @@ export const excelInProps: ContractProps = [
       required: true,
       setter: {
         type: 'file',
-        valueKinds: ['fileId', 'filePath', 'variable'],
+        valueKinds: ['filePath', 'fileId', 'variable'],
       },
     }),
   ),

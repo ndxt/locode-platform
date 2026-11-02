@@ -203,6 +203,48 @@ class MenuMutationH2Test {
         }
     }
 
+    @Test
+    void paddedMenuIdentitiesPersistAndRelateByTheCanonical32CharacterValue() {
+        Fixture fixture = new Fixture();
+        String parent = "P".repeat(32);
+        MenuMutationRequest command = fixture.command();
+        command.setCreates(List.of(JSONObject.of("moduleId", " " + parent + " ", "moduleName", "Parent", "applicationId", " app "),
+            JSONObject.of("moduleId", " child ", "moduleName", "Child", "preModuleId", " " + parent + " ", "pageCode", " page ")));
+        fixture.commit(command, "7");
+        Assertions.assertNotNull(fixture.dao.getModuleById(parent));
+        ModuleInfo child = fixture.dao.getModuleById("child");
+        Assertions.assertEquals(parent, child.getPreModuleId());
+        Assertions.assertEquals("page", child.getPageCode());
+        command = fixture.command();
+        command.setUpdates(List.of(JSONObject.of("moduleId", " child ", "moduleName", "Updated")));
+        fixture.commit(command, "7");
+        Assertions.assertEquals("Updated", fixture.dao.getModuleById("child").getModuleName());
+        command = fixture.command(); command.setDeleteModuleIds(List.of(" " + parent + " ", " child "));
+        fixture.commit(command, "7");
+        Assertions.assertTrue(fixture.manager.getMenuSnapshot("app").getModules().isEmpty());
+    }
+
+    @Test
+    void normalizedDuplicateOrOverlongMenuIdsCannotMutateTheSnapshot() {
+        Fixture fixture = new Fixture(); fixture.row("menu", "app", "O", "T", null);
+        List<MenuMutationRequest> invalid = new ArrayList<>();
+        MenuMutationRequest duplicate = fixture.command();
+        duplicate.setUpdates(List.of(JSONObject.of("moduleId", " menu ", "moduleName", "Changed")));
+        duplicate.setDeleteModuleIds(List.of("menu")); invalid.add(duplicate);
+        for (String field : List.of("moduleId", "preModuleId", "pageCode")) {
+            MenuMutationRequest command = fixture.command();
+            JSONObject create = JSONObject.of("moduleId", "new", "moduleName", "New");
+            create.put(field, " " + "X".repeat(33) + " ");
+            command.setCreates(List.of(create)); invalid.add(command);
+        }
+        for (MenuMutationRequest command : invalid) {
+            Assertions.assertThrows(ObjectException.class, () -> fixture.commit(command, "7"));
+            Assertions.assertEquals(command.getExpectedFingerprint(), fixture.manager.getMenuSnapshot("app").getFingerprint());
+        }
+        Assertions.assertEquals("menu", fixture.dao.getModuleById("menu").getModuleName());
+        fixture.environment.assertCounters(3, 7);
+    }
+
     private static final class Fixture {
         final ProjectWriteGateManagerH2Test.Environment environment = new ProjectWriteGateManagerH2Test.Environment();
         final ModuleInfoDao dao = new ModuleInfoDao();

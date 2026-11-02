@@ -240,7 +240,6 @@ locode-timed-task-agent
 - **版本管理**: ApplicationVersion, VersionManager - 应用版本控制
 - **模块管理**: ModuleInfo, ModuleManager - 应用模块组织
 - **移动应用**: MobileAppManager - 移动端应用支持
-- **问题跟踪**: CompileProblems, ProblemManager - 编译问题管理
 
 #### 3. **Resource Module** (`net.locode.platform.resource`)
 - **元数据**: MetaTable/MetaColumn, MetaDataManager - 数据表结构定义

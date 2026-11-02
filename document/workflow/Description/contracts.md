@@ -7,6 +7,12 @@
 
 flowCode跨版本稳定，flowVersion=0是草稿、正数是发布定义；运行实例固定引用发布版本。发布经FlowInfoDao.lockFlowDraft数据库行锁串行化，单机synchronized已移除。flowInstId/nodeInstId不能从客户端声明直接当授权主体，Service保持最终租户/状态守卫。
 
+工作区文件节点 `fileId` 只用于定位文件、页签和编辑器缓存，与流程原生 `flowCode` 是独立身份。编辑器文档 `id`、`attrs.flowCode` 和保存目标必须指向同一原生流程；读取、编辑及发布前保存不得用文件节点 ID 替换文档 `id`。跨应用导入按领域映射转换流程自身身份及模块归属，图中已声明的身份镜像也必须同步转换，子流程引用按各自映射处理。
+
+2026-10-24 定义诊断重构：必要配置、分组/分支/审批路由和结构不可达统一由 [schema 工作流校验](../../../locode-www/packages/schema/validation/workflow.ts) 产生。编辑器节点、大纲、属性与问题列表消费宿主同一份当前内容报告，不再各自检查；MCP/便携校验调用同一规则实现，结果不隐藏、不在调用层改级别。诊断只提醒，保存和发布均可继续；旧保存阻断及 Java `checkFlowDef` 重复预检已删除，实际发布仍核对草稿身份、修订及真实事务结果。
+
+文件问题只在控制台集中显示。节点、连线、分组及流程属性页没有顶部问题汇总，字段提示来自同一报告并显示在对应输入框下；字段组件不作必填兜底检查。时限、继承节点、预警时间和超时接口由共享必要配置规则检查。审批阈值、审批人数/人员参数、催办次数以及“候选选项缺少当前引用”的旧本地诊断已删除，不另加替代规则；真实输入转换和独立上下文资源操作的错误仍按原行为处理。
+
 发布摘要规范化生成的节点、边身份及引用。编辑器重新打开正式版本时，仅本边唯一的
 `editorTransId` 和精确 `source:/target:` 生成 handle，可连同本端点唯一同 kind 的 port ID
 按该边规范化；仅摘要内部用不同类型标记生成引用和作者原值，避免自定义值与生成标记碰撞。
@@ -34,3 +40,24 @@ PageBinding挂在业务节点optParam，URL传真实任务身份和业务主键�
 `D(C)` 自动 API 节点仅在原生 `DataOptResult` 无步骤错误且响应码为 `0` 或 `200` 时自动提交。
 明确失败、空回执或调用异常阻止后续流转，不自动重试、补偿或推断业务库已回滚；应核对原执行记录。
 内部直接调用先从真实 API 记录初始化执行上下文，不能以调用参数代替 API 的租户和归属。
+
+## 流程模块上下文与组织分配发现
+
+2026-10-25：ShenBi 的四个 `mcp__locode_flow__*` 工具读取和维护原生模块定义、租户字典与任职记录。`.flow.json` 中的名称、展示字段或办件参数不替代原生模块写入。
+
+| 工具                             | 读写对象与边界                                                                                                                                                        |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read_module_context`            | 当前应用 `moduleId` 的变量、阶段、BJ 办件角色、模块机构，含公共模块定义；每行保留来源 `moduleId`，返回完整上下文 `fingerprint`。                                      |
+| `update_module_context`          | `kind=variable/stage/role/organize`，只增改 `entries` 指定的本模块条目；保留未指定条目与字段，不通过业务模块覆盖公共模块。                                            |
+| `read_assignment_context`        | 原生角色类型、机构表达式、当前租户 RT 行政职务和 ST 岗位真实编码、机构及选定机构的任职候选。XZ 对应任职 `userRank`，GW 对应 `userStation`，不以系统角色代替行政职务。 |
+| `update_organization_dictionary` | `kind=rank/station`，仅增改当前应用租户 `<topUnit>-RT/-ST` 固定 F 目录中的 U 用户条目；不改目录元信息、不删除、不改 F/S/G 保护条目、不接受任意目录或其他租户。        |
+
+写入流程为读取指纹 → 使用同一 `expectedFingerprint` 与选定条目获得真实 `diff` 预览 → 审阅后 `confirmWrite:true` → 独立读取原生结果。新变量需给 `varDesc/varType`；新阶段需 `stageName`；新办件角色、模块机构需 `roleName`；新字典条目需 `dataValue`。更新可只给主键与需变更字段，空值清除仅对可空字段有效。一次最多 100 条，不提供全量替换或删除入口。
+
+确认写入沿用项目 generation 和 ProjectWriteGate 同事务 app 行锁；范围复核在锁内执行，模块指纹同时覆盖本模块与公共模块。RT/ST 是跨应用共享的租户目录，另使用目录行锁和条目 `FOR UPDATE` 当前读比较指纹，避免 MySQL REPEATABLE READ 的旧快照越过 CAS。目录保存保持原生 ResourceAdmin 权限；模块定义保持原生应用开发权限。内容未变化不增加项目修订。
+
+机构缺失时返回 `requiresUnitSelection=true` 和空候选，不选首个机构。字典条目存在仅代表可用编码，不代表有人任职；选定机构后按原生任职记录给出全部匹配人员及 `relType`。该证据不代替运行时角色公式、关系过滤、授权委托或业务中禁止本人审批的规则，多人候选由已确认的流程规则处理。
+
+计划模式允许两个上下文读取工具，两个更新工具均不可用。独立回读失败、内容不符、提交后 5xx/协议异常或写入回执丢失均不能声明核验完成，也不自动重放；内置助手与外部 MCP 共享结构化错误，保留已收到的原生回执及 `readback:false`，先重新读取原生上下文再处理。读取、预览和确认均限定真实模块的应用归属，不能靠模型传入 `topUnit`、目录代码或人员列表扩大范围。
+
+代码入口：[FlowModuleController](../../../locode-platform-core/src/main/java/net/locode/platform/workflow/controller/FlowModuleController.java)、[FlowModuleContextManagerImpl](../../../locode-platform-core/src/main/java/net/locode/platform/workflow/service/impl/FlowModuleContextManagerImpl.java)、[MCP service](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/flowModuleContextService.ts)。验证入口见 [testing](testing.md)。

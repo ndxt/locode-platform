@@ -15,7 +15,7 @@ export type ResourcePublicationState = 'unpublished' | 'published' | 'modified' 
 export interface ResourcePublicationStatus {
   resourceId: string;
   name: string;
-  fileType: 'page' | 'mobile' | 'react-page' | 'api';
+  docType: 'page' | 'mobile' | 'react-page' | 'api';
   status: ResourcePublicationState;
   hasPublishedVersion: boolean;
   draftDigest: string | null;
@@ -34,7 +34,7 @@ export interface PublicationVfs extends VirtualFileSystemAdapter {
 export interface ResourcePublicationTarget {
   resourceId: string;
   name: string;
-  fileType: ResourcePublicationStatus['fileType'];
+  docType: ResourcePublicationStatus['docType'];
   fileId?: string | undefined;
   status?: ResourcePublicationStatus | undefined;
   relatedFileIds: string[];
@@ -65,13 +65,12 @@ const syncPriority: Partial<Record<WorkspaceFileSyncState['status'], number>> = 
 
 export const isPublishableResourceType = (
   value?: string,
-): value is ResourcePublicationStatus['fileType'] =>
+): value is ResourcePublicationStatus['docType'] =>
   value === 'page' || value === 'mobile' || value === 'react-page' || value === 'api';
 
 /** Page and API identifiers can coincide; selection/results must remain type-scoped. */
-export const publicationKey = (
-  target: Pick<ResourcePublicationTarget, 'resourceId' | 'fileType'>,
-) => `${target.fileType === 'api' ? 'api' : 'page'}:${target.resourceId}`;
+export const publicationKey = (target: Pick<ResourcePublicationTarget, 'resourceId' | 'docType'>) =>
+  `${target.docType === 'api' ? 'api' : 'page'}:${target.resourceId}`;
 
 export class ResourcePublicationApi {
   queryErrors: Partial<Record<'page' | 'api', string>> = {};
@@ -99,7 +98,7 @@ export class ResourcePublicationApi {
           !row ||
           typeof row[kind === 'api' ? 'optApiId' : 'pageId'] !== 'string' ||
           !row[kind === 'api' ? 'optApiId' : 'pageId'] ||
-          (kind === 'page' && !['page', 'mobile', 'react-page'].includes(row.fileType)) ||
+          (kind === 'page' && !['page', 'mobile', 'react-page'].includes(row.docType)) ||
           !['unpublished', 'published', 'modified', 'unknown'].includes(row.status),
       )
     ) {
@@ -116,15 +115,15 @@ export class ResourcePublicationApi {
       name:
         (kind === 'api' ? row.optName : row.pageName) ||
         (kind === 'api' ? row.optApiId : row.pageId),
-      fileType: kind === 'api' ? 'api' : row.fileType,
+      docType: kind === 'api' ? 'api' : row.docType,
     }));
   }
 
   async list(
     signal?: AbortSignal,
-    fileType?: ResourcePublicationStatus['fileType'],
+    docType?: ResourcePublicationStatus['docType'],
   ): Promise<ResourcePublicationStatus[]> {
-    if (fileType) return this.listKind(fileType === 'api' ? 'api' : 'page', signal);
+    if (docType) return this.listKind(docType === 'api' ? 'api' : 'page', signal);
     const kinds = ['page', 'api'] as const;
     const responses = await Promise.allSettled(kinds.map((kind) => this.listKind(kind, signal)));
     const errors: ResourcePublicationApi['queryErrors'] = {};
@@ -146,9 +145,9 @@ export class ResourcePublicationApi {
     expectedDraftDigest: string,
     expectedGeneration: string,
     signal?: AbortSignal,
-    fileType: ResourcePublicationStatus['fileType'] = 'page',
+    docType: ResourcePublicationStatus['docType'] = 'page',
   ): Promise<void> {
-    const api = fileType === 'api';
+    const api = docType === 'api';
     const result = await this.client.request<{ pageId?: string; optApiId?: string } | null>(
       `/${api ? 'dde' : 'page'}/info/publish/${encodeURIComponent(resourceId)}`,
       {
@@ -190,8 +189,8 @@ export async function loadResourcePublicationTargets(
     return sync;
   };
   const nodes = tree.filter(
-    (node): node is FSNodeMetadata & { fileType: ResourcePublicationStatus['fileType'] } =>
-      node.type === 'file' && isPublishableResourceType(node.fileType),
+    (node): node is FSNodeMetadata & { docType: ResourcePublicationStatus['docType'] } =>
+      node.type === 'file' && isPublishableResourceType(node.docType),
   );
   const targets = new Map(
     statuses.map((status) => [
@@ -199,7 +198,7 @@ export async function loadResourcePublicationTargets(
       {
         resourceId: status.resourceId,
         name: status.name,
-        fileType: status.fileType,
+        docType: status.docType,
         status,
         relatedFileIds: [],
       } as ResourcePublicationTarget,
@@ -210,7 +209,7 @@ export async function loadResourcePublicationTargets(
       const sync = await readSync(node.id);
       // A local node ID is only a panel key until saveAndSync resolves the remote identity.
       const resourceId = node.remoteId ?? sync?.remoteId ?? node.id;
-      const key = publicationKey({ resourceId, fileType: node.fileType });
+      const key = publicationKey({ resourceId, docType: node.docType });
       const remote = targets.get(key);
       const relatedFileIds = [
         ...new Set([
@@ -239,7 +238,7 @@ export async function loadResourcePublicationTargets(
         ...remote,
         resourceId,
         name: remote?.name ?? node.name,
-        fileType: node.fileType,
+        docType: node.docType,
         fileId: node.id,
         // Only the backend can confirm that a formal version does not exist.
         status: remote?.status,
@@ -277,7 +276,7 @@ export type PublicationPhase =
   | 'failed';
 export interface ResourcePublicationResult {
   resourceId: string;
-  fileType: ResourcePublicationStatus['fileType'];
+  docType: ResourcePublicationStatus['docType'];
   phase: PublicationPhase;
   message?: string | undefined;
   /** The actual blocked file can be an earlier API, rather than the selected page. */
@@ -309,8 +308,15 @@ export interface ResourcePublicationHost {
 
 /** Resource publication and single-file Git commits share acknowledged draft synchronization. */
 export type ResourceDraftPublicationHost = Omit<ResourcePublicationHost, 'api'>;
-export type ResourceDraftPublicationTarget = Omit<ResourcePublicationTarget, 'fileType'> & {
-  fileType: ResourcePublicationTarget['fileType'] | 'flow' | 'md' | 'db' | 'ontology' | 'document';
+export type ResourceDraftPublicationTarget = Omit<ResourcePublicationTarget, 'docType'> & {
+  docType:
+    | ResourcePublicationTarget['docType']
+    | 'flow'
+    | 'requirement'
+    | 'tableDesign'
+    | 'ontology'
+    | 'plan'
+    | 'ontoCandidate';
 };
 
 function assertActive(host: ResourceDraftPublicationHost) {
@@ -342,11 +348,7 @@ async function resourceSyncFailure(
     const node = await host.vfs.getNode(host.projectId, fileId).catch(() => undefined);
     assertActive(host);
     const kindKey =
-      node?.fileType === 'api'
-        ? 'api'
-        : isPublishableResourceType(node?.fileType)
-          ? 'page'
-          : 'file';
+      node?.docType === 'api' ? 'api' : isPublishableResourceType(node?.docType) ? 'page' : 'file';
     const relationKey = target.relatedFileIds.includes(fileId) ? 'related' : 'preceding';
     message = () =>
       shellText(
@@ -379,7 +381,7 @@ export async function saveAndSyncResourceDraft(
   let saved = false;
   let syncedState: WorkspaceFileSyncState | undefined;
   if (target.fileId) {
-    const related = isPublishableResourceType(target.fileType)
+    const related = isPublishableResourceType(target.docType)
       ? ((await host.vfs.getResourcePublicationFileIds?.(host.projectId, target.fileId)) ??
         target.relatedFileIds)
       : target.relatedFileIds;
@@ -404,7 +406,7 @@ export async function saveAndSyncResourceDraft(
       }
     }
     // Recollect all saved modules once, after saving the last dirty module.
-    if (saved && target.fileType === 'react-page') {
+    if (saved && target.docType === 'react-page') {
       const content = await host.vfs.readFile(host.projectId, target.fileId);
       await host.vfs.writeFile(host.projectId, target.fileId, content);
     }
@@ -477,7 +479,7 @@ export async function saveAndSyncResourceDraft(
       await resolveFileIdentity(host.vfs, host.projectId, {
         kind: 'node',
         id: target.fileId,
-        fileType: target.fileType,
+        docType: target.docType,
         requireRemote: true,
       }),
     );
@@ -494,7 +496,7 @@ export async function prepareResourcePublication(
   const { resourceId, saved, syncedState } = await saveAndSyncResourceDraft(host, target, report);
   if (target.fileId) await host.vfs.validateResourcePublication?.(host.projectId, target.fileId);
   assertActive(host);
-  const status = (await host.api.list(host.signal, target.fileType)).find(
+  const status = (await host.api.list(host.signal, target.docType)).find(
     (row) => publicationKey(row) === publicationKey({ ...target, resourceId }),
   );
   if (!status?.draftDigest || status.status === 'unknown') {
@@ -577,7 +579,7 @@ export async function publishResourceBatch(
     ) => {
       const result: ResourcePublicationResult = {
         resourceId: target.resourceId,
-        fileType: target.fileType,
+        docType: target.docType,
         phase,
         get message() {
           return typeof message === 'function' ? message() : message;
@@ -610,13 +612,13 @@ export async function publishResourceBatch(
           status.draftDigest!,
           expectedGeneration!,
           host.signal,
-          target.fileType,
+          target.docType,
         );
       } catch (error) {
         assertActive(host);
         if (String(getLocodeErrorDetails(error)?.code ?? '').startsWith('PROJECT_')) throw error;
         // A lost response may follow a committed publication. Reconcile before offering a retry.
-        const observed = await host.api.list(host.signal, target.fileType).catch(() => []);
+        const observed = await host.api.list(host.signal, target.docType).catch(() => []);
         if (
           !observed.some(
             (row) =>

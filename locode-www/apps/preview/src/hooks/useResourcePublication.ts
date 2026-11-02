@@ -68,7 +68,7 @@ export function useResourcePublication(options: Options) {
       if (request === scope.request && !scope.abort.signal.aborted) {
         setTargets(
           next.map((target) =>
-            errors[target.fileType === 'api' ? 'api' : 'page']
+            errors[target.docType === 'api' ? 'api' : 'page']
               ? { ...target, status: undefined }
               : target,
           ),
@@ -78,7 +78,11 @@ export function useResourcePublication(options: Options) {
     } catch (failure) {
       const local = await loadResourcePublicationTargets(vfs, projectId, []).catch(() => undefined);
       if (request === scope.request && !scope.abort.signal.aborted) {
-        setError(failure instanceof Error ? failure.message : previewText('failedToQueryPublicationStatus'));
+        setError(
+          failure instanceof Error
+            ? failure.message
+            : previewText('failedToQueryPublicationStatus'),
+        );
         // Keep the names and local IDs, but never present stale publication status as authoritative.
         setTargets((previous) =>
           (local ?? previous).map((target) => ({ ...target, status: undefined })),
@@ -138,7 +142,7 @@ export function useResourcePublication(options: Options) {
             publicationKey(target),
             {
               resourceId: target.resourceId,
-              fileType: target.fileType,
+              docType: target.docType,
               phase: 'queued',
             },
           ]),
@@ -162,7 +166,8 @@ export function useResourcePublication(options: Options) {
 
   const preparePreview = useCallback(
     async (target: ResourcePublicationTarget) => {
-      if (scope.busy) throw createDisplayError(() => previewText('savingOrPublishingTryAgainShortly'));
+      if (scope.busy)
+        throw createDisplayError(() => previewText('savingOrPublishingTryAgainShortly'));
       scope.busy = true;
       setBusy(true);
       try {
@@ -180,7 +185,8 @@ export function useResourcePublication(options: Options) {
 
   const saveDraft = useCallback(
     async (target: ResourcePublicationTarget) => {
-      if (scope.busy) throw createDisplayError(() => previewText('savingOrPublishingTryAgainShortly'));
+      if (scope.busy)
+        throw createDisplayError(() => previewText('savingOrPublishingTryAgainShortly'));
       scope.busy = true;
       setBusy(true);
       try {

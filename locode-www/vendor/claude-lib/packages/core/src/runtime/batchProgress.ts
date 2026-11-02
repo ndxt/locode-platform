@@ -91,7 +91,6 @@ export interface BatchProgress {
   /** Append-only phase scopes; id/objective identify the currently active phase. */
   scopes: Array<{ id: string; objective: string; targets: string[] }>;
   items: BatchItem[];
-  settled?: boolean;
   /** A rate-limited read defers the entire sweep, including explicit verify requests. */
   verificationRetryAt?: number | undefined;
   /** Host-confirmed DB planning identity corrections; no business obligation is removed. */
@@ -112,26 +111,7 @@ export function selectBatchTargets(
     .map((scope) => ({ ...scope, targets: scope.targets.filter((path) => paths.has(path)) }))
     .filter((scope) => scope.targets.length > 0);
   const active = scopes.find((scope) => scope.id === batch.id) ?? scopes[scopes.length - 1]!;
-  return { ...batch, id: active.id, objective: active.objective, scopes, items, settled: false };
-}
-
-/** Waiting dependencies never become completion or resume unrelated historical work. */
-export function batchDisposition(
-  batch: BatchProgress,
-): 'continue' | 'needs_decision' | 'task_verified' {
-  if (
-    batch.items.some(
-      (item) =>
-        item.status !== 'completed' &&
-        item.status !== 'blocked' &&
-        !item.concern &&
-        !item.dependencyWait?.length,
-    )
-  )
-    return 'continue';
-  return batch.items.some((item) => item.status !== 'completed' || item.concern)
-    ? 'needs_decision'
-    : 'task_verified';
+  return { ...batch, id: active.id, objective: active.objective, scopes, items };
 }
 
 /** Successful TodoWrite mutations explicitly select work; list/inspect/todos never do. */
@@ -175,14 +155,6 @@ export function updateBatchTargets(
   return changed;
 }
 
-/** A current send cannot settle unfinished targets retained from earlier sends. */
-export function settleCompletedBatch(batch: BatchProgress, selected: ReadonlySet<string>): void {
-  batch.settled = batch.items.every(
-    (item) =>
-      selected.has(item.path) && item.status === 'completed' && !item.concern && !item.blocker,
-  );
-}
-
 function taskVerifier(tools: RuntimeTool[], target: string) {
   return (
     tools.find(
@@ -190,19 +162,6 @@ function taskVerifier(tools: RuntimeTool[], target: string) {
         tool.taskVerification?.targetKind === 'resource' && tool.taskVerification.supports(target),
     ) ?? tools.find((tool) => tool.taskVerification?.supports(target))
   )?.taskVerification;
-}
-
-/** Freeze the imminent write through the same host contract used by readback. */
-export function batchFileIntent(tools: RuntimeTool[], path: string, content: string): unknown {
-  let intended: unknown = content;
-  if (!/\.md$/i.test(path)) {
-    try {
-      intended = JSON.parse(content);
-    } catch {
-      // Non-JSON documents retain their complete text intent.
-    }
-  }
-  return normalizedIntent(taskVerifier(tools, path), intended, path);
 }
 
 function normalizedIntent(
@@ -380,7 +339,7 @@ export async function verifyBatchTargets(
     preserveUnselected?: boolean;
   } = {},
 ): Promise<void> {
-  if (!batch || batch.settled) return;
+  if (!batch) return;
   const { workspace, currentDirectory } = services;
   const resolveTarget = (path: string, directory: string) =>
     taskVerifier(tools, path)?.targetKind === 'resource'

@@ -56,7 +56,7 @@ describe('single-file clean native reload', () => {
       id: targetId,
       remoteId,
       type: 'file',
-      fileType: 'api',
+      docType: 'api',
       apiTaskType: 'G',
       name: 'Target API',
       parentId: null,
@@ -133,14 +133,14 @@ describe('single-file clean native reload', () => {
       }
       if (testWindow && path.endsWith('/contents:batch')) {
         expect(requestOptions?.method).toBe('POST');
-        expect(requestOptions?.body).toEqual([{ remoteId, fileType: 'api', contentRevision: '2' }]);
+        expect(requestOptions?.body).toEqual([{ remoteId, docType: 'api', contentRevision: '2' }]);
         const value: WorkspaceSyncContentsResponse = {
           applicationId: projectId,
           revision: '2',
           items: [
             {
               remoteId,
-              fileType: 'api',
+              docType: 'api',
               nodeId: targetId,
               nodeRevision: '2',
               contentRevision: '2',
@@ -182,6 +182,7 @@ describe('single-file clean native reload', () => {
         targetId,
         cachedBody,
         (await base.getFileSyncState(projectId, targetId))!,
+        '0',
       );
     }
     const unrelatedBody = { ...cachedBody, id: unrelatedNode.remoteId, marker: 'untouched' };
@@ -190,6 +191,7 @@ describe('single-file clean native reload', () => {
       unrelatedId,
       unrelatedBody,
       (await base.getFileSyncState(projectId, unrelatedId))!,
+      '0',
     );
     const makeQueue = async (
       fileId: string,
@@ -207,7 +209,7 @@ describe('single-file clean native reload', () => {
             kind: 'upsert',
             nodeId: fileId,
             remoteId: node.remoteId,
-            fileType: 'api',
+            docType: 'api',
             expectedNodeRevision: '1',
             expectedContentRevision: '1',
             node,
@@ -391,7 +393,7 @@ describe('single-file clean native reload', () => {
       link: {
         projectId: f.projectId,
         fileId: f.targetId,
-        fileType: 'api',
+        docType: 'api',
         remoteId: f.remoteId,
         syncStatus: 'synced',
         lastSyncedDigest: adoptedState.lastSyncedDigest,
@@ -572,7 +574,7 @@ describe('single-file clean native reload', () => {
           item.remoteId = 'foreign-api';
           break;
         case 'file-type':
-          item.fileType = 'page';
+          item.docType = 'page';
           break;
         case 'missing-node-revision':
           delete item.nodeRevision;
@@ -623,7 +625,7 @@ describe('single-file clean native reload', () => {
         if (fault === 'name') target.name = 'Renamed elsewhere';
         if (fault === 'parent') target.parentId = 'different-folder';
         if (fault === 'sort') target.sortOrder = 7000;
-        if (fault === 'doc-type') target.docType = 'different-document-type';
+        if (fault === 'doc-type') target.docType = 'plan';
       };
       await expect(f.adapter.reloadRemoteFile(f.projectId, f.targetId)).rejects.toThrow();
       expect(await f.capture()).toEqual(f.before);

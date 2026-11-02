@@ -16,38 +16,14 @@ import {
   TriangleAlert,
   Smartphone,
 } from 'lucide-react';
-import { isFileTabState, type FileType, type TabState } from '@shenbi/editor-core';
+import { isFileTabState, type DocType, type TabState } from '@shenbi/editor-core';
 import type {
   ActivityBarItemIconProps,
   WorkbenchViewRenderContext,
 } from '@shenbi/editor-plugin-api';
-import { getFileColor } from '@shenbi/editor-plugin-files';
+import { getFileColor, getFileIcon } from '@shenbi/editor-plugin-files';
 import { FloatingTooltip } from './FloatingTooltip';
 import { useTranslation } from '@shenbi/i18n';
-
-function getFileTabIcon(fileType?: FileType) {
-  switch (fileType) {
-    case 'page':
-      return FileCode;
-    case 'react-page':
-    case 'react-page-module':
-      return Braces;
-    case 'mobile':
-      return Smartphone;
-    case 'api':
-      return Plug;
-    case 'flow':
-      return Workflow;
-    case 'db':
-      return Database;
-    case 'dict':
-      return BookOpen;
-    case 'md':
-      return FileText;
-    default:
-      return FileCode;
-  }
-}
 
 type TabIconComponent = React.ComponentType<ActivityBarItemIconProps>;
 
@@ -58,7 +34,7 @@ function getTabIcon(
   if (tab.kind === 'workbench') {
     return workbenchIconByViewId?.[tab.viewId] ?? Activity;
   }
-  return getFileTabIcon(tab.fileType);
+  return getFileIcon(tab.docType);
 }
 
 export interface EditorTabsProps {
@@ -412,9 +388,7 @@ export function EditorTabs({
                 key={tab.fileId}
                 label={displayedLabel}
                 icon={Icon}
-                iconColor={
-                  isFileTabState(tab) ? getFileColor(tab.fileType, tab.docType) : undefined
-                }
+                iconColor={isFileTabState(tab) ? getFileColor(tab.docType) : undefined}
                 active={tab.fileId === activeTabId}
                 isDirty={tab.isDirty}
                 isPreview={tab.isPreview === true}

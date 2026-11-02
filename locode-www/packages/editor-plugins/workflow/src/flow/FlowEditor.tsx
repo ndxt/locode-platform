@@ -3,6 +3,7 @@ import { workflowText } from '../i18n';
 import { patchFlowEdgeProperties } from '../flow-edge-layout';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MarkerType } from '@xyflow/react';
+import { sameFileContent } from '@shenbi/editor-core';
 import { ListTree } from 'lucide-react';
 import { Button } from 'antd';
 import { getPluginCommandAccess } from '@shenbi/editor-plugin-api';
@@ -31,20 +32,13 @@ import {
 } from '../flow-host-adapter';
 import { buildFlowExportFileName } from '../flow-export';
 import { useFlowHistory } from '../hooks/useFlowHistory';
-import {
-  getFlowCreateInstanceContextWarning,
-  getFlowSaveBlockReason,
-} from '../flow-save-validation';
 import { areFlowSelectionsEqual, deleteFlowSelectedNodes } from '../flow-selection';
-import {
-  isParallelApproveMode,
-  parseApproveModeFromOptParam,
-  switchApproveMacroStructure,
-} from '../flow-approve-macro';
+import { isParallelWorkflowApproval, parseWorkflowApprovalMode } from '@shenbi/schema';
+import { switchApproveMacroStructure } from '../flow-approve-macro';
 import {
   buildFlowBranchEdgeDefaults,
   buildFlowBranchRouteHandleId,
-  prepareFlowBranchRoutesForPersist,
+  normalizeFlowBranchRoutes,
 } from '../flow-branch-routes';
 import {
   applyFlowDesignLayout,
@@ -62,7 +56,11 @@ import type {
   FlowSelection,
   FlowStage,
 } from '../types';
-import { loadFlowContextSnapshot, subscribeFlowContextSnapshot } from './flow-context-data';
+import {
+  loadFlowContextSnapshot,
+  loadFlowModuleContext,
+  subscribeFlowContextSnapshot,
+} from './flow-context-data';
 import { FlowCanvas } from './FlowCanvas';
 import '../styles/flow.css';
 import type { FlowEditorProps } from '../types';
@@ -205,6 +203,7 @@ function resolveFlowDocumentLayoutDirection(
 
 export function FlowEditor({
   documentSchema,
+  isDirty,
   fileId,
   fileName,
   pluginContext,
@@ -215,7 +214,7 @@ export function FlowEditor({
   onCanvasRuntimeReady,
   documentContext,
 }: FlowEditorProps) {
-  const locale = useCurrentLocale();
+  useCurrentLocale();
   const effectiveReadOnly = readOnly;
   const fallbackDocument = useMemo(
     () =>
@@ -238,6 +237,7 @@ export function FlowEditor({
   );
   const history = useFlowHistory(initialDocument, {
     cacheKey: fileId ?? documentSchema?.id,
+    isDirty,
   });
   const flowAdapter = renderContext ? createFlowHostAdapter(renderContext) : undefined;
   const initialGraph = useMemo(() => flowDocumentToGraph(history.document), [history.document]);
@@ -249,6 +249,7 @@ export function FlowEditor({
     token: number;
   }>();
   const flowStoreKey = fileId ?? history.document.id;
+  const flowModuleId = history.document.attrs.moduleId?.trim();
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
   const historyDocumentRef = useRef(history.document);
@@ -351,7 +352,8 @@ export function FlowEditor({
       const contextSource = remoteContextRef.current ?? nextContext;
       return stripVolatileFlowFields(
         flowGraphToDocument({
-          id: fileId ?? history.document.id,
+          // Workspace fileId keys editor state; the authored document owns the native flow ID.
+          id: history.document.id,
           name: history.document.name,
           attrs: nextAttrs,
           layout: history.document.layout,
@@ -366,12 +368,12 @@ export function FlowEditor({
         }),
       );
     },
-    [fileId, flowStoreKey, history.document],
+    [history.document],
   );
 
   useEffect(() => {
     remoteContextRef.current = null;
-  }, [flowStoreKey]);
+  }, [flowModuleId, flowStoreKey]);
 
   const applyRemoteContextSnapshot = useCallback(
     (nextContext: FlowContextSnapshot) => {
@@ -391,20 +393,23 @@ export function FlowEditor({
 
   useEffect(() => {
     let cancelled = false;
+    let moduleId = flowModuleId;
     if (!pluginContext?.commands?.execute) {
       return undefined;
     }
 
-    void loadFlowContextSnapshot(pluginContext)
-      .then((nextContext) => {
-        if (cancelled || !nextContext) {
-          return;
-        }
-        applyRemoteContextSnapshot(nextContext);
-      })
-      .catch(() => undefined);
+    void (async () => {
+      moduleId ??= (await loadFlowModuleContext(pluginContext))?.moduleId?.trim();
+      if (cancelled || !moduleId) return;
+      const nextContext = await loadFlowContextSnapshot(pluginContext, { moduleId });
+      if (cancelled || !nextContext) {
+        return;
+      }
+      applyRemoteContextSnapshot(nextContext);
+    })().catch(() => undefined);
 
-    const unsubscribe = subscribeFlowContextSnapshot((_moduleId, nextContext) => {
+    const unsubscribe = subscribeFlowContextSnapshot((changedModuleId, nextContext) => {
+      if (!moduleId || changedModuleId !== moduleId) return;
       applyRemoteContextSnapshot(nextContext);
     });
 
@@ -412,7 +417,7 @@ export function FlowEditor({
       cancelled = true;
       unsubscribe();
     };
-  }, [applyRemoteContextSnapshot, pluginContext]);
+  }, [applyRemoteContextSnapshot, flowModuleId, pluginContext]);
 
   const persistDocument = useCallback(
     (nextDocument: FlowDocumentSchema) => {
@@ -566,12 +571,12 @@ export function FlowEditor({
       // 审批模式切换图结构联动（M4）：approve.mode 跨语义族（{S,O,W}↔{L,F}）时
       // 增删包裹 C 的 instance(U) 节点，与属性变更同批持久化（撤销重做原子）
       if (typeof patch.optParam === 'string' && targetNode?.data.nodeType === 'commonly') {
-        const previousMode = parseApproveModeFromOptParam(targetNode.data.properties.optParam);
-        const nextMode = parseApproveModeFromOptParam(patch.optParam);
+        const previousMode = parseWorkflowApprovalMode(targetNode.data.properties.optParam);
+        const nextMode = parseWorkflowApprovalMode(patch.optParam);
         if (
           previousMode &&
           nextMode &&
-          isParallelApproveMode(previousMode) !== isParallelApproveMode(nextMode)
+          isParallelWorkflowApproval(previousMode) !== isParallelWorkflowApproval(nextMode)
         ) {
           const switched = switchApproveMacroStructure({
             nodes: nextNodes,
@@ -821,13 +826,6 @@ export function FlowEditor({
     await exportImageRef.current(getExportFileName());
   }, [getExportFileName]);
 
-  const validateSaveDocument = useCallback((nextDocument: FlowDocumentSchema) => {
-    const blockReason = getFlowSaveBlockReason(nextDocument);
-    if (blockReason) {
-      throw new Error(blockReason);
-    }
-  }, []);
-
   const syncFlowStagesWithHost = useCallback(async (nextDocument: FlowDocumentSchema) => {
     const pluginContext = pluginContextRef.current;
     if (!pluginContext?.commands?.execute) {
@@ -836,6 +834,7 @@ export function FlowEditor({
     const localStages = (nextDocument.stages ?? []).filter((stage) =>
       normalizeStageCode(stage.stageCode),
     );
+    const moduleId = nextDocument.attrs.moduleId;
     if (localStages.length === 0) {
       return;
     }
@@ -846,6 +845,7 @@ export function FlowEditor({
         pluginContext,
         FLOW_HOST_COMMAND_IDS.listStages,
         undefined,
+        moduleId,
       );
     } catch {
       return;
@@ -870,14 +870,7 @@ export function FlowEditor({
       const commandId = existing
         ? FLOW_HOST_COMMAND_IDS.updateStage
         : FLOW_HOST_COMMAND_IDS.createStage;
-      await executeFlowHostCommand(pluginContext, commandId, payload);
-    }
-  }, []);
-
-  const notifyCreateInstanceContextWarning = useCallback((nextDocument: FlowDocumentSchema) => {
-    const contextWarning = getFlowCreateInstanceContextWarning(nextDocument);
-    if (contextWarning) {
-      void pluginContextRef.current?.notifications?.warning?.(contextWarning);
+      await executeFlowHostCommand(pluginContext, commandId, payload, moduleId);
     }
   }, []);
 
@@ -886,26 +879,38 @@ export function FlowEditor({
       return undefined;
     }
     return documentContext.onSaveRequest(async () => {
-      const nextDocument = buildDocument(
-        nodesRef.current,
-        edgesRef.current,
-        history.document.attrs,
-      );
-      const normalizedDocument = prepareFlowBranchRoutesForPersist(nextDocument);
-      validateSaveDocument(normalizedDocument);
+      const sourceDocument = historyDocumentRef.current;
+      const sourceNodes = nodesRef.current;
+      const sourceEdges = edgesRef.current;
+      const nextDocument = buildDocument(sourceNodes, sourceEdges, history.document.attrs);
+      const normalizedDocument = normalizeFlowBranchRoutes(nextDocument);
       await syncFlowStagesWithHost(normalizedDocument);
+      // Stage synchronization may finish after another edit or a conflict
+      // resolution replaced this file. Do not replay the captured old body.
+      if (
+        !sameFileContent(historyDocumentRef.current, sourceDocument) ||
+        !sameFileContent(nodesRef.current, sourceNodes) ||
+        !sameFileContent(edgesRef.current, sourceEdges)
+      )
+        return;
       documentContext.replaceDocument?.(normalizedDocument as unknown as Record<string, unknown>);
-      history.markSaved();
       publishFlowDocument(fileId ?? normalizedDocument.id, normalizedDocument);
     });
-  }, [
-    buildDocument,
-    documentContext,
-    fileId,
-    history,
-    syncFlowStagesWithHost,
-    validateSaveDocument,
-  ]);
+  }, [buildDocument, documentContext, fileId, history, syncFlowStagesWithHost]);
+
+  useEffect(
+    () =>
+      documentContext?.onDidSave?.((content) => {
+        if (isFlowDocumentSchema(content)) {
+          history.markSaved(
+            stripVolatileFlowFields(
+              normalizeFlowDocument(content, fileId ?? content.id, fileName ?? content.name),
+            ),
+          );
+        }
+      }),
+    [documentContext, fileId, fileName, history.markSaved],
+  );
 
   useEffect(() => {
     if (!documentContext) {
@@ -960,26 +965,16 @@ export function FlowEditor({
             edgesRef.current,
             history.document.attrs,
           );
-          const normalizedDocument = prepareFlowBranchRoutesForPersist(nextDocument);
-          validateSaveDocument(normalizedDocument);
+          const normalizedDocument = normalizeFlowBranchRoutes(nextDocument);
           await syncFlowStagesWithHost(normalizedDocument);
-          notifyCreateInstanceContextWarning(normalizedDocument);
           await flowAdapter.saveDocument(normalizedDocument);
+          history.markSaved(normalizedDocument);
         }
-        history.markSaved();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
-    buildDocument,
-    documentContext,
-    flowAdapter,
-    history,
-    notifyCreateInstanceContextWarning,
-    syncFlowStagesWithHost,
-    validateSaveDocument,
-  ]);
+  }, [buildDocument, documentContext, flowAdapter, history, syncFlowStagesWithHost]);
 
   const selectedNode = useMemo(
     () =>
@@ -1109,16 +1104,17 @@ export function FlowEditor({
     }
   }, [focusRequest]);
 
+  const requestInspectorTab = renderContext?.canvasHost.interaction.requestInspectorTab;
   const handleSelectElement = useCallback(
-    (selection: FlowSelection) => {
+    (selection: FlowSelection, reveal = false) => {
       setSelectedElement((current) =>
         areFlowSelectionsEqual(current, selection) ? current : selection,
       );
-      if (selection.kind === 'document') {
-        renderContext?.canvasHost.interaction.requestInspectorTab?.('flow.props');
+      if (reveal || selection.kind === 'document') {
+        requestInspectorTab?.('flow.props');
       }
     },
-    [renderContext],
+    [requestInspectorTab],
   );
 
   const handleOpenFlowInstances = useCallback(async () => {
@@ -1132,7 +1128,7 @@ export function FlowEditor({
       try {
         const identity = (await commandAccess.execute('workspace.resolveResource', {
           nodeId: fileId,
-          fileType: 'flow',
+          docType: 'flow',
         })) as { nodeId: string; runtimeId: string } | undefined;
         if (!identity?.runtimeId)
           throw new Error(
@@ -1165,6 +1161,7 @@ export function FlowEditor({
   return (
     <div className="flow-editor">
       <FlowCanvas
+        fileId={fileId}
         documentSnapshot={history.document}
         layoutDirectionRequest={layoutDirectionRequest}
         nodes={nodes}

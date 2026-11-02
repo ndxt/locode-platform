@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FSNodeMetadata, FileType } from '@shenbi/editor-core';
+import type { FSNodeMetadata, DocType } from '@shenbi/editor-core';
 import type { McpWorkspaceNodeActivityTarget } from '@shenbi/locode-mcp-activity';
 import {
   isMcpWorkspaceNodeSynchronized,
@@ -14,7 +14,7 @@ function node(
   path: string,
   options: {
     type?: 'file' | 'directory';
-    fileType?: FileType;
+    docType?: DocType;
     parentId?: string | null;
   } = {},
 ): FSNodeMetadata {
@@ -22,7 +22,7 @@ function node(
     id,
     name: path.split('/').at(-1) || id,
     type: options.type ?? 'file',
-    ...(options.fileType ? { fileType: options.fileType } : {}),
+    ...(options.docType ? { docType: options.docType } : {}),
     parentId: options.parentId ?? null,
     path,
     createdAt: 1,
@@ -43,11 +43,11 @@ function target(
 describe('MCP workspace-node navigation', () => {
   const folder = node('folder', '/workspace/business', { type: 'directory' });
   const page = node('page-new', '/workspace/business/renamed.page.json', {
-    fileType: 'page',
+    docType: 'page',
     parentId: folder.id,
   });
   const text = node('module', '/workspace/business/helper.ts', {
-    fileType: 'react-page-module',
+    docType: 'react-page-module',
     parentId: folder.id,
   });
   const generatedFolder = node('generated-folder', '/workspace/business/generated', {

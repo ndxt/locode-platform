@@ -7,7 +7,6 @@ import {
   Box,
   Circle,
   Columns3,
-  CircleAlert,
   GitBranch,
   GitMerge,
   Link2,
@@ -22,25 +21,21 @@ import {
   UserRoundCheck,
   X,
 } from 'lucide-react';
-import {
-  validateFlowNodeProperties,
-  validateFlowEdgeProperties,
-  validateEdgeDeadlineProperties,
-} from '../flow-validation';
+import type { ValidationIssue } from '@shenbi/schema';
+import { formatValidationIssue } from '@shenbi/editor-ui';
+import { useFlowValidationIssues } from '../use-flow-validation';
 import type {
   FlowDocumentGroupExit,
   FlowDocumentSchema,
   FlowExprVar,
   FlowCanvasNodeType,
   FlowNodeType,
-  FlowValidationIssue,
   FlowVariable,
 } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
 import {
   FLOW_BRANCH_ELSE_CONDITION,
   FLOW_BRANCH_ELSE_LABEL,
-  collectFlowBranchRouteIssues,
   isFlowBranchElseCondition,
 } from '../flow-branch-routes';
 import { getFlowStageLayoutDirection } from '../flow-stage-layout';
@@ -237,27 +232,10 @@ function Section({
   );
 }
 
-function IssueList({ issues }: { issues: FlowValidationIssue[] }) {
-  const locale = useCurrentLocale();
-  if (issues.length === 0) {
-    return null;
-  }
-  return (
-    <div className="flow-config__issues" role="status">
-      {issues.map((issue) => (
-        <div key={`${issue.field}-${issue.message}`} className="flow-config__issue">
-          <CircleAlert size={13} />
-          <span>{issue.message}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function buildIssueMap(issues: FlowValidationIssue[]): Record<string, string> {
+function buildIssueMap(issues: ValidationIssue[]): Record<string, string> {
   return issues.reduce<Record<string, string>>((record, issue) => {
-    if (!record[issue.field]) {
-      record[issue.field] = issue.message;
+    if (issue.target.fieldKey && !record[issue.target.fieldKey]) {
+      record[issue.target.fieldKey] = formatValidationIssue(issue);
     }
     return record;
   }, {});
@@ -441,6 +419,7 @@ function getTrimmedText(value: unknown): string {
 }
 
 function BranchRoutesSection({
+  issues,
   branchNodeId,
   document,
   expressionVariables,
@@ -449,6 +428,7 @@ function BranchRoutesSection({
   onBranchRouteAdd,
   onBranchRouteRemove,
 }: {
+  issues: ValidationIssue[];
   branchNodeId: string;
   document: FlowDocumentSchema | undefined;
   expressionVariables: FlowExprVar[];
@@ -459,14 +439,10 @@ function BranchRoutesSection({
 }) {
   const locale = useCurrentLocale();
   const outgoingEdges = document?.edges.filter((edge) => edge.startNodeId === branchNodeId) ?? [];
-  const routeIssues = document
-    ? collectFlowBranchRouteIssues(document).filter((issue) => issue.branchNodeId === branchNodeId)
-    : [];
-  const sharedIssues = routeIssues
-    .filter((issue) => !issue.edgeId)
-    .map((issue) => ({ field: issue.field, message: issue.message }));
-  const getEdgeError = (edgeId: string) =>
-    routeIssues.find((issue) => issue.edgeId === edgeId)?.message;
+  const getEdgeError = (edgeId: string) => {
+    const issue = issues.find((item) => item.target.edgeId === edgeId);
+    return issue ? formatValidationIssue(issue) : undefined;
+  };
   const setElseRoute = (edgeId: string) => {
     if (readOnly) {
       return;
@@ -503,7 +479,6 @@ function BranchRoutesSection({
         ) : null
       }
     >
-      <IssueList issues={sharedIssues} />
       {outgoingEdges.length === 0 ? (
         <div className="flow-branch-routes__empty">
           {workflowText('flowNodeConfigPanel.BranchRoutesSection.noExits')}
@@ -626,7 +601,6 @@ function ConfigShell({
   iconColor,
   ariaLabel,
   meta,
-  issues = [],
   children,
   onClose,
   variant,
@@ -637,7 +611,6 @@ function ConfigShell({
   iconColor: string;
   ariaLabel: string;
   meta: string[];
-  issues?: FlowValidationIssue[] | undefined;
   children: React.ReactNode;
   onClose?: (() => void) | undefined;
   variant: 'floating' | 'inspector';
@@ -678,7 +651,6 @@ function ConfigShell({
             );
           })}
         </div>
-        <IssueList issues={issues} />
         {children}
       </div>
     </aside>
@@ -686,6 +658,7 @@ function ConfigShell({
 }
 
 export function FlowNodeConfigPanel({
+  fileId,
   selectedNode,
   selectedEdge,
   selectedStage,
@@ -702,6 +675,7 @@ export function FlowNodeConfigPanel({
   variant = 'floating',
 }: FlowNodeConfigPanelProps) {
   const locale = useCurrentLocale();
+  const report = useFlowValidationIssues(fileId);
   const expressionVariables = React.useMemo(
     () => buildFlowExpressionVariables(document?.variables, document),
     [document],
@@ -1027,10 +1001,11 @@ export function FlowNodeConfigPanel({
 
     const realNodeType = nodeType as FlowNodeType;
     const definition = FLOW_NODE_DEFINITION_BY_TYPE[realNodeType];
-    const issues = validateFlowNodeProperties(realNodeType, properties);
     const flowStageOptions = buildFlowStageOptions(document);
     const unitExpOptions = unitExpressionOptions ?? [];
-    const issueMap = buildIssueMap(issues);
+    const issueMap = buildIssueMap(
+      report.filter((issue) => issue.target.nodeId === selectedNode.id),
+    );
     const fieldError = (field: string) => issueMap[field];
     const title =
       typeof properties.nodeName === 'string' && properties.nodeName.trim()
@@ -1056,7 +1031,6 @@ export function FlowNodeConfigPanel({
           }),
           `ID:${selectedNode.id}`,
         ]}
-        issues={issues}
         variant={variant}
         onClose={onClose}
       >
@@ -1086,6 +1060,7 @@ export function FlowNodeConfigPanel({
 
         {nodeType === 'branch' ? (
           <BranchRoutesSection
+            issues={report}
             branchNodeId={selectedNode.id}
             document={document}
             expressionVariables={expressionVariables}
@@ -1455,10 +1430,9 @@ export function FlowNodeConfigPanel({
     const sourceNodeType = sourceNode?.type;
     const isBranchEdge = sourceNodeType === 'branch';
     const isParallelEdge = sourceNodeType === 'parallel';
-    const baseEdgeIssues = validateFlowEdgeProperties(sourceNodeType, properties);
-    const deadlineEdgeIssues = validateEdgeDeadlineProperties(properties);
-    const edgeIssues = [...baseEdgeIssues, ...deadlineEdgeIssues];
-    const edgeIssueMap = buildIssueMap(edgeIssues);
+    const edgeIssueMap = buildIssueMap(
+      report.filter((issue) => issue.target.edgeId === selectedEdge.id),
+    );
 
     return (
       <ConfigShell
@@ -1479,7 +1453,6 @@ export function FlowNodeConfigPanel({
             node: getFlowNodeMetaLabel(document, selectedEdge.target),
           }),
         ]}
-        issues={edgeIssues}
         onClose={onClose}
       >
         {isBranchEdge ? (

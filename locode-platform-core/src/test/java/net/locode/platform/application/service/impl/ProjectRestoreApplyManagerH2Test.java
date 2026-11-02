@@ -73,6 +73,67 @@ class ProjectRestoreApplyManagerH2Test {
     private static final String IDENTITY = "I".repeat(22), OPERATION = "O".repeat(22);
 
     @Test
+    void releasedBaselineCreatesDraftGraphAndTableDesignWithoutChangingFormalRowsOrPhysicalTable() {
+        Environment env = new Environment(); env.addTable(false); ProjectSnapshotManager collector = env.snapshotCollector();
+        MetaTableDao formalTables = new MetaTableDao(); formalTables.setDataSource(env.data);
+        MetaColumnDao formalColumns = new MetaColumnDao(); formalColumns.setDataSource(env.data);
+        MetaTable metadata = new MetaTable(); metadata.setTableId("release-metadata"); metadata.setServiceId("database");
+        metadata.setTableName("ORIGINAL_TABLE"); metadata.setTableType("T"); metadata.setTableLabelName("Released table"); formalTables.saveNewObject(metadata);
+        net.locode.platform.resource.po.MetaColumn column = new net.locode.platform.resource.po.MetaColumn();
+        column.setTableId(metadata.getTableId()); column.setColumnName("ID"); column.setFieldType("Integer");
+        column.setColumnType("INTEGER"); column.setColumnLength(10); column.setPrimaryKey(true); column.setMandatory(true); formalColumns.saveNewObject(column);
+        ApplicationDocument design = new ApplicationDocument(); design.setDocId("release-design"); design.setApplicationId("B");
+        design.setDocType("tableDesign"); design.setDocName("Historical ER");
+        design.setDocContent(JSONObject.of("type", "database-er-module-table-design", "format", "unified", "version", 2,
+                "resources", JSONArray.of(JSONObject.of("resourceId", "database")), "tables", JSONArray.of(JSONObject.of("id", "local-table", "resourceId", "database", "tableName", "ORIGINAL_TABLE",
+                        "sources", JSONObject.of("metadata", JSONObject.of("id", metadata.getTableId(), "columns", new JSONArray()), "draft", JSONObject.of("id", "original-table")))),
+                "graph", JSONObject.of("tables", new JSONArray())).toJSONString()); env.documents.saveNewObject(design);
+        FlowInfo published = new FlowInfo(); published.setFlowCode("release-flow"); published.setFlowVersion(7); published.setApplicationId("B");
+        published.setTopUnit("tenant"); published.setModuleId("original-update"); published.setFlowName("Formal historical flow"); published.setFlowState("B");
+        NodeInfo node = new NodeInfo(); node.setNodeId("published-node"); node.setFlowCode(published.getFlowCode()); node.setFlowVersion(7); node.setNodeName("Formal node");
+        node.setNodeCode("business-code"); node.setOptParam(JSONObject.of("expression", "published-node ordinary text")); env.nodes.saveNewObject(node);
+        FlowTransition transition = new FlowTransition(); transition.setTransId("published-transition"); transition.setFlowCode(published.getFlowCode()); transition.setFlowVersion(7);
+        transition.setStartNodeId(node.getNodeId()); transition.setEndNodeId(node.getNodeId()); env.transitions.saveNewObject(transition);
+        published.setFirstNodeId(node.getNodeId()); published.setFlowJsonDesc(JSONObject.of("nodeList", JSONArray.of(ProjectImportNativeKeys.entity(node)), "transList", JSONArray.of(ProjectImportNativeKeys.entity(transition))));
+        env.flows.saveNewObject(published);
+        env.jdbc.execute("create table RESTORE_PHYSICAL_SENTINEL(ID integer primary key, CURRENT_VALUE varchar(50))");
+        env.jdbc.update("insert into RESTORE_PHYSICAL_SENTINEL values(1,'physical unchanged')");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectArchivePackage released = collector.capture("B", new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.RELEASE,
+                    ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), env.user);
+            ProjectArchivePackage protection = collector.capture("B", new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                    ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), env.user);
+            JSONObject formalFlow = ProjectImportNativeKeys.entity(env.flows.getFlowDefineById(published.getFlowCode(), 7));
+            JSONObject formalNode = ProjectImportNativeKeys.entity(env.nodes.getObjectById(node.getNodeId()));
+            JSONObject formalTransition = ProjectImportNativeKeys.entity(env.transitions.getObjectById(transition.getTransId()));
+            JSONObject formalMetadata = ProjectImportNativeKeys.entity(formalTables.getObjectById(metadata.getTableId()));
+            ReleasedDraftProjection projection = new ReleasedDraftProjection(); wire(projection, "tableDrafts", env.tables);
+            ProjectArchivePackage projected = projection.project(env.application(), released, protection);
+            FrozenPlan plan = env.register(env.restore.prepare("B", projected, protection, env.user)); env.apply(plan);
+            FlowInfo actual = env.flows.getFlowDefineWithReferencesById(published.getFlowCode(), 0);
+            Assertions.assertEquals("A", actual.getFlowState()); Assertions.assertNull(actual.getFirstNodeId());
+            Assertions.assertEquals(1, actual.getNodeList().size()); Assertions.assertEquals(1, actual.getTransList().size());
+            Assertions.assertNotEquals(node.getNodeId(), actual.getNodeList().get(0).getNodeId());
+            Assertions.assertNotEquals(transition.getTransId(), actual.getTransList().get(0).getTransId());
+            Assertions.assertEquals(actual.getNodeList().get(0).getNodeId(), actual.getTransList().get(0).getStartNodeId());
+            Assertions.assertEquals(actual.getNodeList().get(0).getNodeId(), actual.getFlowJsonDesc().getJSONArray("nodeList").getJSONObject(0).getString("nodeId"));
+            Assertions.assertEquals(formalFlow, ProjectImportNativeKeys.entity(env.flows.getFlowDefineById(published.getFlowCode(), 7)));
+            Assertions.assertEquals(formalNode, ProjectImportNativeKeys.entity(env.nodes.getObjectById(node.getNodeId())));
+            Assertions.assertEquals(formalTransition, ProjectImportNativeKeys.entity(env.transitions.getObjectById(transition.getTransId())));
+            Assertions.assertEquals(formalMetadata, ProjectImportNativeKeys.entity(formalTables.getObjectById(metadata.getTableId())));
+            TableStruct draft = env.tables.getObjectById("original-table");
+            Assertions.assertEquals("N", draft.getPublishStatus()); Assertions.assertEquals("Released table", draft.getTableLabelName());
+            JSONObject actualDesign = JSON.parseObject(env.documents.getObjectById("release-design").getDocContent());
+            JSONObject source = actualDesign.getJSONArray("tables").getJSONObject(0).getJSONObject("sources");
+            Assertions.assertEquals(Set.of("draft"), source.keySet()); Assertions.assertEquals(draft.getTableId(), source.getJSONObject("draft").getString("id"));
+            Assertions.assertEquals(draft.getDraftFingerprint(), source.getJSONObject("draft").getString("draftFingerprint"));
+            Assertions.assertEquals("physical unchanged", env.jdbc.queryForObject("select CURRENT_VALUE from RESTORE_PHYSICAL_SENTINEL where ID=1", String.class));
+            Assertions.assertEquals(1, env.jdbc.queryForObject("select count(*) from F_META_COLUMN where TABLE_ID='release-metadata'", Integer.class));
+            env.assertCounters(8, 3); env.assertSentinels();
+        }
+    }
+
+    @Test
     void flowRestoreReplacesOnlyTheDraftGraphAndIgnoresFormalGraphChangesInItsCas() {
         Environment env = new Environment();
         FlowInfo draft = new FlowInfo(); draft.setFlowCode("original-flow"); draft.setFlowVersion(0);
@@ -93,7 +154,7 @@ class ProjectRestoreApplyManagerH2Test {
         FlowTransition formalTransition = new FlowTransition(); formalTransition.setTransId("formal-transition"); formalTransition.setFlowCode(draft.getFlowCode()); formalTransition.setFlowVersion(7); formalTransition.setStartNodeId(formalNode.getNodeId()); formalTransition.setEndNodeId(formalNode.getNodeId()); env.transitions.saveNewObject(formalTransition);
         ApplicationDocument workspace = env.documents.getObjectById(ApplicationDocument.buildSingletonDocId("B", "workspace"));
         JSONObject workspaceBody = JSON.parseObject(workspace.getDocContent());
-        workspaceBody.getJSONObject("fileTree").getJSONArray("nodes").add(JSONObject.of("id", "flow-file", "parentId", "current-directory", "type", "file", "fileType", "flow", "name", "Historical flow", "remoteId", draft.getFlowCode()));
+        workspaceBody.getJSONObject("fileTree").getJSONArray("nodes").add(JSONObject.of("id", "flow-file", "parentId", "current-directory", "type", "file", "docType", "flow", "name", "Historical flow", "remoteId", draft.getFlowCode()));
         workspace.setDocContent(workspaceBody.toJSONString()); env.documents.mergeObject(workspace);
         ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
@@ -163,12 +224,12 @@ class ProjectRestoreApplyManagerH2Test {
         api.setDataOptDescJson(gateway); env.apiDrafts.updateObject(api);
         JSONObject content = JSONObject.of("nullable", null, "values", JSONArray.of(JSONObject.of("value", null), null), "source", "原文\r\n");
         ApplicationDocument document = new ApplicationDocument(); document.setDocId("original-json-document"); document.setApplicationId("B");
-        document.setModuleId("original-update"); document.setDocType("customForm"); document.setDocName("Original JSON");
+        document.setModuleId("original-update"); document.setDocType("ontology"); document.setDocName("Original JSON");
         document.setDocContent(JSON.toJSONString(content, JSONWriter.Feature.WriteMapNullValue)); env.documents.saveNewObject(document);
         ApplicationDocument workspace = env.documents.getObjectById(ApplicationDocument.buildSingletonDocId("B", "workspace"));
         JSONObject workspaceBody = JSON.parseObject(workspace.getDocContent());
         workspaceBody.getJSONObject("fileTree").getJSONArray("nodes").add(JSONObject.of("id", "json-document-node", "parentId", "current-directory",
-                "type", "file", "fileType", "document", "name", "Original JSON", "remoteId", document.getDocId()));
+                "type", "file", "docType", "ontology", "name", "Original JSON", "remoteId", document.getDocId()));
         workspace.setDocContent(workspaceBody.toJSONString()); env.documents.mergeObject(workspace);
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
@@ -201,7 +262,7 @@ class ProjectRestoreApplyManagerH2Test {
         for (SnapshotDefinition row : rows) {
             JSONObject body = row.body();
             if ("module".equals(row.kind()) && "original-update".equals(row.sourceKey().getString("moduleId"))) body.put("applicationId", "other-application");
-            forged.add(new SnapshotDefinition(row.kind(), row.sourceKey(), row.state(), row.version(), row.fileType(), row.scope(), body));
+            forged.add(new SnapshotDefinition(row.kind(), row.sourceKey(), row.state(), row.version(), row.docType(), row.scope(), body));
         }
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             ObjectException rejected = Assertions.assertThrows(ObjectException.class, () -> env.restore.prepare("B", env.capture(1, forged), env.capture(7, rows), env.user));
@@ -399,8 +460,8 @@ class ProjectRestoreApplyManagerH2Test {
         ApplicationDocument workspace = env.documents.getObjectById(ApplicationDocument.buildSingletonDocId("B", "workspace"));
         JSONObject content = JSON.parseObject(workspace.getDocContent());
         JSONArray rawNodes = JSONArray.of(
-                JSONObject.of("id", "formal-node", "type", "file", "name", "Formal.page.json", "remoteId", "formal-sentinel", "fileType", "page"),
-                JSONObject.of("id", "missing-node", "type", "file", "name", "Missing.api.json", "remoteId", "missing-api", "fileType", "api"));
+                JSONObject.of("id", "formal-node", "type", "file", "name", "Formal.page.json", "remoteId", "formal-sentinel", "docType", "page"),
+                JSONObject.of("id", "missing-node", "type", "file", "name", "Missing.api.json", "remoteId", "missing-api", "docType", "api"));
         content.getJSONObject("fileTree").put("nodes", rawNodes); workspace.setDocContent(content.toJSONString()); env.documents.mergeObject(workspace);
         ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
@@ -428,7 +489,7 @@ class ProjectRestoreApplyManagerH2Test {
         ApplicationDocument workspace = env.documents.getObjectById(ApplicationDocument.buildSingletonDocId("B", "workspace"));
         JSONObject content = JSON.parseObject(workspace.getDocContent());
         content.getJSONObject("fileTree").getJSONArray("nodes").add(JSONObject.of("id", "dangling-document-node", "parentId", "current-directory",
-                "type", "file", "fileType", "document", "name", "Historical plan.md", "remoteId", document.getDocId()));
+                "type", "file", "docType", "plan", "name", "Historical plan.md", "remoteId", document.getDocId()));
         workspace.setDocContent(content.toJSONString()); env.documents.mergeObject(workspace);
         ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
                 ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
@@ -474,11 +535,12 @@ class ProjectRestoreApplyManagerH2Test {
             PageDefine published = new PageDefine(); published.setPageId("original-page"); published.setApplicationId("B");
             published.setPageName("Actual published baseline"); published.setTopUnit(null); published.setModuleId(null);
             published.setPageDefinition(JSONObject.of("formal", true, "nullable", null)); env.pages.saveNewObject(published);
-            JSONObject formalBefore = ProjectImportNativeKeys.entity(env.pages.getObjectById("original-page"));
             ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
                     ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
             try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
                 ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
+                // Capture initializes provenance; restoring a draft must not alter the formal row afterwards.
+                JSONObject formalBefore = ProjectImportNativeKeys.entity(env.pages.getObjectById("original-page"));
                 TypedKey key = key("page", "pageId", "original-page");
                 var strict = env.targets.loadNativeTargets(env.application(), List.of(key)).get(key);
                 Assertions.assertEquals(2, strict.definitions().size()); Assertions.assertFalse(strict.authorized());
@@ -535,7 +597,9 @@ class ProjectRestoreApplyManagerH2Test {
             ProjectArchivePackage zipped = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(archive));
             List<ProjectArchiveIO.DecodedDefinition> pageBodies = ProjectArchiveIO.decodeDefinitions(zipped).stream()
                     .filter(row -> "page".equals(row.objectKey().getString("kind"))).toList();
-            Assertions.assertEquals(2, pageBodies.size());
+            Assertions.assertEquals(1, pageBodies.size());
+            Assertions.assertTrue(pageBodies.stream().allMatch(row -> "DRAFT".equals(row.state())
+                    && "original-page".equals(row.sourceKey().getString("pageId"))));
             for (ProjectArchiveIO.DecodedDefinition definition : pageBodies) {
                 JSONObject body = definition.body();
                 for (String field : List.of("pageDefinition", "appPageDefinition", "dataStructure"))
@@ -658,7 +722,7 @@ class ProjectRestoreApplyManagerH2Test {
             for (SnapshotDefinition row : current) {
                 JSONObject body = JSON.parseObject(JSON.toJSONString(row.body(), com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue));
                 if (row.kind().equals("document") && "workspace".equals(body.getString("docType"))) body.put("docContent", workspaceContent("current-directory", 999, true));
-                historical.add(new SnapshotDefinition(row.kind(), row.sourceKey(), row.state(), row.version(), row.fileType(), row.scope(), body));
+                historical.add(new SnapshotDefinition(row.kind(), row.sourceKey(), row.state(), row.version(), row.docType(), row.scope(), body));
             }
             FrozenPlan plan = env.register(env.restore.prepare("B", env.capture(1, historical), env.capture(7, current), env.user));
             Assertions.assertTrue(plan.changes().stream().allMatch(value -> value.decision() == Decision.REUSE));
@@ -806,7 +870,7 @@ class ProjectRestoreApplyManagerH2Test {
                     body.put("optName", "Restored name");
                 }
                 desired.add(new SnapshotDefinition(kind, row.sourceKey(), row.state(), row.version(),
-                        "api".equals(kind) ? "api" : row.fileType(), row.scope(), body));
+                        "api".equals(kind) ? "api" : row.docType(), row.scope(), body));
             }
             ProjectArchivePackage source = env.capture(1, desired);
             Assertions.assertFalse(source.manifest().getJSONObject("coverage").getJSONArray("diagnostics").stream()
@@ -848,7 +912,7 @@ class ProjectRestoreApplyManagerH2Test {
 
     @Test
     void apiBusinessProjectionStillRejectsNativeDesignAndSourceIdentityDriftAtApply() {
-        for (String mutation : List.of("OPT_DESC='Concurrent design edit'", "SOURCE_ID='original-api'")) {
+        for (String mutation : List.of("OPT_DESC='Concurrent design edit'", "SOURCE_ID='changed-origin-api'")) {
             Environment env = new Environment(); env.addApiDraft();
             try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
                 ProjectArchivePackage protection = env.snapshotCollector().capture("B", new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
@@ -1124,8 +1188,7 @@ class ProjectRestoreApplyManagerH2Test {
             wire(writer, "nodes", nodes); wire(writer, "transitions", transitions);
             wire(targets, "pageDrafts", pageDrafts); wire(targets, "pages", pages); wire(targets, "apiDrafts", apiDrafts); wire(targets, "apis", apis); wire(targets, "tableDrafts", tables); wire(targets, "tables", formalTables); wire(targets, "columns", columns); wire(targets, "relations", relations);
             wire(targets, "nodes", nodes); wire(targets, "transitions", transitions);
-            ProjectImportNativeReceiptVerifier receipts = new ProjectImportNativeReceiptVerifier(); wire(receipts, "documents", documents);
-            wire(verifier, "applications", applications); wire(verifier, "writeGate", gate); wire(verifier, "resources", resources); wire(verifier, "services", services); wire(verifier, "nativeTargets", targets); wire(verifier, "nativeReceipts", receipts);
+            wire(verifier, "applications", applications); wire(verifier, "writeGate", gate); wire(verifier, "resources", resources); wire(verifier, "services", services); wire(verifier, "nativeTargets", targets);
             wire(restore, "applications", applications); wire(restore, "gate", gate); wire(restore, "targets", targets); wire(restore, "writer", writer); wire(restore, "verifier", verifier); wire(restore, "operations", journal);
             wire(restore, "snapshots", snapshotCollector());
         }
@@ -1137,7 +1200,7 @@ class ProjectRestoreApplyManagerH2Test {
                 JSONObject body = JSON.parseObject(JSON.toJSONString(row.body(), com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue));
                 if (row.kind().equals("module")) body.put("moduleName", "Historical module");
                 if (row.kind().equals("document") && "workspace".equals(body.getString("docType"))) body.put("docContent", workspaceContent("restore-directory", 999, true));
-                desired.add(new SnapshotDefinition(row.kind(), row.sourceKey(), row.state(), row.version(), row.fileType(), row.scope(), body));
+                desired.add(new SnapshotDefinition(row.kind(), row.sourceKey(), row.state(), row.version(), row.docType(), row.scope(), body));
             }
             ModuleInfo created = new ModuleInfo(); created.setModuleId("original-create"); created.setApplicationId("B"); created.setModuleType("O"); created.setModuleName("Restored module");
             desired.add(snapshot("module", CREATED.key(), "CURRENT", ProjectImportNativeKeys.entity(created)));
@@ -1160,7 +1223,7 @@ class ProjectRestoreApplyManagerH2Test {
                         default -> throw new AssertionError("Unsupported baseline native domain");
                     };
                     result.add(new SnapshotDefinition(row.sourceKey().kind(), row.sourceKey().key(), row.state(), row.version(),
-                            row.fileType(), row.scope(), ProjectImportNativeKeys.entity(nativeRow)));
+                            row.docType(), row.scope(), ProjectImportNativeKeys.entity(nativeRow)));
                 }
             }
             return result;
@@ -1211,7 +1274,7 @@ class ProjectRestoreApplyManagerH2Test {
             api.setDataOptDescJson(JSONObject.of("nodes", new JSONArray(), "links", new JSONArray()));
             api.setPublishTime(new Date(1_700_000_000_000L)); api.setLastRunTime(new Date(1_700_000_001_000L)); api.setNextRunTime(new Date(1_700_000_002_000L)); apiDrafts.saveNewObject(api);
             ApplicationDocument document = documents.getObjectById(ApplicationDocument.buildSingletonDocId("B", "workspace")); JSONObject content = JSON.parseObject(document.getDocContent());
-            content.getJSONObject("fileTree").getJSONArray("nodes").add(JSONObject.of("id", "api-file", "parentId", "current-directory", "type", "file", "fileType", "api", "name", "Original API", "remoteId", "original-api"));
+            content.getJSONObject("fileTree").getJSONArray("nodes").add(JSONObject.of("id", "api-file", "parentId", "current-directory", "type", "file", "docType", "api", "name", "Original API", "remoteId", "original-api"));
             document.setDocContent(content.toJSONString()); documents.mergeObject(document);
         }
         JSONObject originalPageDefinition() { return JSONObject.of("sourceText", "source正文".repeat(500)); }
@@ -1222,7 +1285,7 @@ class ProjectRestoreApplyManagerH2Test {
             ApplicationDocument document = documents.getObjectById(ApplicationDocument.buildSingletonDocId("B", "workspace"));
             JSONObject content = JSON.parseObject(document.getDocContent());
             content.getJSONObject("fileTree").getJSONArray("nodes").add(JSONObject.of("id", "page-file", "parentId", "current-directory",
-                    "type", "file", "fileType", "page", "name", "Original page", "remoteId", "original-page"));
+                    "type", "file", "docType", "page", "name", "Original page", "remoteId", "original-page"));
             document.setDocContent(content.toJSONString()); documents.mergeObject(document);
         }
         void addTable(boolean shared) {

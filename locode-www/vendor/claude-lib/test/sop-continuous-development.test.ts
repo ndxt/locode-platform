@@ -89,7 +89,6 @@ describe.each(['claude', 'pi'] as const)(
           ],
         },
         checkpoint: { reason: 'Historical stopping checkpoint', requestedAt: 1 },
-        settled: false,
       };
       await storage.writeAgentMetadata(
         'batch-progress-' + sessionId,
@@ -101,7 +100,7 @@ describe.each(['claude', 'pi'] as const)(
         id: 'original',
         applicationId: 'app',
         kind: 'artifact',
-        payload: [{ fileId: 'old-native-plan', input: { fileType: 'md', docType: 'plan' } }],
+        payload: [{ fileId: 'old-native-plan', input: { docType: 'plan' } }],
       });
       original.state = 'failed';
       original.workspaceCommitPending = true;
@@ -126,7 +125,7 @@ describe.each(['claude', 'pi'] as const)(
       const verifier: RuntimeTool = {
         name: 'ReadSavedJson',
         description: 'Independent saved JSON readback for this fixture',
-        inputSchema: {},
+        inputSchema: { type: 'object' },
         effects: { workspace: 'read' },
         taskVerification: {
           supports: (path) => paths.includes(path),
@@ -141,6 +140,7 @@ describe.each(['claude', 'pi'] as const)(
             };
           },
         },
+        // eslint-disable-next-line require-yield -- This fixture verifies through taskVerification.read.
         async *execute() {
           return { content: 'Use runtime saved-artifact verification.' };
         },
@@ -155,7 +155,7 @@ describe.each(['claude', 'pi'] as const)(
       const runtime = await createRuntime({
         adapters: { model, storage, workspace, permissions: browserAutoPermission() },
         toolRegistry: { createTools: (context) => [...registry.createTools(context), verifier] },
-        maxTurns: 32,
+        maxTurns: script.length + 1,
       });
       try {
         const session = withSessionRunOwnership(
@@ -172,9 +172,9 @@ describe.each(['claude', 'pi'] as const)(
             tools: events.filter((event) => event.type === 'tool_result'),
           }),
         ).toEqual([]);
-        expect(events.findLast((event) => event.type === 'result')).toMatchObject({
+        expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
           isError: false,
-          stopReason: 'task_verified',
+          stopReason: 'end_turn',
         });
         expect(events.filter((event) => event.type === 'tool_result' && event.isError)).toEqual([]);
         expect(model.requests).toHaveLength(script.length);
@@ -185,9 +185,6 @@ describe.each(['claude', 'pi'] as const)(
           messages.filter((message) => message.role === 'user' && message.content === userInput),
         ).toHaveLength(1);
         expect(
-          messages.filter((message) => message.metadata?.runtime === 'batch_continuation'),
-        ).toHaveLength(2);
-        expect(
           messages.filter(
             (message) => message.role === 'user' && message.metadata?.isMeta !== true,
           ),
@@ -196,7 +193,6 @@ describe.each(['claude', 'pi'] as const)(
         expect(batch.items.slice(0, 2)).toEqual(oldBatch.items);
         expect((batch as unknown as typeof oldBatch).requirements).toEqual(oldBatch.requirements);
         expect((batch as unknown as typeof oldBatch).checkpoint).toEqual(oldBatch.checkpoint);
-        expect(batch.settled).toBe(false);
         const currentItems = batch.items.filter((item) => paths.includes(item.path));
         expect(currentItems.map((item) => item.path)).toEqual(paths);
         expect(currentItems.map((item) => item.status)).toEqual([
@@ -264,7 +260,7 @@ function developmentScript(): ModelStreamEvent[][] {
   const done = (text: string): ModelStreamEvent[] => [
     { type: 'message_start', messageId: 'turn-' + ++id },
     { type: 'text_delta', text },
-    { type: 'message_stop', stopReason: 'stop' },
+    { type: 'message_stop', stopReason: 'end_turn' },
   ];
   return [
     call('Read', { file_path: planPath }),
@@ -304,11 +300,9 @@ function developmentScript(): ModelStreamEvent[][] {
     }),
     call('Write', { file_path: 'data.json', content: JSON.stringify(intended['data.json']) }),
     call('TodoWrite', { updates: [{ path: 'data.json', status: 'verify' }] }),
-    done('The data group is complete.'),
     call('TodoWrite', { updates: [{ path: 'api.json', status: 'in_progress' }] }),
     call('Write', { file_path: 'api.json', content: JSON.stringify(intended['api.json']) }),
     call('TodoWrite', { updates: [{ path: 'api.json', status: 'verify' }] }),
-    done('The API group is complete.'),
     call('TodoWrite', { updates: [{ path: 'page.json', status: 'in_progress' }] }),
     call('Write', { file_path: 'page.json', content: JSON.stringify(intended['page.json']) }),
     call('TodoWrite', { updates: [{ path: 'page.json', status: 'verify' }] }),

@@ -37,10 +37,20 @@ export async function verifyActualSchemaIssueMetrics(
   let childTurns = 0;
   let parentTurns = 0;
   let discoveryCalls = 0;
+  let modelObservedCompleteFeedback = false;
   const traces: AgentTraceEvent[] = [];
   const model = new ScriptedBrowserModel(async (request) => {
     const child = request.metadata?.subagent === true;
     const turn = child ? ++childTurns : ++parentTurns;
+    const rejected = request.messages.find(
+      (message) => message.role === 'tool' && message.name === toolName,
+    );
+    if (child && rejected) {
+      for (const name of Object.keys(properties))
+        assert.ok(rejected.content.includes(`/${name} must be number`));
+      assert.ok(!rejected.content.includes('private-diagnostic-value'));
+      modelObservedCompleteFeedback = true;
+    }
     if (!child && turn > 1)
       return browserStreamEvents([
         { type: 'text_delta', text: 'diagnostic observed' },
@@ -87,7 +97,11 @@ export async function verifyActualSchemaIssueMetrics(
       workspace,
       permissions: browserAutoPermission(),
       storage: createMemoryStorageAdapter(),
-      trace: { emit: (event) => traces.push(event) },
+      trace: {
+        emit: (event) => {
+          traces.push(event);
+        },
+      },
       agents: {
         async listAgents() {
           return [
@@ -110,14 +124,11 @@ export async function verifyActualSchemaIssueMetrics(
     await collectBrowserEvents(session.send('observe diagnostic counts'));
     const [run] = session.listSubagents();
     assert.equal(executions, 0);
+    assert.equal(modelObservedCompleteFeedback, true);
     assert.equal(childTurns, 3 + discoveryCalls);
     assert.equal(run?.result?.metrics?.submitRejected, 2);
     assert.equal(run?.result?.metrics?.schemaIssueCount, 12);
     const messages = await session.readSubagentTranscript(run!.agentId);
-    assert.equal(
-      messages.some((message) => message.metadata?.runtime === 'tool_input_recovery'),
-      false,
-    );
     const rejections = messages.filter(
       (message) =>
         message.role === 'tool' && message.name === toolName && message.metadata?.isError,
@@ -125,7 +136,9 @@ export async function verifyActualSchemaIssueMetrics(
     assert.equal(rejections.length, 2);
     for (const rejection of rejections) {
       assert.equal(rejection.metadata?.errorCode, 'TOOL_INPUT_SCHEMA_INVALID');
-      assert.ok(rejection.content.includes('Showing 4 of 6 schema issues'));
+      for (const name of Object.keys(properties))
+        assert.ok(rejection.content.includes(`/${name} must be number`));
+      assert.ok(!rejection.content.includes('private-diagnostic-value'));
     }
     const diagnostics = traces.filter(
       (event) => event.data && Array.isArray(event.data.schemaIssues),
@@ -133,7 +146,7 @@ export async function verifyActualSchemaIssueMetrics(
     assert.equal(diagnostics.length, 2);
     for (const event of diagnostics) {
       assert.equal(event.data?.issueCount, 6);
-      assert.equal(event.data?.issuesTruncated, true);
+      assert.equal(event.data?.issuesTruncated, false);
       assert.equal((event.data?.schemaIssues as unknown[]).length, 4);
       assert.ok(!JSON.stringify(event.data).includes('private-diagnostic-value'));
     }

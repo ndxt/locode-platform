@@ -11,7 +11,11 @@ import {
 import { FlowLayoutPanel } from './FlowLayoutPanel';
 import { getFlowGraphSignature } from '../flow-layout-snapshot';
 import { getFlowVisualBounds } from '../flow-visual-bounds';
-import { getFlowNodeMaxOutgoing, resolveFlowTopologyEdges } from '@shenbi/schema';
+import {
+  getFlowNodeMaxOutgoing,
+  getWorkflowConnectionViolation,
+  resolveFlowTopologyEdges,
+} from '@shenbi/schema';
 import { message } from 'antd';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -236,18 +240,20 @@ export function canConnect(
   const candidate = resolved.pop()!;
   const sourceNode = nodes.find((node) => node.id === candidate.startNodeId);
   const targetNode = nodes.find((node) => node.id === candidate.endNodeId);
-  if (
-    !sourceNode ||
-    !targetNode ||
-    sourceNode.id === targetNode.id ||
-    sourceNode.data.nodeType === 'end' ||
-    targetNode.data.nodeType === 'start'
-  ) {
+  if (!sourceNode || !targetNode || sourceNode.id === targetNode.id) {
     return false;
   }
   if (
-    resolved.filter((edge) => edge.startNodeId === sourceNode.id).length >=
-    getFlowNodeMaxOutgoing(sourceNode.data.nodeType)
+    getWorkflowConnectionViolation(
+      sourceNode.data.nodeType,
+      'outgoing',
+      resolved.filter((edge) => edge.startNodeId === sourceNode.id).length + 1,
+    ) ||
+    getWorkflowConnectionViolation(
+      targetNode.data.nodeType,
+      'incoming',
+      resolved.filter((edge) => edge.endNodeId === targetNode.id).length + 1,
+    )
   )
     return false;
   return !resolved.some(
@@ -448,6 +454,7 @@ function attachFlowBranchSourceHandles(
 }
 
 function FlowCanvasInner({
+  fileId,
   documentSnapshot,
   layoutDirectionRequest,
   nodes,
@@ -535,6 +542,7 @@ function FlowCanvasInner({
   const displayStages = previewGraph?.stages ?? stagePreviewStages ?? stages;
   useEffect(() => {
     layoutAbortRef.current?.abort();
+    pendingPositionGraphRef.current = null;
     setLayoutPreview(null);
   }, [documentSnapshot, stageDirection]);
   useEffect(() => {
@@ -1712,6 +1720,7 @@ function FlowCanvasInner({
 
   const canvasCallbacks = useMemo<FlowCanvasCallbacks>(
     () => ({
+      fileId,
       onEdgeRouteChange: readOnly ? undefined : handleEdgeRouteChange,
       onAddNodeFromEdge: readOnly ? undefined : handleAddNodeFromEdge,
       onSelectNode: (nodeId: string) => {
@@ -1725,6 +1734,7 @@ function FlowCanvasInner({
       onNodePortReset: readOnly ? undefined : handleNodePortReset,
     }),
     [
+      fileId,
       handleEdgeRouteChange,
       handleAddNodeFromEdge,
       handleNodePortChange,
@@ -2478,6 +2488,29 @@ function FlowCanvasInner({
       zoomOut: handleZoomOut,
       fitCanvas: handleFit,
       focusSelection: handleFocusSelection,
+      revealDiagnostic: (issue) => {
+        const target = issue.target;
+        if (target.edgeId) {
+          const edge = edgesRef.current.find((item) => item.id === target.edgeId);
+          if (!edge) return 'not-found';
+          onSelectElement({ kind: 'edge', id: edge.id }, true);
+          focusNodesByIds([edge.source, edge.target]);
+          return 'revealed';
+        }
+        const nodeId = target.groupId ?? target.nodeId;
+        if (nodeId) {
+          const matchingNodes = nodesRef.current.filter((item) => item.id === nodeId);
+          if (matchingNodes.length !== 1) return 'unsupported';
+          onSelectElement({ kind: 'node', id: nodeId }, true);
+          focusNodesByIds([nodeId]);
+          return 'revealed';
+        }
+        if (target.path.startsWith('/attrs/')) {
+          onSelectElement({ kind: 'document' }, true);
+          return 'revealed';
+        }
+        return 'unsupported';
+      },
       getScale: () => instanceRef.current?.getZoom() ?? zoom,
       isSpacePanActive: () => isSpacePressed,
       isCanvasPanning: () => isViewportPanning,
@@ -2490,6 +2523,8 @@ function FlowCanvasInner({
   }, [
     handleFit,
     handleFocusSelection,
+    focusNodesByIds,
+    onSelectElement,
     handleExportImage,
     handleZoomIn,
     handleZoomOut,

@@ -43,7 +43,7 @@ interface ReactPageModuleTreeNode {
   id: string;
   name?: string | undefined;
   type: 'file' | 'directory';
-  fileType?: string | undefined;
+  docType?: string | undefined;
   path: string;
   children?: ReactPageModuleTreeNode[] | undefined;
 }
@@ -593,7 +593,13 @@ export function ReactPageEditor({
   );
   const externalSource = useMemo(() => resolveSource(content, file.name), [content, file.name]);
   const [source, setSource] = useState(externalSource);
+  const sourceRef = useRef(source);
   const [projectModules, setProjectModules] = useState<Record<string, string>>({});
+  const projectModulesRef = useRef(projectModules);
+  projectModulesRef.current = projectModules;
+  const moduleFileKeyRef = useRef(fileKey);
+  const [moduleErrors, setModuleErrors] = useState<string[]>([]);
+  const [moduleReload, setModuleReload] = useState(0);
   const previousFileKeyRef = useRef(fileKey);
   const lastExternalSourceRef = useRef(externalSource);
   const previewSource = useMemo(() => instrumentReactPageSourceForPreview(source).source, [source]);
@@ -616,17 +622,25 @@ export function ReactPageEditor({
     if (previousFileKeyRef.current !== fileKey) {
       previousFileKeyRef.current = fileKey;
       lastExternalSourceRef.current = externalSource;
+      sourceRef.current = externalSource;
       setSource(externalSource);
       return;
     }
     if (lastExternalSourceRef.current !== externalSource) {
       lastExternalSourceRef.current = externalSource;
+      sourceRef.current = externalSource;
       setSource(externalSource);
     }
   }, [externalSource, fileKey]);
 
   useEffect(() => {
     let cancelled = false;
+    if (moduleFileKeyRef.current !== fileKey) {
+      moduleFileKeyRef.current = fileKey;
+      projectModulesRef.current = {};
+      setProjectModules({});
+    }
+    setModuleErrors([]);
     const loadModules = async () => {
       if (!filesystem?.listTree || !filesystem.readFile) {
         setProjectModules({});
@@ -641,8 +655,9 @@ export function ReactPageEditor({
         files,
       );
       const nextModules: Record<string, string> = {};
+      const errors: string[] = [];
       for (const node of files) {
-        if (node.type !== 'file' || node.fileType !== 'react-page-module') {
+        if (node.type !== 'file' || node.docType !== 'react-page-module') {
           continue;
         }
         const modulePath = relativeOwnedReactPageModulePath(
@@ -655,33 +670,34 @@ export function ReactPageEditor({
         if (!modulePath) {
           continue;
         }
-        const content = await filesystem.readFile(node.id);
-        if (typeof content === 'string') {
-          nextModules[modulePath] = content;
+        try {
+          const content = await filesystem.readFile(node.id);
+          if (cancelled) return;
+          if (typeof content === 'string') nextModules[modulePath] = content;
+        } catch (cause) {
+          if (cancelled) return;
+          errors.push(`${modulePath}: ${cause instanceof Error ? cause.message : String(cause)}`);
+          const previous = projectModulesRef.current[modulePath];
+          if (previous !== undefined) nextModules[modulePath] = previous;
         }
       }
       if (!cancelled) {
         setProjectModules(nextModules);
+        setModuleErrors(errors);
       }
     };
-    void loadModules().catch(() => {
+    void loadModules().catch((cause) => {
       if (!cancelled) {
-        setProjectModules({});
+        setModuleErrors([cause instanceof Error ? cause.message : String(cause)]);
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [file.id, file.path, filesystem]);
+  }, [file.id, file.path, file.name, fileKey, filesystem, moduleReload]);
 
   useEffect(() => {
     document?.reportUndoRedoState({ canUndo: false, canRedo: false });
-    const unsubscribeSave = document?.onSaveRequest(() => {
-      document.markDirty(false);
-    });
-    return () => {
-      unsubscribeSave?.();
-    };
   }, [document]);
 
   useEffect(() => {
@@ -707,19 +723,23 @@ export function ReactPageEditor({
 
   useEffect(() => {
     return registerReactPageSourceWriter(fileKey, (nextSource, options) => {
+      if (nextSource === sourceRef.current) return;
+      sourceRef.current = nextSource;
       setSource(nextSource);
       document?.replaceDocument?.(nextSource);
       if (options?.markDirty ?? true) {
-        document?.markDirty(nextSource !== lastExternalSourceRef.current);
+        document?.markDirty(true);
       }
     });
   }, [document, fileKey]);
 
   const handleChange = useCallback(
     (nextSource: string) => {
+      if (nextSource === sourceRef.current) return;
+      sourceRef.current = nextSource;
       setSource(nextSource);
       document?.replaceDocument?.(nextSource);
-      document?.markDirty(nextSource !== lastExternalSourceRef.current);
+      document?.markDirty(true);
     },
     [document],
   );
@@ -761,6 +781,19 @@ export function ReactPageEditor({
             {compileStatusLabel}
           </span>
         </div>
+        {moduleErrors.length > 0 ? (
+          <div role="alert" className="border-b border-border-ide p-3 text-xs">
+            <p>{i18n.t('module.readFailed', { ns: 'pluginReactPage' })}</p>
+            {moduleErrors.map((error) => (
+              <p key={error} className="break-words">
+                {error}
+              </p>
+            ))}
+            <button type="button" onClick={() => setModuleReload((value) => value + 1)}>
+              {i18n.t('module.retryRead', { ns: 'pluginReactPage' })}
+            </button>
+          </div>
+        ) : null}
         <div className="min-h-0 flex-1">
           <MonacoContent
             key={monacoModelUri}

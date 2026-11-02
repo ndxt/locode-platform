@@ -35,7 +35,7 @@ describe('PageDocumentProvider', () => {
           id: 'page-1',
           name: 'page-1',
           type: 'file',
-          fileType: 'page',
+          docType: 'page',
           path: '/page-1.page.json',
           updatedAt: Date.now(),
         }),
@@ -53,7 +53,7 @@ describe('PageDocumentProvider', () => {
 
     expect(provider.getState()).toMatchObject({
       fileId: 'page-1',
-      fileType: 'page',
+      docType: 'page',
       isDirty: false,
       canUndo: false,
       canRedo: false,
@@ -63,9 +63,7 @@ describe('PageDocumentProvider', () => {
       schema: {
         id: 'page-1',
         name: 'page-1',
-        body: [
-          { id: 'node-1', component: 'Container', props: {}, children: [] },
-        ],
+        body: [{ id: 'node-1', component: 'Container', props: {}, children: [] }],
       },
     });
 

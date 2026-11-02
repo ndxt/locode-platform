@@ -3,13 +3,17 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
+import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.dao.ApplicationResourcesDao;
 import net.locode.platform.application.dto.ProjectSnapshotRequest;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
+import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.dde.dao.OptApiDraftDao;
+import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.page.po.PageDraft;
@@ -49,7 +53,7 @@ class ProjectSnapshotDatabaseLoaderTest {
         er.setDocContent(JSONObject.of("format", "unified", "tables", JSONArray.of(
                 JSONObject.of("id", "local-one", "resourceId", "service", "sources", JSONObject.of("draft", JSONObject.of("id", "draft-one"), "metadata", JSONObject.of("id", "formal-one"))),
                 JSONObject.of("id", "local-two", "resourceId", "service", "sources", JSONObject.of("metadata", JSONObject.of("id", "formal-two")))),
-                "graph", JSONObject.of("relations", JSONArray.of(JSONObject.of("id", "local-edge", "source", "local-one", "target", "local-two", "metadataRelationId", "declared-relation")))).toJSONString());
+                "graph", JSONObject.of("relations", JSONArray.of(JSONObject.of("id", "local-edge", "source", "local-one", "target", "local-two", "data", JSONObject.of("metadataRelationId", "declared-relation"))))).toJSONString());
         Mockito.when(mock("documents", ApplicationDocumentDao.class).listDocumentsWithContent("app", null)).thenReturn(List.of(er));
         bindService(app.getTopUnit());
         TableStruct draft = new TableStruct(); draft.setTableId("draft-one"); draft.setServiceId("service"); draft.setMetadataJson(JSONObject.of("columns", new JSONArray()));
@@ -68,7 +72,18 @@ class ProjectSnapshotDatabaseLoaderTest {
         Assertions.assertEquals(1, loaded.definitions().stream().filter(value -> "table".equals(value.kind()) && "formal-one".equals(value.sourceKey().getString("tableId"))).findFirst().orElseThrow().body().getJSONArray("columns").size());
         Assertions.assertFalse(loaded.definitions().stream().anyMatch(value -> "draft-one".equals(value.sourceKey().getString("tableId")) && "FORMAL_BASELINE".equals(value.state())));
         Mockito.verify(mock("relations", MetaRelationDao.class), Mockito.never()).listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class));
-        assertNoWritesOrRuntimeDaos();
+        Mockito.clearInvocations(mock("tableDrafts", TableStructDao.class));
+        LoadedProject exchange = loader.load(app, ProjectSnapshotRequest.SnapshotType.CURRENT);
+        Assertions.assertFalse(has(exchange, "table", "DRAFT", "tableId", "draft-one"));
+        Mockito.verifyNoInteractions(mock("tableDrafts", TableStructDao.class));
+        JSONObject projected = JSONObject.parseObject(exchange.definitions().stream().filter(value -> "er".equals(value.sourceKey().getString("docId")))
+                .findFirst().orElseThrow().body().getString("docContent"));
+        Assertions.assertEquals("unified", projected.getString("format"));
+        Assertions.assertTrue(projected.getJSONArray("tables").stream().map(value -> ((JSONObject) value).getJSONObject("sources"))
+                .allMatch(value -> value.size() == 1 && value.containsKey("metadata")));
+        Assertions.assertEquals(er.getDocContent(), loaded.definitions().stream().filter(value -> "er".equals(value.sourceKey().getString("docId")))
+                .findFirst().orElseThrow().body().getString("docContent"));
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
     }
 
     @Test
@@ -83,11 +98,72 @@ class ProjectSnapshotDatabaseLoaderTest {
         LoadedProject denied = loader.load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
         Assertions.assertFalse(denied.definitions().stream().anyMatch(value -> "service".equals(value.kind())));
         Assertions.assertTrue(denied.diagnostics().stream().anyMatch(value -> "snapshot.resource_unauthorized".equals(((JSONObject) value).getString("code"))));
-        assertNoWritesOrRuntimeDaos();
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
     }
 
     @Test
-    void publishedWorkflowVersionsAreCapturedWithoutRunnableStateOrFirstNodeChecks() {
+    void commonModuleDiagnosticsDistinguishMissingFromAmbiguousAndExposeEveryModuleId() {
+        ModuleInfo common = module("app_common", "C");
+        JSONArray diagnostics = new JSONArray();
+        ProjectSnapshotDatabaseLoader.diagnoseCommonModules(diagnostics, "app", List.of(common));
+        Assertions.assertTrue(diagnostics.isEmpty());
+
+        ProjectSnapshotDatabaseLoader.diagnoseCommonModules(diagnostics, "app", List.of());
+        JSONObject missing = diagnostics.stream().map(value -> (JSONObject) value)
+                .filter(value -> "snapshot.common_module_missing".equals(value.getString("code"))).findFirst().orElseThrow();
+        assertIdentity(missing, "application", JSONObject.of("applicationId", "app"),
+                "module", JSONObject.of("moduleId", ModuleInfo.commonModuleId("app")));
+
+        diagnostics.clear();
+        ProjectSnapshotDatabaseLoader.diagnoseCommonModules(diagnostics, "app", List.of(
+                common, module("common-one", "C"), module("common-two", "C"), module("common-three", "C")));
+        JSONObject ambiguous = diagnostics.stream().map(value -> (JSONObject) value)
+                .filter(value -> "snapshot.common_module_ambiguous".equals(value.getString("code"))).findFirst().orElseThrow();
+        Assertions.assertEquals(List.of("app_common", "common-one", "common-three", "common-two"),
+                ambiguous.getJSONObject("subject").getJSONObject("key").getJSONArray("moduleIds").toJavaList(String.class));
+        Assertions.assertFalse(ambiguous.containsKey("sourceId"));
+    }
+
+    @Test
+    void missingAllocatedResourcesExposeTheirConcreteKindsAndNativeIds() {
+        ApplicationInfo app = application();
+        List<ApplicationResources> rows = List.of(binding("service", "1"), binding("catalog", "2"),
+                binding("rule", "3"), binding("formula", "4"));
+        Mockito.when(mock("bindings", ApplicationResourcesDao.class)
+                .listObjectsByProperties(Map.of("applicationId", "app"))).thenReturn(rows);
+        LoadedProject loaded = loader.load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
+        Map<String, String> fields = Map.of("service", "serviceId", "catalog", "catalogCode",
+                "rule", "ruleId", "formula", "formulaCode");
+        List<JSONObject> diagnostics = loaded.diagnostics().stream().map(value -> (JSONObject) value)
+                .filter(value -> "snapshot.resource_missing".equals(value.getString("code"))).toList();
+        Assertions.assertEquals(4, diagnostics.size());
+        for (JSONObject diagnostic : diagnostics) {
+            JSONObject subject = diagnostic.getJSONObject("subject");
+            String kind = subject.getString("kind");
+            assertIdentity(diagnostic, "resource-binding",
+                    JSONObject.of("applicationId", "app", "resourceId", kind), kind,
+                    JSONObject.of(fields.get(kind), kind));
+            Assertions.assertFalse(diagnostic.containsKey("sourceId"));
+        }
+    }
+
+    @Test
+    void documentDiagnosticsExposeDocumentTypeAndId() {
+        ApplicationDocument workspace = new ApplicationDocument();
+        workspace.setDocId("workspace-doc"); workspace.setApplicationId("app");
+        workspace.setDocType(ApplicationDocument.DOC_TYPE_WORKSPACE); workspace.setDocContent("not-json");
+        Mockito.when(mock("documents", ApplicationDocumentDao.class).listDocumentsWithContent("app", null))
+                .thenReturn(List.of(workspace));
+        LoadedProject loaded = loader.load(application(), ProjectSnapshotRequest.SnapshotType.DRAFT);
+        for (String code : List.of("snapshot.document_invalid", "snapshot.workspace_invalid")) {
+            JSONObject diagnostic = diagnostic(loaded, code);
+            assertIdentity(diagnostic, "document", JSONObject.of("docId", "workspace-doc"),
+                    "document", JSONObject.of("docType", ApplicationDocument.DOC_TYPE_WORKSPACE, "docId", "workspace-doc"));
+        }
+    }
+
+    @Test
+    void sourceLoadsOnlySelectedWorkflowBodyWithoutRunnableStateOrFirstNodeChecks() {
         ApplicationInfo app = application();
         FlowInfo draft = workflow(0, "A"); FlowInfo valid = workflow(1, "B"); FlowInfo invalid = workflow(2, "D"); invalid.setFirstNodeId("missing");
         FlowInfoDao dao = mock("flows", FlowInfoDao.class);
@@ -97,28 +173,60 @@ class ProjectSnapshotDatabaseLoaderTest {
         Mockito.when(dao.getFlowDefineWithReferencesById("flow", 2)).thenReturn(invalid);
         LoadedProject loaded = loader.load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
         Assertions.assertTrue(has(loaded, "flow", "DRAFT", "flowCode", "flow"));
-        Assertions.assertTrue(loaded.definitions().stream().anyMatch(value -> "flow".equals(value.kind()) && "PUBLISHED".equals(value.state()) && "1".equals(value.version())));
-        Assertions.assertTrue(loaded.definitions().stream().anyMatch(value -> "flow".equals(value.kind()) && "PUBLISHED".equals(value.state()) && "2".equals(value.version())));
+        Mockito.verify(dao, Mockito.never()).getFlowDefineWithReferencesById("flow", 1);
+        Mockito.verify(dao, Mockito.never()).getFlowDefineWithReferencesById("flow", 2);
         Assertions.assertFalse(loaded.diagnostics().stream().anyMatch(value -> "snapshot.flow_not_runnable".equals(((JSONObject) value).getString("code"))));
+        loaded = loader.load(app, ProjectSnapshotRequest.SnapshotType.RELEASE);
         List<SnapshotDefinition> release = ProjectSnapshotManagerImpl.defaultDefinitions(
                 loaded.definitions().stream().filter(value -> "flow".equals(value.kind())).toList(), ProjectSnapshotRequest.SnapshotType.RELEASE);
         Assertions.assertEquals(List.of("2"), release.stream().map(SnapshotDefinition::version).toList());
         Assertions.assertEquals("D", release.get(0).body().getString("flowState"));
         Assertions.assertEquals("missing", release.get(0).body().getString("firstNodeId"));
-        assertNoWritesOrRuntimeDaos();
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
     }
 
     @Test
-    void currentPublishedWorkflowIsReadableWithoutRuntimeReadinessChecks() {
+    void singleGitObjectRequiresDraftAndNeverFallsBackToPublishedPageApiOrFlow() {
         FlowInfo published = workflow(2, "D"); published.setTopUnit("tenant"); published.setFirstNodeId("missing");
         FlowInfoDao dao = mock("flows", FlowInfoDao.class);
         Mockito.when(dao.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(published));
-        Mockito.when(dao.getFlowDefineWithReferencesById("flow", 2)).thenReturn(published);
+        for (String kind : List.of("page", "api", "flow"))
+            Assertions.assertThrows(ObjectException.class, () -> loader.loadObject(application(), kind, kind));
+        Mockito.verifyNoInteractions(mock("pages", net.locode.platform.page.dao.PageDefineDao.class), mock("apis", OptApiInfoDao.class));
+        Mockito.verify(dao, Mockito.never()).getFlowDefineWithReferencesById(Mockito.anyString(), Mockito.anyInt());
+        FlowInfo draft = workflow(0, "D"); draft.setTopUnit("tenant"); draft.setFirstNodeId("missing");
+        Mockito.when(dao.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(draft));
+        Mockito.when(dao.getFlowDefineWithReferencesById("flow", 0)).thenReturn(draft);
         SnapshotDefinition definition = loader.loadObject(application(), "flow", "flow");
-        Assertions.assertEquals("PUBLISHED", definition.state()); Assertions.assertEquals("2", definition.version());
-        Assertions.assertEquals("D", definition.body().getString("flowState"));
+        Assertions.assertEquals("DRAFT", definition.state()); Assertions.assertEquals("0", definition.version());
         Assertions.assertEquals("missing", definition.body().getString("firstNodeId"));
-        assertNoWritesOrRuntimeDaos();
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
+    }
+
+    @Test
+    void dependencyDiscoveryNeverFollowsAnExactVersionIntoAnotherSourceDefinition() {
+        FlowInfo draft = workflow(0, "A"), historical = workflow(1, "B"), published = workflow(2, "B");
+        FlowInfoDao flowDao = mock("flows", FlowInfoDao.class);
+        Mockito.when(flowDao.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(draft, historical, published));
+        for (FlowInfo flow : List.of(draft, historical, published)) {
+            flow.getNodeList().get(0).setRoleType("RO"); flow.getNodeList().get(0).setRoleCode("role-version-" + flow.getFlowVersion());
+            Mockito.when(flowDao.getFlowDefineWithReferencesById("flow", flow.getFlowVersion())).thenReturn(flow);
+        }
+        OptApiDraft api = new OptApiDraft(); api.setOptApiId("create-flow"); api.setApplicationId("app");
+        api.setDataOptDescJson(JSONObject.of("nodes", JSONArray.of(JSONObject.of("type", "createFlow", "callParams",
+                JSONObject.of("flowCode", "flow", "optParams", JSONObject.of("flowVersion", 1))))));
+        Mockito.when(mock("apiDrafts", OptApiDraftDao.class).listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(api));
+        RoleInfoDao roleDao = mock("roles", RoleInfoDao.class);
+        loader.load(application(), ProjectSnapshotRequest.SnapshotType.CURRENT);
+        Mockito.verify(roleDao).getObjectById("role-version-0");
+        Mockito.verify(roleDao, Mockito.never()).getObjectById("role-version-1");
+        Mockito.verify(roleDao, Mockito.never()).getObjectById("role-version-2");
+        Mockito.clearInvocations(roleDao);
+        loader.load(application(), ProjectSnapshotRequest.SnapshotType.RELEASE);
+        Mockito.verify(roleDao).getObjectById("role-version-2");
+        Mockito.verify(roleDao, Mockito.never()).getObjectById("role-version-0");
+        Mockito.verify(roleDao, Mockito.never()).getObjectById("role-version-1");
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
     }
 
     @Test
@@ -151,7 +259,7 @@ class ProjectSnapshotDatabaseLoaderTest {
             Assertions.assertEquals(document.getDocContent(), captured.body().getString("docContent"));
         }
         Mockito.verify(mock("tableDrafts", TableStructDao.class)).getObjectById("draft-one");
-        assertNoWritesOrRuntimeDaos();
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
     }
 
     @Test
@@ -190,15 +298,15 @@ class ProjectSnapshotDatabaseLoaderTest {
         JSONObject originalPage = JSONObject.of("body", JSONObject.of("componentName", "div", "text", "原生字符串"));
         page.setPageDefinition(originalPage); page.setPublishTime(new Date(1700000000123L));
         Mockito.when(mock("pageDrafts", PageDraftDao.class).listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(page));
-        OptApiInfo api = new OptApiInfo(); api.setOptApiId("api"); api.setApplicationId("app"); api.setCreator("source-author");
+        OptApiDraft api = new OptApiDraft(); api.setOptApiId("api"); api.setApplicationId("app"); api.setCreator("source-author");
         api.setTaskCron("0 0 * * * ?"); api.setPublishTime(new Date(1700000000123L));
         api.setDataOptDescJson(JSONObject.of("nodes", JSONArray.of(JSONObject.of("id", "start", "type", "start", "callParams", new JSONObject())), "edges", new JSONArray()));
         api.setLastRunTime(new Date(1700000000223L)); api.setNextRunTime(new Date(1700000000323L));
-        Mockito.when(mock("apis", OptApiInfoDao.class).listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(api));
-        FlowInfo flow = workflow(1, "B"); flow.setFlowPublishTime(new Date(1700000000123L));
+        Mockito.when(mock("apiDrafts", OptApiDraftDao.class).listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(api));
+        FlowInfo flow = workflow(0, "B"); flow.setFlowPublishTime(new Date(1700000000123L));
         FlowInfoDao flowDao = mock("flows", FlowInfoDao.class);
         Mockito.when(flowDao.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(flow));
-        Mockito.when(flowDao.getFlowDefineWithReferencesById("flow", 1)).thenReturn(flow);
+        Mockito.when(flowDao.getFlowDefineWithReferencesById("flow", 0)).thenReturn(flow);
         LoadedProject loaded = loader.load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
         Assertions.assertEquals(originalWorkspace, loaded.definitions().stream().filter(value -> "workspace".equals(value.sourceKey().getString("docId"))).findFirst().orElseThrow().body().getString("docContent"));
         SnapshotDefinition nativePage = loaded.definitions().stream().filter(value -> "page".equals(value.kind())).findFirst().orElseThrow();
@@ -211,7 +319,7 @@ class ProjectSnapshotDatabaseLoaderTest {
             Assertions.assertFalse(definition.body().containsKey("lastRunTime")); Assertions.assertFalse(definition.body().containsKey("nextRunTime"));
         }
         Assertions.assertEquals(2, loaded.diagnostics().stream().filter(value -> "snapshot.scheduling_runtime_receipt_excluded".equals(((JSONObject) value).getString("code")) && "INFO".equals(((JSONObject) value).getString("severity"))).count());
-        assertNoWritesOrRuntimeDaos();
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
     }
 
     @Test
@@ -233,8 +341,10 @@ class ProjectSnapshotDatabaseLoaderTest {
         tenantRole.setTopUnit("other-tenant");
         LoadedProject denied = loader.load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
         Assertions.assertFalse(denied.definitions().stream().anyMatch(value -> "role".equals(value.kind())));
-        Assertions.assertTrue(denied.diagnostics().stream().anyMatch(value -> "snapshot.external_role_invalid".equals(((JSONObject) value).getString("code"))));
-        assertNoWritesOrRuntimeDaos();
+        Assertions.assertFalse(denied.diagnostics().stream().anyMatch(value -> "snapshot.external_role_invalid".equals(((JSONObject) value).getString("code"))));
+        Assertions.assertEquals("tenant-reviewer", denied.definitions().stream().filter(value -> "flow".equals(value.kind()))
+                .findFirst().orElseThrow().body().getJSONArray("nodeList").getJSONObject(0).getString("roleCode"));
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
     }
 
     @Test
@@ -245,7 +355,7 @@ class ProjectSnapshotDatabaseLoaderTest {
         LoadedProject loaded = loader.load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
         Assertions.assertEquals(design.getDocContent(), loaded.definitions().stream().filter(value -> "test-design".equals(value.sourceKey().getString("docId"))).findFirst().orElseThrow().body().getString("docContent"));
         Assertions.assertEquals("logo-reference", loaded.definitions().stream().filter(value -> "application".equals(value.kind())).findFirst().orElseThrow().body().getString("logoFileId"));
-        assertNoWritesOrRuntimeDaos();
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
     }
 
     private void bindService(String topUnit) {
@@ -255,9 +365,32 @@ class ProjectSnapshotDatabaseLoaderTest {
         service.setServiceUrl("https://example.invalid/?token=credential-marker"); service.setUsername("credential-marker"); service.setPassword("credential-marker"); service.setExtProps(JSONObject.of("token", "credential-marker"));
         Mockito.when(mock("services", DataServiceDao.class).getObjectById("service")).thenReturn(service);
     }
-    private void assertNoWritesOrRuntimeDaos() {
+    private static ApplicationResources binding(String resourceId, String resourceType) {
+        ApplicationResources binding = new ApplicationResources();
+        binding.setApplicationId("app"); binding.setResourceId(resourceId); binding.setResourceType(resourceType);
+        return binding;
+    }
+    private static ModuleInfo module(String moduleId, String moduleType) {
+        ModuleInfo module = new ModuleInfo();
+        module.setModuleId(moduleId); module.setApplicationId("app"); module.setModuleType(moduleType);
+        return module;
+    }
+    private static JSONObject diagnostic(LoadedProject loaded, String code) {
+        return loaded.diagnostics().stream().map(value -> (JSONObject) value)
+                .filter(value -> code.equals(value.getString("code"))).findFirst().orElseThrow();
+    }
+    private static void assertIdentity(JSONObject diagnostic, String ownerKind, JSONObject ownerSourceKey,
+                                       String subjectKind, JSONObject subjectKey) {
+        Assertions.assertEquals(ownerKind, diagnostic.getJSONObject("objectKey").getString("kind"));
+        Assertions.assertEquals(ownerSourceKey, diagnostic.getJSONObject("sourceKey"));
+        Assertions.assertEquals(subjectKind, diagnostic.getJSONObject("subject").getString("kind"));
+        Assertions.assertEquals(subjectKey, diagnostic.getJSONObject("subject").getJSONObject("key"));
+        Assertions.assertFalse(diagnostic.containsKey("sourceId"));
+    }
+    private void assertOnlySourceIdentityWritesAndNoRuntimeDaos() {
         for (Object mock : mocks.values()) for (var invocation : Mockito.mockingDetails(mock).getInvocations())
-            Assertions.assertTrue(invocation.getMethod().getName().startsWith("get") || invocation.getMethod().getName().startsWith("list"), invocation.toString());
+            Assertions.assertTrue(invocation.getMethod().getName().startsWith("get") || invocation.getMethod().getName().startsWith("list")
+                    || invocation.getMethod().getName().equals("updateSourceId"), invocation.toString());
         for (Field field : ProjectSnapshotDatabaseLoader.class.getDeclaredFields())
             Assertions.assertFalse(field.getType().getSimpleName().matches(".*(UserInfo|UserRole|FlowInstance|NodeInstance|FileInfo|ImMessage)Dao"));
     }

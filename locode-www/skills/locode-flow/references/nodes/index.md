@@ -1,6 +1,6 @@
 # Flow Action Node Index
 
-Read this index first. After deciding which Action nodes a workflow needs, read only the listed node contract files for those action types.
+Use this catalog to locate an unknown contract. Reuse sufficient current recipe/context; no index-first or per-contract reading checklist is required.
 
 Generated from `packages/schema/contracts/action-contracts.ts`. Total action contracts: 31.
 

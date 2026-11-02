@@ -94,29 +94,29 @@ Required behavior:
 
 ## Template and writer handoff
 
-For standard backend list/form/detail generation, prepare a compact spec for
+For standard backend list/form/detail generation, an optional compact spec can use
 `scripts/generate-page-template.mjs`. Select actual fields, APIs, operations, primary key and
 route/dialog mode; let the script own the canonical shell and common behavior. Extend it with
 only the recipes needed for the requested page. Complete examples are final comparison anchors.
 
-In Web mode, use the platform's existing `mcp__locode_page__delegate` and `locode-page-writer`
-when available. The parent supplies one typed work order from real requirements, APIs and the
-selected model if any. The writer consumes its bound context, submits one page, validates and
-diffs; the parent reviews and commits through the existing artifact/workspace workflow. Report
-unavailable delegation as a chain-acceptance limitation; ordinary non-delegated page work may
-still use the same output pattern.
+In Web mode, the existing `mcp__locode_page__delegate` / `locode-page-writer` is an optional route. The parent supplies one typed work order from real requirements, APIs and the
+selected model if any. The writer consumes its bound context, submits its page; the parent checks the needed evidence and uses the actual save channel.
+Validation/diff are optional diagnostics, not success tokens. Ordinary non-delegated work does not
+become incomplete merely because a writer was unavailable.
 
 Standalone creation and local editing remain supported without delegation or a model. When using
 the writer for an edit, use edit mode with the current target as baseline and preserve unrelated
 manual changes. An explicit writer request applies to local edits too: after failure or timeout,
 do not substitute parent Write/Edit, and respect the user's retry limit.
 
-### Reviewed model basis
+### Auxiliary model basis
 
-For a task using a reviewed ontology, the parent reads the current model and supplies `modelBasis`
-using its real module, review ID, content hash, draft revisions and relevant element IDs. Map each
-model-derived field with `modelElementRef` (`objectId.propertyId`); its `name` remains the form/API
-data path. The runtime resolves model facts for the existing writer; do not duplicate or invent
-approved business rules. Report unknowns and conflicts, preserve unrelated manual edits, and
-recheck model/API evidence before stage/commit. No model is required for ordinary page work.
-Model approval does not publish the generated page or authorize API execution.
+For a task using an ontology, the parent reads the current source and may supply `modelBasis`
+with its native module, content hash and draft revisions. Element IDs and `modelElementRef`
+(`objectId.propertyId`) are optional hints; field `name` remains the form/API data path.
+The runtime preserves the complete source JSON and checks native scope and freshness.
+Review status, missing elements and business completeness do not block page generation or
+constrain field type, required status or available actions. Keep unknowns visible and preserve
+unrelated manual edits. Reread a source that changed; never invent its revision or permission.
+No model is required for ordinary page work. Model notes do not publish the generated page or
+authorize API execution; the page writer and actual platform permissions remain authoritative.

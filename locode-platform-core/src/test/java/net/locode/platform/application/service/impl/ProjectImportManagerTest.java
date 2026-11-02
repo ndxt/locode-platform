@@ -42,7 +42,7 @@ class ProjectImportManagerTest {
     @BeforeEach
     void setup() throws Exception {
         ProjectArchivePackage archive = ProjectArchiveIO.readDirectory(Path.of(getClass().getClassLoader().getResource("project-version-v2/full-package").toURI()));
-        plan = new FrozenPlan(null, "ZYXWVUTSRQPONMLKJIHGFE", 7L, 2L, archive, List.of(), new ProjectImportBindingIndex(List.of()), List.of(), List.of(), null, null);
+        plan = new FrozenPlan(null, "ZYXWVUTSRQPONMLKJIHGFE", 7L, 2L, archive, List.of(), new ProjectImportBindingIndex(List.of()), List.of(), null, null, List.of());
         user = new UserInfo(); user.setUserCode("developer");
         ApplicationProperties properties = new ApplicationProperties(); ApplicationProperties.AppConfig config = new ApplicationProperties.AppConfig();
         config.setRepoDir(directory.toString()); properties.setApp(config); artifacts = new ProjectVersionArtifactManagerImpl(properties);

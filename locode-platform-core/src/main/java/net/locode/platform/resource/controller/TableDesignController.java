@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.LeftRightPair;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
@@ -14,6 +15,7 @@ import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.application.service.ProjectWriteTargetResolver;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.PageQueryResult;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
@@ -26,6 +28,7 @@ import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.ProjectResourceWriteManager;
+import net.locode.platform.resource.service.TableDesignRemovalManager;
 import net.locode.platform.resource.service.TableStructManager;
 import net.locode.platform.resource.service.TranslateColumn;
 import net.locode.platform.system.po.UserInfo;
@@ -50,6 +53,9 @@ public class TableDesignController extends BaseController {
     private ProjectResourceWriteManager projectResourceWrites;
 
     @Autowired
+    private TableDesignRemovalManager tableDesignRemovalManager;
+
+    @Autowired
     private TableStructManager tableStructManager;
 
     @Autowired
@@ -60,6 +66,25 @@ public class TableDesignController extends BaseController {
 
     @Autowired
     private net.locode.platform.resource.service.TableBatchManager tableBatchManager;
+
+    @Operation(summary = "预览彻底删除缺失物理表的共享定义", description = "单表现场核验及其他活动设计引用检查，不执行 DDL")
+    @PostMapping("/removal/preview")
+    @WrapUpResponseBody
+    public JSONObject previewRemoval(@RequestBody JSONObject form, HttpServletRequest request) {
+        return tableDesignRemovalManager.preview(form, SessionDataUtils.assertGetSessionUser(request).getUserCode());
+    }
+
+    @Operation(summary = "彻底删除缺失物理表的共享定义", description = "提交预览 fingerprint；仅删除草稿、元数据及字段关系，不删除物理表或设计文档")
+    @PostMapping("/removal")
+    @WrapUpResponseBody
+    public JSONObject removeDesignTable(@RequestBody JSONObject form, HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        if (form == null || org.apache.commons.lang3.StringUtils.isBlank(form.getString("resourceId")))
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.table_design.removal.changed"));
+        var target = projectResourceWrites.resolve(Set.of(form.getString("resourceId")), List.of(), List.of(), List.of());
+        return projectResourceWrites.execute(target, ProjectWriteTargetResolver.expectedGenerations(request), user,
+                () -> tableDesignRemovalManager.remove(form, user.getUserCode()));
+    }
 
     @Operation(summary = "预览从正式元数据完整恢复设计草稿", description = "仅预览，不执行 DDL；仅有草稿或真实表不可读的表跳过")
     @PostMapping("/revert/preview")
@@ -294,6 +319,34 @@ public class TableDesignController extends BaseController {
         return tableStructManager.previewPublish(tableId);
     }
 
+    @Operation(summary = "查询需核对的表结构发布尝试", description = "独立于DDL预览，元数据漂移时仍可读取发布回执")
+    @GetMapping("/publish/attempts/{tableId}")
+    @WrapUpResponseBody
+    public JSONArray listPublishAttempts(@PathVariable String tableId, HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        TableStruct draft = tableStructManager.getTableStruct(tableId);
+        if (draft == null) return new JSONArray();
+        applicationResourcesManager.assertDataServicePower(draft.getServiceId(), user.getUserCode());
+        return tableStructManager.listPublishAttempts(tableId);
+    }
+
+    @Operation(summary = "核对表结构发布结果", description = "只读真实表并记录核对回执，不执行DDL；之后须重新预览并人工发布")
+    @PostMapping("/publish/{tableId}/attempts/{attemptId}/reconciliation")
+    @WrapUpResponseBody
+    public JSONObject reconcilePublishAttempt(@PathVariable String tableId, @PathVariable String attemptId,
+            @RequestBody JSONObject command, HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        TableStruct draft = tableStructManager.getTableStruct(tableId);
+        if (draft == null) throw new com.centit.support.common.ObjectException(com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                getI18nMessage("error.metadata.target_missing", request));
+        applicationResourcesManager.assertDataServicePower(draft.getServiceId(), user.getUserCode());
+        if (!command.keySet().equals(Set.of("receiptFingerprint")) || !(command.get("receiptFingerprint") instanceof String))
+            throw new com.centit.support.common.ObjectException(com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                    getI18nMessage("error.metadata.review_required", request));
+        return tableStructManager.reconcilePublishAttempt(tableId, attemptId, command.getString("receiptFingerprint"),
+                ProjectWriteTargetResolver.expectedGenerations(request), user);
+    }
+
     @Operation(summary = "发布表结构")
     @PostMapping("/publish/{tableId}")
     @WrapUpResponseBody
@@ -318,7 +371,7 @@ public class TableDesignController extends BaseController {
         return tableStructManager.publishReviewed(tableId, preview.getString("fingerprint"), ProjectWriteTargetResolver.expectedGenerations(request), currentUser);
     }
 
-    @Operation(summary = "发布数据库表结构", description = "发布数据库下所有待发布表结构")
+    @Operation(summary = "发布数据库表结构", description = "仅发布 targets 明确列出的已预览表结构；每项须携带草稿 ID 和预览 fingerprint")
     @PostMapping("/publishDatabase/{databaseId}")
     @WrapUpResponseBody
     public ResponseData publishDatabaseTables(

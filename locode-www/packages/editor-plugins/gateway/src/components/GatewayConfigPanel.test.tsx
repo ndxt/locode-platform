@@ -1,7 +1,7 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useDiagnosticStore } from '@shenbi/editor-ui';
+import { formatValidationIssue, useDiagnosticStore } from '@shenbi/editor-ui';
 import type { GatewayNode } from '../types';
 import { GatewayConfigPanel } from './GatewayConfigPanel';
 
@@ -1275,7 +1275,7 @@ describe('GatewayConfigPanel', () => {
             return {
               options: [
                 { value: '27c775ee132c', label: '请假审批流程' },
-                { value: 'abcdef123456', label: '报销流程' },
+                { value: 'abcdef123456', label: '报销流程', flowVersion: 1 },
               ],
             };
           }
@@ -1315,6 +1315,8 @@ describe('GatewayConfigPanel', () => {
         flowCode: 'abcdef123456',
       }),
     );
+    expect(onUpdateConfig.mock.calls[0]?.[1]).not.toHaveProperty('flowVersion');
+    expect(onUpdateConfig.mock.calls[0]?.[1]).not.toHaveProperty('optParams.flowVersion');
   });
 
   it('createFlow 模块切换重新加载流程选项，保留当前流程编码', async () => {
@@ -1476,43 +1478,53 @@ describe('GatewayConfigPanel', () => {
     expect(screen.queryByText('LOGIC JSON')).not.toBeInTheDocument();
   });
 
-  it('节点静态诊断不显示字段错误，必填星号和原始诊断保留', async () => {
-    useDiagnosticStore.getState().replaceFileDiagnostics('gateway-api-1', {
-      gateway: [
-        {
-          id: 'diag-table-id',
-          level: 'error',
-          code: 'GW_NODE_REQUIRED_query_tableId',
-          message: 'query 缺少必填配置：tableId',
-          file: { id: 'gateway-api-1', name: 'demo.api.json' },
-          anchors: {
-            fileId: 'gateway-api-1',
-            nodeId: 'node-query',
-            fieldKey: 'tableId',
+  it.each(['error', 'warning', 'info'] as const)(
+    '节点属性仅在对应输入框下显示一次 error，不显示聚合汇总（%s）',
+    async (level) => {
+      useDiagnosticStore.getState().replaceFileDiagnostics('gateway-api-1', {
+        gateway: [
+          {
+            level,
+            code: 'gateway.nodeConfigRequired',
+            messageKey: 'validation.gateway.nodeConfigRequired',
+            params: { node: 'query', field: 'tableId' },
+            target: { path: '/nodes/0/config/tableId', nodeId: 'node-query', fieldKey: 'tableId' },
           },
-        },
-      ],
-    });
+          {
+            level: 'warning',
+            code: 'gateway.nodeUnreachable',
+            messageKey: 'validation.reportText',
+            params: { text: 'node-wide-problem-only-in-console' },
+            target: { path: '/nodes/0', nodeId: 'node-query' },
+          },
+        ],
+      });
 
-    render(
-      <GatewayConfigPanel
-        fileId="gateway-api-1"
-        pluginContext={{ commands: { execute: vi.fn(async () => ({ options: [] })) } } as any}
-        selectedNode={createGatewayNode('query', {
-          queryType: 'get',
-          tableId: '',
-        })}
-        onUpdateConfig={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByTitle('tableId')).toHaveTextContent('元数据表 *');
-    await waitFor(() => {
-      expect(screen.getByRole('combobox', { name: 'tableId' })).not.toHaveClass(
-        'border-red-400/70',
+      render(
+        <GatewayConfigPanel
+          fileId="gateway-api-1"
+          pluginContext={{ commands: { execute: vi.fn(async () => ({ options: [] })) } } as any}
+          selectedNode={createGatewayNode('query', {
+            queryType: 'get',
+            tableId: '',
+          })}
+          onUpdateConfig={vi.fn()}
+        />,
       );
-    });
-    expect(screen.queryByText('query 缺少必填配置：tableId')).not.toBeInTheDocument();
-    expect(useDiagnosticStore.getState().getFileDiagnostics('gateway-api-1')).toHaveLength(1);
-  });
+
+      expect(screen.getByTitle('tableId')).toHaveTextContent('元数据表 *');
+      await waitFor(() => {
+        const field = screen.getByRole('combobox', { name: 'tableId' });
+        if (level === 'error') expect(field).toHaveClass('border-red-400/70');
+        else expect(field).not.toHaveClass('border-red-400/70');
+      });
+
+      const issues = useDiagnosticStore.getState().getFileDiagnostics('gateway-api-1');
+      expect(issues).toHaveLength(2);
+      expect(screen.queryAllByText(formatValidationIssue(issues[0]!))).toHaveLength(
+        level === 'error' ? 1 : 0,
+      );
+      expect(screen.queryByText('node-wide-problem-only-in-console')).not.toBeInTheDocument();
+    },
+  );
 });

@@ -608,7 +608,7 @@
   "sourceManifest": [
     {
       "path": "sql/workflow-biz-tables.sql",
-      "sha256": "36b27191669950b48e766e04db9ee6f110f056c7a30a1c624f960e140d51b576"
+      "sha256": "5f1e600e6ac9b956e2bb5c5d67e2032692eac16b6cfc7704892ea35d5b2508d9"
     },
     {
       "path": "flows/flow-info-sync-demo.json",
@@ -616,7 +616,7 @@
     },
     {
       "path": "flows/todo-sync-demo.json",
-      "sha256": "3ac37f7ccfed48d1ffd7f26a32275e2b89eb3ff5e4d08c30a87550d3f80a51ac"
+      "sha256": "a30eba1436aad39c019bf500d01475c052e4ac20e33822036aad00d6a8368e87"
     },
     {
       "path": "flows/flow-opt-log-demo.json",

@@ -84,7 +84,7 @@ async function publish(event: WebUiEvent) {
 async function renderPanel(
   host: ReturnType<typeof fakeHost>,
   optionOverrides: Partial<LocodeAgentPanelProps['options']> = {},
-  initialPreferences?: { subagentsEnabled?: boolean },
+  initialPreferences?: { subagentsEnabled?: boolean; activeEngineId?: 'claude' | 'pi' },
 ) {
   state.createHost.mockResolvedValue(host);
   const props = {
@@ -115,6 +115,51 @@ async function mount(
 }
 
 describe('Locode Panel running supplementary input', () => {
+  it.each(['claude', 'pi'] as const)(
+    '%s Stop closes pending root and child permissions and ignores stale approval actions',
+    async (engineId) => {
+      const host = fakeHost(engineId);
+      await renderPanel(host, {}, { activeEngineId: engineId });
+      await publish({ type: 'chat.prompt.change', value: 'Prepare the requested file operation' });
+      await publish({ type: 'chat.send' });
+      const input = host.session.send.mock.calls[0]?.[0] as { trace: { runId: string } };
+      for (const [requestId, runId] of [
+        ['native-root-permission', input.trace.runId],
+        ['native-child-permission', 'child-run'],
+      ] as const) {
+        await act(async () =>
+          host.deliver({
+            type: 'permission_request',
+            requestId,
+            runId,
+            toolName: 'mcp__locode_file_operation__commit',
+            input: { stageId: 'original-stage' },
+            message: 'Awaiting original file operation authorization',
+          }),
+        );
+      }
+      expect(state.snapshot?.pendingPermissions).toHaveLength(3);
+      await publish({ type: 'chat.stop' });
+      expect(state.snapshot?.running).toBe(false);
+      expect(state.snapshot?.pendingPermissions).toEqual([]);
+      const cards = state.snapshot?.items.filter((item) => item.type === 'permission') ?? [];
+      expect(cards).toHaveLength(3);
+      expect(cards.every((item) => item.status === 'deny')).toBe(true);
+      for (const requestId of [
+        'original-permission',
+        'native-root-permission',
+        'native-child-permission',
+      ])
+        await publish({
+          type: 'permission.resolve',
+          requestId,
+          decision: { behavior: 'allow', scope: 'session' },
+        });
+      expect(host.session.resolvePermission).not.toHaveBeenCalled();
+      expect(host.session.send).toHaveBeenCalledOnce();
+    },
+  );
+
   it.each(['dirty', 'pending', 'conflict', 'local-only'])(
     'sends a plan request in the current session when its Markdown is %s',
     async (status) => {
@@ -123,7 +168,6 @@ describe('Locode Panel running supplementary input', () => {
         id: 'local-plan',
         remoteId: status === 'local-only' ? undefined : 'saved-plan',
         type: 'file',
-        fileType: 'md',
         docType: 'plan',
         path: '/module/研发计划.md',
       }));
@@ -135,7 +179,6 @@ describe('Locode Panel running supplementary input', () => {
           vfs: { getNode, getFileSyncState } as never,
           getActiveFile: () => ({
             fileId: 'local-plan',
-            fileType: 'md',
             docType: 'plan',
             filePath: '/module/研发计划.md',
             isDirty: status === 'dirty',
@@ -413,15 +456,15 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function fakeHost() {
+function fakeHost(engineId: 'claude' | 'pi' = 'claude') {
   const queue: QueuedUserInput[] = [];
   let release: ((event: AgentStreamEvent | undefined) => void) | undefined;
   let stopped = false;
   const session = {
     id: 'original-session',
-    engineId: 'claude',
+    engineId,
     dispose: vi.fn(async () => {}),
-    send: vi.fn(async function* (_input?: unknown) {
+    send: vi.fn<(input?: unknown) => AsyncGenerator<AgentStreamEvent>>(async function* () {
       yield {
         type: 'permission_request',
         requestId: 'original-permission',
@@ -439,7 +482,7 @@ function fakeHost() {
         type: 'result',
         result: '',
         isError: true,
-        errors: ['Stopped by user.'],
+        errors: [engineId === 'pi' ? 'PI_ABORTED' : 'Stopped by user.'],
         stopReason: 'error',
       } as AgentStreamEvent;
     }),
@@ -449,7 +492,7 @@ function fakeHost() {
       const entry: QueuedUserInput = {
         id: input.clientMessageId,
         sessionId: 'original-session',
-        engineId: 'claude',
+        engineId,
         status: 'queued',
         queuedAt: Date.now(),
         message: {
@@ -480,11 +523,11 @@ function fakeHost() {
   return {
     projectId: 'app',
     userCode: 'alice',
-    engineId: 'claude',
+    engineId,
     workspace: {
       cwd: () => '/workspace',
       listFiles: vi.fn(async () => []),
-      stat: vi.fn(async (_path: string) => ({ exists: true, isFile: true })),
+      stat: vi.fn(async () => ({ exists: true, isFile: true })),
     },
     hydrateDatabaseContext: vi.fn(async () => undefined),
     session,

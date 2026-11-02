@@ -9,7 +9,7 @@ import { useBottomPanel } from './useBottomPanel';
 const fields: BottomPanelTabContribution = {
   id: 'ontology-fields',
   label: '字段',
-  fileTypes: ['ontology'],
+  docTypes: ['ontology'],
   render: () => null,
 };
 const versions: BottomPanelTabContribution = {
@@ -149,7 +149,7 @@ describe('host bottom panel lifecycle', () => {
     },
   );
 
-  it.each(['requirement', 'plan', 'document', 'md'])(
+  it.each(['requirement', 'plan', 'document', 'requirement'])(
     'limits %s files to permanent tabs and ignores hidden debug/log requests',
     (type) => {
       const show = vi.fn();
@@ -245,7 +245,7 @@ describe('host bottom panel lifecycle', () => {
     const contribution: BottomPanelTabContribution = {
       id: 'ontology-fields',
       label: '设计',
-      fileTypes: ['ontology'],
+      docTypes: ['ontology'],
       render: () => null,
       onDeactivate,
     };

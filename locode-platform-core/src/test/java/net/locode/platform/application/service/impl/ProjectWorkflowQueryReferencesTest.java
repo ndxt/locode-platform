@@ -42,7 +42,7 @@ class ProjectWorkflowQueryReferencesTest {
                     "$.schemaProps.gatewayEditorDocument.nodes[0].config.queryParams.flowCode"), refs.stream().map(SnapshotReference::path).toList());
             for (SnapshotReference ref : refs) {
                 Assertions.assertEquals("flow", ref.kind()); Assertions.assertEquals(JSONObject.of("flowCode", "source-flow"), ref.sourceKey());
-                Assertions.assertNull(ref.version(), "Workflow filters do not select an exact published definition version");
+                Assertions.assertFalse(ref.sourceKey().containsKey("flowVersion"), "Workflow filters bind only the workflow identity");
             }
             Assertions.assertEquals(original, body.toJSONString());
         }
@@ -124,18 +124,18 @@ class ProjectWorkflowQueryReferencesTest {
     }
 
     @Test
-    void missingStaticWorkflowBindingBlocksActualConversionInsteadOfKeepingTheSourceFlowCode() {
+    void missingRuntimeWorkflowBindingPreservesTheSourceFlowCodeWithAnAdvisory() {
         for (String kind : List.of("task-list", "flow-query")) {
             JSONObject body = api(kind, parameters("source-flow")); String original = body.toJSONString(); Preflight result = convert(body, false);
-            Assertions.assertFalse(result.canExecute()); Assertions.assertTrue(result.definitions().isEmpty());
-            Assertions.assertTrue(result.diagnostics().stream().anyMatch(value -> "ERROR".equals(value.severity())
+            Assertions.assertTrue(result.canExecute()); Assertions.assertEquals(1, result.definitions().size());
+            Assertions.assertTrue(result.diagnostics().stream().anyMatch(value -> "WARN".equals(value.severity())
                     && value.referencePath().endsWith(".queryParams.flowCode")));
             Assertions.assertEquals(original, body.toJSONString());
         }
     }
 
     @Test
-    void dynamicWholeMapsFlowValuesAndMapTemplatesLocateWithoutEvaluatingAndBlockImport() {
+    void dynamicWholeMapsFlowValuesAndMapTemplatesRemainDraftRuntimeConfiguration() {
         List<Object> values = List.of(JSONObject.of("__type__", "variable", "value", "queryParams"), "=${queryParams}",
                 JSONObject.of("flowCode", JSONObject.of("__type__", "variable", "value", "flowCode")),
                 JSONObject.of("flowCode", "${flowCode}"),
@@ -144,8 +144,8 @@ class ProjectWorkflowQueryReferencesTest {
         for (String kind : List.of("task-list", "flow-query")) for (Object params : values) {
             JSONObject body = api(kind, params); String original = body.toJSONString();
             Assertions.assertTrue(workflowReferences(body).isEmpty());
-            Preflight rejected = convert(body, false); Assertions.assertFalse(rejected.canExecute()); Assertions.assertTrue(rejected.definitions().isEmpty());
-            Assertions.assertTrue(rejected.diagnostics().stream().allMatch(value -> "ERROR".equals(value.severity())));
+            Preflight result = convert(body, false); Assertions.assertTrue(result.canExecute()); Assertions.assertEquals(1, result.definitions().size());
+            Assertions.assertTrue(result.diagnostics().stream().noneMatch(value -> "ERROR".equals(value.severity())));
             Assertions.assertEquals(original, body.toJSONString());
         }
     }
@@ -238,9 +238,9 @@ class ProjectWorkflowQueryReferencesTest {
     }
     private static Preflight convert(JSONObject body, boolean flowBinding) {
         TypedKey api = TypedKey.of("api", JSONObject.of("optApiId", "source-api"));
-        Binding own = new Binding(api, TypedKey.of("api", JSONObject.of("optApiId", "target-api")), "NEW", "W", null, Map.of());
+        Binding own = new Binding(api, TypedKey.of("api", JSONObject.of("optApiId", "target-api")), "NEW", "W", null);
         Binding flow = new Binding(TypedKey.of("flow", JSONObject.of("flowCode", "source-flow")),
-                TypedKey.of("flow", JSONObject.of("flowCode", "target-flow")), "EXISTING", "R", DIGEST, Map.of());
+                TypedKey.of("flow", JSONObject.of("flowCode", "target-flow")), "EXISTING", "R", DIGEST);
         List<Binding> bindings = flowBinding ? List.of(own, flow) : List.of(own);
         ProjectImportDefinition definition = new ProjectImportDefinition(api, "DRAFT", "0", "PROJECT", null,
                 new String(ProjectArchiveSupport.canonicalBytes(body), StandardCharsets.UTF_8));
@@ -248,7 +248,7 @@ class ProjectWorkflowQueryReferencesTest {
                 (app, user, definitions, values) -> {
                     Map<TypedKey, BindingProof> result = new HashMap<>();
                     for (Binding binding : values) result.put(binding.source(), new BindingProof(binding.target(), "tenant", "B", "B".repeat(22),
-                            true, true, true, !"NEW".equals(binding.mode()), false, binding.expectedTargetDigest(), "W", Map.of()));
+                            true, true, true, !"NEW".equals(binding.mode()), false, binding.expectedTargetDigest(), "W"));
                     return result;
                 }, null);
     }

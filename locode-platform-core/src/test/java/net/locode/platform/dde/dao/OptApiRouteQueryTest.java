@@ -4,7 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import net.locode.platform.dde.engine.impl.RouteMetadataImpl;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.utils.ApiDocAssembler;
-import net.locode.platform.dde.vo.ApiDocView;
+import net.locode.platform.dde.dto.ApiDocView;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;

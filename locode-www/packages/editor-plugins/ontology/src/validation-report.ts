@@ -1,14 +1,19 @@
+import type { ValidationIssue } from '@shenbi/schema';
 import type {
   DiagnosticProviderContribution,
-  EditorDiagnostic,
-  EditorDiagnosticFileContext,
+  ValidationFileContext,
   PluginBackendService,
   PluginFileSystemService,
+  FileProblemsStatus,
 } from '@shenbi/editor-plugin-api';
-import { getFileOptionRuntimeId, projectWriteHeaders } from '@shenbi/editor-plugin-api';
+import {
+  getFileOptionRuntimeId,
+  getPluginStorageAccess,
+  projectWriteHeaders,
+} from '@shenbi/editor-plugin-api';
 import { i18n } from '@shenbi/i18n/core';
 import { validateOntologyArtifacts, validateOntologySources } from '@shenbi/schema/ontology';
-import { ontologyText, OntologyUiError } from './i18n';
+import { OntologyUiError } from './i18n';
 import { record } from './model-graph';
 import {
   flattenModelFiles,
@@ -39,7 +44,7 @@ export interface OntologyValidationReport {
   sources: ModelSource[];
 }
 export interface OntologyValidationInput {
-  file: EditorDiagnosticFileContext;
+  file: ValidationFileContext;
   content?: object | string | undefined;
   backend?: PluginBackendService | undefined;
   filesystem?: PluginFileSystemService | undefined;
@@ -148,9 +153,6 @@ export class OntologyValidationController {
     }
     const stamp = inputStamp(input);
     this.input = input;
-    const definition = definitionOf(input.content);
-    if (record(definition?.scope) && typeof definition.scope.moduleId === 'string')
-      this.moduleId = definition.scope.moduleId;
     if (stamp === this.state.stamp) return;
     this.sequence++;
     this.inFlight = undefined;
@@ -359,7 +361,7 @@ export class OntologyValidationController {
             .map((file) => ({
               ...file,
               fileId: file.id,
-              fileType: file.fileType ?? '',
+              docType: file.docType ?? '',
               runtimeId: runtimeIds.get(file.id),
             })),
           readFile: (fileId) => fs.readFile(fileId),
@@ -423,11 +425,55 @@ export function createOntologyValidationProvider(store: {
   validation(fileId: string): OntologyValidationController;
   subscribeValidation(listener: () => void): () => void;
 }): DiagnosticProviderContribution {
+  const identities = new WeakMap<OntologyValidationState, number>();
+  let nextIdentity = 0;
   return {
     id: 'shenbi.diagnostics.ontology',
     order: 20,
-    fileTypes: ['ontology'],
+    docTypes: ['ontology'],
     subscribe: store.subscribeValidation,
+    readReport: ({ file }) => {
+      const state = store.validation(file.id).getSnapshot();
+      if (!identities.has(state)) identities.set(state, ++nextIdentity);
+      const report = state.report;
+      const scope = report?.definition.scope;
+      const review = report?.definition['x-design-review'];
+      return {
+        status: fileReportStatus(state),
+        revision: `ontology:${identities.get(state)}`,
+        issues:
+          report?.diagnostics.map((item) => ({
+            ...ontologyDiagnosticIssue(item),
+            message: item.message,
+            details: item.source?.details,
+            related: item.related,
+            origin: {
+              fileId: item.fileId,
+              path: item.fileId === file.id ? file.path : undefined,
+            },
+          })) ?? [],
+        details: {
+          bodyStatus: state.status,
+          artifactStatus: state.artifactStatus,
+          error: state.error?.message,
+          rulesVersion: report?.rulesVersion,
+          generation: report?.generation,
+          draftRevisions: report?.draftRevisions,
+          scope: record(scope)
+            ? {
+                applicationId: scope.applicationId,
+                moduleId: scope.moduleId,
+                topUnit: scope.topUnit,
+              }
+            : undefined,
+          sourceCount: report?.sources.length ?? 0,
+          hasInputHash: Boolean(report?.inputHash),
+          inputHashLength: report?.inputHash.length ?? 0,
+          inputHashFormat: 'canonical-sources',
+          designReviewStatus: record(review) ? review.status : undefined,
+        },
+      };
+    },
     provide: async ({ file, content, pluginContext, refreshVersion }) => {
       const controller = store.validation(file.id);
       if (!controller.hasDocument() && (content !== undefined || !controller.isConfigured()))
@@ -435,29 +481,29 @@ export function createOntologyValidationProvider(store: {
           file,
           content,
           backend: pluginContext?.backend,
-          filesystem: pluginContext?.filesystem,
+          filesystem: pluginContext ? getPluginStorageAccess(pluginContext).filesystem : undefined,
         });
       controller.noteRefresh(refreshVersion);
       await controller.check();
-      return fileDiagnostics(controller.getSnapshot().report, file.id).map(
-        (item, index): EditorDiagnostic => ({
-          id: `${file.id}:${item.code}:${item.localPath ?? item.path}:${index}`,
-          level: item.severity,
-          code: item.code,
-          message: item.message,
-          file,
-          schemaPath: item.localPath ?? item.path,
-          chain: {
-            get reference() {
-              return ontologyText('validation.modelStructure');
-            },
-            get scope() {
-              return ontologyText('validation.ontology');
-            },
-            page: file.name ?? file.id,
-          },
-        }),
-      );
+      return fileDiagnostics(controller.getSnapshot().report, file.id).map(ontologyDiagnosticIssue);
     },
   };
+}
+
+function ontologyDiagnosticIssue(item: OntologyDiagnostic): ValidationIssue {
+  return {
+    level: item.severity,
+    code: item.code,
+    messageKey: 'validation.reportText',
+    params: { text: item.message },
+    target: { path: item.localPath ?? item.path ?? '' },
+  };
+}
+
+function fileReportStatus(state: OntologyValidationState): FileProblemsStatus {
+  const statuses = [state.status, state.artifactStatus];
+  if (statuses.includes('failed')) return 'failed';
+  if (statuses.includes('checking')) return 'checking';
+  if (statuses.includes('stale')) return 'stale';
+  return state.report && statuses.every((status) => status === 'complete') ? 'ready' : 'incomplete';
 }

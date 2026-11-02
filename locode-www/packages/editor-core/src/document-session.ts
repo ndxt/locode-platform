@@ -1,10 +1,10 @@
-import { isPageSchemaFileType, type FileContent, type FileType } from './adapters/file-storage';
+import { isPageSchemaDocType, type FileContent, type DocType } from './adapters/file-storage';
 
 export type DocumentOwner = 'page-editor' | 'renderer';
 
 export interface DocumentSession {
   fileId: string;
-  fileType: FileType;
+  docType: DocType;
   owner: DocumentOwner;
   persistedContent: FileContent;
   workingContent: FileContent;
@@ -45,8 +45,8 @@ function sameContent(left: unknown, right: unknown): boolean {
   );
 }
 
-function defaultOwnerForFileType(fileType: FileType): DocumentOwner {
-  return isPageSchemaFileType(fileType) ? 'page-editor' : 'renderer';
+function defaultOwnerForDocType(docType: DocType): DocumentOwner {
+  return isPageSchemaDocType(docType) ? 'page-editor' : 'renderer';
 }
 
 export class DocumentSessionManager {
@@ -71,7 +71,7 @@ export class DocumentSessionManager {
 
   ensureSession(args: {
     fileId: string;
-    fileType: FileType;
+    docType: DocType;
     content: FileContent;
     dirty?: boolean;
     owner?: DocumentOwner;
@@ -83,8 +83,8 @@ export class DocumentSessionManager {
     }
     const session: DocumentSession = {
       fileId: args.fileId,
-      fileType: args.fileType,
-      owner: args.owner ?? defaultOwnerForFileType(args.fileType),
+      docType: args.docType,
+      owner: args.owner ?? defaultOwnerForDocType(args.docType),
       persistedContent: cloneContent(args.content),
       workingContent: cloneContent(args.content),
       dirty: args.dirty ?? false,
@@ -163,18 +163,35 @@ export class DocumentSessionManager {
     return session;
   }
 
+  /** Advance only the saved baseline of an exactly identified normalization receipt. */
+  acknowledgeNormalizedContent(
+    fileId: string,
+    submittedContent: FileContent,
+    content: FileContent,
+  ): boolean {
+    const session = this.sessions.get(fileId);
+    if (!session || !sameContent(session.persistedContent, submittedContent)) return false;
+    session.persistedContent = cloneContent(content);
+    this.notify();
+    return true;
+  }
+
   /** Acknowledge a save without discarding edits made while persistence was in flight. */
   acknowledgeSavedContent(
     fileId: string,
     content: FileContent,
     revision: number,
+    submittedContent: FileContent,
   ): Readonly<DocumentSession> | undefined {
     const session = this.sessions.get(fileId);
     if (!session) return undefined;
-    // A schema echo can advance the revision without changing the body; only a
-    // real difference between the working copy and the saved content is an
-    // unsaved edit that must keep the session dirty.
-    if (session.revision === revision || sameContent(session.workingContent, content))
+    // A schema echo may still contain the submitted body before VFS normalization.
+    // Only a real edit beyond the submitted or persisted body must remain dirty.
+    if (
+      session.revision === revision ||
+      sameContent(session.workingContent, content) ||
+      sameContent(session.workingContent, submittedContent)
+    )
       return this.replacePersistedContent(fileId, content);
     session.persistedContent = cloneContent(content);
     session.savedRevision = revision;

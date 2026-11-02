@@ -11,6 +11,9 @@ const nodeRoot = new URL('../../../skills/locode-api/references/nodes/', import.
 const flowPath = 'gateway-workflow/flow-query.md';
 const taskPath = 'gateway-workflow/task-list.md';
 const createPath = 'gateway-workflow/create-flow.md';
+const submitPath = 'gateway-workflow/submit-flow.md';
+const viewPath = 'gateway-workflow/view-flow.md';
+const callPath = 'gateway-http/call-module.md';
 const scriptPath = 'gateway-data-proc/script.md';
 const read = (path) => readFile(new URL(path, nodeRoot), 'utf8');
 
@@ -28,7 +31,16 @@ test('workflow query references are generated from current canonical descriptors
       ],
       { stdio: 'pipe' },
     );
-    for (const path of [flowPath, taskPath, createPath, scriptPath, 'index.md']) {
+    for (const path of [
+      flowPath,
+      taskPath,
+      createPath,
+      submitPath,
+      viewPath,
+      callPath,
+      scriptPath,
+      'index.md',
+    ]) {
       const actual = (await read(path)).replaceAll('\r\n', '\n');
       assert.equal(actual, await readFile(join(root, path), 'utf8'));
       assert.equal(readSkillFile('locode-api', `references/nodes/${path}`), actual);
@@ -82,13 +94,47 @@ test('nodeOperators always returns a direct array even when pagination is reques
 
 test('create-flow scripts use real FlowInstance getters while typed reflection paths remain unchanged', async () => {
   const content = await read(createPath);
-  assert.match(content, /flowId[^\n]*端口[^\n]*不是[^\n]*字段/);
+  assert.match(content, /flowVersion 可选/);
+  assert.match(content, /省略或 null 使用最新正式版本/);
+  assert.match(content, /正数指定正式版本/);
+  const query = await read(flowPath);
+  assert.match(query, /flowVersion 只选择读取的定义版本/);
+  assert.match(query, /未指定 optParams.flowVersion 时启动最新正式版本/);
+  assert.match(query, /显式正数则启动指定版本/);
+  assert.doesNotMatch(content, /不支持 flowVersion|启动固定采用/);
+  assert.doesNotMatch(query, /发起时传入读取的正版本|发起必须固定/);
+  assert.match(content, /instance[^\n]*端口[^\n]*不增加[^\n]*字段/);
   assert.match(content, /bizModel\.getDataSet\('node_create_flow'\)/);
   assert.match(content, /flow\.getFlowInstId\(\)/);
   assert.match(content, /flow\.getInstState\(\)/);
-  assert.match(content, /不要读取 flow\.flowInstId/);
   assert.match(content, /typed[^\n]*反射[^\n]*node_create_flow\.flowInstId/);
   assert.match(content, /HTTP[^\n]*JSON[^\n]*flowInstId 字段/);
+});
+
+test('workflow execution ports expose actual context and result shapes without old aliases', async () => {
+  for (const path of [createPath, submitPath, viewPath, flowPath]) {
+    const content = await read(path);
+    assert.match(content, /`input`: [^\n]*; any/);
+    assert.match(content, /从 config 读取/);
+    assert.doesNotMatch(content, /^- `(?:flowId|params)`: /m);
+  }
+  assert.match(await read(createPath), /`instance`: [^\n]*; object/);
+  const submit = await read(submitPath);
+  assert.match(submit, /`nextNodeInstIds`: [^\n]*; array/);
+  assert.match(submit, /List<String>/);
+  assert.doesNotMatch(submit, /^- `result`: /m);
+  assert.match(
+    await read(viewPath),
+    /`view`: [^\n]*; any[^\n]*nodeList[^\n]*数组[^\n]*flowGraph[^\n]*对象/,
+  );
+});
+
+test('submodule execution input is separate from config.requestParams and __module_params', async () => {
+  const content = await read(callPath);
+  assert.match(content, /`input`: [^\n]*; any/);
+  assert.match(content, /config\.optApiId[^\n]*config\.requestParams/);
+  assert.match(content, /`requestParams`: [^\n]*__module_params/);
+  assert.doesNotMatch(content, /^- `params`: /m);
 });
 
 test('script guidance preserves Java host boundaries and projects known fields before JSON serialization', async () => {

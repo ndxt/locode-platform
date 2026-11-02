@@ -8,8 +8,8 @@ import {
   supportsFileReferences,
 } from './file-references';
 
-function fileNode(id: string, fileType: string, name = id): FSTreeNode {
-  return { id, name, type: 'file', fileType, path: `/${name}` };
+function fileNode(id: string, docType: string, name = id): FSTreeNode {
+  return { id, name, type: 'file', docType, path: `/${name}` };
 }
 
 function directoryNode(id: string, children: FSTreeNode[]): FSTreeNode {
@@ -29,8 +29,8 @@ describe('supportsFileReferences', () => {
     expect(supportsFileReferences('mobile')).toBe(true);
     expect(supportsFileReferences('api')).toBe(true);
     expect(supportsFileReferences('flow')).toBe(true);
-    expect(supportsFileReferences('md')).toBe(false);
-    expect(supportsFileReferences('db')).toBe(false);
+    expect(supportsFileReferences('requirement')).toBe(false);
+    expect(supportsFileReferences('tableDesign')).toBe(false);
     expect(supportsFileReferences(undefined)).toBe(false);
   });
 });

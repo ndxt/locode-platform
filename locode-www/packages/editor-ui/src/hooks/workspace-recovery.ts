@@ -1,4 +1,5 @@
 import { i18n, createDisplayError } from '@shenbi/i18n/core';
+import { sameFileContent } from '@shenbi/editor-core';
 import type {
   DocumentSession,
   FileContent,
@@ -25,6 +26,7 @@ export async function recoverWorkspaceFile(options: {
     getNode: VirtualFileSystemAdapter['getNode'];
     readFile: VirtualFileSystemAdapter['readFile'];
     inspectSyncRecovery?: VirtualFileSystemAdapter['inspectSyncRecovery'];
+    inspectSyncRecoveries?: VirtualFileSystemAdapter['inspectSyncRecoveries'];
     resolveFileConflict?: VirtualFileSystemAdapter['resolveFileConflict'];
   };
   projectId: string;
@@ -38,6 +40,8 @@ export async function recoverWorkspaceFile(options: {
   confirm(message: string): Promise<boolean>;
   localContent?: FileContent | ((content: FileContent) => FileContent) | undefined;
   expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'];
+  /** The host reuses the user's inspection; the adapter performs the final atomic checks. */
+  preview?: WorkspaceSyncRecoveryPreview;
   batch?: {
     confirmedFileIds: readonly string[];
     expectedLocalRevisions?: WorkspaceSyncRecoveryOptions['expectedLocalRevisions'];
@@ -51,7 +55,9 @@ export async function recoverWorkspaceFile(options: {
     );
   }
   options.assertScope();
-  const preview = await vfs.inspectSyncRecovery(projectId, fileId);
+  const preview = options.preview ?? (await vfs.inspectSyncRecovery(projectId, fileId));
+  if (preview.fileId !== fileId)
+    throw createDisplayError(() => i18n.t('workspaceHost.reopenRecovery', { ns: 'editorUi' }));
   options.assertScope();
   if (resolution === 'accept-deletion') {
     if (!preview.deletion?.allowed || preview.unknownOperationIds.length)
@@ -68,31 +74,17 @@ export async function recoverWorkspaceFile(options: {
       );
   }
   if (options.batch && resolution === 'accept-remote') {
-    const canonicalRemoteId = (id: string) =>
-      preview.conflicts.find((conflict) => conflict.fileId === id && conflict.remoteFileId)
-        ?.remoteFileId ?? id;
-    for (const id of preview.affectedFileIds) {
-      if (preview.remoteRevisions?.[canonicalRemoteId(id)]?.exists !== false) continue;
-      // React sidecars live inside the owner's remote bundle, not as independent remote nodes.
-      const member = id === fileId ? preview : await vfs.inspectSyncRecovery(projectId, id);
-      options.assertScope();
-      const owner = member.ownerFileId;
-      if (
-        owner &&
-        owner !== id &&
-        preview.affectedFileIds.includes(owner) &&
-        preview.remoteRevisions?.[canonicalRemoteId(owner)]?.exists === true
-      )
-        continue;
+    if (preview.restore?.allowed !== true)
       throw Object.assign(
-        createDisplayError(() =>
-          i18n.t('workspace.recovery.errors.remoteMissing', { ns: 'editorUi', id: id }),
+        createDisplayError(
+          () =>
+            preview.restore?.reason ??
+            i18n.t('workspace.recovery.errors.remoteMissing', { ns: 'editorUi', id: fileId }),
         ),
         {
           code: 'WORKSPACE_BATCH_SKIPPED',
         },
       );
-    }
   }
   const checkBatch = () => {
     if (resolution === 'accept-deletion') {
@@ -160,8 +152,7 @@ export async function recoverWorkspaceFile(options: {
         session
           ? {
               session,
-              revision: session.revision,
-              content: session.workingContent,
+              content: structuredClone(session.workingContent),
               dirty: session.dirty,
             }
           : undefined,
@@ -170,7 +161,11 @@ export async function recoverWorkspaceFile(options: {
   );
   const localContents: Record<string, FileContent> = {};
   for (const [id, capture] of captures) {
-    if (capture?.dirty) localContents[id] = structuredClone(capture.content);
+    if (
+      capture &&
+      (capture.dirty || (!options.batch && id === fileId && resolution === 'keep-local'))
+    )
+      localContents[id] = structuredClone(capture.content);
   }
   if (typeof options.localContent === 'function') {
     const current = localContents[fileId] ?? (await vfs.readFile(projectId, fileId));
@@ -207,8 +202,7 @@ export async function recoverWorkspaceFile(options: {
       const current = editor.sessions?.getSession(id);
       if (
         current !== capture?.session ||
-        current?.revision !== capture?.revision ||
-        current?.dirty !== capture?.dirty
+        !sameFileContent(current?.workingContent, capture?.content)
       ) {
         throw createDisplayError(() =>
           i18n.t('workspace.recovery.errors.changedDuringRecovery', { ns: 'editorUi' }),
@@ -238,37 +232,39 @@ export async function recoverWorkspaceFile(options: {
     }
     options.assertScope();
     for (const [id, capture] of captures) {
-      const current = editor.sessions?.getSession(id);
-      // The background pull may already have refreshed a clean tab. Never replace newer editing.
-      if (
-        current &&
-        (current !== capture?.session ||
-          (current.dirty && (current.revision !== capture?.revision || !capture?.dirty)))
-      ) {
-        throw createDisplayError(() =>
-          i18n.t('workspace.recovery.errors.newEditsRetained', { ns: 'editorUi' }),
-        );
-      }
-      const sessionRevision = current?.revision;
-      const sessionDirty = current?.dirty;
       const node = await vfs.getNode(projectId, id);
+      const content =
+        node && editor.sessions?.getSession(id) ? await vfs.readFile(projectId, id) : undefined;
       options.assertScope();
-      if (editor.sessions?.getSession(id) !== current)
+      const current = editor.sessions?.getSession(id);
+      if (current && current !== capture?.session)
         throw createDisplayError(() =>
           i18n.t('workspace.recovery.errors.reopened', { ns: 'editorUi' }),
         );
       if (current) {
+        const newEditsRetained = () =>
+          pendingError ??
+          Object.assign(
+            createDisplayError(() =>
+              i18n.t('workspace.recovery.errors.newEditsRetained', { ns: 'editorUi' }),
+            ),
+            { applied: true, code: 'WORKSPACE_RECOVERY_LOCAL_EDIT_RETAINED' },
+          );
+        // Renderer echoes may change revision/dirty while keeping the same body. A
+        // background refresh may also already have adopted the chosen content.
+        if (
+          !sameFileContent(current.workingContent, capture?.content) &&
+          !sameFileContent(current.workingContent, content)
+        )
+          throw newEditsRetained();
         const result = (await editor.commands.execute(node ? 'tab.reloadFromVfs' : 'tab.close', {
           fileId: id,
+          ...(content !== undefined ? { content } : {}),
           source: 'external',
           force: true,
-          expectedSessionRevision: sessionRevision,
-          expectedSessionDirty: sessionDirty,
+          expectedSessionContent: structuredClone(current.workingContent),
         })) as { reloaded?: boolean; reason?: string } | undefined;
-        if (result?.reason === 'session-changed')
-          throw createDisplayError(() =>
-            i18n.t('workspace.recovery.errors.newEditsRetained', { ns: 'editorUi' }),
-          );
+        if (result?.reason === 'session-changed') throw newEditsRetained();
       }
     }
     if (pendingError) throw pendingError;
@@ -287,8 +283,12 @@ export interface WorkspaceRecoveryBatchResult {
 
 /** Freeze the complete impact before one confirmation; never split an atomic recovery scope. */
 export async function recoverWorkspaceFiles(
-  options: Omit<Parameters<typeof recoverWorkspaceFile>[0], 'fileId' | 'localContent' | 'batch'> & {
+  options: Omit<
+    Parameters<typeof recoverWorkspaceFile>[0],
+    'fileId' | 'localContent' | 'batch' | 'preview'
+  > & {
     fileIds: readonly string[];
+    previews?: readonly WorkspaceSyncRecoveryPreview[];
     assertSafe(fileIds: string[]): void;
   },
 ): Promise<WorkspaceRecoveryBatchResult> {
@@ -299,10 +299,17 @@ export async function recoverWorkspaceFiles(
     );
   const previews = new Map<string, WorkspaceSyncRecoveryPreview>();
   const describe = (error: unknown) => (error instanceof Error ? error.message : String(error));
+  const inspected =
+    options.previews ??
+    (options.vfs.inspectSyncRecoveries
+      ? await options.vfs.inspectSyncRecoveries(options.projectId, [...new Set(options.fileIds)])
+      : undefined);
   for (const fileId of new Set(options.fileIds)) {
     options.assertScope();
     try {
-      const preview = await options.vfs.inspectSyncRecovery(options.projectId, fileId);
+      const preview =
+        inspected?.find((item) => item.fileId === fileId) ??
+        (await options.vfs.inspectSyncRecovery(options.projectId, fileId));
       options.assertScope();
       previews.set(fileId, preview);
     } catch (error) {
@@ -320,7 +327,7 @@ export async function recoverWorkspaceFiles(
   const sessions = new Map(
     affectedIds.map((id) => {
       const session = options.editor.sessions?.getSession(id);
-      return [id, { session, revision: session?.revision, dirty: session?.dirty }];
+      return [id, { session, content: structuredClone(session?.workingContent) }];
     }),
   );
   const names = await Promise.all(
@@ -358,8 +365,7 @@ export async function recoverWorkspaceFiles(
       const current = options.editor.sessions?.getSession(id);
       if (
         current !== captured?.session ||
-        current?.revision !== captured?.revision ||
-        current?.dirty !== captured?.dirty
+        !sameFileContent(current?.workingContent, captured?.content)
       )
         throw Object.assign(
           createDisplayError(() =>
@@ -377,6 +383,7 @@ export async function recoverWorkspaceFiles(
       await recoverWorkspaceFile({
         ...options,
         fileId,
+        preview,
         expectedRemoteRevisions: preview.remoteRevisions,
         batch: {
           confirmedFileIds: preview.affectedFileIds,

@@ -32,14 +32,14 @@ export const markShadeProps: ContractProps = [
     'fileData',
     fileProp('需要添加水印的文件(S)，目前仅支持图片和pdf', {
       required: true,
-      setter: { type: 'file', valueKinds: ['fileId', 'filePath', 'variable'] },
+      setter: { type: 'file', valueKinds: ['filePath', 'fileId', 'variable'] },
     }),
   ),
   propEntry(
     'imageFile',
     fileProp('图片水印文件，仅optType=pdfImage时有效', {
       required: true,
-      setter: { type: 'file', valueKinds: ['fileId', 'filePath', 'variable'] },
+      setter: { type: 'file', valueKinds: ['filePath', 'fileId', 'variable'] },
       dependsOn: { field: 'optType', value: 'pdfImage' },
     }),
   ),

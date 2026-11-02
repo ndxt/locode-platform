@@ -17,7 +17,7 @@ Guidance for AI coding agents working in `locode-www`.
 
 ## Workspace Basics
 
-- Package manager: `pnpm@10`
+- Package manager: `pnpm@11`
 - App stack: Vite 6, React 19, TypeScript
 - Monorepo file: `pnpm-workspace.yaml`
 - Root quality commands:

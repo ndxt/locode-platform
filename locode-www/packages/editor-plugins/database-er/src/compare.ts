@@ -8,7 +8,8 @@ import {
   cloneSchemaTable,
 } from './adapters';
 import { normalizeDatabaseIdentifier } from './table-identity';
-import { rehydrateMockDatabaseDocument } from './mock-data';
+import { assessTableStructure } from './table-structure-status';
+import { hasDatabaseResourceBinding, rehydrateMockDatabaseDocument } from './mock-data';
 import {
   readTableBusinessProperties,
   tableBusinessPropertyKeys,
@@ -36,10 +37,9 @@ import type {
   PhysicalDriftResult,
   PhysicalDriftStatus,
   PhysicalTableSnapshot,
-  RemoteDatabaseSnapshot,
-  RemoteTableSnapshot,
   SchemaSource,
   SchemaStatus,
+  SchemaReadStatus,
   StructureColumnKey,
   TableCompareState,
   TableNode,
@@ -211,7 +211,8 @@ function resolveDisplayTypeParts(column: ColumnTypeLike): NormalizedColumnType {
     if (length !== undefined && length > 0) {
       return {
         base: parsed.base,
-        args: scale !== undefined && scale > 0 ? [String(length), String(scale)] : [String(length)],
+        args:
+          scale !== undefined && scale !== 0 ? [String(length), String(scale)] : [String(length)],
       };
     }
     return parsed;
@@ -241,6 +242,23 @@ function formatColumnTypeParts(parts: NormalizedColumnType): string {
   return parts.args.length > 0 ? `${parts.base}(${parts.args.join(',')})` : parts.base;
 }
 
+function resolveNumericComparisonParts(column: ColumnTypeLike, databaseType?: DatabaseType) {
+  const parsed = parseNormalizedColumnType(column.type);
+  if (!DECIMAL_TYPES.has(parsed.base)) return resolveDisplayTypeParts(column);
+  const length = column.length ?? (parsed.args[0] ? Number(parsed.args[0]) : undefined);
+  const scale = column.scale ?? (parsed.args[1] ? Number(parsed.args[1]) : undefined);
+  // Compare the target H2 DDL projection without rewriting the source design.
+  const parts = resolveDisplayTypeParts({
+    ...column,
+    ...(length !== undefined ? { length } : {}),
+    ...(scale !== undefined ? { scale } : {}),
+    ...(databaseType === 'h2' && length !== undefined && length <= 0 ? { length: 24 } : {}),
+    ...(databaseType === 'h2' && scale !== undefined && scale < 0 ? { scale: 0 } : {}),
+  });
+  if (parts.args[1] === '0') parts.args = parts.args.slice(0, 1);
+  return parts;
+}
+
 /** Project logical design codes through FieldType's current DDL mapping for comparison only. */
 function resolveComparisonTypeParts(
   column: ColumnTypeLike,
@@ -248,7 +266,7 @@ function resolveComparisonTypeParts(
 ): NormalizedColumnType {
   const logical = DATABASE_FIELD_TYPES.find((value) => value === column.type.trim());
   if (!logical || !databaseType || databaseType === 'generic') {
-    const parts = resolveDisplayTypeParts(column);
+    const parts = resolveNumericComparisonParts(column, databaseType);
     // H2 exposes its DATETIME SQL synonym as TIMESTAMP through JDBC metadata.
     if (databaseType === 'h2' && parts.base === 'DATETIME') {
       return { ...parts, base: 'TIMESTAMP' };
@@ -338,13 +356,15 @@ function resolveComparisonTypeParts(
       if (sqlserver) length = 2147483647;
       break;
   }
-  const parts = resolveDisplayTypeParts({
-    ...column,
-    type,
-    ...(length !== undefined ? { length } : {}),
-    ...(scale !== undefined ? { scale } : {}),
-  });
-  if (parts.base === 'DECIMAL' && parts.args[1] === '0') parts.args.pop();
+  const parts = resolveNumericComparisonParts(
+    {
+      ...column,
+      type,
+      ...(length !== undefined ? { length } : {}),
+      ...(scale !== undefined ? { scale } : {}),
+    },
+    databaseType,
+  );
   return parts;
 }
 
@@ -485,6 +505,8 @@ function normalizeDefaultValue(
     }
   }
   if (quoted) return `literal:${literal}`;
+  // JDBC may uppercase the standalone SQL keyword; literals and other expressions stay distinct.
+  if (/^null$/i.test(normalized)) return 'expression:NULL';
   return `expression:${normalized}`;
 }
 
@@ -1079,6 +1101,8 @@ function compareColumns(
   remoteColumns: MetadataColumnSnapshot[],
   deleteIntentActions: DeleteIntentAction[],
   databaseType?: DatabaseType,
+  draftColumnsComplete = true,
+  metadataColumnsComplete = true,
 ): ColumnCompareState[] {
   const seen = new Set<string>();
   const orderedNames = [
@@ -1127,7 +1151,10 @@ function compareColumns(
         deleteIntentActions,
         tableName,
         columnName,
-        { source: 'physical', displayStatus: 'local_only' },
+        {
+          source: 'physical',
+          displayStatus: metadataColumnsComplete ? 'local_only' : 'out_of_sync',
+        },
       );
       return {
         tableName,
@@ -1152,6 +1179,7 @@ function compareColumns(
       source: 'metadata',
       remoteColumn: remoteColumn!,
       ...presentation,
+      ...(draftColumnsComplete ? { displayStatus: 'deleted_intent' as const } : {}),
     };
   });
 }
@@ -1163,6 +1191,8 @@ function compareTable(
   deleteIntentActions: DeleteIntentAction[],
   databaseType?: DatabaseType,
   physicalTable?: PhysicalTableSnapshot,
+  draftReadStatus?: SchemaReadStatus,
+  metadataReadStatus?: SchemaReadStatus,
 ): TableCompareState {
   if (localTable && metadataTable) {
     const columns = compareColumns(
@@ -1171,6 +1201,8 @@ function compareTable(
       metadataTable.columns,
       deleteIntentActions,
       databaseType,
+      localTable.readStatus !== 'incomplete' && draftReadStatus !== 'incomplete',
+      metadataTable.readStatus !== 'incomplete' && metadataReadStatus !== 'incomplete',
     );
     const localProperties = toTablePropertyValues(localTable);
     const metadataProperties = toTablePropertyValues(metadataTable);
@@ -1283,7 +1315,10 @@ function compareTable(
           deleteIntentActions,
           localTable.tableName,
           column.name,
-          { source: 'physical', displayStatus: 'local_only' },
+          {
+            source: 'physical',
+            displayStatus: metadataReadStatus === 'incomplete' ? 'out_of_sync' : 'local_only',
+          },
         ),
       })),
     };
@@ -1320,7 +1355,7 @@ function compareTable(
   };
 }
 
-function buildMockRemoteTable(node: TableNode): RemoteTableSnapshot {
+function buildMockRemoteTable(node: TableNode): MetadataTableSnapshot {
   return toMetadataTable(node);
 }
 
@@ -1508,6 +1543,9 @@ function buildSyncedDisplayNode(
       displayStatus: 'synced',
       compareKind: 'synced',
       statusOrigin: 'both',
+      structureStatus: 'unverified',
+      draftMetadataStatus: 'unknown',
+      physicalDriftStatus: 'unknown',
       columns: node.data.columns.map((column) =>
         toDisplayColumn(column, {
           schemaStatus: 'synced',
@@ -1530,15 +1568,15 @@ export function getCurrentMockRemoteSnapshotId(document: DatabaseERDocument) {
 
 export function isCurrentMockRemoteSnapshot(
   document: DatabaseERDocument,
-  remoteSnapshot: RemoteDatabaseSnapshot | undefined,
+  remoteSnapshot: MetadataDatabaseSnapshot | undefined,
 ) {
-  if (!remoteSnapshot) {
+  if (!remoteSnapshot || hasDatabaseResourceBinding(document)) {
     return false;
   }
   return remoteSnapshot.id === getCurrentMockRemoteSnapshotId(document);
 }
 
-export function createMockRemoteSnapshot(document: DatabaseERDocument): RemoteDatabaseSnapshot {
+export function createMockRemoteSnapshot(document: DatabaseERDocument): MetadataDatabaseSnapshot {
   const mockBaseline = document.mockResourceKey
     ? rehydrateMockDatabaseDocument(document)
     : undefined;
@@ -1556,7 +1594,7 @@ export function createMockRemoteSnapshot(document: DatabaseERDocument): RemoteDa
     };
   }
 
-  const remoteTables: RemoteTableSnapshot[] = document.nodes.map((node) =>
+  const remoteTables: MetadataTableSnapshot[] = document.nodes.map((node) =>
     buildMockRemoteTable(node),
   );
 
@@ -1603,6 +1641,11 @@ function buildDraftMetadataCompareTables(
       physicalDrift.tables.find(
         (entry) => normalizeDatabaseIdentifier(entry.tableName) === tableName,
       )?.physicalTable,
+      draftSnapshot.source === 'document'
+        ? 'incomplete'
+        : draftSnapshot.tableReadStatus?.[tableName],
+      metadataSnapshot.tableReadStatus?.[tableName] ??
+        (metadataByName.has(tableName) ? undefined : metadataSnapshot.readStatus),
     );
     return table;
   });
@@ -1610,11 +1653,84 @@ function buildDraftMetadataCompareTables(
   return tables;
 }
 
+function mergeTableStructureFacts(
+  document: DatabaseERDocument,
+  draft: DraftDatabaseSnapshot,
+  metadata: MetadataDatabaseSnapshot,
+  physicalDrift: PhysicalDriftResult,
+  comparisons: TableCompareState[],
+): TableCompareState[] {
+  const draftByName = new Map(
+    draft.tables.map((table) => [normalizeDatabaseIdentifier(table.tableName), table]),
+  );
+  const metadataByName = new Map(
+    metadata.tables.map((table) => [normalizeDatabaseIdentifier(table.tableName), table]),
+  );
+  const physicalByName = new Map(
+    physicalDrift.tables.map((table) => [normalizeDatabaseIdentifier(table.tableName), table]),
+  );
+  const comparedByName = new Map(
+    comparisons.map((table) => [normalizeDatabaseIdentifier(table.tableName), table]),
+  );
+  const nodeByName = new Map(
+    document.nodes.map((node) => [normalizeDatabaseIdentifier(node.data.tableName), node]),
+  );
+  const names = new Set([...comparedByName.keys(), ...physicalByName.keys(), ...nodeByName.keys()]);
+  const unavailable = document.resources?.some((resource) => resource.available === false);
+  return [...names].map((name) => {
+    const original = comparedByName.get(name);
+    const real = physicalByName.get(name);
+    const actualDraft = draft.source === 'document' ? undefined : draftByName.get(name);
+    const meta = metadataByName.get(name);
+    const base: TableCompareState = original ?? {
+      tableName: name,
+      status: real?.physicalTable ? 'physical_only' : 'synced',
+      source: real?.physicalTable ? 'physical' : 'both',
+      columns: (real?.physicalTable?.columns ?? []).map((column) => ({
+        tableName: name,
+        columnName: column.name,
+        status: 'physical_only' as const,
+        source: 'physical' as const,
+        localColumn: column,
+        displayStatus: 'out_of_sync' as const,
+        compareKind: 'physical_only' as const,
+      })),
+      displayStatus: real?.physicalTable ? 'out_of_sync' : 'synced',
+      compareKind: real?.physicalTable ? 'physical_only' : 'synced',
+      ...(nodeByName.get(name) ? { localNodeId: nodeByName.get(name)!.id } : {}),
+    };
+    return {
+      ...base,
+      ...assessTableStructure({
+        draft: actualDraft,
+        metadata: meta,
+        physical: real,
+        comparison: original,
+        draftReadStatus: draft.source === 'document' ? 'incomplete' : draft.readStatus,
+        metadataReadStatus: metadata.readStatus,
+        draftTableReadStatus: draft.tableReadStatus?.[name],
+        metadataTableReadStatus: metadata.tableReadStatus?.[name],
+        physicalDrift,
+      }),
+      ...(unavailable
+        ? {
+            structureStatus: 'unverified' as const,
+            draftMetadataStatus: 'unknown' as const,
+            physicalDriftStatus: 'unknown' as const,
+            pendingRebuild: false,
+          }
+        : {}),
+    };
+  });
+}
+
 export function computePhysicalDrift(
   metadataSnapshot: MetadataDatabaseSnapshot,
   physicalSnapshot: {
     tables: PhysicalTableSnapshot[];
     databaseType?: DatabaseType;
+    readStatus?: SchemaReadStatus;
+    tableReadStatus?: Record<string, SchemaReadStatus>;
   },
 ): PhysicalDriftResult {
   const databaseType = resolveComparisonDatabaseType(
@@ -1631,7 +1747,27 @@ export function computePhysicalDrift(
   const tables: PhysicalDriftResult['tables'] = [];
 
   for (const metadataTable of metadataSnapshot.tables) {
-    const physicalTable = physicalByName.get(normalizeDatabaseIdentifier(metadataTable.tableName));
+    const lookupKey = normalizeDatabaseIdentifier(metadataTable.tableName);
+    const physicalTable = physicalByName.get(lookupKey);
+    const physicalTableReadStatus = physicalSnapshot.tableReadStatus?.[lookupKey];
+    if (
+      metadataSnapshot.tableReadStatus?.[lookupKey] === 'incomplete' ||
+      physicalTableReadStatus === 'incomplete' ||
+      metadataTable.readStatus === 'incomplete' ||
+      physicalTable?.readStatus === 'incomplete' ||
+      (!physicalTable && (physicalTableReadStatus ?? physicalSnapshot.readStatus) === 'incomplete')
+    ) {
+      if (physicalTable) matchedPhysical.add(normalizeDatabaseIdentifier(physicalTable.tableName));
+      tables.push({
+        tableName: metadataTable.tableName,
+        status: 'unknown',
+        metadataTable,
+        ...(physicalTable ? { physicalTable } : {}),
+        columns: [],
+        columnDriftCount: 0,
+      });
+      continue;
+    }
     if (physicalTable) {
       matchedPhysical.add(normalizeDatabaseIdentifier(physicalTable.tableName));
       if (isMetadataOnlyPhysicalPlaceholder(physicalTable)) {
@@ -1694,9 +1830,15 @@ export function computePhysicalDrift(
       });
 
       const columnDriftCount = columns.filter((column) => column.status !== 'matched').length;
+      const tableTypeDifferent = Boolean(
+        metadataTable.tableType &&
+        physicalTable.tableType &&
+        normalizeDatabaseIdentifier(metadataTable.tableType) !==
+          normalizeDatabaseIdentifier(physicalTable.tableType),
+      );
       tables.push({
         tableName: metadataTable.tableName,
-        status: columnDriftCount > 0 ? 'different' : 'matched',
+        status: columnDriftCount > 0 || tableTypeDifferent ? 'different' : 'matched',
         metadataTable,
         physicalTable,
         columns,
@@ -1724,7 +1866,12 @@ export function computePhysicalDrift(
     }
     tables.push({
       tableName: physicalTable.tableName,
-      status: 'physical_only',
+      status:
+        physicalSnapshot.tableReadStatus?.[lookupKey] === 'incomplete' ||
+        (metadataSnapshot.tableReadStatus?.[lookupKey] ?? metadataSnapshot.readStatus) ===
+          'incomplete'
+          ? 'unknown'
+          : 'physical_only',
       physicalTable,
       columns: physicalTable.columns.map((column) => ({
         columnName: column.name,
@@ -1736,12 +1883,27 @@ export function computePhysicalDrift(
   }
 
   return {
+    source: 'database',
+    ...(physicalSnapshot.tableReadStatus
+      ? { physicalTableReadStatus: { ...physicalSnapshot.tableReadStatus } }
+      : {}),
+    ...(metadataSnapshot.tableReadStatus
+      ? { metadataTableReadStatus: { ...metadataSnapshot.tableReadStatus } }
+      : {}),
+    readStatus:
+      metadataSnapshot.readStatus === 'incomplete' || physicalSnapshot.readStatus === 'incomplete'
+        ? 'incomplete'
+        : 'complete',
+    physicalReadStatus: physicalSnapshot.readStatus ?? 'complete',
+    metadataReadStatus: metadataSnapshot.readStatus ?? 'complete',
     tables,
     matchedCount: tables.filter((table) => table.status === 'matched').length,
     metadataMissingCount: tables.filter((table) => table.status === 'metadata_missing_in_physical')
       .length,
     physicalOnlyCount: tables.filter((table) => table.status === 'physical_only').length,
-    driftedTableCount: tables.filter((table) => table.status !== 'matched').length,
+    driftedTableCount: tables.filter(
+      (table) => table.status !== 'matched' && table.status !== 'unknown',
+    ).length,
     driftedColumnCount: tables.reduce((sum, table) => sum + table.columnDriftCount, 0),
   };
 }
@@ -1870,6 +2032,13 @@ export function compareDatabaseSchemas(
       const metadata = {
         ...metadataSnapshot,
         id: resourceId,
+        readStatus:
+          metadataSnapshot.readStatusByResource?.[resourceId] ??
+          metadataSnapshot.readStatus ??
+          'complete',
+        ...(metadataSnapshot.tableReadStatusByResource?.[resourceId]
+          ? { tableReadStatus: metadataSnapshot.tableReadStatusByResource[resourceId] }
+          : {}),
         ...(databaseType ? { databaseType } : {}),
         tables: metadataSnapshot.tables.filter(owned),
       };
@@ -1884,6 +2053,13 @@ export function compareDatabaseSchemas(
               draftSnapshot: {
                 ...options.draftSnapshot,
                 id: resourceId,
+                readStatus:
+                  options.draftSnapshot.readStatusByResource?.[resourceId] ??
+                  options.draftSnapshot.readStatus ??
+                  'complete',
+                ...(options.draftSnapshot.tableReadStatusByResource?.[resourceId]
+                  ? { tableReadStatus: options.draftSnapshot.tableReadStatusByResource[resourceId] }
+                  : {}),
                 ...(databaseType ? { databaseType } : {}),
                 tables: options.draftSnapshot.tables.filter(owned),
               },
@@ -1893,6 +2069,29 @@ export function compareDatabaseSchemas(
           ? {
               physicalDrift: {
                 ...options.physicalDrift,
+                ...(options.physicalDrift.tableReadStatusByResource?.[resourceId]
+                  ? {
+                      physicalTableReadStatus:
+                        options.physicalDrift.tableReadStatusByResource[resourceId]!.physical,
+                      metadataTableReadStatus:
+                        options.physicalDrift.tableReadStatusByResource[resourceId]!.metadata,
+                    }
+                  : {}),
+                ...(options.physicalDrift.readStatusByResource?.[resourceId]
+                  ? {
+                      physicalReadStatus:
+                        options.physicalDrift.readStatusByResource[resourceId]!.physical,
+                      metadataReadStatus:
+                        options.physicalDrift.readStatusByResource[resourceId]!.metadata,
+                      readStatus:
+                        options.physicalDrift.readStatusByResource[resourceId]!.physical ===
+                          'incomplete' ||
+                        options.physicalDrift.readStatusByResource[resourceId]!.metadata ===
+                          'incomplete'
+                          ? ('incomplete' as const)
+                          : ('complete' as const),
+                    }
+                  : {}),
                 tables: options.physicalDrift.tables.filter(owned),
               },
             }
@@ -1912,10 +2111,17 @@ export function compareDatabaseSchemas(
         id: document.id,
         name: document.name,
         tables: all.flatMap((r) => r.draftSnapshot.tables),
+        readStatus: all.some((r) => r.draftSnapshot.readStatus === 'incomplete')
+          ? 'incomplete'
+          : 'complete',
+        ...(all.some((r) => r.draftSnapshot.source === 'document')
+          ? { source: 'document' as const }
+          : {}),
       },
       metadataSnapshot,
       physicalDrift:
-        options?.physicalDrift ?? computePhysicalDrift(metadataSnapshot, { tables: [] }),
+        options?.physicalDrift ??
+        computePhysicalDrift(metadataSnapshot, { tables: [], readStatus: 'incomplete' }),
       tables: all.flatMap((r) => r.tables),
       pullPreview: all.flatMap((r) => r.pullPreview),
       pushPreview: all.flatMap((r) => r.pushPreview),
@@ -1940,6 +2146,13 @@ export function compareDatabaseSchemas(
     ...(options?.draftSnapshot
       ? cloneDraftDatabaseSnapshot(options.draftSnapshot)
       : createDraftSnapshotFromDocument(document)),
+    ...(!options?.draftSnapshot
+      ? {
+          source: isCurrentMockRemoteSnapshot(document, metadataSnapshot)
+            ? ('mock' as const)
+            : ('document' as const),
+        }
+      : {}),
     ...(databaseType ? { databaseType } : {}),
   };
   const nextMetadataSnapshot = {
@@ -1948,16 +2161,36 @@ export function compareDatabaseSchemas(
   };
   const physicalDrift =
     options?.physicalDrift ??
-    computePhysicalDrift(nextMetadataSnapshot, createPhysicalSnapshotFromDraft(draftSnapshot));
+    (isCurrentMockRemoteSnapshot(document, metadataSnapshot)
+      ? {
+          ...computePhysicalDrift(
+            nextMetadataSnapshot,
+            createPhysicalSnapshotFromDraft(draftSnapshot),
+          ),
+          source: 'mock' as const,
+        }
+      : {
+          ...computePhysicalDrift(nextMetadataSnapshot, {
+            tables: [],
+            readStatus: 'incomplete',
+          }),
+          source: 'unverified' as const,
+        });
   const localNodeByName = new Map(
     document.nodes.map((node) => [normalizeDatabaseIdentifier(node.data.tableName), node]),
   );
-  const draftMetadataTables = buildDraftMetadataCompareTables(
+  const draftMetadataTables = mergeTableStructureFacts(
+    document,
     draftSnapshot,
     nextMetadataSnapshot,
-    localNodeByName,
-    deleteIntentActions,
     physicalDrift,
+    buildDraftMetadataCompareTables(
+      draftSnapshot,
+      nextMetadataSnapshot,
+      localNodeByName,
+      deleteIntentActions,
+      physicalDrift,
+    ),
   );
 
   logDraftMetadataDifferences(document, draftSnapshot, draftMetadataTables, {
@@ -2046,6 +2279,8 @@ function buildAllDisplayNodes(
             schemaStatus: 'physical_only',
             displayStatus: 'out_of_sync',
             compareKind: 'physical_only',
+            structureStatus: 'physical_only',
+            draftMetadataStatus: 'unknown',
             statusOrigin: 'physical',
             physicalDriftStatus: 'physical_only',
             columns: node.data.columns.map((column) =>
@@ -2143,6 +2378,9 @@ function buildAllDisplayNodes(
         ...(tableLabelName ? { tableLabelName } : {}),
         ...(tableComment ? { tableComment } : {}),
         schemaStatus: tableState.status,
+        structureStatus: tableState.structureStatus ?? 'unverified',
+        draftMetadataStatus: tableState.draftMetadataStatus ?? 'unknown',
+        pendingRebuild: tableState.pendingRebuild ?? false,
         displayStatus: tableState.displayStatus,
         compareKind: tableState.compareKind,
         statusOrigin: tableState.source,
@@ -2171,6 +2409,13 @@ function buildAllDisplayNodes(
     if (existingTableNames.has(normalizeDatabaseIdentifier(table.tableName))) {
       continue;
     }
+    // Reverse-engineering candidates do not become design members through a read.
+    if (
+      table.structureStatus === 'physical_only' ||
+      table.structureStatus === 'reference_missing'
+    ) {
+      continue;
+    }
 
     const physicalDriftTable = compareResult.physicalDrift.tables.find(
       (item) =>
@@ -2182,6 +2427,7 @@ function buildAllDisplayNodes(
         normalizeDatabaseIdentifier(item.tableName) ===
         normalizeDatabaseIdentifier(table.tableName),
     );
+    if (!metadataTable && !table.hasDraftTable) continue;
     const physicalTable = physicalDriftTable?.physicalTable;
     const projectionSource: 'metadata' | 'physical' =
       table.status === 'physical_only' && physicalTable ? 'physical' : 'metadata';
@@ -2264,6 +2510,9 @@ function buildAllDisplayNodes(
           ? { groupIds: sourceTable.groupIds }
           : {}),
         schemaStatus: table.status,
+        structureStatus: table.structureStatus ?? 'unverified',
+        draftMetadataStatus: table.draftMetadataStatus ?? 'unknown',
+        pendingRebuild: table.pendingRebuild ?? false,
         displayStatus: table.displayStatus,
         compareKind: table.compareKind,
         statusOrigin: table.source,

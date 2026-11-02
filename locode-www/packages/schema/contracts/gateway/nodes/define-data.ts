@@ -23,11 +23,11 @@ export const defineDataContract: GatewayNodeContract = {
   category: 'gateway-data-proc',
   icon: 'FileCode',
   color: '#a855f7',
-  description: '从请求、会话及其他已有数据集组装新的对象或数据集',
+  description: '在显式执行路径中，从请求、会话及已有数据集组装新结构；input 仅确定执行顺序',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: defineDataProps,
   ports: {
-    inputs: [],
-    outputs: [{ id: 'output', label: '数据集', dataType: 'object' }],
+    inputs: [{ id: 'input', label: '执行输入', dataType: 'any' }],
+    outputs: [{ id: 'output', label: '数据集', dataType: 'any' }],
   },
 };

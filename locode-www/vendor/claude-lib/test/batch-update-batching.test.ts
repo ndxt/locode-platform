@@ -14,11 +14,10 @@ import {
 
 afterEach(() => vi.unstubAllGlobals());
 
-// Test-local schemas compare grouping through the same reducer and verification
-// path without adding production configuration or replacing independent readback.
+// Compare explicit caller batching through the same optional recording and readback path.
 describe.each(['claude', 'pi'] as const)('%s metadata update batching measurement', (engine) => {
   it.each([3, 10, 30])(
-    'counts real runtime work for 30 targets with a test-local limit of %i',
+    'counts real runtime work for 30 targets with a caller-selected group size of %i',
     async (limit) => {
       const paths = Array.from({ length: 30 }, (_, n) => `resource://fixture/${n}`);
       const network = vi.fn(async () => {
@@ -29,11 +28,6 @@ describe.each(['claude', 'pi'] as const)('%s metadata update batching measuremen
         paths.slice(n * limit, (n + 1) * limit),
       );
       const todo = createTodoWriteTool();
-      const inputSchema = structuredClone(todo.inputSchema) as {
-        properties: { updates: { maxItems: number } };
-      };
-      inputSchema.properties.updates.maxItems = limit;
-      const testTodo = { ...todo, inputSchema };
       let verificationReads = 0;
       const verifier: RuntimeTool = {
         name: 'FixtureReadback',
@@ -47,6 +41,7 @@ describe.each(['claude', 'pi'] as const)('%s metadata update batching measuremen
             return { expected: { path }, actual: { path }, valid: true, details: [] };
           },
         },
+        // eslint-disable-next-line require-yield -- RuntimeTool returns one final result through its generator contract.
         async *execute() {
           return { content: 'No model-side verifier invocation is needed.' };
         },
@@ -98,7 +93,7 @@ describe.each(['claude', 'pi'] as const)('%s metadata update batching measuremen
         engine === 'claude' ? createClaudeCodeAgentRuntime : createPiAgentRuntime
       )({
         adapters: { model, storage, workspace, permissions: browserAutoPermission() },
-        toolRegistry: { createTools: () => [testTodo, verifier] },
+        toolRegistry: { createTools: () => [todo, verifier] },
         maxTurns: 100,
       });
       const sessionId = `updates-${engine}-${limit}`;
@@ -108,14 +103,14 @@ describe.each(['claude', 'pi'] as const)('%s metadata update batching measuremen
           session.send('Verify the thirty registered targets in one authorized send.'),
         );
         expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
-          stopReason: 'task_verified',
+          stopReason: 'stop',
         });
         expect(model.requests).toHaveLength(groups.length + 1);
         const saved = await storage.readAgentMetadata(`batch-progress-${sessionId}`);
         const batch = saved!.batch as { items: Array<{ status: string }> };
         expect(batch.items).toHaveLength(30);
         expect(batch.items.every((item) => item.status === 'completed')).toBe(true);
-        expect(verificationReads).toBe(60);
+        expect(verificationReads).toBe(30);
         expect(network).not.toHaveBeenCalled();
         console.info(
           'LEDGER_UPDATES_MEASUREMENT',

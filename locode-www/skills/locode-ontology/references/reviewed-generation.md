@@ -1,19 +1,18 @@
-# Reviewed generation helpers
+# Draft generation helpers
 
-Use these helpers only when the developer selected the reviewed-draft generation route and the
-current approved review/hash/revisions are available. They are not an ontology publication receipt.
-If the selected plan requires a published model, keep that publication task pending/blocked until
-the native published version is confirmed; reading this reference does not change its completion
-condition. Later tasks follow their actual plan dependencies. Continue only independent work or a
-developer-authorized plan adjustment, not a silent change from required publication to draft readiness.
+Use these helpers with the selected source's current native scope/hash/revisions. The source may
+be unapproved or incomplete; review status is not a generation prerequisite. Preserve the source
+and report unknowns without fabricating model rules. If the selected plan also requires native
+publication, track that separately and do not claim it completed merely because a draft was generated.
+These helper drafts are not an ontology publication receipt.
 
-For a reviewed design transition, use `ontology_candidates` to discover candidate IDs and their review status when needed. Select only the relevant accepted action/lifecycle candidates explicitly; do not bulk-select candidates or treat acceptance as publication. Call `ontology_transition_draft` with moduleId, lifecycleId, transitionId, verified storage binding (serviceId/tableId/tableName), storedKeyExpression referencing a loaded record, and optional candidateIds. Both the browser runtime and external MCP use the same handler.
+For a design transition, use `ontology_candidates` to discover candidate IDs and optional review notes when needed. Select relevant action/lifecycle hints explicitly; do not bulk-select candidates or treat acceptance as publication. Call `ontology_transition_draft` with moduleId, lifecycleId, transitionId, verified storage binding (serviceId/tableId/tableName), storedKeyExpression referencing a loaded record, and optional candidateIds. Both the browser runtime and external MCP use the same handler.
 
-The tool loads the approved design, checks the selected candidates, generates a conditional state update, and rereads review/revision evidence to reject changes observed during generation. It returns designReviewId, designContentHash, draftRevisions, candidateEvidence, trace and blockers. This is not an atomic database snapshot: revalidate metadata and review evidence before integrating or publishing the artifact.
+The tool loads the current source, generates the supported conditional state update, and rereads native source hash/revisions to reject concurrent source changes. It returns designContentHash, draftRevisions, candidateEvidence, trace and unresolved checks; no review ID is an authorization proof. This is not an atomic database snapshot: revalidate actual metadata and source freshness before integrating or publishing the artifact.
 
 The returned fragment is always `runnable=false`. It does not save files or platform drafts, approve a model, publish an API, execute SQL, check the current workflow task, or grant business authority. Integrate it only into an enclosing graph that authorizes the actor, binds the persisted record to the task, checks affectedRows equals one, and rolls back on error. Record unresolved workflow outcome and cross-resource recovery checks; do not silently remove the blockers.
 
-For a single-reviewer terminal approval, `ontology_approval_draft` generates the enclosing graph from the same approved context. Supply explicit reviewed options for lifecycle/transition, storage, persisted applicant property, reviewer userCode, flowCode/nodeCode, agree/reject outcome, API ID and route. It rejects unsupported additional effects and nonterminal decisions. The graph checks persisted record/task/flow binding, uses session identity, rejects self-review, rereads the workflow outcome, conditionally updates the business state and reconciles matching completed decisions on retry. Locode reject=end uses flow state F; normal agreement completion uses C. A stopped flow alone is not an approval result.
+For a single-reviewer terminal approval, `ontology_approval_draft` generates the enclosing graph from the same source context. Supply explicit options for lifecycle/transition, storage, persisted applicant property, reviewer userCode, flowCode/nodeCode, agree/reject outcome, API ID and route. Its supported graph still requires executable storage and workflow parameters; unsupported cases must be reported, not invented. The graph checks persisted record/task/flow binding, uses session identity, rejects self-review, rereads the workflow outcome, conditionally updates the business state and reconciles matching completed decisions on retry. Locode reject=end uses flow state F; normal agreement completion uses C. A stopped flow alone is not an approval result.
 
 This tool returns a draft with blockers, not an execution permission or acceptance receipt. Before publication verify the actual workflow has one reviewer, dedup=false and reject=end, assign API permissions and test recovery with the actual storage. Test fixtures derived from user decisions must not be presented as an approved saved ontology or a successful autonomous Agent generation run.
 

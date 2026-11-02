@@ -51,7 +51,7 @@ function fixture() {
     status: {
       flowCode: 'flow1',
       applicationId: 'app1',
-      fileType: 'flow',
+      docType: 'flow',
       flowVersion: 3,
       status: 'published',
       hasPublishedVersion: true,
@@ -219,7 +219,7 @@ function fixture() {
             {
               id: 'flow-node',
               remoteId: 'flow1',
-              fileType: 'flow',
+              docType: 'flow',
               type: 'file',
               name: 'approval.flow.json',
               parentId: null,
@@ -233,7 +233,6 @@ function fixture() {
             ].map(([remoteId, name, docType, revision]) => ({
               id: `${remoteId}-node`,
               remoteId,
-              fileType: 'md',
               type: 'file',
               name,
               parentId: null,
@@ -261,7 +260,7 @@ function fixture() {
         items: body.map((selector: { remoteId: string }) => ({
           status: 'ok',
           remoteId: selector.remoteId,
-          fileType: 'md',
+          docType: 'requirement',
           nodeRevision:
             selector.remoteId === 'req1' ? state.requirementRevision : state.dependencyRevision,
           contentRevision:
@@ -317,17 +316,22 @@ async function batchFor(f: ReturnType<typeof fixture>, withDependency = false) {
     applicationId: 'app1',
     generation: '7',
     fileId: 'flow1',
-    fileType: 'flow',
+    docType: 'flow',
     moduleId: 'mod1',
   };
-  const sourceIdentity = { applicationId: 'app1', generation: '7', fileId: 'req1', fileType: 'md' };
+  const sourceIdentity = {
+    applicationId: 'app1',
+    generation: '7',
+    fileId: 'req1',
+    docType: 'requirement',
+  };
   const dependencyIdentity = {
     applicationId: 'app1',
     generation: '7',
     fileId: 'dep1',
-    fileType: 'md',
+    docType: 'requirement',
   };
-  const actual = await f.service.readFile({ fileId: 'flow1', fileType: 'flow' });
+  const actual = await f.service.readFile({ fileId: 'flow1', docType: 'flow' });
   const verified = {
     saved: true,
     valid: true,
@@ -458,13 +462,23 @@ test('denied native application resource directory stops before instance or busi
   assert.ok(f.requests.every((request) => request.method === 'GET'));
 });
 
-test('input cannot inject native readback, auth scope, SQL, a forged proof, ambiguous properties or self approval', async () => {
+test('readback permits matching native actors when the workflow allows the same applicant and reviewer', async () => {
+  const f = fixture();
+  const sameActor = input();
+  sameActor.expected.reviewerUserCode = sameActor.expected.applicantUserCode;
+  f.state.nodes[0]!.userCode = f.state.instance.userCode;
+  const result = await f.read(sameActor);
+  assert.equal(result.node.userCode, sameActor.expected.reviewerUserCode);
+  assert.equal(result.instance.userCode, sameActor.expected.applicantUserCode);
+  assert.ok(f.requests.every((request) => request.method === 'GET'));
+});
+
+test('input cannot inject native readback, auth scope, SQL, a forged proof or ambiguous properties', async () => {
   const invalid = [
     { ...input(), readback: { instance: { instState: 'C' } } },
     { ...input(), proof: { state: 'passed' } },
     { ...input(), topUnit: 'other' },
     { ...input(), sql: 'select * from secret' },
-    { ...input(), expected: { ...input().expected, applicantUserCode: 'reviewer' } },
     { ...input(), expected: { ...input().expected, flowCode: 'different' } },
     {
       ...input(),
@@ -800,6 +814,7 @@ test('SDK and Agent share the trusted task ledger; actual agree and reject doubl
     }
     const batch = await batchFor(f);
     const sdk = await f.service.readApprovalWithAcceptance(valueInput, batch);
+    assert.ok('evidence' in sdk.acceptance);
     assert.equal(sdk.acceptance.evidence?.state, 'passed', JSON.stringify(sdk));
     const runtime = await runRuntime(f, batch, valueInput);
     assert.equal(runtime.result.isError, undefined, JSON.stringify(runtime.result));
@@ -823,6 +838,7 @@ test('ordinary plan edits do not gate approval readback for unchanged native tar
   f.state.source = '# Updated plan\n\nContinue implementing the agreed workflow.';
   f.state.requirementRevision = '2';
   const sdk = await f.service.readApprovalWithAcceptance(input(), batch);
+  assert.ok('evidence' in sdk.acceptance);
   assert.equal(sdk.acceptance.evidence?.state, 'passed', JSON.stringify(sdk));
 });
 
@@ -841,7 +857,7 @@ test('absent ledger, stale target/dependency, denied record and missing terminal
     if (kind === 'pending') f.state.nodes[0]!.nodeState = 'N';
     const sdk = await f.service.readApprovalWithAcceptance(input(), batch);
     assert.equal(sdk.acceptance.acceptance.state, 'unverified', `${kind}: ${JSON.stringify(sdk)}`);
-    assert.equal(sdk.acceptance.evidence, undefined);
+    assert.equal('evidence' in sdk.acceptance ? sdk.acceptance.evidence : undefined, undefined);
     const runtime = await runRuntime(f, batch);
     assert.equal(runtime.appState.get().batchProgress!.businessEvidence, undefined);
   }
@@ -865,12 +881,13 @@ test('registered versions changed while observing terminal data cannot attach pr
     });
     const sdk = await f.service.readApprovalWithAcceptance(input(), batch);
     assert.equal(sdk.acceptance.acceptance.state, 'unverified', JSON.stringify(sdk));
-    assert.equal(sdk.acceptance.evidence, undefined);
+    assert.equal('evidence' in sdk.acceptance ? sdk.acceptance.evidence : undefined, undefined);
   }
   const f = fixture(),
     batch = await batchFor(f);
   f.state.record.state = 'pending';
   const sdk = await f.service.readApprovalWithAcceptance(input(), batch);
+  assert.ok('evidence' in sdk.acceptance);
   assert.equal(sdk.acceptance.evidence?.state, 'failed', JSON.stringify(sdk));
 });
 
@@ -887,7 +904,10 @@ test('reject routing/return policies remain unverified instead of treating legit
     const result = await f.service.readApprovalWithAcceptance(valueInput, batch);
     assert.equal(result.acceptance.acceptance.state, 'unverified');
     assert.match(result.acceptance.acceptance.reason!, /reject:end/);
-    assert.equal(result.acceptance.evidence, undefined);
+    assert.equal(
+      'evidence' in result.acceptance ? result.acceptance.evidence : undefined,
+      undefined,
+    );
     assert.equal(f.counts.get('/res/data/orders'), undefined);
   }
 });
@@ -920,10 +940,14 @@ test('actual MCP SDK transport reads approval without plan binding and rejects f
         ...input(),
       },
     });
-    const result = proof.structuredContent?.result as Record<string, any>;
+    const content = proof.structuredContent;
+    assert.ok(content && typeof content === 'object' && 'result' in content);
+    const result = content.result as Awaited<
+      ReturnType<LocodeArtifactService['readApprovalWithAcceptance']>
+    >;
     assert.ok(result.readback);
-    assert.equal(result.acceptance.evidence, undefined);
-    assert.equal(result.acceptancePlan, undefined);
+    assert.equal(Object.hasOwn(result.acceptance, 'evidence'), false);
+    assert.equal(Object.hasOwn(result, 'acceptancePlan'), false);
     const count = f.requests.length;
     const fabricated = await client.callTool({
       name,

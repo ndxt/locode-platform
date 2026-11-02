@@ -30,5 +30,10 @@ test('current model generates exactly the backend graph exercised by Java operat
     ),
   );
   assert.deepEqual(report.backend, fixture, '模型/生成器变化后必须重审并更新算子测试用例');
-  assert.equal(report.validation.ok, true);
+  assert.ok(Array.isArray(report.validation));
+  assert.equal(
+    report.validation.some((issue: { level: string }) => issue.level === 'error'),
+    false,
+    JSON.stringify(report.validation),
+  );
 });

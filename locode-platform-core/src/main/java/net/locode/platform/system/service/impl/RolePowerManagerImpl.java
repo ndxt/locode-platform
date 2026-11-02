@@ -113,6 +113,8 @@ public class RolePowerManagerImpl implements RolePowerManager {
     // 角色权限管理接口实现
     @Override
     public void saveRolePower(RolePower rolePower) {
+        if (RolePower.POWER_TYPE_MODULE.equals(rolePower.getPowerType()))
+            rolePower.setOptScopeCodes(RolePower.normalizeScope(rolePower.getOptScopeCodes()));
         ApplicationInfo application = getPowerApplication(rolePower.getPowerType(), rolePower.getOptApiId());
         requireApplicationRole(rolePower.getRoleCode(), application.getApplicationId(), true);
         assertPowerScope(rolePower.getPowerType(), rolePower.getOptApiId(), rolePower.getOptScopeCodes(), application.getApplicationId());
@@ -313,6 +315,8 @@ public class RolePowerManagerImpl implements RolePowerManager {
                         roleCode, apiId));
             }
             item.setOptApiId(apiId);
+            if (RolePower.POWER_TYPE_MODULE.equals(item.getPowerType()))
+                item.setOptScopeCodes(RolePower.normalizeScope(item.getOptScopeCodes()));
             result.put(apiId, item);
         }
         return result;
@@ -327,7 +331,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
     private void assertPowerScope(String powerType, String targetId, String scope, String applicationId) {
         assertPowerType(powerType);
         if (RolePower.POWER_TYPE_MODULE.equals(powerType)) {
-            if (scope != null) {
+            if (RolePower.normalizeScope(scope) != null) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "模块权限不能设置接口数据范围");
             }
         } else {

@@ -8,7 +8,9 @@
 
 工具返回协议content/structuredContent及isError，内部HTTP还须核原生业务code；HTTP200可能是403/404/500业务错误。读失败/无权/未知与真实空结果分开；新建draft仅明确404认缺席，500/nullpointer不转成空base。读取完整内容、摘要、分页和LF/原字节hash分别声明。
 
-file_search的moduleId精确筛选与query/fileType求交集，实际分页计数一致；搜索成功不授予写权限。DB resource/schema/table/design/metadata身份不能互换，Long使用精确表示，不用JavaScript数值舍入后的ID执行。
+file_search的moduleId精确筛选与query/docType求交集，实际分页计数一致；搜索成功不授予写权限。DB resource/schema/table/design/metadata身份不能互换，Long使用精确表示，不用JavaScript数值舍入后的ID执行。
+
+ShenBi `gateway_run.body` 可省略；提供时统一是 JSON object，允许对象字段中嵌套数组，不接受 JSON 字符串、顶层数组/标量或 null。沿现有工具 Schema 校验，不自动解析字符串，不另读接口元数据实现重复参数校验。平台原生其它调用方式的 JSON 能力不变。
 
 ## 生命周期
 
@@ -22,13 +24,13 @@ validate/diff用于正式候选及已选当前基线；stage只暂存审核范�
 
 菜单与角色权限分开：menu_commit不证明角色/API/data scope授权；原生权限快照、fingerprint、generation、CAS与未知回执恢复共同验证。不沿用早期深度级联非事务风险作为当前事实，现实现已替换。发布精确绑定当前合同/摘要，草稿/正式/物理执行状态分别表达。
 
-工具只读或写性质由合同决定，不以GET、名字或模型自报猜测。物理发布、元数据同步、数据写入、业务运行有各自明确授权/confirmWrite/Skill准入；同步元数据不是只读检查。
+工具只读或写性质由合同决定，不以GET、名字或模型自报猜测。物理发布、元数据同步、数据写入、业务运行使用实际授权与原生确认合同；同步元数据不是只读检查。Skill 阅读记录不授予权限，也不作为执行许可。
 
 ## Skills与API骨架
 
-当前会话先读取需要的Locode/领域Skills，具体工具准入由共享service落实；schema/resources不是授权。浏览器`skill://`、stdio`locode://skills/`和skill_read消费同一bundle，省略reference分类导致404时按当前准确URI重新读，不恢复旧路径。
+按任务需要读取 Locode/领域 Skills，实际工具按参数、权限、身份和版本执行，不要求已读 Skill 打卡。schema/resources 不是授权。浏览器`skill://`、stdio`locode://skills/`和skill_read消费同一bundle，省略reference分类导致404时按当前准确URI重新读，不恢复旧路径。
 
-api skeleton接受已审create work_order，独立核应用/模块/workspace generation、目标缺席和依赖身份版本；Browser/stdio共用builder。输出nativeContextHash/workOrderHash/skeletonDigest和observed scope，authoringOnly=true/nativeSaved=false/businessLogic=pending。edit拒绝；骨架不读本地工作稿、不保存/stage/发布/执行业务，后续补图再validate/diff/stage。
+api skeleton接受已审create work_order，独立核应用/模块/workspace generation、目标缺席和依赖身份版本；Browser/stdio共用builder。输出nativeContextHash/workOrderHash/skeletonDigest和observed scope，authoringOnly=true/nativeSaved=false/businessLogic=pending。edit拒绝；骨架不读本地工作稿、不保存/stage/发布/执行业务，后续补图并按需要诊断，沿实际保存通道交付。
 
 普通计划通过文件搜索/读取、既有 Markdown 保存及原生读回维护；不提供专用计划进度 review 或机器计划验收通道。领域 verification 只证明其实际对象、版本、检查和环境范围；进度文字、相邻成功或历史参数不能补造业务通过。具体工具和字段仍以当前注册表为准。
 

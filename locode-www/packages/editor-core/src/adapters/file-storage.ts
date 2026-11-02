@@ -2,48 +2,15 @@ import { createEditorCoreDisplayError } from '../i18n';
 import type { PageSchema } from '@shenbi/schema';
 import type { WorkspaceFileSyncStatus } from '../workspace-sync';
 
-// ---------------------------------------------------------------------------
-// File type definitions (extensible)
-// ---------------------------------------------------------------------------
-
-export type PageSchemaFileType = 'page' | 'mobile';
-
-export type FileType =
-  | PageSchemaFileType
-  | 'api'
-  | 'flow'
-  | 'db'
-  | 'dict'
-  | 'menu'
-  | 'md'
-  | 'ontology'
-  | 'document'
-  | 'react-page'
-  | 'react-page-module';
-
-export const FILE_TYPE_EXTENSIONS: Record<FileType, string> = {
-  page: '.page.json',
-  mobile: '.mobile.json',
-  api: '.api.json',
-  flow: '.flow.json',
-  db: '.db.json',
-  dict: '.dict.json',
-  menu: '.menu.json',
-  md: '.md',
-  ontology: '.ontology.json',
-  document: '.document.json',
-  'react-page': '.page.tsx',
-  'react-page-module': '.tsx',
-};
-
-/** Sub-type for markdown documents (fileType 'md'). */
-export type DocumentDocType = 'requirement' | 'plan';
-
-export function isPageSchemaFileType(
-  fileType: FileType | string | undefined,
-): fileType is PageSchemaFileType {
-  return fileType === 'page' || fileType === 'mobile';
-}
+import type { DocType } from '@shenbi/schema';
+export {
+  DOC_TYPE_DEFINITIONS,
+  DOC_TYPE_EXTENSIONS,
+  isDocType,
+  isMarkdownDocType,
+  isPageSchemaDocType,
+} from '@shenbi/schema';
+export type { DocType, PageSchemaDocType, MarkdownDocType, DocumentFormat } from '@shenbi/schema';
 
 // ---------------------------------------------------------------------------
 // Virtual file system node metadata
@@ -59,8 +26,7 @@ export interface FSNodeMetadata {
   id: string;
   name: string;
   type: 'file' | 'directory';
-  fileType?: FileType | undefined;
-  docType?: string | undefined;
+  docType?: DocType | undefined;
   parentId: string | null;
   path: string;
   createdAt: number;
@@ -85,8 +51,7 @@ export interface FSTreeNode {
   id: string;
   name: string;
   type: 'file' | 'directory';
-  fileType?: FileType | undefined;
-  docType?: string | undefined;
+  docType?: DocType | undefined;
   path: string;
   updatedAt?: number | undefined;
   /** Gateway trigger code: G/P/U/D (HTTP), T (timer), M (message), S (submodule). */

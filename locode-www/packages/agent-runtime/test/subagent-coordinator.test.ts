@@ -3,7 +3,6 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   SubagentCoordinator,
-  SubagentError,
   formatSubagentResultsForParent,
   formatSubagentRunsForTool,
   createScopedWorkspaceAdapter,
@@ -18,6 +17,7 @@ import {
   type ToolExecutionResult,
   type WorkspaceAdapter,
   type AgentTraceEvent,
+  type AgentStreamEvent,
 } from '../src/index.js';
 import { createAgentWaitTool } from '../../../vendor/claude-lib/packages/core/src/tools/agent/createAgentTool.js';
 import type { ToolExecutionContext } from '../../../vendor/claude-lib/packages/core/src/tools/types.js';
@@ -175,6 +175,51 @@ test('SubagentCoordinator emits one authoritative terminal snapshot', async () =
   assert.equal(terminal[0]?.data?.lastMilestone, 'diff');
   assert.equal(terminal[0]?.data?.terminalSource, 'executor');
   assert.equal((terminal[0]?.data?.metrics as { modelRequests?: number })?.modelRequests, 2);
+});
+
+test('explicit concurrency and queue capacity are not rewritten to hidden ceilings', async () => {
+  const coordinator = new SubagentCoordinator({ maxActive: 17, maxQueued: 65 });
+  const gate = deferred<void>();
+  const handles = Array.from({ length: 82 }, (_, index) =>
+    coordinator.start(request(`configured-${index}`), async () => {
+      await gate.promise;
+      return { status: 'completed', summary: 'done' };
+    }),
+  );
+  assert.equal(coordinator.list().filter((run) => run.state === 'running').length, 17);
+  assert.equal(coordinator.list().filter((run) => run.state === 'queued').length, 65);
+  gate.resolve();
+  await Promise.all(handles.map((handle) => handle.completion));
+  assert.equal(coordinator.list().filter((run) => run.state === 'completed').length, 82);
+});
+
+test('delegated events and observed file identities retain entries beyond the old preview limits', async () => {
+  const coordinator = new SubagentCoordinator();
+  const handle = coordinator.start(request('complete observations'), async ({ emit }) => {
+    const activity = createSubagentFileActivity();
+    for (let index = 0; index < 600; index++) {
+      const event: AgentStreamEvent = {
+        type: 'file_write_applied',
+        toolUseId: `write-${index}`,
+        filePath: `file-${index}.txt`,
+        structuredPatch: [],
+        mode: 'create',
+      };
+      recordSubagentFileActivity(activity, event);
+      emit(event);
+    }
+    return {
+      status: 'completed',
+      summary: 'all observations retained',
+      filesChanged: activity.filesChanged,
+    };
+  });
+  const result = await handle.completion;
+  const events = [];
+  for await (const event of handle.events) events.push(event);
+  assert.equal(events.filter((event) => event.type === 'file_write_applied').length, 600);
+  assert.equal(result.filesChanged?.length, 600);
+  assert.equal(result.filesChanged?.at(-1), 'file-599.txt');
 });
 
 test('SubagentCoordinator assigns stable unique names within each root run', async () => {
@@ -396,13 +441,14 @@ test('SubagentCoordinator tracks multiple leases for one owner and releases canc
   assert.equal(acquiredB, true);
 });
 
-test('SubagentCoordinator enforces total, depth, context and result bounds', async () => {
-  const coordinator = new SubagentCoordinator({ maxTotalPerRoot: 1 });
+test('SubagentCoordinator retains complete delegated instructions, paths and results', async () => {
+  const coordinator = new SubagentCoordinator();
   let captured!: SubagentExecutorContext;
   const handle = coordinator.start(
     {
       ...request('bounded'),
       prompt: '你'.repeat(20_000),
+      contextSummary: '上下文'.repeat(2_000) + 'context-tail',
       acceptanceCriteria: Array.from({ length: 100 }, () => '验收'.repeat(500)),
       referencedPaths: Array.from(
         { length: 100 },
@@ -425,25 +471,91 @@ test('SubagentCoordinator enforces total, depth, context and result bounds', asy
     },
   );
   const result = await handle.completion;
-  assert.ok(new TextEncoder().encode(JSON.stringify(captured.context)).byteLength <= 16 * 1024);
-  assert.ok(new TextEncoder().encode(result.summary).byteLength <= 4 * 1024);
-  assert.ok(new TextEncoder().encode(JSON.stringify(result)).byteLength <= 4 * 1024);
+  assert.equal(captured.context.task === '你'.repeat(20_000), true);
+  assert.equal(captured.context.contextSummary?.endsWith('context-tail'), true);
+  assert.equal(captured.context.acceptanceCriteria?.length, 100);
+  assert.equal(captured.context.acceptanceCriteria?.[99] === '验收'.repeat(500), true);
+  assert.equal(captured.context.referencedPaths?.length, 100);
+  assert.equal(captured.context.writeScopes.length, 100);
+  assert.equal(
+    result.summary === '好'.repeat(10_000),
+    true,
+    'the complete summary must be retained',
+  );
+  assert.equal(result.evidence?.length, 100);
+  assert.equal(result.tests?.length, 100);
   assert.throws(
     () =>
-      coordinator.start(request('overflow'), async () => ({
+      new SubagentCoordinator().start({ ...request('nested'), depth: 2 }, async () => ({
         status: 'completed',
         summary: 'never',
       })),
-    SubagentError,
+    /nested sub-agents/i,
   );
-  assert.throws(
-    () =>
-      new SubagentCoordinator({ maxDepth: 99 }).start(
-        { ...request('nested'), depth: 2 },
-        async () => ({ status: 'completed', summary: 'never' }),
-      ),
-    /depth/i,
+});
+
+test('FB02-sized metadata must not remove the end of a completed subagent report', async () => {
+  const coordinator = new SubagentCoordinator();
+  const usage = { inputTokens: 27805, outputTokens: 1197, totalTokens: 29002 };
+  const tail = '\nEND_OF_COMPLETE_REPORT';
+  const ascii = 'x'.repeat(2474 - tail.length) + tail;
+  const extraBytes =
+    3976 -
+    new TextEncoder().encode(JSON.stringify({ status: 'completed', summary: ascii, usage }))
+      .byteLength;
+  const wide = '中'.repeat(Math.floor(extraBytes / 2)) + (extraBytes % 2 ? 'é' : '');
+  const summary = wide + ascii.slice(wide.length);
+  assert.equal(summary.length, 2474);
+  assert.equal(
+    new TextEncoder().encode(JSON.stringify({ status: 'completed', summary, usage })).byteLength,
+    3976,
   );
+  const handle = coordinator.start(request('complete report'), async () => ({
+    status: 'completed',
+    summary,
+    usage,
+    stopReason: 'end_turn',
+    metrics: {
+      turns: 2,
+      modelRequests: 2,
+      modelDurationMs: 61326,
+      resourceReads: 0,
+      uniqueResourceReads: 0,
+      duplicateResourceReads: 0,
+      contextPackResources: 0,
+      contextLoads: 0,
+      writeCalls: 0,
+      editCalls: 0,
+      submitAttempts: 0,
+      submitRejected: 0,
+      submitSucceeded: 0,
+      schemaIssueCount: 0,
+      validateCalls: 0,
+      validateSucceeded: 0,
+      diffCalls: 0,
+      diffSucceeded: 0,
+      phase: 'completed',
+    },
+  }));
+  const result = await handle.completion;
+  assert.equal(result.summary === summary, true, 'metadata must not trim the report');
+  assert.equal(coordinator.list('root-1')[0]?.result?.summary === summary, true);
+  assert.ok(result.summary.endsWith(tail));
+});
+
+test('sequential completed subagents do not consume a lifetime quota or rewrite explicit turn limits', async () => {
+  const coordinator = new SubagentCoordinator();
+  for (let index = 0; index < 13; index++) {
+    const handle = coordinator.start(
+      { ...request(`independent-${index}`), maxTurns: 40 },
+      async ({ context }) => {
+        assert.equal(context.maxTurns, 40);
+        return { status: 'completed', summary: 'Independent work completed.' };
+      },
+    );
+    assert.equal((await handle.completion).status, 'completed');
+  }
+  assert.equal(coordinator.list().length, 13);
 });
 
 test('parent result injection and AgentList/AgentWait views stay below 12 KiB', async () => {
@@ -469,6 +581,151 @@ test('parent result injection and AgentList/AgentWait views stay below 12 KiB', 
   );
   assert.equal(formatted.runs.length, 12);
   assert.equal('result' in formatted.runs[0]!, false);
+  assert.equal(formatted.total, 12);
+  assert.equal(formatted.truncated, true);
+  assert.ok(formatted.runs.every((run) => run.summaryTruncated && run.summaryCodePoints === 8_000));
+  assert.ok(formatted.runs.every((run) => run.resultRead?.includes(run.runId)));
+  const previews = JSON.parse(injected.slice(newline + 1)) as Array<{
+    summaryTruncated?: boolean;
+    resultRead?: string;
+    runId: string;
+  }>;
+  assert.ok(previews.every((run) => run.summaryTruncated && run.resultRead?.includes(run.runId)));
+  assert.ok(results.every((result) => result.summary === '长'.repeat(8_000)));
+
+  const manyResults = Array.from({ length: 120 }, (_, index) => ({
+    ...results[0]!,
+    runId: `run-${index}-${'x'.repeat(32)}`,
+    summary: 'Completed original report.',
+    evidence: undefined,
+    blockers: undefined,
+  }));
+  const manyInjected = formatSubagentResultsForParent(manyResults);
+  assert.ok(new TextEncoder().encode(manyInjected).byteLength <= 12 * 1024);
+  assert.match(manyInjected, /120 total/);
+  assert.match(manyInjected, /Omitted previews: [1-9]\d*/);
+  assert.match(manyInjected, /AgentWait/);
+  const retained = JSON.parse(manyInjected.slice(manyInjected.lastIndexOf('\n') + 1)) as unknown[];
+  assert.ok(retained.length > 0 && retained.length < manyResults.length);
+});
+
+test('AgentWait pages the same report in Unicode code points within the actual model budget', async () => {
+  const coordinator = new SubagentCoordinator();
+  const summary = '中🚀\n"'.repeat(200) + 'END_OF_ORIGINAL_REPORT';
+  const handle = coordinator.start(request('Unicode report'), async () => ({
+    status: 'completed',
+    summary,
+  }));
+  await handle.completion;
+  const total = Array.from(summary).length;
+  const pieces: string[] = [];
+  let offset = 0;
+  for (let calls = 0; calls < 30; calls++) {
+    const result = await executeRuntimeTool(
+      createAgentWaitTool(),
+      {
+        run_ids: [handle.run.runId],
+        result_offset: offset,
+        result_limit: 10000,
+      },
+      { subagents: coordinator, rootRunId: 'root-1', toolResultMaxChars: 500 },
+    );
+    assert.equal(result.isError, undefined);
+    assert.ok(result.content.length <= 500);
+    const page = JSON.parse(result.content) as {
+      runId: string;
+      unit: string;
+      offset: number;
+      total: number;
+      nextOffset: number | null;
+      complete: boolean;
+      summary: string;
+    };
+    assert.deepEqual(page, result.data);
+    assert.equal(page.runId, handle.run.runId);
+    assert.equal(page.unit, 'unicode-codepoints');
+    assert.equal(page.offset, offset);
+    assert.equal(page.total, total);
+    assert.doesNotMatch(page.summary, /\p{Surrogate}/u);
+    pieces.push(page.summary);
+    const end = offset + Array.from(page.summary).length;
+    assert.equal(page.nextOffset, end === total ? null : end);
+    assert.equal(page.complete, end === total);
+    if (page.complete) break;
+    assert.ok(end > offset);
+    offset = end;
+  }
+  assert.equal(pieces.join('') === summary, true);
+  assert.equal(coordinator.list('root-1')[0]?.result?.summary === summary, true);
+});
+
+test('report paging preserves root scope and rejects invalid or unrepresentable pages without advancing', async () => {
+  const coordinator = new SubagentCoordinator();
+  const own = coordinator.start(request('own report'), async () => ({
+    status: 'completed',
+    summary: 'own report',
+  }));
+  const foreign = coordinator.start(
+    { ...request('foreign report'), rootRunId: 'root-2' },
+    async () => ({ status: 'completed', summary: 'foreign report' }),
+  );
+  await Promise.all([own.completion, foreign.completion]);
+  const tool = createAgentWaitTool();
+  for (const [runIds, rootRunId] of [
+    [[foreign.run.runId], 'root-1'],
+    [[own.run.runId], undefined],
+    [[own.run.runId, foreign.run.runId], 'root-1'],
+  ] as const) {
+    const result = await executeRuntimeTool(
+      tool,
+      { run_ids: runIds, result_offset: 0 },
+      { subagents: coordinator, rootRunId },
+    );
+    assert.equal(result.errorCode, 'AGENT_WAIT_SCOPE_VIOLATION');
+  }
+  for (const input of [
+    { result_offset: -1 },
+    { result_offset: 0.5 },
+    { result_offset: Number.MAX_SAFE_INTEGER + 1 },
+    { result_limit: 0 },
+    { result_limit: Infinity },
+  ]) {
+    const result = await executeRuntimeTool(
+      tool,
+      { run_ids: [own.run.runId], result_offset: 0, ...input },
+      { subagents: coordinator, rootRunId: 'root-1' },
+    );
+    assert.equal(result.errorCode, 'AGENT_RESULT_PAGE_INPUT_INVALID');
+  }
+  const beyond = await executeRuntimeTool(
+    tool,
+    { run_ids: [own.run.runId], result_offset: 99 },
+    { subagents: coordinator, rootRunId: 'root-1' },
+  );
+  assert.equal(beyond.errorCode, 'AGENT_RESULT_OFFSET_OUT_OF_RANGE');
+  const tiny = await executeRuntimeTool(
+    tool,
+    { run_ids: [own.run.runId], result_offset: 0 },
+    { subagents: coordinator, rootRunId: 'root-1', toolResultMaxChars: 60 },
+  );
+  assert.equal(tiny.errorCode, 'AGENT_RESULT_BUDGET_UNAVAILABLE');
+  assert.equal(Object.hasOwn(tiny.data as object, 'nextOffset'), false);
+  const gate = deferred<void>();
+  const active = coordinator.start(request('unfinished report'), async () => {
+    await gate.promise;
+    return { status: 'completed', summary: 'later' };
+  });
+  try {
+    const pending = await executeRuntimeTool(
+      tool,
+      { run_ids: [active.run.runId], result_offset: 0 },
+      { subagents: coordinator, rootRunId: 'root-1' },
+    );
+    assert.equal(pending.errorCode, 'AGENT_RESULT_UNAVAILABLE');
+  } finally {
+    gate.resolve();
+    await active.completion;
+  }
 });
 
 test('SubagentCoordinator rejects unscoped writers and times out signal-ignoring executors', async () => {
@@ -730,11 +987,11 @@ test('SubagentCoordinator drains the executor final metrics snapshot before seal
 });
 
 test('permission waits pause active execution budget and workflow repair phases can advance', async () => {
-  const coordinator = new SubagentCoordinator({ maxRunMs: 120 });
+  const coordinator = new SubagentCoordinator({ maxRunMs: 1000 });
   const handle = coordinator.start(
     request('permission budget'),
     async ({ emit, reportMetrics }) => {
-      await new Promise((resolve) => setTimeout(resolve, 65));
+      await new Promise((resolve) => setTimeout(resolve, 650));
       reportMetrics({ phase: 'repairing', submitRejected: 1 });
       emit({
         type: 'permission_request',
@@ -743,7 +1000,7 @@ test('permission waits pause active execution budget and workflow repair phases 
         input: {},
         message: 'Allow repair?',
       });
-      await new Promise((resolve) => setTimeout(resolve, 85));
+      await new Promise((resolve) => setTimeout(resolve, 650));
       emit({
         type: 'permission_resolved',
         requestId: 'permission-budget-1',
@@ -762,7 +1019,7 @@ test('permission waits pause active execution budget and workflow repair phases 
   assert.equal(result.metrics?.phase, 'diffing');
   assert.equal(result.metrics?.submitRejected, 1);
   assert.equal(result.metrics?.submitSucceeded, 1);
-  assert.ok((result.metrics?.permissionWaitMs ?? 0) >= 70);
+  assert.ok((result.metrics?.permissionWaitMs ?? 0) >= 500);
 });
 
 test('AgentWait returns attentionRequired for current-root permission prompts without polling', async () => {
@@ -860,7 +1117,7 @@ test('AgentWait derives attention from raw runs even when bounded formatting dro
       rootRunId: 'root-large',
       traceId: 'trace-large',
       agentId: `agent_${index}_${'a'.repeat(240)}`,
-      agentType: 'writer',
+      agentType: 'implement',
       displayName: `Agent ${index}`,
       description: 'large bounded run',
       access: 'write',
@@ -909,6 +1166,10 @@ test('AgentWait derives attention from raw runs even when bounded formatting dro
     data.runs.some((run) => run.runId === runs[39]!.runId),
     false,
   );
+  assert.equal(data.runs.length < runs.length, true);
+  assert.match(result.content, /"omittedCount":[1-9]/);
+  assert.match(result.content, /"total":40/);
+  assert.match(result.content, /"truncated":true/);
 });
 
 function request(description: string) {
@@ -916,7 +1177,7 @@ function request(description: string) {
     traceId: 'trace-1',
     rootRunId: 'root-1',
     parentRunId: 'root-1',
-    agentType: 'explore',
+    agentType: 'analyze',
     description,
     prompt: description,
     cwd: '/workspace',
@@ -938,7 +1199,7 @@ function deferred<T>() {
 async function executeRuntimeTool(
   tool: RuntimeTool,
   input: unknown,
-  context: Pick<ToolExecutionContext, 'subagents' | 'rootRunId'>,
+  context: Pick<ToolExecutionContext, 'subagents' | 'rootRunId' | 'toolResultMaxChars'>,
 ): Promise<ToolExecutionResult> {
   const iterator = tool.execute(input, context as ToolExecutionContext);
   while (true) {

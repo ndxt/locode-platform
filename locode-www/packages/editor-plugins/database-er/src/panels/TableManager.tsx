@@ -63,6 +63,7 @@ import { toTablePropertyValues } from '../table-properties';
 import { MetadataColumnConfigDialog } from './MetadataColumnConfigDialog';
 import { TableDataPanel, type TableDataPanelProps } from '../components/TableDataPanel';
 import { TableDdlPanel } from '../components/TableDdlPanel';
+import { getColumnDraftChangeLabel } from '../components/table-structure-presentation';
 import 'react-data-grid/lib/styles.css';
 import '../styles/er.css';
 
@@ -768,11 +769,7 @@ export function TableManager({
   const singlePaneMode = isSinglePaneCompareKind(compareKind);
   const canSyncMetadataAction =
     Boolean(showMetadataSyncAction) &&
-    canSyncMetadata(
-      compareKind,
-      displayNode.data.physicalDriftStatus,
-      displayNode.data.publishStatus,
-    ) &&
+    canSyncMetadata(displayNode.data.physicalDriftStatus, displayNode.data.publishStatus) &&
     Boolean(onSyncMetadata);
   const effectiveReadOnly = Boolean(readOnly) || isMetadataReadonlyCompareKind(compareKind);
   const canEditStructure = hasPersistentSource && !effectiveReadOnly;
@@ -851,13 +848,11 @@ export function TableManager({
     onEditStateChange,
     editSession,
   ]);
-  // 卸载时同步清空 editSession 的结构编辑状态：面板关闭后本地草稿行已随之丢弃，
-  // 若只在宿主回调清零，session.states 会残留 dirty，pending 恒真——宿主 tab 被反复
-  // 拉脏（Ctrl+S 后仍显示待保存），且"表编辑器有未保存修改"保护条目永不消失。
+  // 会话中的结构缓冲会跨表/标签保留；卸载只释放当前面板回调，不能清除其待保存事实。
+  // 保存或撤回由结构状态 effect 更新；关闭文件由会话宿主释放缓冲及保护。
   useEffect(
     () => () => {
       onEditStateChange?.({ dirty: false, saving: false });
-      editSession?.report('structure', { dirty: false, saving: false });
     },
     [onEditStateChange, editSession],
   );
@@ -1250,7 +1245,9 @@ export function TableManager({
         resizable: false,
         headerCellClass: 'er-table-drawer__rdg-index-header',
         cellClass: 'er-table-drawer__rdg-index-cell er-table-drawer__rdg-index-cell--selectable',
-        renderCell: ({ rowIdx }) => rowIdx + 1,
+        renderCell: ({ rowIdx, row }) => (
+          <span title={getColumnDraftChangeLabel(row)}>{rowIdx + 1}</span>
+        ),
       },
       {
         key: 'name',
@@ -1518,7 +1515,7 @@ export function TableManager({
           return currentRow;
         }
         if (columnKey === 'fieldType') {
-          const fieldType = normalizeDisplayText(nextRow.fieldType) ?? 'string';
+          const fieldType = normalizeDisplayText(nextRow.fieldType) ?? '';
           return applyRowEditState(
             pruneUnavailableSizing({
               ...currentRow,

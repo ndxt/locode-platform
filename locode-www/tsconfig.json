@@ -43,7 +43,8 @@
       "@shenbi/formula-tools": ["packages/formula-tools/src/index.ts"],
       "@shenbi/vditor-tools": ["packages/vditor-tools/src/index.ts"],
       "@shenbi/editor-plugin-permission": ["packages/editor-plugins/permission/src/index.ts"],
-      "@shenbi/expression-input": ["packages/expression-input/src/index.ts"]
+      "@shenbi/expression-input": ["packages/expression-input/src/index.ts"],
+      "@shenbi/editor-ui/validation": ["packages/editor-ui/src/diagnostics/validation-message.ts"]
     }
   },
   "exclude": ["node_modules", "dist", "coverage"]

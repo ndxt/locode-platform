@@ -55,7 +55,7 @@ Use `db_save_draft_table_columns` to save these fields to `/res/table` and `F_TA
 
 Only for explicit file output/offline fallback, the runtime document is `DatabaseERDocument`:
 
-- `id`: stable DB document id. Ordinary backend documents use UUID32; preserve existing IDs and keep graph node IDs separate.
+- `id`: stable DB document id. New allocations use the existing short-ID strategy; native storage limits IDs to at most 32 characters after trimming. Preserve existing IDs and keep graph node IDs separate.
 - `name`: database metadata document name.
 - `databaseType`: optional; use `generic`, `mysql`, `oracle`, `postgresql`, or `sqlserver`.
 - `nodes`: table graph nodes.
@@ -130,18 +130,25 @@ its docId and saves canonical V2; do not create a replacement document or run a 
   input names `columnName`/`fieldType` are not replacements. Never copy one source's columns
   into a different source without checking its own native evidence. Unchanged old sources
   remain exact baselines, not new proof of identity or freshness.
+- A design document contains snapshots, not shared-table write instructions. Native validation
+  refreshes changed sources from their own authoritative tables, including the current Draft
+  fingerprint, and returns `normalizedContent` only when a correction was needed. Artifact
+  validation exposes these as `normalizedContents`; staging freezes the refreshed candidate.
+  The ordinary save receipt includes the actual corrected body. Editing a shared draft still
+  uses its separate save operation and expected fingerprint; document normalization never
+  updates TableStruct, metadata or physical tables.
 - Map each native column into its complete canonical source representation. Do not delete
   constraints merely to make structural validation pass:
 
-  | Native read field | Canonical source field |
-  | --- | --- |
-  | `columnName` | `name` |
-  | `primaryKey` | `isPrimaryKey` |
-  | `mandatory` | `notNull` |
-  | `foreignKey` | `isForeignKey` |
-  | `maxLength` for a draft, or the actual metadata/physical size field | `length` |
-  | `fieldLabelName` | `label` |
-  | `columnComment` | `comment` |
+  | Native read field                                                   | Canonical source field |
+  | ------------------------------------------------------------------- | ---------------------- |
+  | `columnName`                                                        | `name`                 |
+  | `primaryKey`                                                        | `isPrimaryKey`         |
+  | `mandatory`                                                         | `notNull`              |
+  | `foreignKey`                                                        | `isForeignKey`         |
+  | `maxLength` for a draft, or the actual metadata/physical size field | `length`               |
+  | `fieldLabelName`                                                    | `label`                |
+  | `columnComment`                                                     | `comment`              |
 
   Preserve `scale`, `propertyName`, the actual `autoIncrement`, defaults and applicable
   generation/reference behavior. Flags must be actual JSON booleans; decode only a documented
@@ -155,6 +162,7 @@ its docId and saves canonical V2; do not create a replacement document or run a 
   Native aliases such as `primaryKey` or `mandatory` do not belong at the canonical column's
   top level. `fieldType` may remain as its separate original native field when present;
   it does not replace canonical `type`.
+
 - Source `type` is layer-specific: draft columns use that draft's logical `fieldType` code
   (for example `string` or `identity`); metadata and physical snapshots use their own native
   display/SQL type projection (for example `VARCHAR`, `INT` or `BIGINT`). Preserve the current
@@ -177,28 +185,42 @@ one column. Omit a source that does not exist rather than inventing it.
   "type": "database-er-module-table-design",
   "version": 2,
   "format": "unified",
-  "resources": [{"resourceId":"<selected-native-resource-id>","resourceName":"<resource-name>"}],
-  "tables": [{
-    "id":"canvas-table-1",
-    "resourceId":"<selected-native-resource-id>",
-    "tableName":"EXAMPLE_TABLE",
-    "sources": {
-      "draft": {
-        "id":"<native-draft-id>",
-        "tableName":"EXAMPLE_TABLE",
-        "draftFingerprint":"<fresh-native-draft-fingerprint>",
-        "columns":[{"name":"ID","type":"string","length":32,"isPrimaryKey":true,"notNull":true}]
+  "resources": [
+    { "resourceId": "<selected-native-resource-id>", "resourceName": "<resource-name>" }
+  ],
+  "tables": [
+    {
+      "id": "canvas-table-1",
+      "resourceId": "<selected-native-resource-id>",
+      "tableName": "EXAMPLE_TABLE",
+      "sources": {
+        "draft": {
+          "id": "<native-draft-id>",
+          "tableName": "EXAMPLE_TABLE",
+          "draftFingerprint": "<fresh-native-draft-fingerprint>",
+          "columns": [
+            { "name": "ID", "type": "string", "length": 32, "isPrimaryKey": true, "notNull": true }
+          ]
+        }
       }
     }
-  }],
+  ],
   "graph": {
-    "id":"<existing-document-canvas-id>",
-    "name":"<design-name>",
-    "tableIds":["canvas-table-1"],
-    "tables":[{"id":"canvas-table-1","resourceId":"<selected-native-resource-id>","tableName":"EXAMPLE_TABLE","position":{"x":80,"y":80},"groupIds":[]}],
-    "groups":[],
-    "relations":[],
-    "viewport":{"x":0,"y":0,"zoom":1}
+    "id": "<existing-document-canvas-id>",
+    "name": "<design-name>",
+    "tableIds": ["canvas-table-1"],
+    "tables": [
+      {
+        "id": "canvas-table-1",
+        "resourceId": "<selected-native-resource-id>",
+        "tableName": "EXAMPLE_TABLE",
+        "position": { "x": 80, "y": 80 },
+        "groupIds": []
+      }
+    ],
+    "groups": [],
+    "relations": [],
+    "viewport": { "x": 0, "y": 0, "zoom": 1 }
   }
 }
 ```

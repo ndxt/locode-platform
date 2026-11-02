@@ -20,8 +20,6 @@ export function parseApprovalReadbackInput(input: unknown): LocodeApprovalReadba
   const result = parsed as unknown as LocodeApprovalReadbackInput;
   if (result.fileId !== result.expected.flowCode)
     throw new Error('Reviewed workflow file identity differs from its native flow code.');
-  if (result.expected.applicantUserCode === result.expected.reviewerUserCode)
-    throw new Error('Independent reviewer and applicant identities are required.');
   if (result.expected.business.keyProperty === result.expected.business.stateProperty)
     throw new Error('Business key and state must be different native properties.');
   return structuredClone(result);
@@ -68,7 +66,7 @@ export async function readNativeApproval(
       !isRecord(status) ||
       status.flowCode !== expected.flowCode ||
       status.applicationId !== options.applicationId ||
-      status.fileType !== 'flow' ||
+      status.docType !== 'flow' ||
       status.flowVersion !== expected.flowVersion ||
       status.status !== 'published' ||
       status.hasPublishedVersion !== true ||
@@ -221,7 +219,6 @@ export async function readNativeApproval(
     node.flowInstId !== input.flowInstId ||
     node.nodeId !== before.nodeId ||
     node.userCode !== expected.reviewerUserCode ||
-    node.userCode === instance.userCode ||
     typeof node.nodeState !== 'string' ||
     typeof node.nodeOptTag !== 'string'
   )

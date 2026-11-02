@@ -45,13 +45,12 @@ to clear fixed/manual markers or expand the scope.
 
 ## New definitions
 
-1. Build topology and allocate stable IDs. Placeholder coordinates may be zero; do not stage
-   that intermediate graph.
-2. Call `flow_layout` with `operation: "rearrange"` and `scope: { "type": "all" }`.
-3. Use the complete returned document. Resolve blocking diagnostics before staging and review
-   crossing/label warnings. Do not remove a business branch to silence a layout issue.
-4. Within the authorized creation task, run validate → diff → stage → commit, then independently
-   read back and compare business content, element protection metadata and edge geometry.
+Build the needed topology with stable IDs. For automatic positioning, `flow_layout` with
+`operation:"rearrange"` can arrange the selected graph; keep its complete result and protected
+metadata. Existing valid authored geometry does not require this tool call. Review useful quality
+diagnostics without removing business branches to silence a warning. Save through the normal
+workspace or external transaction channel; diagnostics are not another save gate. Inspect native
+geometry/content when the task needs that acceptance evidence.
 
 A candidate is neither a saved draft nor a published version. Readable scrolling is preferable
 to a tiny whole-graph overview.
@@ -79,10 +78,11 @@ The backend stores it as `editorLayout` on the corresponding node/group/stage re
 edge geometry use their existing `layout`/`editorLayout` contract. Keep IDs out of layout values
 so publishing can remap record identities. See `flow-document-schema.md`.
 
-With a real filesystem, `node scripts/validate-flow-json.mjs <path>` checks shared geometry and
-topology; use `--existing` for geometry warnings on an existing definition. Browser/IndexedDB
-agents use tool validation instead of scripts against virtual `/workspace`. Structural success
-does not prove visual acceptance or successful backend persistence.
+With a real filesystem, `node <locode-skill-dir>/scripts/validate-locode-json.mjs <path>` runs
+the shared definition checks and reports all issues without blocking saving or publication.
+Geometry inspection belongs to the layout tool and its existing shared geometry module; it is
+not another definition validator. Browser/IndexedDB agents use host checks instead of scripts
+against virtual `/workspace`. Inspection completion is not visual or persistence acceptance.
 
 If the tool rejects these options or returns the old result shape, report a connected MCP/Skill
 version mismatch. Do not retry with a destructive legacy full-layout call or invent coordinates.

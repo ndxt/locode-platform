@@ -12,14 +12,13 @@ import {
   type BusinessProgressEvidenceBinding,
   type BusinessProgressHostReceipt,
 } from '../packages/core/src/runtime/businessProgressEvidence.js';
-import { fingerprint } from '../packages/core/src/runtime/batchValues.js';
 
 function binding(): BusinessProgressEvidenceBinding {
   return {
     applicationId: 'app-1',
     generation: '9007199254740993',
     target: '/workspace/orders.api.json',
-    identity: { applicationId: 'app-1', fileId: 'api-1', fileType: 'api' },
+    identity: { applicationId: 'app-1', fileId: 'api-1', docType: 'api' },
     fingerprint: 'artifact-v1',
     checks: [{ pointer: '/approved', equals: true }],
     dependencies: { 'locode-db://physical/db-1/table-1': 'db-v1' },
@@ -41,7 +40,7 @@ function approval(): BusinessProgressApprovalExpectation {
   return {
     flowCode: 'flow-1',
     flowVersion: 3,
-    nodeCode: 'review',
+    nodeCode: 'verify',
     approvalResult: 'agree',
     reviewerUserCode: 'reviewer',
     applicantUserCode: 'applicant',
@@ -71,7 +70,7 @@ function flowReadback(): BusinessProgressApprovalReadback {
     node: {
       nodeInstId: 'review-instance-1',
       flowInstId: 'flow-instance-1',
-      nodeCode: 'review',
+      nodeCode: 'verify',
       nodeState: 'C',
       nodeOptTag: 'agree',
       userCode: 'reviewer',
@@ -233,7 +232,7 @@ function artifactPublication(): BusinessProgressArtifactPublication {
   return {
     ok: true,
     fileId: 'api-1',
-    fileType: 'api',
+    docType: 'api',
     writeAttempted: true,
     requiresConfirmation: false,
     readback: 'observed',
@@ -253,7 +252,7 @@ function artifactPublication(): BusinessProgressArtifactPublication {
 function artifactReview(): BusinessProgressArtifactPublicationReview {
   return {
     fileId: 'api-1',
-    fileType: 'api',
+    docType: 'api',
     confirmPublish: true,
     expectedDraftDigest: 'native-digest-1',
     expectedPublicationRevision: '11',
@@ -262,20 +261,20 @@ function artifactReview(): BusinessProgressArtifactPublicationReview {
 
 it.each(['api', 'page', 'mobile', 'flow'] as const)(
   'maps confirmed %s publication with independent native digest and opaque status revision',
-  (fileType) => {
+  (docType) => {
     const expected = binding();
-    expected.identity = { fileId: 'native/artifact-1', fileType, contentRevision: '11' };
+    expected.identity = { fileId: 'native/artifact-1', docType, contentRevision: '11' };
     const reviewed = {
       ...artifactReview(),
       fileId: 'native/artifact-1',
-      fileType,
-      expectedPublicationRevision: fileType === 'flow' ? 'native-digest-1' : '11',
+      docType,
+      expectedPublicationRevision: docType === 'flow' ? 'native-digest-1' : '11',
     };
-    const native = { ...artifactPublication(), fileId: reviewed.fileId, fileType };
+    const native = { ...artifactPublication(), fileId: reviewed.fileId, docType };
     native.status!.contentRevision = reviewed.expectedPublicationRevision;
     const sourceId = artifactPublicationEvidenceSourceId(
       reviewed.fileId,
-      fileType,
+      docType,
       reviewed.expectedDraftDigest,
     );
     const observed = artifactPublicationEvidence(

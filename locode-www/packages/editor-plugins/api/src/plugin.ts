@@ -1,7 +1,6 @@
 import {
   type AuxiliaryPanelContribution,
   type CanvasRendererContribution,
-  type ComponentBindingRuleContribution,
   type ContextMenuContribution,
   type DiagnosticProviderContribution,
   type FileContextPanelContribution,
@@ -55,7 +54,6 @@ export interface PluginContributes {
   workbenchViews?: WorkbenchViewContribution[];
   canvasRenderers?: CanvasRendererContribution[];
   diagnosticProviders?: DiagnosticProviderContribution[];
-  componentBindingRules?: ComponentBindingRuleContribution[];
   menus?: MenuContribution[];
   contextMenus?: ContextMenuContribution[];
   commands?: PluginCommandContribution[];
@@ -81,7 +79,6 @@ export interface ResolvedPluginContributes {
   workbenchViews: WorkbenchViewContribution[];
   canvasRenderers: CanvasRendererContribution[];
   diagnosticProviders: DiagnosticProviderContribution[];
-  componentBindingRules: ComponentBindingRuleContribution[];
   menus: MenuContribution[];
   contextMenus: ContextMenuContribution[];
   commands: PluginCommandContribution[];
@@ -105,7 +102,6 @@ export function collectPluginContributes(
   const workbenchViews: WorkbenchViewContribution[] = [];
   const canvasRenderers: CanvasRendererContribution[] = [];
   const diagnosticProviders: DiagnosticProviderContribution[] = [];
-  const componentBindingRules: ComponentBindingRuleContribution[] = [];
   const menus: MenuContribution[] = [];
   const contextMenus: ContextMenuContribution[] = [];
   const commands: PluginCommandContribution[] = [];
@@ -126,7 +122,6 @@ export function collectPluginContributes(
     workbenchViews.push(...(contributes.workbenchViews ?? []));
     canvasRenderers.push(...(contributes.canvasRenderers ?? []));
     diagnosticProviders.push(...(contributes.diagnosticProviders ?? []));
-    componentBindingRules.push(...(contributes.componentBindingRules ?? []));
     menus.push(...(contributes.menus ?? []));
     contextMenus.push(...(contributes.contextMenus ?? []));
     commands.push(...(contributes.commands ?? []));
@@ -144,7 +139,6 @@ export function collectPluginContributes(
     workbenchViews: mergeContributions([], workbenchViews),
     canvasRenderers: mergeContributions([], canvasRenderers),
     diagnosticProviders: mergeContributions([], diagnosticProviders),
-    componentBindingRules: mergeContributions([], componentBindingRules),
     menus: mergeContributions([], menus),
     contextMenus: mergeContributions([], contextMenus),
     commands: mergeContributions([], commands),

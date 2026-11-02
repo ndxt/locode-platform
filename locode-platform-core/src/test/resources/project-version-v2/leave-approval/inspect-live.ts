@@ -176,11 +176,11 @@ async function main() {
             node.path === prefix || node.path.startsWith(`${prefix}/`),
         ),
       )
-      .map(({ id, path, remoteId, fileType }) => ({
+      .map(({ id, path, remoteId, docType }) => ({
         nodeId: id,
         path,
         remoteId,
-        fileType,
+        docType,
       })),
     modules: context.modules
       .filter((row) =>

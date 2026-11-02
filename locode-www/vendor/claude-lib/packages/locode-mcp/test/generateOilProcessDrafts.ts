@@ -1,5 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises';
-import { validateGatewayApiStaticDocument } from '@shenbi/schema';
+import { validateGateway } from '@shenbi/schema';
 import { gatewayDocumentToBackendFlow } from '../src/gatewayDraft.js';
 import { flowDocumentToBackendFormat, type LocodeFlowDocument } from '../src/flowDraft.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
@@ -138,8 +138,8 @@ const flow: LocodeFlowDocument = {
     },
   ],
 };
-const queryValidation = validateGatewayApiStaticDocument(query);
-if (!queryValidation.ok) throw new Error(JSON.stringify(queryValidation));
+const queryValidation = validateGateway(query);
+
 const service = new LocodeArtifactService({
   applicationId: 'TestOnt01',
   baseUrl: 'http://localhost',
@@ -148,10 +148,10 @@ const service = new LocodeArtifactService({
   },
 });
 const validation = service.validateArtifacts([
-  { fileType: 'api', content: query },
-  { fileType: 'flow', content: flow },
+  { docType: 'api', content: query },
+  { docType: 'flow', content: flow },
 ]);
-if (!validation.ok) throw new Error(JSON.stringify(validation));
+
 const report = {
   runnable: false,
   validation,

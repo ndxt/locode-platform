@@ -26,6 +26,9 @@ assert(coreExports.includes('projectResourceMessages'));
 assert(coreExports.includes('measureModelContext'));
 assert(coreExports.includes('formatToolInputValidationIssue'));
 assert(coreExports.includes('isSkillReferenceUri'));
+assert(coreExports.includes('isInternalRecoveryPrompt'));
+for (const name of ['resolveSubagentBudget', 'projectAgentDefinitions', 'formatAgentDefinitions'])
+  assert(coreExports.includes(name));
 assert(coreExports.includes('ToolLoopGuard'));
 assert(!coreExports.includes('ToolFailureGuard'));
 assert(coreExports.includes('createToolSearchTool'));
@@ -73,6 +76,9 @@ assert(browserExports.includes('projectResourceMessages'));
 assert(browserExports.includes('measureModelContext'));
 assert(browserExports.includes('formatToolInputValidationIssue'));
 assert(browserExports.includes('isSkillReferenceUri'));
+assert(browserExports.includes('isInternalRecoveryPrompt'));
+for (const name of ['resolveSubagentBudget', 'projectAgentDefinitions', 'formatAgentDefinitions'])
+  assert(browserExports.includes(name));
 assert(browserExports.includes('ToolLoopGuard'));
 assert(!browserExports.includes('ToolFailureGuard'));
 assert(browserExports.includes('createToolSearchTool'));
@@ -116,10 +122,14 @@ assert(webUiExports.includes('SkillSidebar'));
 assert(webUiExports.includes('InstructionsSidebar'));
 assert(webUiExports.includes('createWebUiEventBus'));
 assert(webUiExports.includes('reduceTimelineEvent'));
+assert(webUiExports.includes('appendRuntimeEvents'));
 
 const locodePackageName = '@local/claude-code-agent-locode-mcp';
 const locodePackageDir = path.resolve(rootDir, 'packages/locode-mcp');
 const locodeNodeExports = importExportKeys(locodePackageName, [], locodePackageDir);
+const schemaExports = createRequire(path.join(locodePackageDir, 'package.json'))('@shenbi/schema');
+assert.equal(typeof schemaExports.buildWorkflowApprovalFragment, 'function');
+assert.deepEqual(schemaExports.WORKFLOW_APPROVAL_MODES, ['S', 'O', 'W', 'L', 'F']);
 // Match the editor host's existing Skill manifest adapter; all remaining imports stay bundled.
 const skillsPackageDir = path.resolve(rootDir, '../../packages/locode-skills');
 const locodeBrowserExports = await bundleBrowserExportKeys(
@@ -147,6 +157,7 @@ const locodeBrowserExports = await bundleBrowserExportKeys(
 for (const name of [
   'LocodePermissionService',
   'LOCODE_CAPABILITY_METADATA',
+  'LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME',
   'getLocodeCapabilityMetadata',
   'locodeToolEffects',
   'LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME',

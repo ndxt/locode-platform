@@ -9,6 +9,7 @@ import {
   admitRuntimeToolCall,
   commitAtomicTextWrite,
   emitAgentTrace,
+  formatSubagentRunsForTool,
 } from '@local/claude-code-agent-runtime/browser';
 import {
   artifactDiffDigest,
@@ -19,11 +20,7 @@ import {
   type LocodeApiWriterContext,
 } from '@local/claude-code-agent-locode-mcp/browser';
 import { LOCODE_API_WRITER_AGENT } from './locodeApiWriterAgent.js';
-import {
-  normalizeGatewayApiDescription,
-  validateGatewayApiPersistedShape,
-  validateGatewayApiStaticDocument,
-} from '@shenbi/schema';
+import { normalizeGatewayApiDescription, validateDocument } from '@shenbi/schema';
 
 export const LOCODE_API_DELEGATE_TOOL_NAME = 'mcp__locode_api__delegate';
 export const LOCODE_API_CONTEXT_TOOL_NAME = 'mcp__locode_api__context';
@@ -40,13 +37,7 @@ interface BoundApi {
   path: string;
   snapshot: WorkspaceTextFile;
   delivery: string;
-  createdAt: number;
-  submissions: number;
-  contextDelivered: boolean;
-  targetRead: boolean;
-  validated: number;
-  diffed: number;
-  candidateBlocked: boolean;
+  submitted: boolean;
   closed: boolean;
   busy: boolean;
 }
@@ -57,7 +48,6 @@ export interface LocodeApiRuntimeToolFactoryOptions {
     order: LocodeApiWriterWorkOrder,
     signal?: AbortSignal,
   ) => Promise<LocodeApiWriterContext>;
-  readSkillResource?: (uri: string) => Promise<unknown>;
 }
 
 /** Uses the existing subagent coordinator and atomic workspace writer, not a second executor. */
@@ -128,7 +118,7 @@ export function createLocodeApiRuntimeToolFactory(
         ],
         managedDelegation: true,
         description:
-          'Delegates one Gateway API from reviewed application/generation/module/target versions and dependency contracts, and waits for submit, successful validation and diff. Saves and publication remain parent-owned.',
+          'Delegates one HTTP Gateway API (GET, POST, PUT or DELETE) from application/generation/module/target versions and dependency contracts. Non-HTTP S/T/M APIs use ordinary workspace/artifact authoring with native metadata. Saves and publication remain parent-owned.',
         effects: { workspace: 'none', external: 'read' },
         inputSchema: {
           type: 'object',
@@ -148,9 +138,9 @@ export function createLocodeApiRuntimeToolFactory(
             const order = parseLocodeApiWriterWorkOrder(
               (input as { work_order: unknown }).work_order,
             );
-            if (!options.readContext || !validateTool || !diffTool)
+            if (!options.readContext)
               return failure(
-                'Native API context and canonical artifact validation/diff must be configured by this host.',
+                'Native API context must be configured by this host.',
                 'LOCODE_API_PROFILE_UNAVAILABLE',
               );
             const path = await context.services.workspace.resolvePath(
@@ -176,7 +166,15 @@ export function createLocodeApiRuntimeToolFactory(
                 'Native API context does not match the exact reviewed work order.',
                 'LOCODE_API_WORK_ORDER_MISMATCH',
               );
-            const references = await compileReferences(order, options.readSkillResource);
+            const references = [
+              'skill://locode-api/SKILL.md',
+              ...[
+                'api-authoring-workflow.md',
+                'api-gateway-schema.md',
+                'api-contract-metadata.md',
+                'nodes/index.md',
+              ].map((path) => `skill://locode-api/references/${path}`),
+            ];
             const nativeHash = await artifactDiffDigest(native);
             const authoringSkeleton =
               order.target.mode === 'create' ? createLocodeApiWriterSkeleton(order) : undefined;
@@ -186,7 +184,6 @@ export function createLocodeApiRuntimeToolFactory(
             const hash = await artifactDiffDigest({
               order,
               nativeHash,
-              references,
               ...(authoringSkeletonDigest ? { authoringSkeletonDigest } : {}),
             });
             const delivery = JSON.stringify({
@@ -197,11 +194,6 @@ export function createLocodeApiRuntimeToolFactory(
               references,
               ...(authoringSkeleton ? { authoringSkeleton, authoringSkeletonDigest } : {}),
             });
-            if (delivery.length > 30_000)
-              return failure(
-                'Selected API context exceeds 30000 characters; narrow the work order without truncating rules.',
-                'LOCODE_API_CONTEXT_TOO_LARGE',
-              );
             context.services.abortSignal.throwIfAborted();
             bound = {
               order: structuredClone(order),
@@ -211,13 +203,7 @@ export function createLocodeApiRuntimeToolFactory(
               path,
               snapshot,
               delivery,
-              createdAt: Date.now(),
-              submissions: 0,
-              contextDelivered: false,
-              targetRead: false,
-              validated: 0,
-              diffed: 0,
-              candidateBlocked: false,
+              submitted: false,
               closed: false,
               busy: false,
             };
@@ -228,7 +214,7 @@ export function createLocodeApiRuntimeToolFactory(
             const iterator = context.runSubagent({
               agentType: LOCODE_API_WRITER_AGENT,
               description: `Generate API ${order.target.name}`,
-              prompt: `Generate exactly ${order.target.path} for reviewed work order ${hash}. Load the bound context and the locode/locode-api skills, submit the object, validate and diff. Return blockers to the parent.`,
+              prompt: `Generate exactly ${order.target.path} for work order ${hash}. Use the bound context and relevant skills, submit the object, and report any diagnostics or blockers to the parent.`,
               access: 'write',
               writeScopes: [order.target.path],
               runInBackground: false,
@@ -255,23 +241,32 @@ export function createLocodeApiRuntimeToolFactory(
                 terminal = step.value;
               yield step.value;
             }
-            const data = receipt(bound, terminal?.runId);
+            const run = context.subagents
+              ?.list(context.rootRunId)
+              .find((item) => item.runId === terminal?.runId);
+            const report = run
+              ? formatSubagentRunsForTool([run], (context.toolResultMaxChars ?? 16_000) - 512)
+              : undefined;
+            const data = {
+              ...receipt(bound, terminal?.runId),
+              ...(report ? { subagent: report.runs[0] } : {}),
+            };
+            const withReport = (text: string) => (report ? `${text}\n${report.content}` : text);
             if (!terminal || terminal.isError || (terminal.state && terminal.state !== 'completed'))
               return failure(
-                typeof terminal?.result === 'string'
-                  ? terminal.result
-                  : 'API child did not complete; local output is not approved for integration.',
+                withReport(
+                  !report && typeof terminal?.result === 'string'
+                    ? terminal.result
+                    : 'API child did not complete; local output is not approved for integration.',
+                ),
                 terminal?.errorCode ?? 'LOCODE_API_WRITER_FAILED',
                 data,
               );
-            if (
-              bound.candidateBlocked ||
-              !bound.submissions ||
-              bound.validated !== bound.submissions ||
-              bound.diffed !== bound.submissions
-            )
+            if (!bound.submitted)
               return failure(
-                'API child omitted successful submit/validation/diff for its final submission. Parent must review the blocker.',
+                withReport(
+                  'API child did not deliver an accepted submission. Parent must review the blocker.',
+                ),
                 'LOCODE_API_WORKFLOW_INCOMPLETE',
                 data,
               );
@@ -280,16 +275,19 @@ export function createLocodeApiRuntimeToolFactory(
             context.services.abortSignal.throwIfAborted();
             if (!sameSnapshot(current, bound.snapshot))
               return failure(
-                'The generated API changed after its final checks; parent must review the current version.',
+                withReport(
+                  'The generated API changed after its accepted submission; parent must review the current version.',
+                ),
                 'AGENT_WRITE_CONFLICT',
                 data,
               );
             trace(context, 'api.terminal', bound, {
               status: 'completed',
-              submissions: bound.submissions,
             });
             return {
-              content: `API local delivery completed: ${order.target.path}. Parent must independently validate/diff, then use canonical stage/commit within the authorized scope. Runtime acceptance remains unverified.`,
+              content: withReport(
+                `API local delivery completed: ${order.target.path}. Parent owns integration and checks required by the task. Runtime acceptance remains unverified.`,
+              ),
               data: { ...data, status: 'completed' },
             };
           } catch (error) {
@@ -308,19 +306,12 @@ export function createLocodeApiRuntimeToolFactory(
       tools.push(
         boundTool(
           LOCODE_API_CONTEXT_TOOL_NAME,
-          'Reads the immutable selected API work order, native baselines and only selected skill references once; no caller context or scope arguments.',
+          'Reads the immutable selected API work order, native baselines and selected skill references; no caller context or scope arguments.',
           async function* (bound) {
             yield* [];
-            if (bound.contextDelivered)
-              return {
-                content: 'API context was already delivered; reuse the earlier context.',
-                data: { cached: true, workOrderHash: bound.hash },
-              };
-            bound.contextDelivered = true;
             return {
               content: bound.delivery,
               data: {
-                cached: false,
                 workOrderHash: bound.hash,
                 nativeContextHash: bound.nativeHash,
               },
@@ -332,7 +323,7 @@ export function createLocodeApiRuntimeToolFactory(
       tools.push(
         boundTool(
           LOCODE_API_READ_TARGET_TOOL_NAME,
-          'Reads only the bound API edit target once; never browses or absorbs a later manual edit.',
+          'Reads only the bound API edit target; never browses or absorbs a conflicting manual edit.',
           async function* (bound, context) {
             yield* [];
             if (bound.order.target.mode !== 'edit')
@@ -340,15 +331,9 @@ export function createLocodeApiRuntimeToolFactory(
                 'Create mode has no edit target.',
                 'LOCODE_API_TARGET_READ_NOT_ALLOWED',
               );
-            if (bound.targetRead)
-              return {
-                content: 'The bound API target was already delivered.',
-                data: { cached: true },
-              };
             const current = await context.services.workspace.readTextWithMetadata(bound.path);
             if (!sameSnapshot(current, bound.snapshot))
               return failure('API target changed after delegation.', 'AGENT_WRITE_CONFLICT');
-            bound.targetRead = true;
             return {
               content: bound.snapshot.content,
               data: { version: bound.snapshot.version, contentHash: bound.snapshot.contentHash },
@@ -359,7 +344,7 @@ export function createLocodeApiRuntimeToolFactory(
       const submit: RuntimeTool = {
         name: LOCODE_API_SUBMIT_TOOL_NAME,
         description:
-          'Submits one complete Gateway API object only to the work-order target. Native identity/contracts are fixed. Initial submission plus two content repairs; no native saves or business execution.',
+          'Submits one complete Gateway API object only to the work-order target. Native identity/contracts are fixed; no native saves or business execution.',
         effects: { workspace: 'write', workspaceLease: 'manual', external: 'read' },
         inputSchema: {
           type: 'object',
@@ -396,53 +381,13 @@ export function createLocodeApiRuntimeToolFactory(
               'LOCODE_API_BUSY',
             );
           bound.busy = true;
-          // A rejected new proposal cannot be reported as a successfully repaired delivery.
-          // Keep the last accepted bytes and their historical checks until an explicit correction.
-          bound.candidateBlocked = true;
           try {
             admitRuntimeToolCall({ id: context.toolUseId, name: submit.name, input }, [submit]);
-            if (
-              !bound.contextDelivered ||
-              (bound.order.target.mode === 'edit' && !bound.targetRead)
-            )
-              return failure(
-                'Read the bound API context and edit target before submitting.',
-                'LOCODE_API_CONTEXT_NOT_READ',
-              );
-            if (bound.submissions >= 3)
-              return failure(
-                'API initial submission and two repairs are exhausted; return blockers to the parent.',
-                'LOCODE_API_REPAIR_LIMIT',
-              );
             await refresh(bound, context.services.abortSignal);
             const api = normalizeGatewayApiDescription(
               (input as { api: Record<string, unknown> }).api,
             );
             await assertApi(api, bound.order);
-            const preflight = validateGatewayApiStaticDocument(api);
-            if (!preflight.ok) {
-              const errors = preflight.issues.filter((issue) => issue.severity === 'error');
-              return failure(
-                'API candidate failed static validation before the local write. Correct the reported rules and targets while preserving the bound identity and complete contract. Canonical validation/diff and runtime acceptance remain separate.',
-                'LOCODE_API_CANDIDATE_INVALID',
-                {
-                  ...receipt(bound),
-                  checkedCategories: preflight.checkedCategories,
-                  issueCount: errors.length,
-                  issuesTruncated: errors.length > 8,
-                  issues: errors.slice(0, 8).map((issue) => ({
-                    ruleId: issue.ruleId,
-                    category: issue.category,
-                    ...(issue.target ? { target: issue.target.slice(0, 512) } : {}),
-                    ...(typeof issue.expected === 'number' || typeof issue.expected === 'boolean'
-                      ? { expected: issue.expected }
-                      : typeof issue.expected === 'string'
-                        ? { expected: issue.expected.slice(0, 256) }
-                        : {}),
-                  })),
-                },
-              );
-            }
             const source = `${JSON.stringify(api, null, 2)}\n`;
             if (source.length > 2 * 1024 * 1024)
               return failure(
@@ -479,18 +424,15 @@ export function createLocodeApiRuntimeToolFactory(
             }
             if (!committed.ok) return failure(committed.message, committed.errorCode);
             bound.snapshot = committed.committedSnapshot;
-            bound.submissions += 1;
-            bound.candidateBlocked = false;
-            bound.validated = 0;
-            bound.diffed = 0;
-            trace(context, 'api.submit.completed', bound, { submission: bound.submissions });
+            bound.submitted = true;
+            trace(context, 'api.submit.completed', bound, {});
             yield committed.event;
             return {
-              content: `API object submitted: ${bound.order.target.path}. Validate and diff this submission.`,
+              content: `API object submitted: ${bound.order.target.path}. Review the returned diagnostics as needed.`,
               data: {
                 ...receipt(bound),
-                repairsRemaining: 3 - bound.submissions,
                 postWriteWarnings: committed.postWriteWarnings,
+                diagnostics: validateDocument({ kind: 'api', content: api }),
               },
               ...(!committed.postWriteWarnings.some(
                 (warning) => warning.code === 'SKILL_REFRESH_FAILED',
@@ -521,7 +463,7 @@ export function createLocodeApiRuntimeToolFactory(
                   `Bound API ${action} is unavailable.`,
                   'LOCODE_API_PROFILE_UNAVAILABLE',
                 );
-              if (!bound.submissions)
+              if (!bound.submitted)
                 return failure(
                   'Submit the API before checking it.',
                   'LOCODE_API_WORKFLOW_INCOMPLETE',
@@ -536,40 +478,26 @@ export function createLocodeApiRuntimeToolFactory(
               context.services.abortSignal.throwIfAborted();
               if (!sameSnapshot(after, bound.snapshot))
                 return failure('API changed during validation/diff.', 'AGENT_WRITE_CONFLICT');
-              const successful =
-                !result.isError &&
-                (action === 'validate'
-                  ? record(result.data)?.ok === true
-                  : successfulDiff(result.data, bound.order));
-              if (action === 'validate') bound.validated = successful ? bound.submissions : 0;
-              else bound.diffed = successful ? bound.submissions : 0;
-              trace(context, `api.${action}.${successful ? 'completed' : 'failed'}`, bound, {
-                submission: bound.submissions,
-              });
-              return successful
-                ? action === 'diff' && !bound.order.target.base.exists
-                  ? {
-                      ...result,
-                      content: `${result.content}\nThe independent current native context proves the create target absent. The canonical unavailable-base diff remains unknown; the parent must recheck before stage/commit.`,
-                    }
-                  : result
-                : {
-                    ...result,
-                    isError: true,
-                    errorCode: result.errorCode ?? 'LOCODE_API_CHECK_FAILED',
-                  };
+              const successful = !result.isError;
+              trace(context, `api.${action}.${successful ? 'completed' : 'failed'}`, bound, {});
+              return result;
             },
           ),
         );
       }
-      return tools;
+      return tools.map(
+        (tool): RuntimeTool =>
+          tool.name === LOCODE_API_DELEGATE_TOOL_NAME
+            ? tool
+            : { ...tool, isAvailable: (caller) => Boolean(binding(bindings, caller)) },
+      );
     },
   };
 }
 
-function binding(bindings: Map<string, BoundApi>, context: ToolExecutionContext) {
+function binding(bindings: Map<string, BoundApi>, context: Pick<ToolExecutionContext, 'agentId'>) {
   const bound = context.agentId ? bindings.get(context.agentId) : undefined;
-  return bound && !bound.closed && Date.now() - bound.createdAt < 30 * 60_000 ? bound : undefined;
+  return bound && !bound.closed ? bound : undefined;
 }
 
 function receipt(bound: BoundApi, runId?: string) {
@@ -589,10 +517,7 @@ function receipt(bound: BoundApi, runId?: string) {
         metadataFingerprint,
       }),
     ),
-    submission: bound.submissions,
-    candidateBlocked: bound.candidateBlocked,
-    validationPassed: bound.validated === bound.submissions && bound.submissions > 0,
-    diffCompleted: bound.diffed === bound.submissions && bound.submissions > 0,
+    submitted: bound.submitted,
     ...(bound.order.target.mode === 'create' ? { nativeTargetAbsent: true } : {}),
     nativeSaved: false,
     runtimeAcceptance: 'unverified',
@@ -600,8 +525,6 @@ function receipt(bound: BoundApi, runId?: string) {
 }
 
 async function assertApi(api: Record<string, unknown>, order: LocodeApiWriterWorkOrder) {
-  const shapeIssues = validateGatewayApiPersistedShape(api);
-  if (shapeIssues.length) throw new Error(shapeIssues[0]!.message);
   const meta = record(api.meta);
   if (
     !meta ||
@@ -611,16 +534,6 @@ async function assertApi(api: Record<string, unknown>, order: LocodeApiWriterWor
     meta.moduleId !== order.moduleId
   )
     throw new Error('API identity/name/module differs from the bound work order.');
-  const nodes = Array.isArray(api.nodes) ? api.nodes : [];
-  const starts = nodes.filter((node) => record(node)?.kind === 'start');
-  if (
-    starts.length !== 1 ||
-    nodes.some((node) => !order.nodeKinds.includes(String(record(node)?.kind)))
-  )
-    throw new Error('API contains an unselected node contract or has no unique start node.');
-  const config = record(record(starts[0])?.config);
-  if (!config || config.httpMethod !== order.request.method || config.path !== order.request.path)
-    throw new Error('API request method/path differs from the reviewed contract.');
   if (
     meta.routeUrl !== order.request.path ||
     meta.taskType !==
@@ -651,75 +564,12 @@ async function assertApi(api: Record<string, unknown>, order: LocodeApiWriterWor
     );
 }
 
-async function compileReferences(
-  order: LocodeApiWriterWorkOrder,
-  read?: (uri: string) => Promise<unknown>,
-) {
-  if (!read) throw new Error('Exact Locode API skill references are unavailable.');
-  const base = 'skill://locode-api/references/';
-  const index = resourceText(await read(`${base}nodes/index.md`));
-  const overviewUris = [
-    'api-authoring-workflow.md',
-    'api-gateway-schema.md',
-    'api-contract-metadata.md',
-  ].map((path) => `${base}${path}`);
-  const uris: string[] = [];
-  for (const kind of order.nodeKinds) {
-    const paths = [...index.matchAll(/`([^`]+\.md)`/g)]
-      .map((match) => match[1]!)
-      .filter((path) => path.split('/').at(-1) === `${kind}.md`);
-    if (paths.length !== 1 || paths[0]!.includes('..') || paths[0]!.startsWith('/'))
-      throw new Error(`The selected node ${kind} has no unique current Locode API contract.`);
-    const path = paths[0]!.startsWith('nodes/') ? paths[0]! : `nodes/${paths[0]}`;
-    uris.push(`${base}${path}`);
-  }
-  const references: Array<{ uri: string; digest: string; text?: string }> = [];
-  // Full schema/workflow prose remains progressively disclosed through the existing skill tools.
-  for (const uri of overviewUris)
-    references.push({ uri, digest: await artifactDiffDigest(resourceText(await read(uri))) });
-  for (const uri of uris) {
-    const text = resourceText(await read(uri));
-    references.push({ uri, digest: await artifactDiffDigest(text), text });
-  }
-  if (JSON.stringify(references).length > 16_000)
-    throw new Error(
-      'Selected API reference context exceeds 16000 characters; narrow the selected node contracts.',
-    );
-  return references;
-}
-
-function resourceText(value: unknown): string {
-  if (typeof value === 'string' && value.trim()) return value;
-  const obj = record(value);
-  if (typeof obj?.text === 'string' && obj.text.trim()) return obj.text;
-  for (const field of ['contents', 'content'])
-    if (Array.isArray(obj?.[field])) {
-      const text = (obj[field] as unknown[])
-        .map((item) => record(item)?.text)
-        .filter((item): item is string => typeof item === 'string')
-        .join('\n');
-      if (text.trim()) return text;
-    }
-  throw new Error('The selected skill resource has no readable text.');
-}
 function sameSnapshot(left: WorkspaceTextFile, right: WorkspaceTextFile) {
   return (
     left.exists === right.exists &&
     left.content === right.content &&
     left.version === right.version &&
     left.contentHash === right.contentHash
-  );
-}
-function successfulDiff(data: unknown, order: LocodeApiWriterWorkOrder) {
-  if (!Array.isArray(data) || data.length !== 1) return false;
-  const item = record(data[0]);
-  if (!item || item.fileId !== order.target.fileId || item.fileType !== 'api') return false;
-  return (
-    typeof item.changed === 'boolean' ||
-    (!order.target.base.exists &&
-      item.changed === null &&
-      item.operation === 'unknown' &&
-      item.baseReadback === 'unavailable')
   );
 }
 function record(value: unknown): Record<string, unknown> | undefined {

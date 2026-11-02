@@ -5,6 +5,34 @@ import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
 import { JsonDocumentEditor, useJsonDocumentSession } from './JsonDocumentEditor';
 afterEach(cleanup);
 
+it('flushes JSON without clearing dirty before persistence succeeds', async () => {
+  let save!: () => void | Promise<void>;
+  const context = {
+    replaceDocument: vi.fn(),
+    markDirty: vi.fn(),
+    markClean: vi.fn(),
+    onSaveRequest: (callback: typeof save) => {
+      save = callback;
+      return () => {};
+    },
+  } as unknown as CanvasRendererDocumentContext;
+  render(<JsonDocumentEditor content={{ name: 'saved' }} document={context} />);
+  fireEvent.change(screen.getByRole('textbox'), {
+    target: { value: '{"name":"unsaved"}' },
+  });
+  await act(async () => {
+    const persist = async () => {
+      await save();
+      throw new Error('write failed');
+    };
+    await expect(persist()).rejects.toThrow('write failed');
+  });
+  expect(context.replaceDocument).toHaveBeenLastCalledWith({ name: 'unsaved' });
+  expect(context.markDirty).toHaveBeenLastCalledWith(true);
+  expect(context.markClean).not.toHaveBeenCalled();
+  expect(screen.getByRole('textbox')).toHaveValue('{"name":"unsaved"}');
+});
+
 it('preserves unknown JSON fields and prevents saving invalid JSON', () => {
   let save!: () => void | Promise<void>;
   const replaceDocument = vi.fn();

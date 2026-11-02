@@ -330,7 +330,7 @@ describe('gateway contracts align with backend templates', () => {
     expect(httpProps.file?.setter).toEqual(
       expect.objectContaining({
         type: 'file',
-        valueKinds: ['fileId', 'filePath', 'variable'],
+        valueKinds: ['filePath', 'fileId', 'variable'],
       }),
     );
     expect(httpProps.fileFieldName?.dependsOn).toEqual({
@@ -496,6 +496,15 @@ describe('gateway contracts align with backend templates', () => {
           continue;
         }
         expect(setter.type, `${contract.nodeType}.${propKey}`).toBe('file');
+        expect(setter.valueKinds, `${contract.nodeType}.${propKey}`).toEqual([
+          'filePath',
+          'fileId',
+          'variable',
+        ]);
+        expect(prop.default, `${contract.nodeType}.${propKey}`).toEqual({
+          __type__: 'filePath',
+          value: '',
+        });
       }
     }
   });

@@ -1,4 +1,4 @@
-import { IndexedDBFileSystemAdapter } from '@shenbi/editor-core';
+import { createEditor, IndexedDBFileSystemAdapter } from '@shenbi/editor-core';
 import {
   flowDocumentToBackendFormat,
   type FlowDocumentSchema,
@@ -21,6 +21,110 @@ beforeEach(() => {
 afterEach(() => {
   disposeLocodeDraftLinkStore();
   vi.unstubAllGlobals();
+});
+
+it('creates the default flow with one native identity and the observed module, retaining existing owner checks', async () => {
+  const projectId = 'flow-create-project';
+  const nodes: WorkspaceSyncManifestNode[] = [];
+  const commits: WorkspaceSyncCommitCommand[] = [];
+  let revision = 1;
+  const request = vi.fn(async (path: string, options?: LocodeRequestOptions) => {
+    if (path === `/app/module/list/${projectId}`)
+      return [
+        { applicationId: 'other', moduleId: 'foreign', moduleType: 'C' },
+        { applicationId: projectId, moduleId: 'observed-business-owner', moduleType: 'C' },
+      ];
+    if (path.endsWith('/snapshot'))
+      return {
+        generation: '0',
+        projectRevision: '0',
+        mode: 'v2',
+        revision: String(revision),
+        minRetainedRevision: '1',
+        fileTree: { version: 1, applicationId: projectId, updatedAt: '', nodes, tombstones: [] },
+        workspaceSync: {
+          protocolVersion: 2,
+          mode: 'v2',
+          revision: String(revision),
+          minRetainedRevision: '1',
+        },
+      };
+    if (path.endsWith('/changes'))
+      return {
+        generation: '0',
+        projectRevision: '0',
+        mode: 'v2',
+        revision: String(revision),
+        changes: [],
+        resetRequired: false,
+      };
+    if (path.endsWith('/commit')) {
+      const command = structuredClone(options?.body) as WorkspaceSyncCommitCommand;
+      commits.push(command);
+      revision++;
+      for (const operation of command.operations) {
+        if (operation.node)
+          nodes.push({
+            ...(operation.node as WorkspaceSyncManifestNode),
+            nodeRevision: String(revision),
+            contentRevision: String(revision),
+          });
+      }
+      return {
+        generation: '0',
+        projectRevision: '0',
+        applicationId: projectId,
+        status: 'committed',
+        operationId: command.operationId,
+        transactionId: command.transactionId,
+        revision: String(revision),
+        nodes,
+        deletedNodeIds: [],
+      };
+    }
+    throw new Error('Unexpected mocked request: ' + path);
+  });
+  const adapter = new LocodeSyncedVfsAdapter({
+    applicationId: projectId,
+    baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: projectId }),
+    client: { request } as unknown as LocodeApiClient,
+    scopeKey: projectId,
+  });
+  const editor = createEditor({ vfs: adapter, projectId });
+  try {
+    await adapter.initialize(projectId);
+    const node = (await editor.commands.execute('fs.createFile', {
+      name: 'First flow',
+      docType: 'flow',
+      parentId: null,
+    })) as { id: string };
+    const created = (await adapter.readFile(projectId, node.id)) as unknown as FlowDocumentSchema;
+    expect(created.id).toBe(node.id);
+    expect(created.attrs).toMatchObject({
+      flowCode: node.id,
+      moduleId: 'observed-business-owner',
+    });
+    await adapter.flushPendingChanges(projectId);
+    const operation = commits
+      .flatMap((command) => command.operations)
+      .find((op) => op.nodeId === node.id)!;
+    expect(operation.remoteId).toBe(node.id);
+    expect(operation.draft).toMatchObject({
+      flowCode: node.id,
+      moduleId: 'observed-business-owner',
+    });
+    expect(operation.publish).toBe(false);
+    await expect(
+      adapter.writeFile(projectId, node.id, {
+        ...created,
+        id: 'another-resource',
+        attrs: { ...created.attrs, flowCode: 'another-resource' },
+      }),
+    ).rejects.toThrow(/FLOW_INTENT_CONFLICT \/id/);
+  } finally {
+    editor.destroy();
+    adapter.dispose();
+  }
 });
 
 it('flow autosave and explicit filename rename preserve the business title and same native ID', async () => {
@@ -51,7 +155,7 @@ it('flow autosave and explicit filename rename preserve the business title and s
     id,
     remoteId: id,
     type: 'file',
-    fileType: 'flow',
+    docType: 'flow',
     name: 'Stable filename',
     parentId: null,
     createdAt: 1,
@@ -98,7 +202,7 @@ it('flow autosave and explicit filename rename preserve the business title and s
         items: [
           {
             remoteId: id,
-            fileType: 'flow',
+            docType: 'flow',
             status: 'ok',
             nodeRevision: '1',
             contentRevision: '1',

@@ -1,3 +1,4 @@
+import type { AgentDefinition } from './agents.js';
 import type { AgentStreamEvent } from './events.js';
 
 export type SubagentAccess = 'read' | 'write';
@@ -17,6 +18,14 @@ export type SubagentRunState =
   | 'canceled'
   | 'interrupted';
 
+/** Effective execution settings, not a wall-clock promise or a new scheduling limit. */
+export interface SubagentBudget {
+  maxTurns: number;
+  maxRunMs: number;
+  defaults: { maxTurns: number; maxRunMs: number };
+  overridden: Array<'maxTurns' | 'maxRunMs'>;
+}
+
 export interface SubagentContextPack {
   task: string;
   acceptanceCriteria?: string[];
@@ -35,6 +44,7 @@ export interface SubagentContextPack {
 }
 
 export interface SubagentResult {
+  budget?: SubagentBudget | undefined;
   status: Extract<
     SubagentRunState,
     'completed' | 'incomplete' | 'failed' | 'conflicted' | 'canceled' | 'interrupted'
@@ -136,6 +146,7 @@ export function recordSubagentFileActivity(
 }
 
 export interface SubagentRun {
+  budget?: SubagentBudget | undefined;
   runId: string;
   rootRunId: string;
   parentRunId?: string;
@@ -169,7 +180,7 @@ export interface SubagentRun {
   result?: SubagentResult;
 }
 
-export interface SubagentRunSummary {
+export interface SubagentRunSummary extends Partial<SubagentResultPreview> {
   runId: string;
   rootRunId: string;
   agentId: string;
@@ -184,11 +195,10 @@ export interface SubagentRunSummary {
   schedulerRequestId?: string;
   limitingDimension?: string;
   attentionRequired?: SubagentAttentionRequired;
-  errorCode?: string;
-  summary?: string;
 }
 
 export interface SubagentTaskRequest {
+  agentBudget?: Pick<AgentDefinition, 'maxTurns' | 'maxRunMs'> | undefined;
   traceId: string;
   rootRunId: string;
   parentRunId?: string;
@@ -257,34 +267,113 @@ export interface SubagentStore {
   deleteSession(sessionId: string): Promise<void>;
 }
 
-export const SUBAGENT_CONTEXT_MAX_BYTES = 16 * 1024;
-export const SUBAGENT_RESULT_SUMMARY_MAX_BYTES = 4 * 1024;
-export const SUBAGENT_PARENT_RESULTS_MAX_BYTES = 12 * 1024;
+export const SUBAGENT_RESULT_DETAIL_FIELDS = [
+  'evidence',
+  'filesRead',
+  'filesChanged',
+  'tests',
+  'blockers',
+  'nextSteps',
+  'errors',
+] as const;
+export type SubagentResultField = 'summary' | (typeof SUBAGENT_RESULT_DETAIL_FIELDS)[number];
+export type SubagentResultPreview = Pick<
+  SubagentResult,
+  | 'runId'
+  | 'status'
+  | 'summary'
+  | 'budget'
+  | 'errorCode'
+  | 'stopReason'
+  | (typeof SUBAGENT_RESULT_DETAIL_FIELDS)[number]
+> & {
+  summaryTruncated: boolean;
+  summaryCodePoints: number;
+  detailsTruncated?: boolean;
+  omittedFields?: string[];
+  resultRead?: string;
+  detailsRead?: string;
+};
 
-const MAX_RECORDED_SUBAGENT_PATHS = 256;
+export const SUBAGENT_PARENT_RESULTS_MAX_BYTES = 12 * 1024;
+export const SUBAGENT_RESULT_PAGE_DEFAULT = 1024;
+
+export function subagentResultReadHint(
+  runId: string,
+  field: SubagentResultField = 'summary',
+): string {
+  return (
+    'AgentWait ' +
+    JSON.stringify({
+      run_ids: [runId],
+      result_offset: 0,
+      result_limit: SUBAGENT_RESULT_PAGE_DEFAULT,
+      ...(field !== 'summary' ? { result_field: field } : {}),
+    })
+  );
+}
+
+/** Shared mandatory facts; file activity never asserts native persistence or business acceptance. */
+export function subagentResultFacts(result: SubagentResult) {
+  return {
+    runId: result.runId,
+    status: result.status,
+    ...(result.budget ? { budget: result.budget } : {}),
+    ...(result.errorCode !== undefined ? { errorCode: result.errorCode } : {}),
+    ...(result.stopReason !== undefined ? { stopReason: result.stopReason } : {}),
+  };
+}
+
+export function projectSubagentResult(
+  result: SubagentResult,
+  summaryMaxBytes?: number,
+): SubagentResultPreview {
+  const summary =
+    summaryMaxBytes === undefined
+      ? result.summary
+      : truncateSubagentText(result.summary, summaryMaxBytes);
+  const summaryTruncated = summary !== result.summary;
+  return {
+    ...subagentResultFacts(result),
+    summary,
+    summaryTruncated,
+    summaryCodePoints: Array.from(result.summary).length,
+    ...Object.fromEntries(
+      SUBAGENT_RESULT_DETAIL_FIELDS.flatMap((field) =>
+        result[field] !== undefined ? [[field, result[field]]] : [],
+      ),
+    ),
+    ...(summaryTruncated ? { resultRead: subagentResultReadHint(result.runId) } : {}),
+  };
+}
+
+export function formatSubagentResultForTool(
+  result: SubagentResult,
+  maxBytes = SUBAGENT_PARENT_RESULTS_MAX_BYTES,
+) {
+  const fitted = fitSubagentJsonArray([projectSubagentResult(result)], maxBytes - 2);
+  const value = (JSON.parse(fitted.content) as SubagentResultPreview[])[0];
+  const preview = value ?? {
+    ...subagentResultFacts(result),
+    summaryTruncated: true,
+    resultRead: subagentResultReadHint(result.runId),
+  };
+  return { content: JSON.stringify(preview), ...preview };
+}
 
 function appendUniquePath(paths: string[], value: string): void {
-  if (!value || paths.length >= MAX_RECORDED_SUBAGENT_PATHS || paths.includes(value)) return;
+  if (!value || paths.includes(value)) return;
   paths.push(value);
 }
 
 export function formatSubagentResultsForParent(results: SubagentResult[]): string {
-  const prefix = 'Background sub-agents completed. Synthesize these bounded results:\n';
-  const snapshots = results.map((result) => ({
-    runId: truncateSubagentText(result.runId, 256),
-    status: result.status,
-    summary: result.summary,
-    evidence: result.evidence,
-    filesChanged: result.filesChanged,
-    tests: result.tests,
-    blockers: result.blockers,
-    errors: result.errors,
-    stopReason: result.stopReason,
-    errorCode: result.errorCode,
-  }));
-  return (
-    prefix + fitSubagentJsonArray(snapshots, SUBAGENT_PARENT_RESULTS_MAX_BYTES - utf8Bytes(prefix))
+  const prefix = `Background sub-agents completed (${results.length} total). Synthesize these bounded previews. Read the original report with AgentWait using its run_ids and result_offset (Unicode code points); do not start another agent to recover it.\n`;
+  const snapshots = results.map((result) => projectSubagentResult(result));
+  const fitted = fitSubagentJsonArray(
+    snapshots,
+    SUBAGENT_PARENT_RESULTS_MAX_BYTES - utf8Bytes(prefix) - 128,
   );
+  return `${prefix}${fitted.omittedCount ? `Omitted previews: ${fitted.omittedCount}; narrow AgentWait to known run_ids.\n` : ''}${fitted.content}`;
 }
 
 export function summarizeSubagentRuns(runs: SubagentRun[]): SubagentRunSummary[] {
@@ -320,39 +409,64 @@ export function summarizeSubagentRuns(runs: SubagentRun[]): SubagentRunSummary[]
           }
         : {}),
       ...(errorCode !== undefined ? { errorCode } : {}),
-      ...(run.result?.summary ? { summary: truncateSubagentText(run.result.summary, 512) } : {}),
+      ...(run.budget ? { budget: run.budget } : {}),
+      ...(run.result ? projectSubagentResult(run.result, 512) : {}),
     };
   });
 }
 
-export function formatSubagentRunsForTool(runs: SubagentRun[]): {
+export function formatSubagentRunsForTool(
+  runs: SubagentRun[],
+  maxBytes = SUBAGENT_PARENT_RESULTS_MAX_BYTES,
+): {
   content: string;
   runs: SubagentRunSummary[];
+  omittedCount: number;
+  total: number;
+  truncated: boolean;
 } {
-  let summaries = summarizeSubagentRuns(runs);
-  let content = fitSubagentJsonArray(summaries, SUBAGENT_PARENT_RESULTS_MAX_BYTES - 16);
+  const fitted = fitSubagentJsonArray(summarizeSubagentRuns(runs), maxBytes - 128);
   // Keep data and model-visible content identical; if an extreme identifier set
   // required dropping a tail item, derive data from the fitted JSON as well.
-  summaries = JSON.parse(content) as SubagentRunSummary[];
-  return { content, runs: summaries };
+  const summaries = JSON.parse(fitted.content) as SubagentRunSummary[];
+  const data = {
+    runs: summaries,
+    total: runs.length,
+    omittedCount: fitted.omittedCount,
+    truncated:
+      fitted.omittedCount > 0 ||
+      summaries.some((run) => run.summaryTruncated === true || run.detailsTruncated === true),
+  };
+  return { content: JSON.stringify(data), ...data };
 }
 
-function fitSubagentJsonArray<T extends { summary?: string; currentActivity?: string }>(
-  values: T[],
-  maxBytes: number,
-): string {
+function fitSubagentJsonArray<
+  T extends {
+    summary?: string;
+    currentActivity?: string;
+    summaryTruncated?: boolean;
+    detailsTruncated?: boolean;
+    resultRead?: string;
+    detailsRead?: string;
+    omittedFields?: string[];
+  },
+>(values: T[], maxBytes: number): { content: string; omittedCount: number } {
   let snapshots = values.map((value) => ({ ...value }));
   let serialized = JSON.stringify(snapshots);
-  if (utf8Bytes(serialized) <= maxBytes) return serialized;
+  if (utf8Bytes(serialized) <= maxBytes) return { content: serialized, omittedCount: 0 };
 
   // Optional evidence arrays are useful only while there is room. Strip those
   // before shortening the result summary itself.
   snapshots = snapshots.map((value) => {
     const compact = { ...value } as T & Record<string, unknown>;
-    delete compact.evidence;
-    delete compact.filesChanged;
-    delete compact.tests;
-    delete compact.blockers;
+    const omitted = SUBAGENT_RESULT_DETAIL_FIELDS.filter((key) => compact[key] !== undefined);
+    if (omitted.length) {
+      compact.detailsTruncated = true;
+      compact.omittedFields = omitted;
+      if (typeof compact.runId === 'string')
+        compact.detailsRead = subagentResultReadHint(compact.runId, omitted[0]);
+    }
+    for (const key of omitted) delete compact[key];
     return compact;
   });
   serialized = JSON.stringify(snapshots);
@@ -377,14 +491,19 @@ function fitSubagentJsonArray<T extends { summary?: string; currentActivity?: st
         String(selected[selectedField]),
         Math.max(0, selectedBytes - over - 32),
       );
+      if (selectedField === 'summary') {
+        selected.summaryTruncated = true;
+        if (typeof selected.runId === 'string')
+          selected.resultRead = subagentResultReadHint(selected.runId);
+      }
     } else if (snapshots.length > 0) {
       snapshots = snapshots.slice(0, -1);
     } else {
-      return '[]';
+      return { content: '[]', omittedCount: values.length };
     }
     serialized = JSON.stringify(snapshots);
   }
-  return serialized;
+  return { content: serialized, omittedCount: values.length - snapshots.length };
 }
 
 function truncateSubagentText(value: string, maxBytes: number): string {
@@ -396,6 +515,13 @@ function truncateSubagentText(value: string, maxBytes: number): string {
     if (utf8Bytes(value.slice(0, middle)) <= maxBytes) low = middle;
     else high = middle - 1;
   }
+  // A preview must not split an astral character into an unmatched surrogate.
+  if (
+    low > 0 &&
+    /[\uD800-\uDBFF]/.test(value[low - 1]!) &&
+    /[\uDC00-\uDFFF]/.test(value[low] ?? '')
+  )
+    low--;
   return value.slice(0, low);
 }
 

@@ -1,3 +1,4 @@
+import { isMarkdownDocType } from '@shenbi/schema';
 import type { RuntimeTool, ToolExecutionContext } from '@local/claude-code-agent-runtime/browser';
 import {
   artifactDiffDigest,
@@ -185,7 +186,7 @@ export function createLocodePlanCreationTools(options: {
             const record = await readPlanDocument(created.documentId);
             if (
               record.ref.fileId !== created.documentId ||
-              record.ref.fileType !== 'md' ||
+              !isMarkdownDocType(record.ref.docType) ||
               record.ref.raw.docType !== 'plan' ||
               record.source !== value.source
             )
@@ -206,13 +207,13 @@ export function createLocodePlanCreationTools(options: {
               content: JSON.stringify({
                 ...data,
                 saved: true,
-                identity: { fileId: record.ref.fileId, fileType: record.ref.fileType },
+                identity: { fileId: record.ref.fileId, docType: record.ref.docType },
                 digest,
               }),
               data: {
                 ...data,
                 saved: true,
-                identity: { fileId: record.ref.fileId, fileType: record.ref.fileType },
+                identity: { fileId: record.ref.fileId, docType: record.ref.docType },
                 digest,
               },
             };

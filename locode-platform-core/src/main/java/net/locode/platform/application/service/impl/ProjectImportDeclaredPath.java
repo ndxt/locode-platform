@@ -16,7 +16,7 @@ final class ProjectImportDeclaredPath {
     private ProjectImportDeclaredPath() { }
 
     static void replace(JSONObject body, String path, String original, String target) {
-        replaceValue(body, path, original, target, false);
+        replaceValue(body, path, original, target);
     }
 
     static Object value(JSONObject body, String path) {
@@ -28,13 +28,7 @@ final class ProjectImportDeclaredPath {
         return current;
     }
 
-    static void replaceVersion(JSONObject body, String path, String original, String target) {
-        Object current = value(body, path);
-        Object replacement = current instanceof Integer ? Integer.valueOf(target) : current instanceof Long ? Long.valueOf(target) : target;
-        replaceValue(body, path, original, replacement, true);
-    }
-
-    private static void replaceValue(JSONObject body, String path, String original, Object target, boolean numericVersion) {
+    private static void replaceValue(JSONObject body, String path, String original, String target) {
         List<Object> segments = parse(path);
         Object parent = body;
         List<JsonBoundary> boundaries = new ArrayList<>();
@@ -50,15 +44,11 @@ final class ProjectImportDeclaredPath {
         }
         Object leaf = segments.get(segments.size() - 1);
         Object current = get(parent, leaf);
-        if (matches(current, original, numericVersion)) put(parent, leaf, target);
+        if (original.equals(current)) put(parent, leaf, target);
         else throw new IllegalArgumentException("Reference value differs");
         for (int i = boundaries.size() - 1; i >= 0; i--) {
             JsonBoundary boundary = boundaries.get(i); put(boundary.parent(), boundary.field(), JSON.toJSONString(boundary.decoded(), JSONWriter.Feature.WriteMapNullValue));
         }
-    }
-
-    private static boolean matches(Object value, String original, boolean numericVersion) {
-        return original.equals(value) || numericVersion && (value instanceof Integer || value instanceof Long) && original.equals(value.toString());
     }
 
     private static List<Object> parse(String path) {

@@ -1,11 +1,7 @@
 import { useCurrentLocale } from '@shenbi/i18n';
 import { gatewayText } from '../i18n';
 import React from 'react';
-import {
-  ContextTypePicker,
-  getPresentedFileProjection,
-  useDiagnosticStore,
-} from '@shenbi/editor-ui';
+import { ContextTypePicker } from '@shenbi/editor-ui';
 import { ChevronDown, ChevronRight, Check, Plus, Trash2, X } from 'lucide-react';
 import {
   inferContextValueSchemaFromValue,
@@ -325,19 +321,15 @@ function GatewayParamsEditor() {
 
 function ContextGroupCard({
   group,
-  errorCount,
   defaultExpanded = false,
 }: {
   group: GatewayContextGroup;
-  errorCount: number;
   defaultExpanded?: boolean | undefined;
 }) {
   const [expanded, setExpanded] = React.useState(defaultExpanded);
 
   return (
-    <div
-      className={`gateway-context__group${errorCount > 0 ? ' gateway-context__group--error' : ''}`}
-    >
+    <div className="gateway-context__group">
       <button
         type="button"
         className="gateway-context__group-header"
@@ -352,7 +344,6 @@ function ContextGroupCard({
             <span className="gateway-context__group-subtitle">{group.subtitle}</span>
           ) : null}
         </span>
-        {errorCount > 0 ? <span className="gateway-context__badge">{errorCount}</span> : null}
       </button>
       {expanded ? (
         <div className="gateway-context__group-body">
@@ -373,10 +364,6 @@ export function GatewayContextPanel() {
   const documentParams = sidebarState.documentParams;
   const documentContextSchema = sidebarState.documentContextSchema;
   const nodeSchemas = sidebarState.nodeSchemas;
-  const diagnosticUpdatedAt = useDiagnosticStore((state) =>
-    fileId ? state.files[fileId]?.updatedAt : undefined,
-  );
-  void diagnosticUpdatedAt;
 
   if (!fileId || !nodes || !edges) {
     return <div className="gateway-sidebar__empty">{gatewayText('context.empty')}</div>;
@@ -406,12 +393,6 @@ export function GatewayContextPanel() {
   };
 
   const projection = buildGatewayContextProjection(document, { nodeSchemas });
-  const diagnosticProjection = getPresentedFileProjection(fileId, 'api');
-  const fileLevelErrorCount = Math.max(
-    0,
-    diagnosticProjection.fileErrorCount -
-      Object.values(diagnosticProjection.nodeErrorCount).reduce((sum, count) => sum + count, 0),
-  );
 
   return (
     <div className="gateway-sidebar">
@@ -420,12 +401,7 @@ export function GatewayContextPanel() {
         <div className="gateway-context">
           <GatewayParamsEditor />
           {projection.fixedGroups.map((group, index) => (
-            <ContextGroupCard
-              key={group.id}
-              group={group}
-              errorCount={index === 0 ? fileLevelErrorCount : 0}
-              defaultExpanded={index === 0}
-            />
+            <ContextGroupCard key={group.id} group={group} defaultExpanded={index === 0} />
           ))}
         </div>
       </div>
@@ -434,15 +410,7 @@ export function GatewayContextPanel() {
         <div className="gateway-sidebar__section-title">{gatewayText('context.connected')}</div>
         <div className="gateway-context">
           {projection.nodeGroups.length > 0 ? (
-            projection.nodeGroups.map((group) => (
-              <ContextGroupCard
-                key={group.id}
-                group={group}
-                errorCount={
-                  group.nodeId ? (diagnosticProjection.nodeErrorCount[group.nodeId] ?? 0) : 0
-                }
-              />
-            ))
+            projection.nodeGroups.map((group) => <ContextGroupCard key={group.id} group={group} />)
           ) : (
             <div className="gateway-sidebar__empty">{gatewayText('context.emptyConnected')}</div>
           )}
@@ -456,13 +424,7 @@ export function GatewayContextPanel() {
           </div>
           <div className="gateway-context">
             {projection.orphanGroups.map((group) => (
-              <ContextGroupCard
-                key={group.id}
-                group={group}
-                errorCount={
-                  group.nodeId ? (diagnosticProjection.nodeErrorCount[group.nodeId] ?? 0) : 0
-                }
-              />
+              <ContextGroupCard key={group.id} group={group} />
             ))}
           </div>
         </div>

@@ -20,8 +20,8 @@ initialization path: host params -> initialization action -> page state -> compo
 Keep the existing named Form/onFinish path. Do not add a second component-owned business store,
 direct DOM prefill or a watcher that overwrites user edits when params/options change.
 
-Use validate/diff/stage/commit and independent saved-document readback, then the existing
-publish/runtime workflow when authorized. Verify visible controls and normal request payloads
+Use the active workspace save or external stage/commit channel and relevant diagnostics. Obtain
+independent native readback when requested or needed; publish/run only within the task scope. Verify visible controls and normal request payloads
 with both parameterized and ordinary opening, rerenders and asynchronous dictionaries.
 Initialization never saves business data. Report fields that cannot be mapped from available
 evidence; declaring parameter metadata does not prove prefill.

@@ -10,6 +10,12 @@ import {
 import { serializeDesignDocument } from '../design-document-save';
 import type { DatabaseEditSessions } from '../edit-sessions';
 import {
+  buildDatabaseProblemsReport,
+  type DatabaseProblemLocateResult,
+  type DatabaseProblems,
+  type DatabaseTableProblems,
+} from '../database-problems';
+import {
   DatabaseDesignPortal,
   DATABASE_DESIGN_TAB_ID,
   type DatabaseDesignPanels,
@@ -18,7 +24,9 @@ import {
   assertWorkspaceWritable,
   EDITOR_UNSAVED_TAB_REASON,
   History,
+  isFileSaveConflict,
   registerWorkspaceProtection,
+  sameFileContent,
 } from '@shenbi/editor-core';
 import {
   TableBatchPatchPanel,
@@ -26,8 +34,17 @@ import {
   type TableBatchAction,
 } from './TableBatchPatchPanel';
 import { DesignResourcePicker } from './DesignResourcePicker';
+import { TableRemovalDialog, type TableRemovalCheck } from './TableRemovalDialog';
+import { removeTableFromDesign, requiresSharedTableDeletion } from '../table-removal';
 import { normalizeDatabaseIdentifier, tableIdentityKey } from '../table-identity';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { Dropdown, Modal } from 'antd';
 import {
   ReactFlow,
@@ -69,6 +86,7 @@ import {
   PlusSquare,
   RotateCcw,
   Search,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -82,6 +100,10 @@ import {
 } from '../compare';
 import { syncDocumentWithSchemaBundle } from '../adapters';
 import { canPublishTable as canPublishTableByKind, canSyncMetadata } from '../compare-kind';
+import {
+  getTableStructureStatusDescription,
+  getTableStructureStatusLabel,
+} from '../table-structure-status';
 import { RelationEdge } from '../edges/RelationEdge';
 import { RelationManager } from '../panels/RelationManager';
 import {
@@ -127,9 +149,10 @@ import type {
   DatabaseERDocument,
   DatabaseResourceDraftOpenResult,
   DatabaseResourceSummary,
-  DisplaySchemaStatus,
+  TableStructureStatus,
   DatabaseTableDataReadResult,
   DatabaseTableDdlReadResult,
+  DatabaseTableRemovalPreview,
   MetadataTableSnapshot,
   MetadataRelationSnapshot,
   TablePropertyValues,
@@ -165,12 +188,14 @@ import {
   shouldRefreshLocodeResourceFromExternalContent,
   waitForErCanvasPaint,
   type ErCanvasResourceLoadState,
+  describeIncompleteSchemaRead,
 } from './er-canvas-startup';
 import { ErCanvasLoadStatus } from './ErCanvasLoadStatus';
 import '../styles/er.css';
 
 export interface ERCanvasRendererProps {
   editSessions?: DatabaseEditSessions | undefined;
+  problems?: DatabaseProblems | undefined;
   designPanels: DatabaseDesignPanels;
   context: CanvasRendererRenderContext;
 }
@@ -184,6 +209,8 @@ const ER_EDGE_TYPES = {
 };
 
 const FIT_VIEW_MAX_ZOOM = 1;
+const subscribeToNoEdits = () => () => {};
+const noEditRevision = () => 0;
 
 function workingDesignContent(document: DatabaseERDocument): Record<string, unknown> {
   return document.docId || document.tableDesignSource
@@ -200,58 +227,29 @@ type ResourceHydrationOptions = {
   preserveDocument?: boolean;
 };
 type StatusLegendItem = {
-  status: DisplaySchemaStatus;
+  status: TableStructureStatus;
   label: string;
   description: string;
 };
 
-const STATUS_LEGEND_ITEMS: StatusLegendItem[] = [
-  {
-    status: 'synced',
-    get label() {
-      return erText('ui.aligned');
-    },
-    get description() {
-      return erText('ui.theDraftMetadataAndPhysicalDatabaseAreAligned');
-    },
+const STATUS_LEGEND_ITEMS: StatusLegendItem[] = (
+  [
+    'synced',
+    'draft_new',
+    'draft_changed',
+    'db_meta_different',
+    'db_missing',
+    'metadata_missing',
+  ] as const
+).map((status) => ({
+  status,
+  get label() {
+    return getTableStructureStatusLabel(status);
   },
-  {
-    status: 'local_only',
-    get label() {
-      return erText('ui.newDraft');
-    },
-    get description() {
-      return erText('ui.onlyTheDraftExistsPublishItToThePhysicalDatabase');
-    },
+  get description() {
+    return getTableStructureStatusDescription(status);
   },
-  {
-    status: 'different',
-    get label() {
-      return erText('ui.differences');
-    },
-    get description() {
-      return erText('ui.tableOrColumnStructuresDiffer');
-    },
-  },
-  {
-    status: 'out_of_sync',
-    get label() {
-      return erText('ui.notAligned');
-    },
-    get description() {
-      return erText('ui.onlyThePhysicalTableOrMetadataExistsSynchronizationIsNeeded');
-    },
-  },
-  {
-    status: 'deleted_intent',
-    get label() {
-      return erText('ui.deletedMissing');
-    },
-    get description() {
-      return erText('ui.markedForDeletionOrMissingFromThePhysicalDatabase');
-    },
-  },
-];
+}));
 
 const STATUS_LEGEND_PREVIEW_ITEMS = STATUS_LEGEND_ITEMS.slice(0, 3);
 
@@ -382,9 +380,29 @@ function isDatabaseAiContextContent(
 }
 
 function canSyncMetadataFromNode(node: DisplayTableNode | null | undefined) {
-  return Boolean(
-    node &&
-    canSyncMetadata(node.data.compareKind, node.data.physicalDriftStatus, node.data.publishStatus),
+  return Boolean(node && canSyncMetadata(node.data.physicalDriftStatus, node.data.publishStatus));
+}
+
+function buildFallbackComparison(
+  document: DatabaseERDocument,
+  cachedComparison: DatabaseCompareResult | undefined,
+) {
+  if (!isMockDatabaseDocument(document)) {
+    return compareDatabaseSchemas(document, {
+      id: document.id,
+      name: document.name,
+      tables: [],
+      readStatus: 'incomplete',
+    });
+  }
+  return compareDatabaseSchemas(
+    document,
+    cachedComparison?.metadataSnapshot ?? createMockRemoteSnapshot(document),
+    {
+      ...(cachedComparison?.draftSnapshot ? { draftSnapshot: cachedComparison.draftSnapshot } : {}),
+      ...(cachedComparison?.physicalDrift ? { physicalDrift: cachedComparison.physicalDrift } : {}),
+      ...(cachedComparison?.scannedAt ? { scannedAt: cachedComparison.scannedAt } : {}),
+    },
   );
 }
 
@@ -534,10 +552,22 @@ function validateNewDraftTableForm(
   return undefined;
 }
 
-export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanvasRendererProps) {
+export function ERCanvasRenderer({
+  context,
+  editSessions,
+  designPanels,
+  problems,
+}: ERCanvasRendererProps) {
   const locale = useErLocale();
   const fileId = context.file.id ?? '';
   const hasFileId = fileId.length > 0;
+  const activeProblemFileIdRef = useRef(fileId);
+  activeProblemFileIdRef.current = fileId;
+  const editRevision = useSyncExternalStore(
+    editSessions?.subscribe ?? subscribeToNoEdits,
+    editSessions?.getRevision ?? noEditRevision,
+    editSessions?.getRevision ?? noEditRevision,
+  );
   const fallbackName = context.file.name ?? '未命名数据库';
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const reactFlowInstance = useRef<ReactFlowInstance<
@@ -574,6 +604,13 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
   const tableFocusRequestIdRef = useRef(0);
   const rendererLifecycleRef = useRef(0);
   const resourceLoadTokenRef = useRef(0);
+  // Passive member refreshes must not replace an explicit Diff's result or retry scope.
+  // Retain ownership while its read is running or incomplete, until a successful Diff.
+  const resourceDiffRequestRef = useRef<{
+    fileId: string;
+    lifecycle: number;
+    pending: boolean;
+  } | null>(null);
   const contextFileIsDirty = context.file.isDirty === true;
   const previousFileDirtyPropRef = useRef(contextFileIsDirty);
   const latestFileDirtyRef = useRef(contextFileIsDirty);
@@ -827,6 +864,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
     return () => {
       tableFocusRequestIdRef.current += 1;
       rendererLifecycleRef.current += 1;
+      resourceDiffRequestRef.current = null;
       tableDesignPersistPromiseRef.current = null;
     };
   }, [fileId]);
@@ -876,18 +914,17 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
     const replacementToken = workingReplacementTokenRef.current;
     void waitForErCanvasPaint().then(() => {
       if (cancelled || workingReplacementTokenRef.current !== replacementToken) return;
+      // Compare the payload sent to the host before normalization changes source fields or key order.
+      const ownEcho = lastHostEchoRef.current;
+      if (ownEcho?.fileId === fileId && ownEcho.content === JSON.stringify(context.content)) {
+        reportWorkingHistory(getWorkingHistory(ownEcho.content));
+        return;
+      }
       const normalized = normalizeDatabaseDocument(context.content, fallbackName);
       const stored = useDatabaseErStore.getState().documentsByFileId[fileId];
       const content = JSON.stringify(workingDesignContent(normalized));
       const historyAlreadyLoaded = workingHistoryRef.current?.fileId === fileId;
       const history = getWorkingHistory(content);
-      if (
-        lastHostEchoRef.current?.fileId === fileId &&
-        lastHostEchoRef.current.content === content
-      ) {
-        reportWorkingHistory(history);
-        return;
-      }
       if (historyAlreadyLoaded && history.getCurrent() !== content) history.clear(content);
       reportWorkingHistory(history);
       setDocument(fileId, {
@@ -979,6 +1016,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
   const document =
     currentDocument ??
     (hasFileId ? emptyDocument : normalizeDatabaseDocument(context.content, fallbackName));
+  const isLocalMockDocument = isMockDatabaseDocument(document);
   useEffect(() => {
     if (hasFileId) editSessions?.trackDesign(fileId, document);
   }, [editSessions, fileId, document, hasFileId]);
@@ -996,6 +1034,47 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
   const isPreparingGraph =
     hasFileId && initializedGraphFileId !== fileId && !isMockDatabaseDocument(document);
   const deferDisplayNodes = shouldDeferDisplayCompare || isPreparingGraph;
+  const problemsReport = useMemo(() => {
+    if (!problems) return undefined;
+    const draftEdits = new Map<string, readonly unknown[]>(
+      [...(editSessions?.getDraftEdits(fileId) ?? [])].map(([key, rows]) => [
+        key,
+        rows.filter(
+          (row) =>
+            !row ||
+            typeof row !== 'object' ||
+            !('__editStatus' in row) ||
+            row.__editStatus !== 'deleted',
+        ),
+      ]),
+    );
+    const loadState = resourceLoadState?.fileId === fileId ? resourceLoadState : undefined;
+    return buildDatabaseProblemsReport({
+      document,
+      compareResult,
+      draftEdits,
+      readStatus:
+        loadState?.status === 'error'
+          ? 'error'
+          : deferDisplayNodes || loadState?.status === 'loading'
+            ? 'loading'
+            : 'ready',
+      message: loadState?.message,
+    });
+  }, [
+    problems,
+    document,
+    compareResult,
+    editSessions,
+    editRevision,
+    fileId,
+    resourceLoadState,
+    deferDisplayNodes,
+    locale,
+  ]);
+  useEffect(() => {
+    if (hasFileId && problemsReport) problems?.updateReport(fileId, problemsReport);
+  }, [fileId, hasFileId, problems, problemsReport]);
   const editableVisibleGraph = useMemo(
     () => getVisibleDatabaseGraph(document, selectedGroupId),
     [document, selectedGroupId],
@@ -1303,7 +1382,20 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
 
   const hydrateResourceDraft = useCallback(
     async (options?: ResourceHydrationOptions): Promise<ResourceHydrationResult> => {
-      if (!hasFileId || !commandAccess) {
+      if (!hasFileId) {
+        return { kind: 'not-resource' };
+      }
+      if (!commandAccess) {
+        if (!resourceDiffRequestRef.current)
+          setResourceLoadState({
+            fileId,
+            token: ++resourceLoadTokenRef.current,
+            status: 'error',
+            get message() {
+              return erText('ui.databaseCommandsUnavailable');
+            },
+            retry: { kind: 'members' },
+          });
         return { kind: 'not-resource' };
       }
 
@@ -1329,20 +1421,28 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
 
       const request = (async (): Promise<ResourceHydrationResult> => {
         const lifecycleAtRequest = rendererLifecycleRef.current;
+        const pendingDiffAtRequest = resourceDiffRequestRef.current?.pending === true;
         const token = ++resourceLoadTokenRef.current;
         const isCurrentRequest = () =>
           rendererLifecycleRef.current === lifecycleAtRequest &&
           resourceLoadTokenRef.current === token;
+        const canCommitResult = () =>
+          isCurrentRequest() && !pendingDiffAtRequest && !resourceDiffRequestRef.current?.pending;
         const updateLoadState = (
           status: ErCanvasResourceLoadState['status'],
-          message?: ErDisplayMessage | string,
+          message?: ErDisplayMessage | string | (() => string | undefined),
         ) => {
-          if (!isCurrentRequest()) return;
-          const next: ErCanvasResourceLoadState = { fileId, token, status };
+          if (!canCommitResult() || resourceDiffRequestRef.current) return;
+          const next: ErCanvasResourceLoadState = {
+            fileId,
+            token,
+            status,
+            retry: { kind: 'members' },
+          };
           if (message)
             Object.defineProperty(next, 'message', {
               enumerable: true,
-              get: () => resolveErMessage(message),
+              get: () => (typeof message === 'function' ? message() : resolveErMessage(message)),
             });
           setResourceLoadState(next);
         };
@@ -1357,7 +1457,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
             openTab: false,
           })) as DatabaseResourceDraftOpenResult | undefined;
 
-          if (!isCurrentRequest()) {
+          if (!canCommitResult()) {
             return { kind: 'scan-failed' };
           }
 
@@ -1381,7 +1481,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
           // Cached commands can resolve synchronously. Paint the loading state before
           // comparing/projecting the full table and column set on the main thread.
           await waitForErCanvasPaint();
-          if (!isCurrentRequest()) return { kind: 'scan-failed' };
+          if (!canCommitResult()) return { kind: 'scan-failed' };
 
           locodeResourceFileIdsRef.current.add(result.fileId);
           setIsLocodeResourceFile(true);
@@ -1427,7 +1527,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
                   resourceIds,
                 },
               )) as DatabaseSchemaBundle | undefined;
-              if (!isCurrentRequest()) return { kind: 'scan-failed' };
+              if (!canCommitResult()) return { kind: 'scan-failed' };
               if (latestDocumentRef.current !== documentAtCommit) {
                 updateLoadState('ready');
                 return { kind: 'scan-failed' };
@@ -1466,7 +1566,14 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
               },
             );
             setCompareResult(result.fileId, nextCompareResult);
-            updateLoadState('ready');
+            const describeProblem = () =>
+              [
+                result.scanError,
+                describeIncompleteSchemaRead(schemaBundle, comparisonDocument.resources),
+              ]
+                .filter(Boolean)
+                .join('\n') || undefined;
+            updateLoadState(describeProblem() ? 'error' : 'ready', describeProblem);
             return {
               kind: 'hydrated',
               compareResult: nextCompareResult,
@@ -1483,11 +1590,11 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
           updateLoadState('ready');
           return { kind: 'draft-only' };
         } catch (error) {
-          if (!isCurrentRequest()) {
+          if (!canCommitResult()) {
             return { kind: 'scan-failed' };
           }
           if (error instanceof Error && error.message.includes('Command not found')) {
-            updateLoadState('ready');
+            updateLoadState('error', erMessage('ui.databaseCommandsUnavailable'));
             return { kind: 'not-resource' };
           }
           updateLoadState(
@@ -1553,6 +1660,12 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
       return undefined;
     }
     externalResourceContentRef.current = context.content;
+    if (
+      lastHostEchoRef.current?.fileId === fileId &&
+      lastHostEchoRef.current.content === JSON.stringify(context.content)
+    ) {
+      return undefined;
+    }
 
     let cancelled = false;
     const refreshResourceState = async () => {
@@ -1576,6 +1689,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
     context.content,
     beginCanvasBusy,
     endCanvasBusy,
+    fallbackName,
     fileId,
     hasFileId,
     hydrateResourceDraft,
@@ -1585,6 +1699,8 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
   const enqueueResourceDiffScan = useCallback(
     async (options?: {
       resourceId?: string;
+      resourceIds?: string[];
+      cacheResourceIds?: string[];
       tableName?: string;
       force?: boolean;
       notifyOnFailure?: boolean;
@@ -1597,36 +1713,73 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
         return undefined;
       }
 
+      const lifecycle = rendererLifecycleRef.current;
+      const token = ++resourceLoadTokenRef.current;
+      const request = { fileId, lifecycle, pending: true };
+      resourceDiffRequestRef.current = request;
+      const isCurrentRequest = () =>
+        rendererLifecycleRef.current === lifecycle && resourceDiffRequestRef.current === request;
+      const cacheResourceIds =
+        options?.cacheResourceIds ??
+        latestDocumentRef.current.resources?.map((ref) => ref.resourceId);
+      const resourceIds =
+        options?.resourceIds ?? (options?.resourceId ? [options.resourceId] : cacheResourceIds);
+      const boundResourceIds = latestDocumentRef.current.locodeResource?.serviceId
+        ? [latestDocumentRef.current.locodeResource.serviceId]
+        : undefined;
+      const retryResourceIds = resourceIds ?? boundResourceIds;
+      const retryCacheResourceIds = cacheResourceIds ?? boundResourceIds;
+      const retry: ErCanvasResourceLoadState['retry'] = {
+        kind: 'diff',
+        ...(retryResourceIds ? { resourceIds: [...retryResourceIds] } : {}),
+        ...(retryCacheResourceIds ? { cacheResourceIds: [...retryCacheResourceIds] } : {}),
+        ...(options?.tableName ? { tableName: options.tableName } : {}),
+      };
+      const updateReadState = (message?: string | (() => string | undefined)) => {
+        if (!isCurrentRequest()) return;
+        request.pending = false;
+        if (!message) resourceDiffRequestRef.current = null;
+        setResourceLoadState({
+          fileId,
+          token,
+          status: message ? 'error' : 'ready',
+          retry,
+          get message() {
+            return typeof message === 'function' ? message() : message;
+          },
+        });
+      };
+      const fail = (message: string) => {
+        if (!isCurrentRequest()) return;
+        updateReadState(message);
+        if (options?.notifyOnFailure ?? true) feedbackAccess?.notifications?.warning?.(message);
+      };
+      setResourceLoadState({ fileId, token, status: 'loading', retry });
+
       let scanResult: DatabaseDiffScanResult | undefined;
       try {
         scanResult = (await commandAccess.execute('locode.database.enqueueDiffScan', {
           fileId,
-          resourceIds: options?.resourceId
-            ? [options.resourceId]
-            : latestDocumentRef.current.resources?.map((ref) => ref.resourceId),
+          resourceIds,
           ...(options?.force ? { force: true } : {}),
         })) as DatabaseDiffScanResult | undefined;
       } catch (error) {
-        if (options?.notifyOnFailure ?? true) {
-          feedbackAccess?.notifications?.warning?.(
-            error instanceof Error && error.message
-              ? erText('ui.databaseComparisonFailed', { value1: error.message })
-              : erText('ui.databaseComparisonFailed2'),
-          );
-        }
+        fail(
+          error instanceof Error && error.message
+            ? erText('ui.databaseComparisonFailed', { value1: error.message })
+            : erText('ui.databaseComparisonFailed2'),
+        );
         return undefined;
       }
+      if (!isCurrentRequest()) return undefined;
 
       if (!scanResult) {
+        fail(erText('ui.databaseComparisonFailed2'));
         return undefined;
       }
 
       if (scanResult.status !== 'success') {
-        if (options?.notifyOnFailure ?? true) {
-          feedbackAccess?.notifications?.warning?.(
-            erText('ui.databaseComparisonFailed', { value1: scanResult.message }),
-          );
-        }
+        fail(erText('ui.databaseComparisonFailed', { value1: scanResult.message }));
         return undefined;
       }
 
@@ -1634,20 +1787,20 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
       try {
         schemaBundle = (await commandAccess.execute('locode.database.readCachedSchemaBundle', {
           fileId,
-          resourceIds: latestDocumentRef.current.resources?.map((ref) => ref.resourceId),
+          resourceIds: cacheResourceIds,
         })) as DatabaseSchemaBundle | undefined;
       } catch (error) {
-        if (options?.notifyOnFailure ?? true) {
-          feedbackAccess?.notifications?.warning?.(
-            error instanceof Error && error.message
-              ? erText('ui.failedToLoadDatabaseComparisonResults', { value1: error.message })
-              : erText('ui.failedToLoadDatabaseComparisonResults2'),
-          );
-        }
+        fail(
+          error instanceof Error && error.message
+            ? erText('ui.failedToLoadDatabaseComparisonResults', { value1: error.message })
+            : erText('ui.failedToLoadDatabaseComparisonResults2'),
+        );
         return undefined;
       }
+      if (!isCurrentRequest()) return undefined;
 
       if (!schemaBundle) {
+        fail(erText('ui.failedToLoadDatabaseComparisonResults2'));
         return undefined;
       }
 
@@ -1677,12 +1830,16 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
           : 'enqueueDiffScan(cache-or-scan)->readCachedSchemaBundle',
       });
       if (!canCommitResult) {
+        updateReadState();
         return nextResult;
       }
       if (shouldSyncDocument) {
         setDocument(fileId, comparisonDocument);
       }
       setCompareResult(fileId, nextResult);
+      const describeProblem = () =>
+        describeIncompleteSchemaRead(schemaBundle, comparisonDocument.resources);
+      updateReadState(describeProblem() ? describeProblem : undefined);
       if (options?.updateFocus ?? true) {
         setFocusedCompareTable(fileId, options?.tableName);
       }
@@ -1737,16 +1894,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
 
       autoDiffFileIdsRef.current.add(fileId);
       setIsLocodeResourceFile(false);
-      const metadataSnapshot =
-        compareResult?.metadataSnapshot ?? createMockRemoteSnapshot(currentDocument);
-      setCompareResult(
-        fileId,
-        compareDatabaseSchemas(currentDocument, metadataSnapshot, {
-          ...(compareResult?.draftSnapshot ? { draftSnapshot: compareResult.draftSnapshot } : {}),
-          ...(compareResult?.physicalDrift ? { physicalDrift: compareResult.physicalDrift } : {}),
-          ...(compareResult?.scannedAt ? { scannedAt: compareResult.scannedAt } : {}),
-        }),
-      );
+      setCompareResult(fileId, buildFallbackComparison(currentDocument, compareResult));
       setFocusedCompareTable(fileId, undefined);
     };
 
@@ -1786,6 +1934,8 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
       if (!hasFileId) {
         return undefined;
       }
+      const lifecycle = rendererLifecycleRef.current;
+      const isCurrentFile = () => rendererLifecycleRef.current === lifecycle;
 
       const busyToken = beginCanvasBusy(
         tableName
@@ -1800,6 +1950,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
 
         if (!isMockDatabaseDocument(document)) {
           const hydrated = await hydrateResourceDraft();
+          if (!isCurrentFile()) return undefined;
           if (hydrated.kind !== 'not-resource') {
             updateCanvasBusy(
               busyToken,
@@ -1812,24 +1963,16 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
               ...(options?.forceRemoteScan ? { force: true } : {}),
               ...(options?.resourceId ? { resourceId: options.resourceId } : {}),
             });
+            if (!isCurrentFile()) return undefined;
             if (nextResult) {
               return nextResult;
             }
-            if (hydrated.kind === 'scan-failed') {
-              return undefined;
-            }
+            return undefined;
           }
         }
 
-        const nextResult = compareDatabaseSchemas(
-          document,
-          compareResult?.metadataSnapshot ?? createMockRemoteSnapshot(document),
-          {
-            ...(compareResult?.draftSnapshot ? { draftSnapshot: compareResult.draftSnapshot } : {}),
-            ...(compareResult?.physicalDrift ? { physicalDrift: compareResult.physicalDrift } : {}),
-            ...(compareResult?.scannedAt ? { scannedAt: compareResult.scannedAt } : {}),
-          },
-        );
+        if (!isCurrentFile()) return undefined;
+        const nextResult = buildFallbackComparison(document, compareResult);
         setCompareResult(fileId, nextResult);
         return nextResult;
       } finally {
@@ -1857,6 +2000,15 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
   const tableEditStateRef = useRef<TableManagerEditState>({ dirty: false, saving: false });
   const refreshDesignProtectionRef = useRef<(() => void) | undefined>(undefined);
   const [designLocked, setDesignLocked] = useState(false);
+  const [tableRemoval, setTableRemoval] = useState<{
+    nodeId: string;
+    tableName: string;
+    resourceId: string;
+    draftTableId?: string;
+    metadataTableId?: string;
+    identity: string;
+  } | null>(null);
+  const tableRemovalRunningRef = useRef(false);
   const reportTableEditState = useCallback((state: TableManagerEditState) => {
     tableEditStateRef.current = state;
     refreshDesignProtectionRef.current?.();
@@ -2223,6 +2375,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
         await openTableOperation('sync', tableName, resourceId);
         return;
       }
+      if (!isLocalMockDocument) return;
       const baseResult = await runDiff(tableName);
       if (!baseResult) {
         return;
@@ -2250,6 +2403,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
       fileId,
       hasFileId,
       isLocodeResourceFile,
+      isLocalMockDocument,
       replaceDocument,
       runDiff,
       setCompareResult,
@@ -2266,6 +2420,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
         await openTableOperation('publish', tableName, resourceId);
         return;
       }
+      if (!isLocalMockDocument) return;
       setPublishingTableName(tableName ?? null);
       try {
         const baseResult = await runDiff(tableName);
@@ -2300,6 +2455,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
       fileId,
       hasFileId,
       isLocodeResourceFile,
+      isLocalMockDocument,
       openTableOperation,
       runDiff,
       setCompareResult,
@@ -2325,7 +2481,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
   const focusTableNodeInVisibleArea = useCallback(
     async (
       nodeId: string,
-      options: { select?: boolean; requestId?: number } = {},
+      options: { select?: boolean; requestId?: number; canFocus?: () => boolean } = {},
     ): Promise<'focused' | 'not-found' | 'superseded'> => {
       const requestId = options.requestId ?? tableFocusRequestIdRef.current + 1;
       if (options.requestId === undefined) {
@@ -2347,7 +2503,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
 
       for (let frame = 0; frame < 16; frame += 1) {
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-        if (tableFocusRequestIdRef.current !== requestId) {
+        if (tableFocusRequestIdRef.current !== requestId || options.canFocus?.() === false) {
           return 'superseded';
         }
         if (selectedNodeIdRef.current !== nodeId) {
@@ -2398,6 +2554,58 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
     },
     [openDesignPanel, setViewportImmediately, viewportSize.height, viewportSize.width],
   );
+
+  const locateProblemTableRef = useRef<
+    (
+      table: DatabaseTableProblems,
+      ownerFileId: string,
+      lifecycle: number,
+    ) => Promise<DatabaseProblemLocateResult>
+  >(async () => 'unavailable');
+  locateProblemTableRef.current = async (table, ownerFileId, lifecycle) => {
+    if (
+      ownerFileId !== activeProblemFileIdRef.current ||
+      rendererLifecycleRef.current !== lifecycle
+    )
+      return 'cancelled';
+    const requestId = ++tableFocusRequestIdRef.current;
+    const isCurrent = () =>
+      ownerFileId === activeProblemFileIdRef.current &&
+      rendererLifecycleRef.current === lifecycle &&
+      tableFocusRequestIdRef.current === requestId;
+    const findNode = () => latestDocumentRef.current.nodes.find((node) => node.id === table.nodeId);
+    if (!findNode()) return 'not-found';
+    if (selectedNodeIdRef.current !== table.nodeId && dataLeaveGuard.current) {
+      if (!(await dataLeaveGuard.current()) || !isCurrent()) return 'cancelled';
+    }
+    if (!isCurrent()) return 'cancelled';
+    const node = findNode();
+    if (!node) return 'not-found';
+
+    // Local diagnostics already identify a document member. Reveal it without the
+    // external-target path, whose member refresh and Diff serve a different purpose.
+    setTableSearchText('');
+    setDatabaseFilter(node.data.resourceId ?? '');
+    setSelectedGroup(ownerFileId, ALL_DATABASE_GROUP_ID);
+    selectedNodeIdRef.current = node.id;
+    setSelectedNodeId(node.id);
+    setSelectedRelationEdgeId(null);
+    setFocusedCompareTable(ownerFileId, node.data.tableName);
+    const outcome = await focusTableNodeInVisibleArea(node.id, {
+      requestId,
+      canFocus: () => isCurrent() && Boolean(findNode()),
+    });
+    if (!isCurrent()) return 'cancelled';
+    if (!findNode() || outcome === 'not-found') return 'not-found';
+    return outcome === 'focused' ? 'located' : 'cancelled';
+  };
+  useEffect(() => {
+    if (!hasFileId || !problems) return;
+    const lifecycle = rendererLifecycleRef.current;
+    return problems.registerLocator(fileId, (table) =>
+      locateProblemTableRef.current(table, fileId, lifecycle),
+    );
+  }, [fileId, hasFileId, problems]);
 
   const handleHoverColumn = useCallback((nodeId: string, columnName: string | null) => {
     if (isCanvasInteractingRef.current) {
@@ -2641,9 +2849,9 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
         return tableDesignPersistPromiseRef.current;
       }
 
-      const sourceDocument = latestDocumentRef.current;
       const lifecycleAtSave = rendererLifecycleRef.current;
       const documentForPersist = getCurrentDesignDocument();
+      const submittedContent = workingDesignContent(documentForPersist);
       const positions = isTableSearchActive
         ? []
         : collectProjectionPositionPersistItems(latestCanvasNodesRef.current);
@@ -2657,15 +2865,25 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
       )
         .then((value) => {
           const result = value as
-            | { localRevision?: number; content?: Record<string, unknown> }
+            | {
+                localRevision?: number;
+                content?: Record<string, unknown>;
+                adoptedCurrent?: boolean;
+              }
             | undefined;
           const savedDocument = {
             ...documentForPersist,
+            ...(result?.adoptedCurrent && result.content
+              ? normalizeDatabaseDocument(result.content, fallbackName)
+              : {}),
             ...(result?.localRevision !== undefined ? { localRevision: result.localRevision } : {}),
             ...(result?.content ? { tableDesignSource: result.content } : {}),
           };
           if (rendererLifecycleRef.current !== lifecycleAtSave) return;
-          const changedDuringSave = latestDocumentRef.current !== sourceDocument;
+          const changedDuringSave = !sameFileContent(
+            workingDesignContent(getCurrentDesignDocument()),
+            submittedContent,
+          );
           const nextDocument = changedDuringSave
             ? {
                 ...latestDocumentRef.current,
@@ -2675,6 +2893,10 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
                 ...(result?.content ? { tableDesignSource: result.content } : {}),
               }
             : savedDocument;
+          if (result?.adoptedCurrent && !changedDuringSave) {
+            latestCanvasNodesRef.current = [];
+            pendingCanvasViewportRef.current = nextDocument.viewport ?? null;
+          }
           setDocument(fileId, nextDocument);
           latestDocumentRef.current = nextDocument;
           const content = JSON.stringify(workingDesignContent(nextDocument));
@@ -2687,11 +2909,13 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
           context.document?.markDirty(changedDuringSave);
         })
         .catch((error) => {
-          feedbackAccess?.notifications?.warning?.(
-            error instanceof Error && error.message
-              ? erText('ui.failedToSaveLayout', { value1: error.message })
-              : erText('ui.failedToSaveTheLayout'),
-          );
+          if (!isFileSaveConflict(error)) {
+            feedbackAccess?.notifications?.warning?.(
+              error instanceof Error && error.message
+                ? erText('ui.failedToSaveLayout', { value1: error.message })
+                : erText('ui.failedToSaveTheLayout'),
+            );
+          }
           throw error;
         })
         .finally(() => {
@@ -2705,6 +2929,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
     commandAccess,
     context.document,
     feedbackAccess,
+    fallbackName,
     fileId,
     getCurrentDesignDocument,
     getWorkingHistory,
@@ -2930,13 +3155,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
       if (nextDocument !== document) {
         setDocument(fileId, nextDocument);
         if (options?.markDirty ?? true) {
-          if (!isLocodeResourceFile) {
-            context.document?.replaceDocument?.(
-              nextDocument.docId || nextDocument.tableDesignSource
-                ? serializeDesignDocument(nextDocument)
-                : (nextDocument as unknown as Record<string, unknown>),
-            );
-          }
+          context.document?.replaceDocument?.(workingDesignContent(nextDocument));
           latestFileDirtyRef.current = true;
           context.document?.markDirty(true);
         }
@@ -2995,7 +3214,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
       }
 
       const nextCanvasNodes = applyNodeChanges(
-        nonSelectionChanges,
+        nonSelectionChanges.filter((change) => change.type !== 'remove'),
         latestCanvasNodesRef.current,
       ) as InteractiveTableNode[];
       latestCanvasNodesRef.current = nextCanvasNodes;
@@ -4045,7 +4264,9 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
     document.docId &&
     selectedDocumentNode &&
     compareResult &&
-    !selectedCompareTable &&
+    (selectedCompareTable?.structureStatus === 'reference_missing' ||
+      selectedCompareTable?.structureStatus === 'physical_only') &&
+    !selectedCompareTable.hasDraftTable &&
     !selectedMetadataTableId,
   );
   const isCreatingMissingDraft = Boolean(missingDraftCreation?.busy);
@@ -4358,7 +4579,12 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
     }
     return Boolean(
       selectedCompareTable?.draftTableId &&
-      canPublishTableByKind(selectedNode.data.compareKind, selectedNode.data.publishStatus),
+      canPublishTableByKind(
+        selectedNode.data.compareKind,
+        selectedNode.data.publishStatus,
+        selectedNode.data.structureStatus,
+        selectedNode.data.hasDraftTable,
+      ),
     );
   }, [isLocodeResourceFile, selectedCompareTable?.draftTableId, selectedNode]);
   const selectedTablePublishDisabledReason = useMemo(() => {
@@ -4373,14 +4599,233 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
     if (!selectedCompareTable?.draftTableId) {
       return erText('ui.thisTableHasNoDefinitionDraftSynchronizeMetadataOrCreateADraft');
     }
-    if (selectedNode.data.publishStatus !== 'N' && selectedNode.data.publishStatus !== 'W') {
+    if (
+      selectedNode.data.structureStatus !== 'db_missing' &&
+      selectedNode.data.publishStatus !== 'N' &&
+      selectedNode.data.publishStatus !== 'W'
+    ) {
       return erText('ui.thisTableDraftHasNoChangesToPublish');
     }
-    if (!canPublishTableByKind(selectedNode.data.compareKind, selectedNode.data.publishStatus)) {
+    if (
+      !canPublishTableByKind(
+        selectedNode.data.compareKind,
+        selectedNode.data.publishStatus,
+        selectedNode.data.structureStatus,
+        selectedNode.data.hasDraftTable,
+      )
+    ) {
       return erText('ui.theCurrentTableDefinitionStatusDoesNotAllowPublishing');
     }
     return undefined;
   }, [locale, isLocodeResourceFile, selectedCompareTable?.draftTableId, selectedNode]);
+
+  const removeCurrentMember = useCallback(
+    (nodeId: string, permanent = false) => {
+      const current = getCurrentDesignDocument();
+      const next = removeTableFromDesign(current, nodeId);
+      replaceDocument(next, { previousDocument: current });
+      latestCanvasNodesRef.current = latestCanvasNodesRef.current.filter(
+        (node) => node.id !== nodeId,
+      );
+      if (permanent) {
+        // Shared records cannot be restored through the document's local undo history.
+        const history = getWorkingHistory(JSON.stringify(workingDesignContent(next)));
+        history.clear(JSON.stringify(workingDesignContent(next)));
+        reportWorkingHistory(history);
+      }
+      selectedNodeIdRef.current = null;
+      setSelectedNodeId(null);
+      setSelectedRelationEdgeId(null);
+      return next;
+    },
+    [getCurrentDesignDocument, getWorkingHistory, replaceDocument, reportWorkingHistory],
+  );
+
+  const requestDeleteSelection = useCallback(async () => {
+    if (
+      context.surface.readOnly ||
+      designLocked ||
+      isTableSearchActive ||
+      tableRemoval ||
+      preparingTableOperation ||
+      tableOperation ||
+      tableDesignPersistPromiseRef.current
+    )
+      return;
+    if (tableEditStateRef.current.dirty || tableEditStateRef.current.saving) {
+      feedbackAccess?.notifications?.warning?.(
+        erText('ui.saveOrDiscardColumnAndRecordChangesInTheTableEditorBefore'),
+      );
+      return;
+    }
+    const identity = activeResourceRef.current;
+    if (dataLeaveGuard.current && !(await dataLeaveGuard.current())) return;
+    if (activeResourceRef.current !== identity) return;
+    if (selectedNode) {
+      if (isLocodeResourceFile && requiresSharedTableDeletion(selectedNode.data.structureStatus)) {
+        const resourceId = selectedNode.data.resourceId ?? document.locodeResource?.serviceId;
+        if (!resourceId || !commandAccess) return;
+        setTableRemoval({
+          nodeId: selectedNode.id,
+          tableName: selectedNode.data.tableName,
+          resourceId,
+          identity,
+          ...(selectedNode.data.draftTableId
+            ? { draftTableId: selectedNode.data.draftTableId }
+            : {}),
+          ...(selectedNode.data.metadataTableId
+            ? { metadataTableId: selectedNode.data.metadataTableId }
+            : {}),
+        });
+      } else {
+        removeCurrentMember(selectedNode.id);
+      }
+    } else if (selectedRelationEdgeId) {
+      const current = getCurrentDesignDocument();
+      replaceDocument({
+        ...current,
+        edges: current.edges.filter((edge) => edge.id !== selectedRelationEdgeId),
+      });
+      setSelectedRelationEdgeId(null);
+    }
+  }, [
+    commandAccess,
+    context.surface.readOnly,
+    designLocked,
+    document.locodeResource?.serviceId,
+    feedbackAccess,
+    getCurrentDesignDocument,
+    isLocodeResourceFile,
+    isTableSearchActive,
+    preparingTableOperation,
+    removeCurrentMember,
+    replaceDocument,
+    selectedNode,
+    selectedRelationEdgeId,
+    tableOperation,
+    tableRemoval,
+  ]);
+
+  useEffect(() => {
+    const handleDelete = (event: KeyboardEvent) => {
+      if (
+        (event.key !== 'Delete' && event.key !== 'Backspace') ||
+        event.repeat ||
+        isEditableTarget(event.target) ||
+        !(event.target instanceof Node) ||
+        !reactFlowWrapper.current?.contains(event.target)
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      void requestDeleteSelection();
+    };
+    window.addEventListener('keydown', handleDelete, true);
+    return () => window.removeEventListener('keydown', handleDelete, true);
+  }, [requestDeleteSelection]);
+
+  useEffect(() => {
+    setTableRemoval(null);
+  }, [operationIdentity]);
+
+  const previewTableRemoval = useCallback(async (): Promise<TableRemovalCheck> => {
+    if (!tableRemoval || activeResourceRef.current !== tableRemoval.identity || !commandAccess)
+      throw new ErDisplayError(erMessage('ui.deleteTableContextChanged'));
+    const result = (await commandAccess.execute('locode.database.previewTableDeletion', {
+      fileId,
+      documentId: document.docId,
+      resourceId: tableRemoval.resourceId,
+      tableName: tableRemoval.tableName,
+      draftTableId: tableRemoval.draftTableId,
+      metadataTableId: tableRemoval.metadataTableId,
+    })) as DatabaseTableRemovalPreview | undefined;
+    if (!result) throw new ErDisplayError(erMessage('ui.deleteTablePreviewUnavailable'));
+    return {
+      ...(result.fingerprint ? { fingerprint: result.fingerprint } : {}),
+      ...(!result.canDelete
+        ? {
+            blockedReason: result.referencedDocuments?.length
+              ? erText('ui.deleteTableOtherReferences', {
+                  files: result.referencedDocuments
+                    .map((item) => item.docName || item.documentId)
+                    .join('、'),
+                })
+              : result.message || erText('ui.deleteTablePreviewUnavailable'),
+          }
+        : {}),
+    };
+  }, [commandAccess, document.docId, fileId, tableRemoval]);
+
+  const deleteSharedTable = useCallback(
+    async (fingerprint: string) => {
+      if (
+        !tableRemoval ||
+        activeResourceRef.current !== tableRemoval.identity ||
+        !commandAccess ||
+        context.surface.readOnly ||
+        designLocked ||
+        tableEditStateRef.current.dirty ||
+        tableEditStateRef.current.saving ||
+        Boolean(tableDesignPersistPromiseRef.current) ||
+        tableRemovalRunningRef.current
+      )
+        throw new ErDisplayError(erMessage('ui.deleteTableContextChanged'));
+      tableRemovalRunningRef.current = true;
+      try {
+        await commandAccess.execute('locode.database.deleteTableDefinition', {
+          fileId,
+          documentId: document.docId,
+          resourceId: tableRemoval.resourceId,
+          tableName: tableRemoval.tableName,
+          draftTableId: tableRemoval.draftTableId,
+          metadataTableId: tableRemoval.metadataTableId,
+          expectedFingerprint: fingerprint,
+        });
+        if (activeResourceRef.current !== tableRemoval.identity)
+          throw new ErDisplayError(erMessage('ui.deleteTableCommittedContextChanged'));
+        const next = removeCurrentMember(tableRemoval.nodeId, true);
+        try {
+          const saved = (await commandAccess.execute('locode.database.persistTableDesign', {
+            fileId,
+            document: next,
+          })) as { localRevision?: number; content?: Record<string, unknown> } | undefined;
+          if (
+            activeResourceRef.current === tableRemoval.identity &&
+            latestDocumentRef.current === next
+          ) {
+            const accepted = {
+              ...next,
+              ...(saved?.localRevision !== undefined ? { localRevision: saved.localRevision } : {}),
+              ...(saved?.content ? { tableDesignSource: saved.content } : {}),
+            };
+            replaceDocument(accepted, { markDirty: false, recordHistory: false });
+            latestFileDirtyRef.current = false;
+            context.document?.markDirty(false);
+          }
+        } catch (error) {
+          feedbackAccess?.notifications?.warning?.(
+            erText('ui.deleteTableLayoutSaveFailed', {
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+        }
+      } finally {
+        tableRemovalRunningRef.current = false;
+      }
+    },
+    [
+      commandAccess,
+      context.document,
+      context.surface.readOnly,
+      designLocked,
+      document.docId,
+      feedbackAccess,
+      fileId,
+      removeCurrentMember,
+      replaceDocument,
+      tableRemoval,
+    ],
+  );
 
   const selectedDdlResourceId = selectedNode?.data.resourceId ?? document.locodeResource?.serviceId;
   const selectedDdlTableName = selectedNode?.data.tableName;
@@ -4614,13 +5059,21 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
   const pushPreviewCount =
     isLocodeResourceFile && compareResult
       ? buildTableOperationRows(compareResult, 'publish').filter((row) => row.eligible).length
-      : (compareResult?.pushPreview.length ?? 0);
+      : isLocalMockDocument
+        ? (compareResult?.pushPreview.length ?? 0)
+        : 0;
   const pullPreviewCount =
     isLocodeResourceFile && compareResult
       ? buildTableOperationRows(compareResult, 'sync').filter((row) => row.eligible).length
-      : (compareResult?.pullPreview.length ?? 0);
-  const activeDiffCount =
-    compareResult?.tables.filter((table) => table.status !== 'synced').length ?? 0;
+      : isLocalMockDocument
+        ? (compareResult?.pullPreview.length ?? 0)
+        : 0;
+  const databaseOperationsUnavailable =
+    !isLocalMockDocument &&
+    (!isLocodeResourceFile || compareResult?.draftSnapshot.source === 'document');
+  const activeDiffCount = visibleGraph.nodes.filter(
+    (node) => (node.data.structureStatus ?? 'unverified') !== 'synced',
+  ).length;
   const createTableTitle = isLocodeResourceFile
     ? erText('ui.createTableDefinitionDraft')
     : erText('ui.newTable');
@@ -4684,7 +5137,9 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
               })}
               tooltipLabel={erText('ui.reverseEngineer2', { value1: pullTitle })}
               className="canvas-chrome-button"
-              disabled={preparingTableOperation || Boolean(tableOperation)}
+              disabled={
+                databaseOperationsUnavailable || preparingTableOperation || Boolean(tableOperation)
+              }
               onClick={() => {
                 void executePull();
               }}
@@ -4710,12 +5165,35 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
                 value1: pushTitle,
               })}
               className="canvas-chrome-button"
-              disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
+              disabled={
+                databaseOperationsUnavailable ||
+                designLocked ||
+                preparingTableOperation ||
+                Boolean(tableOperation)
+              }
               onClick={() => {
                 void executePush();
               }}
             >
               <Upload size={16} />
+            </TooltipButton>
+            <TooltipButton
+              label={erText('ui.deleteSelectedTable')}
+              className="canvas-chrome-button"
+              disabled={
+                context.surface.readOnly ||
+                designLocked ||
+                isTableSearchActive ||
+                preparingTableOperation ||
+                Boolean(tableOperation) ||
+                Boolean(tableRemoval) ||
+                (!selectedNode && !selectedRelationEdgeId)
+              }
+              onClick={() => {
+                void requestDeleteSelection();
+              }}
+            >
+              <Trash2 size={16} />
             </TooltipButton>
             {isLocodeResourceFile && (
               <Dropdown
@@ -4819,7 +5297,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
             {compareResult ? (
               <span className="er-canvas__pending-badge">
                 {isLocodeResourceFile
-                  ? erText('ui.metadataEntriesAreNotAligned', { value1: activeDiffCount })
+                  ? erText('ui.structureStatusViewDifferences', { value1: activeDiffCount })
                   : erText('ui.differencesCanBeSynchronizedCanBePublished', {
                       value1: activeDiffCount,
                       value2: pullPreviewCount,
@@ -4858,7 +5336,9 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
           (resourceLoadState?.fileId === fileId && resourceLoadState.status === 'loading')
         }
         error={
-          resourceLoadState?.fileId === fileId && resourceLoadState.status === 'error'
+          resourceLoadState?.fileId === fileId &&
+          resourceLoadState.status === 'error' &&
+          !resourceLoadState.dismissed
             ? resourceLoadState.message
             : undefined
         }
@@ -4873,13 +5353,36 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
           void (async () => {
             const token = beginCanvasBusy(erMessage('ui.reloadingDatabaseStructure'));
             try {
-              await hydrateResourceDraft({ force: true });
-              autoDiffFileIdsRef.current.add(fileId);
+              const retry =
+                resourceLoadState?.fileId === fileId ? resourceLoadState.retry : undefined;
+              if (retry?.kind === 'diff') {
+                await enqueueResourceDiffScan({
+                  ...(retry.resourceIds ? { resourceIds: retry.resourceIds } : {}),
+                  ...(retry.cacheResourceIds ? { cacheResourceIds: retry.cacheResourceIds } : {}),
+                  ...(retry.tableName ? { tableName: retry.tableName } : {}),
+                  force: true,
+                  preserveView: true,
+                });
+              } else {
+                await hydrateResourceDraft({ force: true });
+                autoDiffFileIdsRef.current.add(fileId);
+              }
             } finally {
               endCanvasBusy(token);
             }
           })();
         }}
+        onDismiss={
+          displayDocument.nodes.length > 0
+            ? () => {
+                setResourceLoadState((current) =>
+                  current?.fileId === fileId && current.status === 'error'
+                    ? { ...current, dismissed: true }
+                    : current,
+                );
+              }
+            : undefined
+        }
       />
       <ReactFlow
         className="canvas-grid"
@@ -4953,11 +5456,13 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
             setIsViewportPanning(true);
           }
         }}
-        onMoveEnd={(_, nextViewport) => {
+        onMoveEnd={(event, nextViewport) => {
           isCanvasInteractingRef.current = isNodeDraggingRef.current;
           setIsViewportPanning(false);
           setViewportImmediately(nextViewport);
-          if (isTableSearchActive) {
+          // Programmatic viewport callbacks can arrive after a newer host body.
+          // Keep them in the view; save/getWorkingDocument read the live viewport.
+          if (!event || isTableSearchActive) {
             return;
           }
           replaceDocument(
@@ -4970,7 +5475,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
         }}
         snapToGrid
         snapGrid={[16, 16]}
-        deleteKeyCode={isTableSearchActive ? null : ['Backspace', 'Delete']}
+        deleteKeyCode={null}
         multiSelectionKeyCode="Shift"
         proOptions={{ hideAttribution: true }}
         nodesDraggable={!effectivePan}
@@ -5104,6 +5609,27 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
               addDesignMembers(latestDocumentRef.current, resource, names, bundle, selectedGroupId),
             );
           }}
+        />
+      )}
+      {tableRemoval && (
+        <TableRemovalDialog
+          key={`${tableRemoval.identity}:${tableRemoval.nodeId}`}
+          tableName={tableRemoval.tableName}
+          preview={previewTableRemoval}
+          remove={deleteSharedTable}
+          removeFromDesign={async () => {
+            if (
+              activeResourceRef.current !== tableRemoval.identity ||
+              context.surface.readOnly ||
+              designLocked ||
+              tableEditStateRef.current.dirty ||
+              tableEditStateRef.current.saving ||
+              tableDesignPersistPromiseRef.current
+            )
+              throw new ErDisplayError(erMessage('ui.deleteTableContextChanged'));
+            removeCurrentMember(tableRemoval.nodeId);
+          }}
+          onClose={() => setTableRemoval(null)}
         />
       )}
       <Modal
@@ -5287,7 +5813,9 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
             readOnly={
               designLocked ||
               Boolean(selectedNode.data.isReadonly) ||
-              (isLocodeResourceFile && !selectedCompareTable)
+              (isLocodeResourceFile &&
+                (!selectedCompareTable ||
+                  (!selectedCompareTable.hasDraftTable && !selectedMetadataTableId)))
             }
             missingDraftActions={
               isSelectedOrphanReference

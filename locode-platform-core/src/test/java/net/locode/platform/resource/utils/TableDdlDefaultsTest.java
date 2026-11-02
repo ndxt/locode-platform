@@ -29,6 +29,40 @@ class TableDdlDefaultsTest {
     }
 
     @Test
+    void standaloneNullKeywordConvergesWithoutRewritingLiteralsOrOtherExpressions() {
+        for (DBType dialect : new DBType[]{DBType.H2, DBType.MySql, DBType.Oracle}) {
+            Assertions.assertEquals("expression:NULL",
+                    TableDdlDefaults.normalizeDefaultValue("null\n", FieldType.DATE, dialect, false));
+            Assertions.assertEquals("expression:NULL",
+                    TableDdlDefaults.normalizeDefaultValue(" NuLl ", FieldType.DATE, dialect, true));
+        }
+        Assertions.assertEquals(h2("NULL"), h2("null\n"));
+        Assertions.assertNotEquals(h2(null), h2("NULL"));
+        Assertions.assertEquals("literal:null", h2("'null'"));
+        Assertions.assertEquals("literal:NULL", h2("'NULL'"));
+        Assertions.assertNotEquals(h2("'null'"), h2("'NULL'"));
+        Assertions.assertEquals("literal:null", TableDdlDefaults.normalizeDefaultValue("null", FieldType.STRING, DBType.MySql, true));
+        Assertions.assertEquals("literal:NULL", TableDdlDefaults.normalizeDefaultValue("NULL", FieldType.TEXT, DBType.MySql, true));
+        Assertions.assertEquals("expression:(null)", h2("(null)"));
+        Assertions.assertEquals("expression:sysdate", h2("sysdate\n"));
+        Assertions.assertNotEquals(h2("sysdate"), h2("SYSDATE"));
+    }
+
+    @Test
+    void nullKeywordReadbackDoesNotRequestAnUnnecessaryDefaultAlteration() {
+        MetaColumn physical = new MetaColumn(); physical.setColumnName("UPDATED_AT");
+        physical.setFieldType(FieldType.DATE); physical.setColumnType("DATE");
+        physical.setDefaultValue("NULL");
+        MetaColumn requested = new MetaColumn(); requested.setColumnName("UPDATED_AT");
+        requested.setFieldType(FieldType.DATE); requested.setColumnType("DATE");
+        requested.setDefaultValue("null\n");
+        var ddl = TableDdlDefaults.wrap(GeneralDDLOperations.createDDLOperations(DBType.H2), DBType.H2);
+        Assertions.assertTrue(ddl.makeModifyColumnSqls("NULL_DEFAULT", physical, requested).isEmpty());
+        Assertions.assertEquals("NULL", physical.getDefaultValue());
+        Assertions.assertEquals("null\n", requested.getDefaultValue());
+    }
+
+    @Test
     void decodesH2UnicodeAndQuotedEscapesWithoutLosingLiteralKind() {
         Assertions.assertEquals(h2("'升'"), h2("U&'\\5347'"));
         Assertions.assertEquals(h2("'O''Brien'"), h2("U&'O''Brien'"));

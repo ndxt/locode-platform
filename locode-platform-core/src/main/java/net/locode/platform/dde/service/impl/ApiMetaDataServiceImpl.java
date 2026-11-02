@@ -16,7 +16,7 @@ import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.ApiMetaDataService;
 import net.locode.platform.dde.utils.*;
-import net.locode.platform.dde.vo.ApiDocView;
+import net.locode.platform.dde.dto.ApiDocView;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;

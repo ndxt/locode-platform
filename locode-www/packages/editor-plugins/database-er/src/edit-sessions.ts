@@ -12,6 +12,8 @@ import { tableIdentityKey } from './table-identity';
 /** Owned by a workspace host. Switching tabs retains buffers; closing releases them. */
 export class DatabaseEditSessions {
   private files = new Map<string, Map<string, DatabaseEditSession>>();
+  private listeners = new Set<() => void>();
+  private revision = 0;
   private protections = new Map<string, ReturnType<typeof registerWorkspaceProtection>>();
   private active = true;
   private designs = new Map<string, { scope?: string | undefined; resources: string[] }>();
@@ -20,6 +22,26 @@ export class DatabaseEditSessions {
     private markDirty: (id: string) => void,
     private isDirty: (id: string) => boolean = () => false,
   ) {}
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+  getRevision = () => this.revision;
+  private notify = () => {
+    this.revision += 1;
+    for (const listener of this.listeners) listener();
+  };
+  getDraftEdits(fileId: string): ReadonlyMap<string, readonly unknown[]> {
+    const edits = new Map<string, readonly unknown[]>();
+    for (const [identity, session] of this.files.get(fileId) ?? []) {
+      if (!session.structurePending) continue;
+      const rows = session.get<unknown>('structureRows');
+      if (Array.isArray(rows)) edits.set(identity, rows);
+    }
+    return edits;
+  }
   trackDesign(fileId: string, document: DatabaseERDocument) {
     this.designs.set(fileId, {
       scope: document.protectionScope,
@@ -56,6 +78,7 @@ export class DatabaseEditSessions {
         scope,
       );
       tables.set(key, session);
+      session.subscribe(this.notify);
     }
     this.ensureProtection(scope);
     return session;
@@ -87,6 +110,7 @@ export class DatabaseEditSessions {
     this.active = true;
     const collect = () => {
       const open = this.openFiles();
+      let removed = false;
       for (const id of this.designs.keys())
         if (!open.has(id)) {
           this.designs.delete(id);
@@ -96,10 +120,12 @@ export class DatabaseEditSessions {
         if (!open.has(id)) {
           for (const session of tables.values()) session.dispose();
           this.files.delete(id);
+          removed = true;
           useDatabaseErStore.getState().removeDocument(id);
         } else if ([...tables.values()].some((session) => session.pending)) this.markDirty(id);
       }
       for (const protection of this.protections.values()) protection.refresh();
+      if (removed) this.notify();
     };
     const unsubscribe = subscribe(collect);
     collect();
@@ -114,6 +140,7 @@ export class DatabaseEditSessions {
       this.designs.clear();
       for (const p of this.protections.values()) p.dispose();
       this.protections.clear();
+      this.notify();
     };
   }
 }
@@ -131,6 +158,10 @@ export class DatabaseEditSession {
   get pending() {
     return [...this.states.values()].some((s) => s.dirty || s.saving);
   }
+  get structurePending() {
+    const state = this.states.get('structure');
+    return state?.dirty === true || state?.saving === true;
+  }
   get<T>(key: string): T | undefined {
     return this.values.get(key) as T | undefined;
   }
@@ -141,8 +172,11 @@ export class DatabaseEditSession {
   }
   report(key: string, state: { dirty: boolean; saving: boolean }) {
     if (!this.live()) return;
+    const previous = this.states.get(key);
     this.states.set(key, state);
     this.changed();
+    if (previous?.dirty !== state.dirty || previous?.saving !== state.saving)
+      for (const listener of this.listeners) listener();
   }
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
