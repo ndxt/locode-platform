@@ -1,5 +1,9 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { execFile } from 'node:child_process'
+import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { promisify } from 'node:util'
 import type { RuntimeAttachment } from '@local/claude-code-agent-core'
 
 const TEXT_EXTENSIONS = new Set([
@@ -64,6 +68,22 @@ export async function extractAttachmentText(
       return { text, extracted: true }
     }
     if (ext === '.pdf' || mimeType === 'application/pdf') {
+      if (process.env.LOCODE_PDF_TEXT_EXTRACTOR === 'poppler') {
+        if (bytes.length > 100 * 1024 * 1024) throw new Error('PDF exceeds the 100 MiB extraction limit.')
+        const directory = await mkdtemp(path.join(tmpdir(), 'locode-pdf-'))
+        try {
+          const filename = path.join(directory, 'input.pdf')
+          await writeFile(filename, bytes, { mode: 0o600 })
+          const { stdout } = await promisify(execFile)(
+            process.env.LOCODE_PDFTOTEXT_PATH || '/usr/bin/pdftotext',
+            ['-enc', 'UTF-8', filename, '-'],
+            { timeout: 30_000, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8', windowsHide: true },
+          )
+          return { text: stdout, extracted: true }
+        } finally {
+          await rm(directory, { recursive: true, force: true })
+        }
+      }
       const { PDFParse } = await import('pdf-parse')
       const parser = new PDFParse({ data: bytes })
       try {

@@ -29,15 +29,16 @@ public final class JdbcTableVerification {
 
     /** Resolve only this native identity using the same rules as complete verification. */
     public static boolean tableExists(Connection connection, String schema, String tableName) throws SQLException {
-        return readIdentity(connection, schema, tableName) != null;
+        return resolveIdentity(connection, schema, tableName) != null;
     }
 
-    private static JSONObject readIdentity(Connection connection, String schema, String tableName) throws SQLException {
+    public static JSONObject resolveIdentity(Connection connection, String schema, String tableName) throws SQLException {
         if (StringUtils.isBlank(tableName)) {
             throw new SQLException("A native table name is required");
         }
         DatabaseMetaData metadata = connection.getMetaData();
-        String catalog = connection.getCatalog();
+        // PostgreSQL protocol drivers may expose a database name but no JDBC catalog namespace.
+        String catalog = metadata.supportsCatalogsInTableDefinitions() ? connection.getCatalog() : null;
         boolean upper = metadata.storesUpperCaseIdentifiers();
         boolean lower = metadata.storesLowerCaseIdentifiers();
         if (upper && lower) {
@@ -66,7 +67,7 @@ public final class JdbcTableVerification {
 
     public static JSONObject read(Connection connection, String schema, String tableName)
             throws SQLException {
-        JSONObject table = readIdentity(connection, schema, tableName);
+        JSONObject table = resolveIdentity(connection, schema, tableName);
         if (table == null) throw new SQLException("Native table identity was not found");
         DatabaseMetaData metadata = connection.getMetaData();
         tableName = table.getString("tableName");

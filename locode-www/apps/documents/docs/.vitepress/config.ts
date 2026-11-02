@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitepress';
+import { fileURLToPath } from 'node:url';
 import { createDocumentsTheme } from './theme-config';
 import { documentsResource as documentsText } from '../../src/locale-resources';
 import { documentsAccessibilityPlugin } from './theme-accessibility-plugin.mjs';
@@ -6,7 +7,9 @@ import { readLocodeDevEnv } from '../../../../scripts/locode-dev-config.mjs';
 
 const devEnv = readLocodeDevEnv();
 const viteConfig = {
-  envDir: false as const,
+  // VitePress bundles Vite 5, whose envDir accepts a directory rather than false.
+  // Keep documentation builds isolated from application/private .env files.
+  envDir: fileURLToPath(new URL('./.no-env/', import.meta.url)),
   envPrefix: [],
   plugins: [documentsAccessibilityPlugin()],
   ssr: { noExternal: ['@shenbi/i18n'] },

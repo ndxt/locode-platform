@@ -1374,7 +1374,7 @@ function pickString(record: Record<string, unknown>, keys: string[]): string | u
 export async function startServer() {
   const port = numberEnv('WEB_API_PORT') ?? numberEnv('PORT') ?? 3100;
   registerAgentTraceProcessHooks(agentTraceStore);
-  const server = serve({ fetch: app.fetch, port });
+  const server = serve({ fetch: app.fetch, port, hostname: process.env.WEB_API_HOST || '0.0.0.0' });
   attachMobileAgentWebSocket(server as unknown as Server);
   server.on('close', () => {
     void agentTraceStore.flush();

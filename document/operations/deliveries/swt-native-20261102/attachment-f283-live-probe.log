@@ -1,0 +1,53 @@
+{
+  "passed": 6,
+  "results": [
+    {
+      "route": "/api/attachments/extract-text",
+      "kind": "valid-before",
+      "status": 200,
+      "extracted": true,
+      "textLength": 6094,
+      "error": false
+    },
+    {
+      "route": "/api/attachments/extract-text",
+      "kind": "invalid",
+      "status": 200,
+      "extracted": false,
+      "textLength": 0,
+      "error": true
+    },
+    {
+      "route": "/api/attachments/extract-text",
+      "kind": "valid-after",
+      "status": 200,
+      "extracted": true,
+      "textLength": 6094,
+      "error": false
+    },
+    {
+      "route": "/api/agent/attachments/extract-text",
+      "kind": "valid-before",
+      "status": 200,
+      "extracted": true,
+      "textLength": 6094,
+      "error": false
+    },
+    {
+      "route": "/api/agent/attachments/extract-text",
+      "kind": "invalid",
+      "status": 200,
+      "extracted": false,
+      "textLength": 0,
+      "error": true
+    },
+    {
+      "route": "/api/agent/attachments/extract-text",
+      "kind": "valid-after",
+      "status": 200,
+      "extracted": true,
+      "textLength": 6094,
+      "error": false
+    }
+  ]
+}

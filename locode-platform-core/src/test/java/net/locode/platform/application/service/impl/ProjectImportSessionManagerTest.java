@@ -90,8 +90,9 @@ class ProjectImportSessionManagerTest {
         UserInfo user = new UserInfo(); user.setUserCode("developer");
         TableStruct actualDraft = ProjectMetadataDraftProjection.draftForImport(JSONObject.of("tableId", "source-table", "serviceId", "source", "tableName", "TASK", "tableType", "T",
                 "columns", JSONArray.of(JSONObject.of("columnName", "ID", "fieldType", "string", "columnLength", 32))), "target", "real-draft-id", "source-table");
-        MetaTable actualMetadata = new MetaTable(); actualMetadata.setTableId("metadata-id"); actualMetadata.setServiceId("target"); actualMetadata.setTableName("TASK"); actualMetadata.setColumns(List.of()); actualMetadata.setRelations(List.of());
-        JSONObject physical = JSONObject.of("source", "jdbc-verification", "tableName", "TASK");
+        MetaTable actualMetadata = new MetaTable(); actualMetadata.setTableId("metadata-id"); actualMetadata.setServiceId("target"); actualMetadata.setTableName("task"); actualMetadata.setColumns(List.of()); actualMetadata.setRelations(List.of());
+        JSONObject physical = JSONObject.of("source", "jdbc-verification", "tableName", "task",
+                "requestedTableName", "TASK", "identityResolution", "unquoted-case-fold");
         String metadataDigest = ReflectionTestUtils.invokeMethod(ProjectImportSessionManagerImpl.class, "metadataDigest", actualMetadata);
         JSONObject proof = JSONObject.of("sourceTableId", "source-table", "targetServiceId", "target", "targetDraftId", "real-draft-id", "draftFingerprint", actualDraft.getDraftFingerprint(),
                 "targetMetadataTableId", "metadata-id", "metadataDigest", metadataDigest, "physicalDigest", ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(physical)));
@@ -114,7 +115,12 @@ class ProjectImportSessionManagerTest {
         ReflectionTestUtils.setField(manager, "metaTables", tables); ReflectionTestUtils.setField(manager, "metaColumns", columns); ReflectionTestUtils.setField(manager, "metaRelations", relations); ReflectionTestUtils.setField(manager, "services", services); ReflectionTestUtils.setField(manager, "resourcePermissions", permissions); ReflectionTestUtils.setField(manager, "metadata", metadata);
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             Assertions.assertDoesNotThrow(() -> manager.verifyAcceptedContent("app", "operation", user));
+            Mockito.verify(metadata).verifyRealTable("target", "TASK");
+            Mockito.verify(metadata, Mockito.never()).verifyRealTable("target", "task");
             Mockito.verify(drafts).lockById("real-draft-id"); Mockito.verify(drafts, Mockito.never()).lockById("metadata-id");
+            physical.put("catalog", "changed-native-identity");
+            Assertions.assertThrows(ObjectException.class, () -> manager.verifyAcceptedContent("app", "operation", user));
+            physical.remove("catalog");
             actualDraft.getMetadataJson().getJSONArray("columns").getJSONObject(0).put("maxLength", 64);
             Assertions.assertThrows(ObjectException.class, () -> manager.verifyAcceptedContent("app", "operation", user));
             Mockito.clearInvocations(drafts, metadata);

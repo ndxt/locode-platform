@@ -2,6 +2,7 @@
 # Database settings and BCrypt must come from the same customer config used by the main server.
 locode:
   bootstrap:
+    database: ${LOCODE_BOOTSTRAP_DATABASE:mysql}
     credentials-file: ${LOCODE_BOOTSTRAP_CREDENTIALS_FILE:}
     platform-login: ${LOCODE_BOOTSTRAP_PLATFORM_LOGIN:admin}
     tenant-login: ${LOCODE_BOOTSTRAP_TENANT_LOGIN:jituo-admin}

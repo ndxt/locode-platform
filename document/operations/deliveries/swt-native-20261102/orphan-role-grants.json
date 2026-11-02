@@ -1,0 +1,412 @@
+[
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:05d77988147b145a286fe7f57fa23518f9a603606eee2d5b35a95a49ec094fbe"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "blank-cert-instock"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:08d842c398419f5e16c4d84b6c4c274f1ebd6ad414b1eb343c8cfbaeee8a608e"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "power-library"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:09cec30b9be8471335d9e5ea8770f000af103be4d3938b088ac0f48c25aa3231"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "admin-approval"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:16765dffda8be0ea42c8c5c71ec09a6e8b6fcd0e009897f1ebd6e6679cb5e4a1"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "warning-express"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:189b194c9dd96194ef1d2f43f49a646a103d58ba21b4059d58fd267351774575"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "blank-cert-remaining-query"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:1a22b16fd4e0172e854659d037371a85e27f9139af37c80edeaefa27a8168dc8"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "warning-express-46"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:1fdc13a54b9bed213f6e0c8e24e95d9464b6f2d8b31054839e798be251d03aac"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "warning-express-45"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:2ca386317f7e8df95817c7828a3478867b257dc550e2cf07ba0cad4bb848a829"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "power-library-53"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:2dd8b1da3ebfd0869afb35618eddf635035988c7eb9cba8acc7c03c35a18f2c9"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "statistics-query-26"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:2e1ab442f501aafd7b4288f4f879bab3cd4c68ab9e1be4bbdeabc9f0cae7f511"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "blank-cert-instock-query"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:2e52b1c590b25c060ea3cf1230d2dd76e531bc2de4f117059790e08ca585856e"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "admin-approval-03"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:3be34552701fff6de84554024fa72839e1ab2a13dae64741f0e39c1446ea214c"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "blank-cert-cancel-query"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:3d70bed43cb05fa35509754677a5db3a8da0634800bf41c928736eea6c0fd49e"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "blank-cert-apply-query"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:45fc6acbdffaced4139116d6e75aaf670e0b9dcdcd3bb754977891d099542194"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "power-library-52"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:55a02c500b688e4ae919427a2fa812bc202b0ed79c8c2eb5809299af24af7ea5"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "admin-approval-01"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:67cd70950d271520ee36ee86b06a7c4995283e8e8eb42d662d551f1f07ea2160"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "statistics-query-28"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:7024a812e6d039812aa6f79d9e6f392d1af3d7e6dbb6ee985960aa31b138f0be"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "blank-cert-use-query"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:719149b71df7bddf3a863b96ac6b68950412dae0f95b4415ea5431d9d89ed1f4"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "blank-cert-use-register"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:73612d76ff3597bb01587bd074ef5a21de93917285139ff091690a861c0e2ff7"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "statistics-query"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:7dc3680908e9755d190c6833c711ab4c65db34b8b76d15306a7eaef5bbbd75b8"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "blank-cert-overdue-apply"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:7e2b6efc0fc61c55bdcd6dcfcb23ce193bca3b151966f147b1d9e4b1e53124a0"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "statistics-query-33"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:829bcfa8ab63b3257806526c7382235b9be1edf0b10ff02454f22ae0e6c12744"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "blank-cert-overdue-revoke"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:8d7a5bb2e5a07bfa5c60d0e671e79752621f6be56acb95e1c94741d0aeab0c12"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "power-library-55"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:a16bfffd349572239df44de0a1d97b3eeac12cf656c9de72809c56fa0be18d5e"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "statistics-query-24"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:a8bbb4856ddba9cccf557e3340922ab51a6681e1625d2cbaeff9eba99a3cdb45"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "admin-approval-04"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:acdb8fc8b919031bf78feb53a7909eb67bdb89ffd6626d997f0cb6e06c2d78ec"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "admin-approval-08"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:b0d264024a3ea49e8ed5eb440750cd3170fa2e2d94b3b7e275e52316f91a361c"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "blank-cert"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:b4f87e818768774418fd6f650a4f9be9b0820cf76e381eff84ab1567e84168fc"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "statistics-query-30"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:b562df8a9b5b1c49b928be86abf50149cb13e8756658ede77bdab35eef3c0cdd"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "power-library-56"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:b70ca341d533bfe8e7aa12dcbc8b35416555f9dd10eea82a8c81a317dcf5fca9"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "power-library-57"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:b9365e2f09c77a56a55d512126389f084e42daf6d4038deafa793dadefdd9eb0"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "power-library-54"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:c4112bf71fe68d49ae47e6ddbcd8a2d0d11e2ba8c85edd8d776f6ca4a30584d4"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "blank-cert-apply"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:c9061daf2929c065222802c0179edc5b8a4684c34df7bba1af12ad8aaf48079e"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "statistics-query-25"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:ca470fce9b5438c4a3328c89308ce37994540ce3cf83edbb6086cc446e5151c5"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "admin-approval-07"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:d05e4dbbfff01a7299bfb6fae558e365b6a9ce5ca6ed4107dee500cc6576bfee"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "admin-approval-02"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:d9368ca0db131d76ccc8b6e953c2bcfbedaaa46d9f3f964ee3d753dc7d0a9679"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "blank-cert-cancel-register"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:de70bc46f61669fa5247d277ee338f86a98a5714a3615952feb457ca77b995ed"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "statistics-query-36"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:ea1279dd241871ac7d19ab3befd052eff2deca71b578f388ecc6d9b85b273681"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "admin-approval-05"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:f493bab2274c12cb6a9641efb042dc6b2720ac288a680be2f554745a56940c3a"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "blank-cert-statistics-query"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:f7cd7b5385621dfc5a36fcf7f816299ddc179f0b70d3688a1d3c54eeb44b25d8"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "admin-approval-06"
+    }
+  },
+  {
+    "objectKey": {
+      "kind": "role",
+      "portableKey": "sha256:fc98c7d5203221e224c17e8aa8103aa580be7c10786d8bda29a3c80a8a82a4fb"
+    },
+    "sourceKey": {
+      "roleCode": "Rh58wj0b",
+      "optApiId": "warning-express-44"
+    }
+  }
+]

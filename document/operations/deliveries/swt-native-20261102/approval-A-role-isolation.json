@@ -1,0 +1,34 @@
+[
+  {
+    "user": "swt-window",
+    "code": 0,
+    "cases": [
+      {
+        "djId": "SP052bd05c3491461f7bebbe8c42bada",
+        "nodeCode": "58436",
+        "nodeInstId": "8822396b9f094c15b393a58af0500c9a"
+      }
+    ]
+  },
+  {
+    "user": "swt-review-a",
+    "code": 0,
+    "cases": [
+      {
+        "djId": "SP76c74e9b50addef4505c914149e641",
+        "nodeCode": "58435",
+        "nodeInstId": "3d13c3cc0b3b4ebe9a48b716d700ff13"
+      }
+    ]
+  },
+  {
+    "user": "swt-review-b",
+    "code": 0,
+    "cases": []
+  },
+  {
+    "user": "swt-viewer",
+    "code": 0,
+    "cases": []
+  }
+]

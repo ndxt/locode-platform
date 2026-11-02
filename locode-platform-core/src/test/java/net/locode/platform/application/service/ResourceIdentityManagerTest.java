@@ -44,4 +44,13 @@ class ResourceIdentityManagerTest {
         assertThrows(ObjectException.class, () -> ResourceIdentityManager.assertApplication(request, "other"));
         assertDoesNotThrow(() -> ResourceIdentityManager.assertApplication(request, "app"));
     }
+    @Test void currentGeneratedAndImportedGatewayIdentitiesResolveWithinTheSameScope() {
+        var manager = manager("[{\"id\":\"imported-file\",\"remoteId\":\"native-api\",\"type\":\"file\",\"docType\":\"api\"}]");
+        assertEquals("native-api", manager.resolve("app", "legacy", "api", "imported-file"));
+        assertEquals("native-api", manager.resolve("app", "legacy", "api", "native-api"));
+        assertThrows(ObjectException.class, () -> manager.resolve("app", "legacy", "page", "imported-file"));
+        var request = new MockHttpServletRequest();
+        request.addHeader(ResourceIdentityManager.APPLICATION_HEADER, "app");
+        assertThrows(ObjectException.class, () -> ResourceIdentityManager.assertApplication(request, "other"));
+    }
 }

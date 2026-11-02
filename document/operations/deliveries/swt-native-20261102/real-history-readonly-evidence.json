@@ -1,0 +1,20 @@
+{
+  "at": "2026-11-02T08:50:16.101Z",
+  "sourceDatabase": "jsswtsp_oracle_mig",
+  "historyListCode": 0,
+  "visibleHistoryCount": 14593,
+  "recordIdentifierSHA256": "76f5bdbfc76fee793b94b65984f6191adb50d169a8cf69735a7d815d440f66f9",
+  "detailCode": 0,
+  "elapsedMs": 4444,
+  "source": "legacy",
+  "capabilities": {
+    "canEdit": false,
+    "canDelete": false,
+    "canViewProcess": true
+  },
+  "processRecords": 1,
+  "enterpriseMaterials": 0,
+  "processingMaterials": 2,
+  "documents": 0,
+  "realRecordModified": false
+}

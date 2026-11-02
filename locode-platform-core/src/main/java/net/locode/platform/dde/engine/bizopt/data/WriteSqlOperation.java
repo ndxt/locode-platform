@@ -416,9 +416,9 @@ public class WriteSqlOperation implements BizOperation {
                         object.put(col.getPropertyName(), DatetimeOpt.castObjectToSqlTimestamp(fieldValue));
                     case FieldType.INTEGER, FieldType.LONG ->
                         object.put(col.getPropertyName(), NumberBaseOpt.castObjectToLong(fieldValue));
-                    case FieldType.MONEY ->
+                    case FieldType.MONEY, FieldType.NUMBER ->
                         object.put(col.getPropertyName(), NumberBaseOpt.castObjectToBigDecimal(fieldValue));
-                    case FieldType.FLOAT, FieldType.DOUBLE, FieldType.NUMBER ->
+                    case FieldType.FLOAT, FieldType.DOUBLE ->
                         object.put(col.getPropertyName(), NumberBaseOpt.castObjectToNumber(fieldValue));
                     case FieldType.STRING, FieldType.TEXT ->
                         object.put(col.getPropertyName(), StringBaseOpt.castObjectToString(fieldValue));

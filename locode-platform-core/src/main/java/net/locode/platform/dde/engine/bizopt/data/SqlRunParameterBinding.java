@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.data;
 
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.DatabaseAccess;
+import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.QueryAndNamedParams;
 import com.centit.support.database.utils.QueryAndParams;
 import org.springframework.context.MessageSource;
@@ -92,7 +93,7 @@ final class SqlRunParameterBinding {
     }
 
     /** Readers stay alive through execution and close on bind/execute/budget failure. */
-    BoundReaders bind(PreparedStatement statement) throws SQLException {
+    BoundReaders bind(PreparedStatement statement, DBType databaseType) throws SQLException {
         BoundReaders readers = new BoundReaders();
         boolean hasClob = false;
         for (boolean clob : clobPositions) {
@@ -113,11 +114,16 @@ final class SqlRunParameterBinding {
                         if (position >= 1 && position <= clobPositions.length && clobPositions[position - 1]) {
                             String value = (String) query.getParam(position - 1);
                             if (value == null || value.isEmpty()) {
-                                statement.setNull(position, Types.CLOB);
+                                statement.setNull(position, databaseType == DBType.PostgreSql ? Types.VARCHAR : Types.CLOB);
                             } else {
                                 StringReader reader = new StringReader(value);
                                 readers.values.add(reader);
-                                statement.setClob(position, reader, (long) value.length());
+                                // PostgreSQL-compatible databases map logical CLOBs to text, not OID large objects.
+                                if (databaseType == DBType.PostgreSql) {
+                                    statement.setCharacterStream(position, reader, value.length());
+                                } else {
+                                    statement.setClob(position, reader, (long) value.length());
+                                }
                             }
                             return null;
                         }

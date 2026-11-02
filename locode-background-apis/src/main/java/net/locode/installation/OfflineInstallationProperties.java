@@ -7,6 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @Data
 @ConfigurationProperties("locode.bootstrap")
 public class OfflineInstallationProperties {
+    private String database = "mysql";
     private String credentialsFile;
     private String platformLogin = "admin";
     private String tenantLogin = "jituo-admin";
@@ -21,6 +22,9 @@ public class OfflineInstallationProperties {
     private Long tenantDataSpaceLimit;
 
     void validate() {
+        if (!java.util.Set.of("mysql", "vastbase").contains(database)) {
+            throw new IllegalArgumentException("Bootstrap database must be mysql or vastbase");
+        }
         if (credentialsFile == null || credentialsFile.isBlank()) {
             throw new IllegalArgumentException("locode.bootstrap.credentials-file is required");
         }

@@ -51,6 +51,50 @@ class OptionsControllerTest {
     }
 
     @Test
+    void businessSessionCanReadDictionaryWithTenantMembershipWithoutDeveloperRole() {
+        MockHttpServletRequest request = sessionRequest("business-user", "login-tenant");
+        OptionQueryRequest query = query("app-a");
+        query.setSource("dictionary");
+        query.setCatalogCode("delivery");
+        when(applicationManager.getApplicationInfoById("app-a"))
+                .thenReturn(application("app-a", "tenant-a"));
+        try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            controller.queryOptions(query, request);
+            security.verify(() -> SecurityMetadata.assertTenantUser("tenant-a", "business-user"));
+        }
+        verify(applicationManager, never()).checkApplicationDeveloper(any(ApplicationInfo.class), anyString());
+        verify(optionQueryManager).queryOptions(eq("tenant-a"), anyString(), same(query));
+    }
+
+    @Test
+    void dictionarySessionCannotReadAnotherTenant() {
+        MockHttpServletRequest request = sessionRequest("outsider", "tenant-b");
+        OptionQueryRequest query = query("app-a");
+        query.setSource("dictionary");
+        when(applicationManager.getApplicationInfoById("app-a"))
+                .thenReturn(application("app-a", "tenant-a"));
+        try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            security.when(() -> SecurityMetadata.assertTenantUser("tenant-a", "outsider"))
+                    .thenThrow(new ObjectException(403, "not a tenant member"));
+            assertThrows(ObjectException.class, () -> controller.queryOptions(query, request));
+        }
+        verifyNoInteractions(optionQueryManager);
+    }
+
+    @Test
+    void dictionaryPatStillRequiresDeveloperPermission() {
+        MockHttpServletRequest request = patRequest("outsider");
+        OptionQueryRequest query = query("app-a");
+        query.setSource("dictionary");
+        when(applicationManager.getApplicationInfoById("app-a"))
+                .thenReturn(application("app-a", "tenant-a"));
+        doThrow(new ObjectException(403, "not a developer"))
+                .when(applicationManager).checkApplicationDeveloper(any(ApplicationInfo.class), eq("outsider"));
+        assertThrows(ObjectException.class, () -> controller.queryOptions(query, request));
+        verifyNoInteractions(optionQueryManager);
+    }
+
+    @Test
     void patUsesAuthorizedApplicationTenantInsteadOfAmbiguousTenantList() {
         MockHttpServletRequest request = patRequest("developer-1");
         OptionQueryRequest query = query(" app-a ");
@@ -68,6 +112,7 @@ class OptionsControllerTest {
     void sessionUsesAuthorizedApplicationTenantBeforeLoginTenant() {
         MockHttpServletRequest request = sessionRequest("developer-1", "login-tenant");
         OptionQueryRequest query = query("app-a");
+        query.setSource("unit");
         ApplicationInfo application = application("app-a", "tenant-a");
         when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application);
 

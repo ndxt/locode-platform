@@ -115,8 +115,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
     @Override public JSONArray list(String appId, String idempotencyKey, UserInfo user) {
         ApplicationInfo app = authorized(appId, user); JSONArray values = new JSONArray();
         if (idempotencyKey != null) key(idempotencyKey);
-        List<ApplicationImportSession> rows = sessions.listObjectsBySql("select * from F_APPLICATION_IMPORT_SESSION where APPLICATION_ID=? and PROJECT_IDENTITY=? and TOP_UNIT=? order by CREATE_TIME desc,SESSION_ID",
-                new Object[]{appId, app.getProjectIdentity(), app.getTopUnit()});
+        List<ApplicationImportSession> rows = sessions.listForProject(appId, app.getProjectIdentity(), app.getTopUnit());
         for (ApplicationImportSession value : rows == null ? List.<ApplicationImportSession>of() : rows) {
             if (idempotencyKey != null && !idempotencyKey.equals(value.getIdempotencyKey())) continue;
             if (user.getUserCode().equals(operator(value))) values.add(summary(value, false));
@@ -621,6 +620,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         if (proofs == null) return;
         ApplicationInfo app = authorized(session.getApplicationId(), user);
         Map<String, MetaTable> lockedMetadata = new HashMap<>();
+        Map<String, String> verifiedDraftNames = new HashMap<>();
         if (currentRead) {
             // Apply has already acquired every actual draft key together with native targets in the
             // global role -> draft -> metadata -> column -> relation order. These are current rereads.
@@ -629,6 +629,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
                 JSONObject proof = proofs.stream().map(value -> (JSONObject) value).filter(value -> draftId.equals(value.getString("targetDraftId"))).findFirst().orElseThrow();
                 if (actual == null || !Objects.equals(proof.getString("targetServiceId"), actual.getServiceId())
                         || !Objects.equals(proof.getString("draftFingerprint"), actual.getDraftFingerprint())) throw error("metadata_changed");
+                verifiedDraftNames.put(draftId, actual.getTableName());
             }
             List<String> ids = proofs.stream().map(value -> ((JSONObject) value).getString("targetMetadataTableId")).distinct().sorted().toList();
             if (!ids.isEmpty()) {
@@ -647,10 +648,14 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
             if (!currentRead) {
                 TableStruct draft = drafts.getObjectById(proof.getString("targetDraftId"));
                 if (draft == null || !Objects.equals(serviceId, draft.getServiceId()) || !Objects.equals(proof.getString("draftFingerprint"), draft.getDraftFingerprint())) throw error("metadata_changed");
+                verifiedDraftNames.put(draft.getTableId(), draft.getTableName());
             }
             MetaTable actual = currentRead ? lockedMetadata.get(proof.getString("targetMetadataTableId")) : metadata.getMetaTableWithReferences(proof.getString("targetMetadataTableId"));
             if (actual == null || !serviceId.equals(actual.getServiceId()) || !proof.getString("metadataDigest").equals(metadataDigest(actual))) throw error("metadata_changed");
-            JSONObject physical = metadata.verifyRealTable(serviceId, actual.getTableName());
+            // Verification froze the draft's requested identity, including case-fold audit fields.
+            // Use that same fingerprint-checked request when rereading the native table; the
+            // metadata row may legitimately store PostgreSQL's lowercase physical name.
+            JSONObject physical = metadata.verifyRealTable(serviceId, verifiedDraftNames.get(proof.getString("targetDraftId")));
             if (!proof.getString("physicalDigest").equals(digest(physical))) throw error("metadata_changed");
         }
     }

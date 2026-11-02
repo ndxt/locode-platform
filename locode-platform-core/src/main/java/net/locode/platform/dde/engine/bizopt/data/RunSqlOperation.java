@@ -135,7 +135,7 @@ public class RunSqlOperation implements BizOperation {
                         DdeJdbcTimeouts.apply(statement, dataOptContext);
                         preparedSql = rowParams.getQuery();
                     }
-                    try (var readers = binding.bind(statement)) {
+                    try (var readers = binding.bind(statement, DBType.mapDBType(databaseInfo.getDatabaseUrl()))) {
                         executedSql.add(rowParams.getQuery());
                         boundParams.add(rowParams.getParams());
                         dataOptContext.checkOutputForPublication(
@@ -180,7 +180,7 @@ public class RunSqlOperation implements BizOperation {
             int count;
             try (java.sql.PreparedStatement statement = conn.prepareStatement(q.getQuery())) {
                 DdeJdbcTimeouts.apply(statement, dataOptContext);
-                try (var readers = binding.bind(statement)) {
+                try (var readers = binding.bind(statement, DBType.mapDBType(databaseInfo.getDatabaseUrl()))) {
                     dataOptContext.checkExecutionAllowed();
                     count = statement.executeUpdate();
                 }

@@ -530,8 +530,7 @@ public class TableStructManagerImpl implements TableStructManager {
         DataService database = metaDataCache.getDataService(struct.getServiceId());
         MetaTable pending = struct.toTableInfo(database.getDBType());
         if (VIEW.equals(pending.getTableType())) struct.setViewSql(struct.extraViewSql());
-        Pair<Integer, String> validation = VIEW.equals(pending.getTableType())
-                ? GeneralDDLOperations.checkViewWellDefined(pending) : GeneralDDLOperations.checkTableWellDefined(pending);
+        Pair<Integer, String> validation = validatePhysicalDefinition(pending, database.getDBType());
         if (validation.getLeft() != 0) return ResponseData.makeErrorMessageWithData(validation.getRight(), validation.getLeft(), validation.getRight());
         List<String> sql = reviewed.getJSONArray("sql").toJavaList(String.class);
         List<String> errors = new ArrayList<>();
@@ -540,6 +539,7 @@ public class TableStructManagerImpl implements TableStructManager {
                 "executionId", com.centit.support.algorithm.UuidOpt.getUuidAsString22());
         String attemptId = beginPublishAttempt(reviewed.getString("fingerprint"), struct, recorder.getUserCode(), JSON.toJSONString(sql), execution.getString("executionId"));
         execution.put("attemptId", attemptId);
+        execution.put("keyless", !VIEW.equals(pending.getTableType()) && !pending.hasParmaryKey());
         try {
             int completed = sql.isEmpty() ? 0 : TransactionHandler.executeInTransaction(DataSourceDescription.valueOf(database),
                     connection -> runDdlSql(sql, errors, connection));
@@ -590,6 +590,17 @@ public class TableStructManagerImpl implements TableStructManager {
             // External DDL cannot be rolled back by the platform transaction. A new preview must inspect it.
             return ResponseData.makeErrorMessageWithData(execution, 1, I18nSupport.getMessage("error.metadata.publish_unverified"));
         }
+    }
+
+    /** PostgreSQL permits keyless physical tables. Do not invent a key for imported metadata;
+     * row-addressed ORM operations continue to require their normal primary-key checks. */
+    static Pair<Integer, String> validatePhysicalDefinition(MetaTable table, DBType type) {
+        if (VIEW.equals(table.getTableType())) return GeneralDDLOperations.checkViewWellDefined(table);
+        Pair<Integer, String> result = GeneralDDLOperations.checkTableWellDefined(table);
+        // -4 is the dependency's missing-PK result, after identifier and column checks.
+        if (type == DBType.PostgreSql && result.getLeft() == -4 && !table.hasParmaryKey())
+            return Pair.of(0, "OK");
+        return result;
     }
 
     @Autowired

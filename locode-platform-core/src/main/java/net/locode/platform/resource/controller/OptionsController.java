@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.framework.certification.ApiClientAuthenticationContext;
+import net.locode.platform.framework.certification.McpAccessTokenAuthenticationContext;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
@@ -61,7 +62,8 @@ public class OptionsController extends BaseController {
         String applicationId = queryRequest == null
                 ? null : StringUtils.trimToNull(queryRequest.getApplicationId());
         if (applicationId != null) {
-            return resolveApplicationTopUnit(request, currentUser, applicationId);
+            return resolveApplicationTopUnit(request, currentUser, applicationId,
+                    "dictionary".equals(queryRequest.getSource()));
         }
 
         ApiClientPrincipal apiClient = ApiClientAuthenticationContext.getPrincipal(request);
@@ -84,7 +86,7 @@ public class OptionsController extends BaseController {
     }
 
     private String resolveApplicationTopUnit(HttpServletRequest request, UserInfo currentUser,
-                                             String applicationId) {
+                                             String applicationId, boolean dictionaryQuery) {
         ApplicationInfo application = applicationManager.getApplicationInfoById(applicationId);
         if (application == null || StringUtils.isBlank(application.getTopUnit())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -101,7 +103,15 @@ public class OptionsController extends BaseController {
             return application.getTopUnit();
         }
 
-        applicationManager.checkApplicationDeveloper(application, currentUser.getUserCode());
+        // Runtime dictionary selects have the same tenant-member read boundary as
+        // /res/dict/details. Developer-only tools and user/organization directories
+        // retain their existing authorization, including PAT requests.
+        if (dictionaryQuery && McpAccessTokenAuthenticationContext.getPrincipal(request) == null
+                && SessionDataUtils.getSessionLoginInfo(request) != null) {
+            SecurityMetadata.assertTenantUser(application.getTopUnit(), currentUser.getUserCode());
+        } else {
+            applicationManager.checkApplicationDeveloper(application, currentUser.getUserCode());
+        }
         return application.getTopUnit();
     }
 }

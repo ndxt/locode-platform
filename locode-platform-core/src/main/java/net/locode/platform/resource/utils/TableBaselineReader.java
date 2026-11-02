@@ -11,7 +11,11 @@ public final class TableBaselineReader {
     private TableBaselineReader() { }
 
     public static JSONObject read(Connection connection, String schema, String table, String tableType) throws SQLException {
-        String catalog = connection.getCatalog();
+        JSONObject identity = JdbcTableVerification.resolveIdentity(connection, schema, table);
+        if (identity == null) throw new SQLException("Native table identity was not found");
+        table = identity.getString("tableName");
+        schema = identity.getString("schema");
+        String catalog = identity.getString("catalog");
         if (schema == null || schema.isBlank()) schema = connection.getSchema();
         String product = connection.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT);
         JSONObject result = new JSONObject();
@@ -26,10 +30,8 @@ public final class TableBaselineReader {
 
     /** Table presence and kind for a single table: "T", "V", or null when absent. */
     public static String tableType(Connection connection, String schema, String table) throws SQLException {
-        try (ResultSet rs = connection.getMetaData().getTables(connection.getCatalog(), schema, table, new String[]{"TABLE", "VIEW"})) {
-            if (rs.next()) return tableType(rs.getString("TABLE_TYPE"));
-        }
-        return null;
+        JSONObject identity = JdbcTableVerification.resolveIdentity(connection, schema, table);
+        return identity == null ? null : tableType(identity.getString("tableType"));
     }
 
     /** JDBC table kinds and the canonical domain kinds; unknown kinds are not ordinary tables. */

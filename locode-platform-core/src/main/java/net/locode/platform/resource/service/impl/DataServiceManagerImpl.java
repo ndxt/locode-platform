@@ -4,12 +4,15 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.DataServiceManager;
+import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.resource.transaction.AbstractRedisConnectPools;
 import net.locode.platform.system.service.TenantManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.Map;
@@ -24,10 +27,14 @@ public class DataServiceManagerImpl implements DataServiceManager {
     @Autowired
     private TenantManager tenantManager;
 
+    @Autowired
+    private MetaDataCache metaDataCache;
+
     @Override
     public void saveNewService(DataService dataService) {
         tenantManager.assertCanCreateResource(dataService.getTopUnit(), "S");
         dataServiceDao.saveNewObject(dataService);
+        evictResourceAfterCommit(dataService.getServiceId());
     }
 
     @Override
@@ -40,6 +47,7 @@ public class DataServiceManagerImpl implements DataServiceManager {
         DataService previous = dataServiceDao.getDataServiceById(dataService.getServiceId());
         dataServiceDao.updateObject(dataService);
         refreshRuntimeResource(previous, dataService);
+        evictResourceAfterCommit(dataService.getServiceId());
     }
 
     @Override
@@ -47,6 +55,17 @@ public class DataServiceManagerImpl implements DataServiceManager {
         DataService previous = dataServiceDao.getDataServiceById(resourceId);
         dataServiceDao.deleteObjectById(resourceId);
         deleteRuntimeResource(previous);
+        evictResourceAfterCommit(resourceId);
+    }
+
+    private void evictResourceAfterCommit(String resourceId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() { metaDataCache.evictDataService(resourceId); }
+            });
+        } else {
+            metaDataCache.evictDataService(resourceId);
+        }
     }
 
     @Override

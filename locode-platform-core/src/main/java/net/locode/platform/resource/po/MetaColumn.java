@@ -218,6 +218,7 @@ public class MetaColumn  implements TableField {
     }
 
     @Override
+    @JSONField(serialize = false, deserialize = false)
     public Class<?> getJavaType() {
         return FieldType.mapToJavaType(fieldType, scale==null? 0 : scale);
     }

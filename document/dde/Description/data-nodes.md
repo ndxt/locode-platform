@@ -399,6 +399,9 @@ sqlRun 节点用于执行数据变更类 SQL 语句(INSERT、UPDATE、DELETE)或
 | `isBatch` | boolean | 否 | false | 是否批量执行 |
 | `isAppendRequestParams` | boolean | 否 | false | 是否将请求参数注入,仅非批量时有效 |
 | `runParams` | 对象或数组 | 是 | -- | 执行参数: 非批量时为对象,批量时为数组 |
+| `runParamTypes` | 静态对象 | 否 | -- | 参数名到 `CLOB` 的映射；字符串或 null，支持重复绑定 |
+
+显式 `CLOB` 参数按目标数据库绑定：PostgreSQL（含海量 PG 兼容连接）的文本列使用字符流和 `VARCHAR` 空值，其他数据库使用 JDBC CLOB。空字符串沿用显式 CLOB 的 null 语义；普通参数仍由公共 JDBC 转换逻辑处理。字符流在执行结束或异常时关闭，算子不自行提交或回滚事务。
 
 ### 配置示例
 

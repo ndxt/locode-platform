@@ -5,6 +5,7 @@ import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.database.utils.PageDesc;
+import com.centit.support.database.utils.DBType;
 import net.locode.platform.dde.dao.JobRunDao;
 import net.locode.platform.dde.engine.JobRunState;
 import net.locode.platform.dde.po.JobRun;
@@ -82,13 +83,14 @@ public class JobRunManagerImpl implements JobRunManager {
         Date now = DatetimeOpt.currentUtilDate();
         jobRun.setCreateTime(now);
         jobRun.setLastUpdateTime(now);
-        // MySQL 原子 insert-if-absent：唯一键冲突时保留原实例，再按 dedupeKey 读回。
+        // Preserve atomic insert-if-absent on each database, then read the existing run.
         DatabaseOptUtils.doExecuteSql(jobRunDao,
             "insert into F_DDE_JOB_RUN (RUN_ID, OPT_API_ID, DEDUPE_KEY, TOP_UNIT, APPLICATION_ID, "
                 + "BUSINESS_DATE, JOB_STATE, TRIGGER_TYPE, PARENT_RUN_ID, RETRY_ATTEMPT, "
                 + "NEXT_RETRY_TIME, PROGRESS_JSON, PROGRESS_VERSION, CREATE_TIME, LAST_UPDATE_TIME) "
                 + "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                + "on duplicate key update RUN_ID = RUN_ID",
+                + (jobRunDao.getDBtype() == DBType.PostgreSql
+                    ? "on conflict do nothing" : "on duplicate key update RUN_ID = RUN_ID"),
             new Object[]{ effectiveRunId, optApiId, effectiveDedupeKey, topUnit, applicationId,
                 businessDate, JobRunState.PENDING.name(), triggerType, parentRunId, retryAttempt,
                 nextRetryTime, jobRun.getProgressJson(), 0L, now, now });

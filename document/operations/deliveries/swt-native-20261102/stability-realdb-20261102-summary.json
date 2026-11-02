@@ -1,0 +1,32 @@
+{
+  "sourceDatabase": "jsswtsp_oracle_mig",
+  "schema": "jsswtsp",
+  "caseId": "SP895df430e274666c9fea234cec7930",
+  "syntheticCase": true,
+  "started": "2026-11-02T10:21:08.503Z",
+  "ended": "2026-11-02T10:51:09.456Z",
+  "elapsedMs": 1800953,
+  "durationRequestedMs": 1800000,
+  "concurrentUsers": 5,
+  "counts": {
+    "swt-review-b": 4971,
+    "swt-viewer": 4971,
+    "swt-window": 4968,
+    "swt-admin": 5271,
+    "swt-review-a": 4971
+  },
+  "total": 25152,
+  "unexpectedErrors": 0,
+  "expectedDeniedRole": "swt-admin",
+  "operations": [
+    "dictionary options",
+    "published business detail",
+    "task pagination with forged user parameter"
+  ],
+  "writes": false,
+  "p50Ms": 21.33,
+  "p95Ms": 49.26,
+  "p99Ms": 67.21,
+  "maxMs": 528.16,
+  "errors": []
+}

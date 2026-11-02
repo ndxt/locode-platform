@@ -17,6 +17,20 @@ import java.util.List;
 import java.util.ArrayList;
 
 class TableStructureStateTest {
+    @Test void postgresNativeTypeAliasesHaveTheSamePhysicalMeaning() {
+        for (String[] names : new String[][]{{"INT2", "SMALLINT"}, {"INT4", "INTEGER"}, {"INT8", "BIGINT"},
+                {"FLOAT4", "REAL"}, {"FLOAT8", "DOUBLE PRECISION"}, {"BOOL", "BOOLEAN"}, {"BPCHAR", "CHAR"}})
+            Assertions.assertEquals(TableStructureState.databaseFieldType(names[1], DBType.PostgreSql),
+                    TableStructureState.databaseFieldType(names[0], DBType.PostgreSql));
+        Assertions.assertNotEquals(TableStructureState.databaseFieldType("BIGINT", DBType.PostgreSql),
+                TableStructureState.databaseFieldType("CUSTOM_INT8", DBType.PostgreSql));
+        Assertions.assertNotEquals(TableStructureState.databaseFieldType("INT8", DBType.MySql),
+                TableStructureState.databaseFieldType("BIGINT", DBType.MySql));
+        MetaColumn intended = new MetaColumn(); intended.setColumnType("BIGINT"); intended.setFieldType("long");
+        intended.setColumnLength(18); MetaColumn actual = new MetaColumn(); actual.setColumnType("int8");
+        actual.setFieldType("long"); actual.setColumnLength(19);
+        Assertions.assertTrue(TableStructureState.sameDatabaseType(intended, actual, DBType.PostgreSql));
+    }
     private MetaTable decimal(int length, int scale) {
         MetaColumn column = new MetaColumn();
         column.setColumnName("AMOUNT"); column.setFieldType(FieldType.NUMBER);

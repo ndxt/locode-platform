@@ -1,0 +1,36 @@
+{
+  "schemaRestoreCommit": "2e8580879",
+  "quartzIsolationCommit": "336f62334",
+  "files": [
+    {
+      "path": "locode-www/deploy/loongarch/backup.sh",
+      "sha256": "79c0634c5dd58892d9ccdf07b4af2cc8b3f01ccea181e5cdc6b6c29540b5242d",
+      "canonicalLineEndings": "LF"
+    },
+    {
+      "path": "locode-www/deploy/loongarch/restore-isolated.sh",
+      "sha256": "9ff8908071157ceac3ac86d635173aefe71712f6afc1074777e61d7055c3f9ba",
+      "canonicalLineEndings": "LF"
+    },
+    {
+      "path": "locode-www/deploy/loongarch/start-isolated.sh",
+      "sha256": "6afa26b6c191da0dab4c39155c7b901cbbb188364895f14c4ec7509051cecb23",
+      "canonicalLineEndings": "LF"
+    },
+    {
+      "path": "locode-www/deploy/loongarch/stop-isolated.sh",
+      "sha256": "a466a57c1f3ae258b8078465ebcfcbceabe28e8629fa99216fe521723089dbb1",
+      "canonicalLineEndings": "LF"
+    },
+    {
+      "path": "locode-www/deploy/loongarch/control.sh",
+      "sha256": "2c9218774eb5d013dcbba7fcbc7c88fdfe68149a469c2f3d5e0613e6c04c9408",
+      "canonicalLineEndings": "LF"
+    },
+    {
+      "path": "locode-www/deploy/loongarch/build-web.ps1",
+      "sha256": "203e2fd8efcc05ec30c7eb2564344ebf0388ecbd3747ba55f6ec77700e2fe149",
+      "canonicalLineEndings": "LF"
+    }
+  ]
+}

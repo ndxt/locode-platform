@@ -1,0 +1,12 @@
+{
+  "sourceDatabase": "jsswtsp_oracle_mig",
+  "restoredDatabase": "locode_restore_swtfinal1102_d3",
+  "schema": "jsswtsp",
+  "tablesCompared": 192,
+  "sourceRows": 754534,
+  "restoredRows": 754534,
+  "mismatchedTables": 0,
+  "readOnly": true,
+  "allRowCountsMatch": true,
+  "allBlobContentsRehashed": false
+}

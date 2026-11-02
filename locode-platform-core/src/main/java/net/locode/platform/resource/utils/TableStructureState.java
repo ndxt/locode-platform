@@ -37,6 +37,16 @@ public final class TableStructureState {
     public static String databaseFieldType(String columnType, DBType dbType) {
         if (columnType == null) return null;
         String type = key(columnType).replaceFirst("\\(.*\\)", "").trim();
+        if (dbType == DBType.PostgreSql) type = switch (type) {
+            case "INT2" -> "SMALLINT";
+            case "INT4" -> "INTEGER";
+            case "INT8" -> "BIGINT";
+            case "FLOAT4" -> "REAL";
+            case "FLOAT8" -> "DOUBLE PRECISION";
+            case "BOOL" -> "BOOLEAN";
+            case "BPCHAR" -> "CHAR";
+            default -> type;
+        };
         if (type.startsWith("BIGINT ")) type = "BIGINT";
         if (dbType == DBType.H2 && "FLOAT".equals(type)) return FieldType.DOUBLE;
         if (Set.of("CHARACTER LARGE OBJECT", "LONGTEXT", "MEDIUMTEXT", "TINYTEXT", "NCLOB").contains(type)) return FieldType.TEXT;
@@ -55,8 +65,9 @@ public final class TableStructureState {
         MetaTable projected = snapshot(source).toJavaObject(MetaTable.class);
         for (var column : projected.getColumns()) {
             column.setFieldType(physicalFieldType(column, dbType));
+            boolean unbounded = postgresUnboundedNumber(column, dbType);
             column.setColumnLength(targetLength(column, dbType));
-            column.setScale(targetScale(column, dbType));
+            column.setScale(unbounded ? -127 : targetScale(column, dbType));
         }
         return projected;
     }
@@ -68,12 +79,22 @@ public final class TableStructureState {
         return dbType == DBType.H2 && FieldType.NUMBER.equals(physicalFieldType(column, dbType));
     }
 
+    /** Oracle JDBC NUMBER sentinel and PostgreSQL JDBC unconstrained NUMERIC readback. */
+    static boolean postgresUnboundedNumber(TableField column, DBType dbType) {
+        if (dbType != DBType.PostgreSql || !FieldType.NUMBER.equals(physicalFieldType(column, dbType))) return false;
+        int length = column.getMaxLength() == null ? 0 : column.getMaxLength();
+        int scale = column.getScale() == null ? 0 : column.getScale();
+        return scale == -127 || scale == 0 && (length == 0 || length == 131089);
+    }
+
     private static int targetLength(TableField column, DBType dbType) {
+        if (postgresUnboundedNumber(column, dbType)) return 0;
         int length = column.getMaxLength() == null ? 0 : column.getMaxLength();
         return h2Decimal(column, dbType) && length <= 0 ? 24 : length;
     }
 
     private static int targetScale(TableField column, DBType dbType) {
+        if (postgresUnboundedNumber(column, dbType)) return 0;
         int scale = column.getScale() == null ? 0 : column.getScale();
         return h2Decimal(column, dbType) && scale < 0 ? 0 : scale;
     }

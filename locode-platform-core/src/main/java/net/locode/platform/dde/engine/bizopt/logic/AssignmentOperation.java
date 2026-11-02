@@ -103,7 +103,7 @@ public class AssignmentOperation implements BizOperation {
             }
             dataOptContext.rejectInPlaceMaxBytes("assignment.property");
             dataOptContext.checkOutputRows(DataSetOptUtil.fetchDataSize(tData));
-            int setResult = setProperty(tData, property);
+            int setResult = setProperty(tData, property, valueData);
             BizOptUtil.setTargetData(bizModel, targetId, tData);
             return BizOptUtil.createResponseSuccessData(setResult);
         } else if("append".equals(assignType)) { // 追加
@@ -152,14 +152,16 @@ public class AssignmentOperation implements BizOperation {
         }
     }
 
-    private static int setProperty(Object data, String property){
+    private static int setProperty(Object data, String property, Object value){
         int count = 0;
         if(data instanceof Map){
-            ((Map<?, ?>) data).remove(property);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> row = (Map<String, Object>) data;
+            row.put(property, value);
             count ++;
         } else if(data instanceof Collection){
             for(Object obj : (Collection<?>) data){
-                count += setProperty(obj, property);
+                count += setProperty(obj, property, value);
             }
         }
         return count;

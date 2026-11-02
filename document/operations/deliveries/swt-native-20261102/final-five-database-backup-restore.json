@@ -1,0 +1,21 @@
+{
+  "status": "complete",
+  "createdAt": "2026-11-02T18:05:53.645313+08:00",
+  "applicationWritesStopped": true,
+  "compression": 1,
+  "databases": [
+    "locode_platform",
+    "locode_business",
+    "swt_business",
+    "swt_local",
+    "jsswtsp_oracle_mig"
+  ],
+  "directory": "/home/locode/backups/20261102T175812",
+  "allChecksumsVerifiedDuringRestore": true,
+  "checksumEntries": 12,
+  "restoredDirectory": "/home/locode/restore/swtfinal1102",
+  "isolatedBusinessAssertionsPassed": 9,
+  "restoreStopped": true,
+  "servicesResumed": true,
+  "restoreStartupUsesLatestDeliveredScript": true
+}

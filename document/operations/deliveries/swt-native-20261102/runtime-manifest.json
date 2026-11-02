@@ -1,0 +1,55 @@
+{
+  "adaptationCommits": [
+    "5ed73848b",
+    "502b3abef",
+    "4f95e1fe5",
+    "2d22e4e3a",
+    "6dc9072cb",
+    "4699b32da",
+    "4c5af03be",
+    "221b9a58e",
+    "8b5fc04ba",
+    "5b620a20c",
+    "c3f6d19b7",
+    "e0aa3e108",
+    "f2832eb4f"
+  ],
+  "runtimeSourceCommit": "f2832eb4f76abf0ea6a8151009e650d7673b9b96",
+  "sourceTag": "cloud-v0.1.70",
+  "sourceCommit": "720769aaaba83bfbfc92e6586f19ae20a1e98398",
+  "archive": "swt-native-0170.tar.gz",
+  "files": [
+    {
+      "path": "backend.jar",
+      "bytes": 337652717,
+      "sha256": "60b6895d9d25cceda9af2ad9fe6561fc560812361090d13b78defaf9bce0eaca"
+    },
+    {
+      "path": "tasks.jar",
+      "bytes": 319363014,
+      "sha256": "b999d514b2c39a007bdfe745b0787ab958925f0958d33c72d6ab57c49c4ff76a"
+    },
+    {
+      "path": "web/locode2/index.html",
+      "bytes": 870,
+      "sha256": "6688dda534a8744210a3fdd823a698af81fa332668b2cf72c5e9b42c87b2156a"
+    },
+    {
+      "path": "web/locode2/applications/index.html",
+      "bytes": 1259,
+      "sha256": "f99056f0f749c127bbfd5268d7c9289fb2ec1e0a327976f16f3e7e85eac34983"
+    },
+    {
+      "path": "agent/server.cjs",
+      "bytes": 152,
+      "sha256": "80f4e214605ffcedb2051cb31c5eae96939542b242d909f9f6b7566452b0ef6c"
+    },
+    {
+      "path": "agent/server.mjs",
+      "bytes": 6126918,
+      "sha256": "6ecdd7aaea5184bbbe39fde76006b9a37751f64c90c89d36640fed550744d1d8"
+    }
+  ],
+  "archiveBytes": 586526083,
+  "archiveSHA256": "533f60d56fa0e228b18dad2ea99c5805894a1a5aee8b16ce109df7786d58ff20"
+}
