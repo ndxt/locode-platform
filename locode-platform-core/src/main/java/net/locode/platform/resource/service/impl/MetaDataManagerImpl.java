@@ -143,6 +143,13 @@ public class MetaDataManagerImpl implements MetaDataManager {
         DataService sourceInfo = metaDataCache.getDataService(databaseCode);
         try (Connection conn = AbstractDBConnectPools.getDbcpConnect(sourceInfo)) {
             JdbcMetadata jdbcMetadata = jdbcMetadata(sourceInfo, conn);
+            if (tableNames != null) {
+                tableNames = tableNames.clone();
+                for (int i = 0; i < tableNames.length; i++) {
+                    JSONObject identity = JdbcTableVerification.resolveIdentity(conn, jdbcMetadata.getDBSchema(), tableNames[i]);
+                    if (identity != null) tableNames[i] = identity.getString("tableName");
+                }
+            }
             List<SimpleTableInfo> tables = jdbcMetadata.listTables(withColumn, tableNames);
             // 只读元数据查询：显式结束事务，避免连接带未提交事务归还池后被下一个借用者继承。
             conn.commit();
@@ -154,7 +161,12 @@ public class MetaDataManagerImpl implements MetaDataManager {
     }
 
     private JdbcMetadata jdbcMetadata(DataService sourceInfo, Connection connection) throws SQLException {
-        JdbcMetadata metadata = new JdbcMetadata();
+        // A PostgreSQL database name is not a JDBC TABLE_CAT namespace. The dependency's
+        // exact-table reader otherwise rejects its own rows whose TABLE_CAT is null.
+        String catalog = connection.getMetaData().supportsCatalogsInTableDefinitions() ? connection.getCatalog() : null;
+        JdbcMetadata metadata = new JdbcMetadata() {
+            @Override public String getDBCatalog() { return catalog; }
+        };
         metadata.setDBConfig(connection);
         if (sourceInfo.getExtProps() != null && sourceInfo.getExtProps().containsKey(CONTAIN_SCHEMA))
             metadata.setDBSchema(sourceInfo.getExtProps().getString(CONTAIN_SCHEMA));
@@ -332,9 +344,13 @@ public class MetaDataManagerImpl implements MetaDataManager {
         DataService resource = metaDataCache.getDataService(databaseCode);
         try (Connection connection = AbstractDBConnectPools.getDbcpConnect(resource)) {
             JdbcMetadata metadata = jdbcMetadata(resource, connection);
+            JSONObject identity = JdbcTableVerification.resolveIdentity(connection, metadata.getDBSchema(), tableName);
+            if (identity == null) return null;
+            tableName = identity.getString("tableName");
             String tableType = TableBaselineReader.tableType(connection, metadata.getDBSchema(), tableName);
             if (tableType == null) return null;
             SimpleTableInfo table = metadata.getTableMetadata(tableName);
+            if (table == null) throw new SQLException("Resolved native table metadata is unavailable: " + tableName);
             table.setTableType(tableType);
             // 只投影数据库字段；SimpleTableField 的 BeanField/JavaType 是运行时反射对象。
             JSONObject result = JSONObject.of("tableName", table.getTableName(), "tableType", table.getTableType(),

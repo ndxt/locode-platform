@@ -251,6 +251,10 @@ public class TableBatchManagerImpl implements TableBatchManager {
             sqlList = DDLUtils.makeAlterTableSqlList(columnPlan, existingDdl, dbType, ddlOpt);
             TableDdlDefaults.appendChangeSqls(sqlList, pendingDdl, existingDdl, ddlOpt, dbType);
         }
+        if (dbType == DBType.PostgreSql && !VIEW.equals(struct.getTableType()) && (existingDdl == null || rebuild)) {
+            // PostgreSQL uses separate COMMENT statements; include labels in the same reviewed publication.
+            sqlList.addAll(ddlOpt.makeTableColumnComments(pendingDdl, 1));
+        }
         if (struct.fetchIndexes() != null && !struct.fetchIndexes().isEmpty()) {
             // 重建时物理表不存在，跳过物理索引证据，全部索引按新建生成。
             JSONObject physical = metaTable == null || rebuild ? null

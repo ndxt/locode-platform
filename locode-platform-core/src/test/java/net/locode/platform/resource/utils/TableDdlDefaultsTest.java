@@ -14,6 +14,45 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 class TableDdlDefaultsTest {
+    @Test
+    void postgresOracleUnboundedNumberPreservesFractionsAndConvergesWithJdbc() {
+        MetaColumn source = new MetaColumn(); source.setColumnName("AMOUNT");
+        source.setFieldType("decimal"); source.setColumnType("decimal"); source.setColumnLength(24); source.setScale(-127);
+        MetaTable table = new MetaTable(); table.setTableName("UNBOUNDED_TEST"); table.addColumn(source);
+        var ddl = TableDdlDefaults.wrap(GeneralDDLOperations.createDDLOperations(DBType.PostgreSql), DBType.PostgreSql);
+        String create = ddl.makeCreateTableSql(TableStructureState.ddlProjection(table, DBType.PostgreSql), true);
+        Assertions.assertTrue(create.matches("(?is).*AMOUNT numeric(?:[,\\s)]).*"), create);
+        Assertions.assertFalse(create.toLowerCase().contains("decimal(24)"), create);
+        MetaColumn physical = new MetaColumn(); physical.setColumnName("AMOUNT"); physical.setFieldType("decimal");
+        physical.setColumnType("numeric"); physical.setColumnLength(131089); physical.setScale(0);
+        Assertions.assertTrue(TableStructureState.sameDatabaseType(source, physical, DBType.PostgreSql));
+        Assertions.assertTrue(ddl.makeModifyColumnSqls("UNBOUNDED_TEST", physical, source).isEmpty());
+        physical.setColumnLength(24);
+        Assertions.assertFalse(TableStructureState.sameDatabaseType(source, physical, DBType.PostgreSql));
+        var alter = ddl.makeModifyColumnSqls("UNBOUNDED_TEST", physical, source);
+        Assertions.assertFalse(alter.isEmpty());
+        Assertions.assertTrue(alter.stream().allMatch(sql -> !sql.toLowerCase().contains("decimal(24)")), alter.toString());
+        source.setScale(-2);
+        Assertions.assertFalse(TableStructureState.sameDatabaseType(source, physical, DBType.PostgreSql));
+        source.setScale(-127);
+        Assertions.assertFalse(TableStructureState.sameDatabaseType(source, physical, DBType.MySql));
+        Assertions.assertEquals(-127, source.getScale());
+    }
+    @Test
+    void postgresReadbackCastsAndTransactionTimeDefaultsAreEquivalent() {
+        Assertions.assertEquals(
+                TableDdlDefaults.normalizeDefaultValue("'DRAFT'", FieldType.STRING, DBType.PostgreSql, false),
+                TableDdlDefaults.normalizeDefaultValue("'DRAFT'::character varying", FieldType.STRING, DBType.PostgreSql, true));
+        Assertions.assertEquals(
+                TableDdlDefaults.normalizeDefaultValue("CURRENT_TIMESTAMP", FieldType.DATETIME, DBType.PostgreSql, false),
+                TableDdlDefaults.normalizeDefaultValue("now()", FieldType.DATETIME, DBType.PostgreSql, true));
+        Assertions.assertNotEquals(
+                TableDdlDefaults.normalizeDefaultValue("' a '", FieldType.STRING, DBType.PostgreSql, false),
+                TableDdlDefaults.normalizeDefaultValue("'a'::text", FieldType.STRING, DBType.PostgreSql, true));
+        Assertions.assertNotEquals(
+                TableDdlDefaults.normalizeDefaultValue("clock_timestamp()", FieldType.DATETIME, DBType.PostgreSql, false),
+                TableDdlDefaults.normalizeDefaultValue("now()", FieldType.DATETIME, DBType.PostgreSql, true));
+    }
     private String h2(String value) {
         return TableDdlDefaults.normalizeDefaultValue(value, FieldType.STRING, DBType.H2, true);
     }

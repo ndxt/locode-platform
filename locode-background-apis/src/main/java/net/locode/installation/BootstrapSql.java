@@ -17,7 +17,11 @@ final class BootstrapSql {
     private BootstrapSql() { }
 
     static JSONObject manifest() throws IOException {
-        JSONObject manifest = JSON.parseObject(read("db/bootstrap/mysql8-first-install.json"));
+        return manifest("mysql8-first-install.json");
+    }
+
+    static JSONObject manifest(String name) throws IOException {
+        JSONObject manifest = JSON.parseObject(read("db/bootstrap/" + name));
         if (manifest.getIntValue("formatVersion") != 1 || manifest.getJSONArray("scripts").isEmpty()) {
             throw new IllegalStateException("Unsupported bootstrap manifest");
         }

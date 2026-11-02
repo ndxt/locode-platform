@@ -22,7 +22,20 @@ resume() {
 trap resume EXIT
 systemctl stop locode-web locode-tasks locode-agent locode-backend locode-redis
 umask 077
-for database in locode_platform locode_business; do
+databases=(locode_platform locode_business)
+inventory="$base/config/backup-databases.conf"
+if [[ -f "$inventory" ]]; then
+  databases=()
+  while IFS= read -r database || [[ -n "$database" ]]; do
+    [[ -z "$database" || "$database" = \#* ]] && continue
+    [[ "$database" =~ ^[a-z][a-z0-9_]{0,62}$ ]] || { echo 'Invalid database backup inventory' >&2; exit 2; }
+    [[ " ${databases[*]} " != *" $database "* ]] || { echo 'Duplicate database backup inventory' >&2; exit 2; }
+    databases+=("$database")
+  done < "$inventory"
+fi
+[[ " ${databases[*]} " = *' locode_platform '* && " ${databases[*]} " = *' locode_business '* ]] || { echo 'Baseline databases must be retained' >&2; exit 2; }
+printf '%s\n' "${databases[@]}" > "$destination/databases.txt"
+for database in "${databases[@]}"; do
   temporary=$(runuser -u vastbase -- mktemp /home/vastbase/locode-backup.XXXXXX)
   # G100 requires an explicit -f for custom archives; stdout redirection is insufficient.
   runuser -u vastbase -- bash -c 'source /home/vastbase/.Vastbase; exec vb_dump --format=custom --no-owner --no-privileges -f "$2" "$1"' bash "$database" "$temporary"
@@ -35,6 +48,11 @@ tar -C "$base" -czf "$destination/files.tar.gz" config data current "releases/$(
 tar -C /etc/systemd/system -czf "$destination/units.tar.gz" locode-{redis,backend,agent,tasks,web}.service
 systemctl show -p FragmentPath -p ExecStart vastbase > "$destination/vastbase-service.txt"
 printf '%s\n' "$release" > "$destination/release.txt"
-(cd "$destination"; sha256sum ./*.dump files.tar.gz units.tar.gz > SHA256SUMS)
-printf '{"status":"complete","createdAt":"%s","applicationWritesStopped":true,"databases":["locode_platform","locode_business"]}\n' "$(date --iso-8601=seconds)" > "$destination/receipt.json"
+python3 - "$destination" <<'PY'
+import datetime, json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+(root / 'receipt.json').write_text(json.dumps({'status': 'complete', 'createdAt': datetime.datetime.now().astimezone().isoformat(),
+    'applicationWritesStopped': True, 'databases': (root / 'databases.txt').read_text().splitlines()}, indent=2))
+PY
+(cd "$destination"; sha256sum ./*.dump files.tar.gz units.tar.gz databases.txt receipt.json release.txt > SHA256SUMS)
 echo "$destination"

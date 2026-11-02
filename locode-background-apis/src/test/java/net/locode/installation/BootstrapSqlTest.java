@@ -48,6 +48,18 @@ class BootstrapSqlTest {
     }
 
     @Test
+    void vastbaseManifestIncludesAllCurrentTablesAndDurableImportSession() throws Exception {
+        var manifest = BootstrapSql.manifest(new BootstrapDatabase("vastbase").manifest());
+        String sql = BootstrapSql.read(manifest.getJSONArray("scripts").getString(0));
+        var statements = BootstrapSql.statements(sql);
+        assertEquals(84, statements.stream().filter(value -> value.startsWith("CREATE TABLE ")).count());
+        assertTrue(sql.contains("CREATE TABLE f_application_import_session"));
+        assertTrue(sql.contains("CONTEXT_JSON text NOT NULL"));
+        assertFalse(sql.contains("ENGINE="));
+        assertFalse(sql.contains("UNIQUE KEY"));
+    }
+
+    @Test
     void incompleteSqlAndUnsafeResourcePathsAreRejected() {
         assertThrows(IllegalArgumentException.class, () -> BootstrapSql.statements("SELECT 'unterminated;"));
         assertThrows(IllegalArgumentException.class, () -> BootstrapSql.statements("SELECT 1"));

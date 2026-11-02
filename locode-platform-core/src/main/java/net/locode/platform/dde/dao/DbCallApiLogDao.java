@@ -270,6 +270,9 @@ public class DbCallApiLogDao extends BaseDaoImpl<CallApiLog, String> implements 
      * 用 FORMATDATETIME 等价输出，保证桶键串与 ES date_histogram 的 keyAsString 一致。
      */
     private String timeBucketExpr(boolean byDay) {
+        if (getDBtype() == DBType.PostgreSql) {
+            return "to_char(RUN_BEGIN_TIME, '" + (byDay ? "YYYY-MM-DD" : "YYYY-MM-DD HH24:00:00") + "')";
+        }
         boolean h2 = getDBtype() == DBType.H2;
         if (byDay) {
             return h2 ? "FORMATDATETIME(RUN_BEGIN_TIME, 'yyyy-MM-dd')"
@@ -290,8 +293,8 @@ public class DbCallApiLogDao extends BaseDaoImpl<CallApiLog, String> implements 
         try {
             JSONArray rows = DatabaseOptUtils.listObjectsBySqlAsJson(this,
                 "select " + bucketExpr + " as runBeginTime," +
-                    " cast(sum(ERROR_PIECES) as double) as errorPieces," +
-                    " cast(sum(SUCCESS_PIECES) as double) as successPieces" +
+                    " cast(sum(ERROR_PIECES) as double precision) as errorPieces," +
+                    " cast(sum(SUCCESS_PIECES) as double precision) as successPieces" +
                     " from f_call_api_log" +
                     " where " + typeColumn + " = ? and RUN_BEGIN_TIME >= ? and RUN_BEGIN_TIME <= ?" +
                     " group by " + bucketExpr + " order by min(RUN_BEGIN_TIME)",

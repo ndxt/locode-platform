@@ -103,6 +103,15 @@ public final class TableDdlDefaults {
             return "literal:" + value;
         String trimmed = StringUtils.trimToEmpty(value);
         if (trimmed.isEmpty()) return "";
+        if (dbType == DBType.PostgreSql) {
+            if (character) {
+                trimmed = trimmed.replaceFirst("(?i)^(('(?:''|[^'])*'))::(?:character varying|varchar|character|bpchar|text)(?:\\(\\d+\\))?$", "$1");
+            }
+            if ((FieldType.DATETIME.equals(type) || FieldType.TIMESTAMP.equals(type))
+                    && trimmed.matches("(?i)(?:now\\(\\)|CURRENT_TIMESTAMP(?:\\(\\))?)")) {
+                return "expression:CURRENT_TIMESTAMP";
+            }
+        }
         // MySQL TRUE/FALSE are numeric constants, including when assigned to VARCHAR defaults.
         if (dbType == DBType.MySql && !physicalDefault
                 && StringUtils.equalsAnyIgnoreCase(trimmed, "true", "false")) {
@@ -216,6 +225,18 @@ public final class TableDdlDefaults {
             this.dbType = dbType;
         }
 
+        private String preserveUnboundedNumber(String sql, TableField column) {
+            if (!TableStructureState.postgresUnboundedNumber(column, dbType)) return sql;
+            // Replace this column's type only; never replace defaults, literals or other columns.
+            String identifier = "(?:\"?" + Pattern.quote(column.getColumnName()) + "\"?)";
+            return sql.replaceFirst("(?i)(" + identifier + "\\s+(?:(?:type|set data type)\\s+)?)(?:decimal|numeric)\\s*\\([^)]*\\)", "$1numeric");
+        }
+
+        private String preserveUnboundedNumbers(String sql, TableInfo table) {
+            if (table.getColumns() != null) for (TableField column : table.getColumns()) sql = preserveUnboundedNumber(sql, column);
+            return sql;
+        }
+
         @Override
         public String makeCreateSequenceSql(String s) {
             return delegate.makeCreateSequenceSql(s);
@@ -223,12 +244,12 @@ public final class TableDdlDefaults {
 
         @Override
         public String makeCreateTableSql(TableInfo tableInfo) {
-            return normalizeDefaultBeforeInlineComment(delegate.makeCreateTableSql(tableInfo));
+            return preserveUnboundedNumbers(normalizeDefaultBeforeInlineComment(delegate.makeCreateTableSql(tableInfo)), tableInfo);
         }
 
         @Override
         public String makeCreateTableSql(TableInfo tableInfo, boolean comment) {
-            return normalizeDefaultBeforeInlineComment(delegate.makeCreateTableSql(tableInfo, comment));
+            return preserveUnboundedNumbers(normalizeDefaultBeforeInlineComment(delegate.makeCreateTableSql(tableInfo, comment)), tableInfo);
         }
 
         @Override
@@ -243,7 +264,7 @@ public final class TableDdlDefaults {
 
         @Override
         public String makeAddColumnSql(String tableName, TableField column) {
-            return appendDefaultValueSql(delegate.makeAddColumnSql(tableName, column), column);
+            return preserveUnboundedNumber(appendDefaultValueSql(delegate.makeAddColumnSql(tableName, column), column), column);
         }
 
         @Override
@@ -269,7 +290,7 @@ public final class TableDdlDefaults {
             List<String> fixedSqlList = new ArrayList<>(sqlList.size());
             for (String sql : sqlList) {
                 // H2 等方言按子句拆分（set data type / set default 等），由方言自身生成默认值子句，不能再追加
-                fixedSqlList.add(isModifyColumnSql(sql) ? appendDefaultValueSql(sql, newColumn) : sql);
+                fixedSqlList.add(preserveUnboundedNumber(isModifyColumnSql(sql) ? appendDefaultValueSql(sql, newColumn) : sql, newColumn));
             }
             return fixedSqlList;
         }
@@ -281,7 +302,7 @@ public final class TableDdlDefaults {
 
         @Override
         public String makeRenameColumnSql(String tableName, String oldColumnName, TableField newColumn) {
-            return normalizeDefaultBeforeInlineComment(delegate.makeRenameColumnSql(tableName, oldColumnName, newColumn));
+            return preserveUnboundedNumber(normalizeDefaultBeforeInlineComment(delegate.makeRenameColumnSql(tableName, oldColumnName, newColumn)), newColumn);
         }
 
         @Override

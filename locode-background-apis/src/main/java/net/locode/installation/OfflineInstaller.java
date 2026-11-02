@@ -47,6 +47,7 @@ public class OfflineInstaller {
     private final UserUnitDao userUnitDao;
     private final WorkGroupDao workGroupDao;
     private final TenantManager tenantManager;
+    private final BootstrapDatabase database;
 
     public OfflineInstaller(DataSource dataSource, PlatformTransactionManager transactionManager,
                             ApplicationProperties application, OfflineInstallationProperties properties,
@@ -65,6 +66,7 @@ public class OfflineInstaller {
         this.userUnitDao = userUnitDao;
         this.workGroupDao = workGroupDao;
         this.tenantManager = tenantManager;
+        this.database = new BootstrapDatabase(properties.getDatabase());
     }
 
     public void install() {
@@ -76,23 +78,12 @@ public class OfflineInstaller {
             throw new IllegalStateException("A positive framework.app.psw-validity-period is required");
         }
         try (Connection lockConnection = dataSource.getConnection()) {
-            verifyDatabase(lockConnection);
-            String database = lockConnection.getCatalog();
-            String lock = "locode:first-install:" + java.util.UUID.nameUUIDFromBytes(
-                    database.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            try (var statement = lockConnection.prepareStatement("SELECT GET_LOCK(?, 0)")) {
-                statement.setString(1, lock);
-                try (var result = statement.executeQuery()) {
-                    if (!result.next() || result.getInt(1) != 1) throw new IllegalStateException("Another bootstrap process holds the database installation lock");
-                }
-            }
+            database.verify(lockConnection);
+            database.lock(lockConnection, true);
             try {
-                installLocked(lockConnection, BootstrapSql.manifest());
+                installLocked(lockConnection, BootstrapSql.manifest(database.manifest()));
             } finally {
-                try (var statement = lockConnection.prepareStatement("SELECT RELEASE_LOCK(?)")) {
-                    statement.setString(1, lock);
-                    statement.execute();
-                }
+                database.lock(lockConnection, false);
             }
         } catch (SQLException | IOException e) {
             // No JDBC SQL/parameters or credential JSON is attached to the public installation error.
@@ -124,9 +115,7 @@ public class OfflineInstaller {
                 throw new IllegalStateException("Partial schema installation requires manual review of this dedicated new database; SQL will not be replayed automatically");
             }
         } else {
-            jdbc.execute("CREATE TABLE IF NOT EXISTS " + JOURNAL + " (installation_key VARCHAR(32) NOT NULL PRIMARY KEY,"
-                    + "INSTALLATION_ID CHAR(36) NOT NULL, BASELINE_ID VARCHAR(100) NOT NULL, STAGE VARCHAR(32) NOT NULL,"
-                    + "LAST_SCRIPT VARCHAR(255) NULL, UPDATED_AT DATETIME NOT NULL) ENGINE=InnoDB");
+            jdbc.execute(database.journalDdl());
             jdbc.update("INSERT INTO " + JOURNAL + " (installation_key,INSTALLATION_ID,BASELINE_ID,STAGE,UPDATED_AT) VALUES ('first-install',?,?, 'SCHEMA_RUNNING',NOW())",
                     credentials.get("installationId"), baseline);
             for (String script : manifest.getJSONArray("scripts").toJavaList(String.class)) {
@@ -236,25 +225,13 @@ public class OfflineInstaller {
         workGroupDao.saveNewObject(group);
     }
 
-    private void verifyDatabase(Connection connection) throws SQLException {
-        if (!"MySQL".equals(connection.getMetaData().getDatabaseProductName())
-                || connection.getMetaData().getDatabaseMajorVersion() != 8 || connection.getCatalog() == null) {
-            throw new IllegalStateException("This first-install manifest requires a dedicated MySQL 8 database");
-        }
-        try (var statement = connection.createStatement(); var result = statement.executeQuery("SELECT @@lower_case_table_names")) {
-            if (!result.next() || result.getInt(1) != 1) {
-                throw new IllegalStateException("MySQL must be initialized with lower_case_table_names=1; existing database files will not be converted");
-            }
-        }
-    }
-
     private List<String> tables() {
-        return jdbc.queryForList("SELECT TABLE_NAME FROM information_schema.tables WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'", String.class);
+        return database.tables(jdbc);
     }
 
     private void assertNoBusinessRows() {
         for (String table : tables()) {
-            if (!JOURNAL.equals(table) && Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM `" + table.replace("`", "``") + "` LIMIT 1)", Boolean.class))) {
+            if (!JOURNAL.equals(table) && Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM " + database.quote(table) + " LIMIT 1)", Boolean.class))) {
                 throw new IllegalStateException("Schema-ready database contains existing data; bootstrap refuses to overwrite accounts or business data");
             }
         }
@@ -265,7 +242,7 @@ public class OfflineInstaller {
             if (!tables().contains(table)) throw new IllegalStateException("Required first-install schema table is missing: " + table);
         }
         for (String column : List.of("RELEASE_STATE", "FORMAT_VERSION", "PROJECT_IDENTITY", "OPERATION_ID")) {
-            Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='f_application_version' AND COLUMN_NAME=?", Integer.class, column);
+            Integer count = database.columnCount(jdbc, column);
             if (count == null || count != 1) throw new IllegalStateException("Required version release schema column is missing: " + column);
         }
     }

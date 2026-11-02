@@ -100,6 +100,7 @@ public class ServiceBeanPostProcessor implements ApplicationListener<ContextRefr
     private void registerMessageSenders() {
         notificationCenter.registerMessageSender("IM", imMessageSender);
         notificationCenter.registerMessageSender("email", emailMessageSender);
+        notificationCenter.setDefaultSendType("IM");
         OperationLogCenter.registerOperationLogWriter(optLogManager);
     }
 }
