@@ -24,3 +24,28 @@ node verify-application-adaptations.mjs --offline-baselines '受限目录中的f
 `50_oracle_empty_string_view_semantics.sql` 为已执行的三视图 NULL 占位语义修正，仅适用于 MD5 守卫对应的修复前定义。已修复库重跑会明确拒绝；不是幂等建库脚本，也不修改基表记录。完整 Oracle 迁移生成器及其三个覆盖定义位于独立 jsswtspV3 仓库，本目录不复制真实业务数据。
 
 `RealDatabaseFixtureProbe.java` 是已在当前海量业务库执行的临时表探测，密码仅从标准输入读取，不写命令行或证据；使用运行包内同版 pgJDBC 42.6.0 和 Java 17。仅创建当前连接的临时表，不更新应用或历史记录，连接关闭即释放。覆盖批量、排序分页、精确数值、中文/表情、日期、NULL/空串、约束失败后的整批回滚与恢复。输出另列 JDBC 实际 scale 和固定尾零格式是否保留；当前 11 项行为通过，但四位尾零读回未通过。
+
+`RestoreTableCountProbe.java` 同样从标准输入读取密码，以只读连接逐表对比当前完整业务库与本轮独立恢复库；实际 192 表合计 754,534 行一致。不重新散列全部 BLOB 内容，不能把行数一致当作全量字节重验。
+
+## 重复执行五用户只读验收
+
+`stability-readonly.mjs` 固定本轮目标应用、合成办件及三个已发布入口，运行 30 分钟。先通过正常验证码登录取得五个合成账号的会话，以账号名为键保存 `{ "cookie": "..." }` 到受限 JSON，账号名为 swt-admin、swt-window、swt-review-a、swt-review-b、swt-viewer。凭据文件不能放入仓库。无授权角色的两个业务入口应返回 403，字典返回 3 项；其余角色读取本轮合成办件和自己的待办分页，带伪造 userCode 参数不改变当前身份。
+
+```powershell
+$env:NODE_EXTRA_CA_CERTS = '受信任实验CA路径'
+node stability-readonly.mjs '受限会话JSON路径' '新的证据目录'
+```
+
+同步在麒麟记录资源；使用新的输出文件并提前创建受限父目录：
+
+```bash
+sudo python3 resource-sample.py /home/rthf/新的受限目录/resources.jsonl
+```
+
+完成后将资源日志安全取回，汇总为不含正文的证据：
+
+```powershell
+python summarize-stability.py '新的证据目录/requests.jsonl' '资源日志路径' '新的证据目录/resources-summary.json'
+```
+
+这是一秒停顿的五用户 API 读查询/鉴权工作负载，访问日志会正常写入。不含持续业务写入、浏览器渲染或 AI 吞吐测试，不推断生产容量。期间不要重启、备份或切换服务；原始请求日志只记录路径、代码、延迟和判断，不保存响应业务正文。详细采样指标的范围与限制会一并写入汇总。
