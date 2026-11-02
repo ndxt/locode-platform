@@ -88,3 +88,13 @@
 [负载回执](../deliveries/swt-native-20261102/stability-realdb-20261102-summary.json)、[资源/分接口/分分钟统计](../deliveries/swt-native-20261102/stability-realdb-resources-summary.json)。资源每 15 秒采样；RSS 仅 MainPID，日志净增不等于累计写入。另有短暂验收只读和临时表探测，不能据此外推持续写、浏览器渲染、AI 吞吐或生产容量。
 
 日志补充：五服务 journal 的选定时窗内有 7,022 条 ERROR 级消息，逐签名核对均为测试刻意触发的业务角色/跨租户权限拒绝及对应守卫位置记录，未分类 ERROR 为 0；不是“日志中无 ERROR”。对应 3,232,118 字节消息文本，不等于 journal 磁盘空间增长。客户端拒绝次数与主机时窗边界不要求逐条同数。[服务日志分类证据](../deliveries/swt-native-20261102/stability-realdb-service-journal-summary.json)。当前产品将预期拒绝记为 ERROR 的日志噪声纳入 OPS-09。
+
++
++## 主分支归并检查
++
++本轮提交已合入 master（合并 0e6edca83）：执行分支的 121 个变更文件与原主线的 54 个变更文件无交集并完整保留；原未提交 package.json 的摘要未变，个人视频和软著资料未纳入提交。干净的合并检查工作树使用 Java 17 和冻结的离线前端依赖，后端专项 54 项、用户管理契约 4 项、前端契约 9 项通过，不与前述 native 基线 212 项简单相加。
++
++补查发现 Windows CRLF 检出让算子清单校验误报过期；重生清单的 Git 内容没有差异，根因是逐字节换行比较。校验器归一 CRLF 后，以真实 CRLF 清单重测通过，没有改动算子清单内容或掩盖语义漂移。
++
++主线保留了此前并行开发的系统管理新算子；这些不在本轮固定 cloud-v0.1.70/Java56 实机产物内，不自动计作国产实机通过。本轮运行版本及程序摘要以 runtime-manifest.json 为准；源码归并和校验器修复随 master 交付。[归并证据](../deliveries/swt-native-20261102/master-integration-evidence.json)、[专项结果](../deliveries/swt-native-20261102/master-integration-tests-index.log)。
++

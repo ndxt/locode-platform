@@ -1,0 +1,18 @@
+{
+  "mergeCommit": "0e6edca83",
+  "nativeRuntimeSourceCommit": "f2832eb4f76abf0ea6a8151009e650d7673b9b96",
+  "nativeSourceBaseline": "720769aaaba83bfbfc92e6586f19ae20a1e98398",
+  "preexistingMainCommit": "3544f8927",
+  "validatedBranchChangedFilesPreserved": 121,
+  "preexistingMainChangedFilesPreserved": 54,
+  "overlap": 0,
+  "originalUncommittedPackagePreserved": true,
+  "backendIntegrationPassed": 54,
+  "userManagementContractPassed": 4,
+  "schemaContractPassed": 9,
+  "offlineFrozenDependenciesInstalled": true,
+  "nativeReleaseUnchanged": true,
+  "preexistingParallelMainOperatorFeaturesIncludedInNativeAcceptance": false,
+  "windowsManifestCheckFix": "Normalize checkout CRLF before comparing canonical LF. Manifest semantic contents unchanged.",
+  "crlfRegressionPassed": true
+}

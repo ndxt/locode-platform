@@ -326,7 +326,8 @@ if (!fs.existsSync(manifestPath)) {
   process.exit(1);
 }
 
-const committedManifest = fs.readFileSync(manifestPath, 'utf8');
+// Windows checkouts may use CRLF; generated content is canonical LF.
+const committedManifest = fs.readFileSync(manifestPath, 'utf8').replace(/\r\n/g, '\n');
 if (committedManifest !== formattedManifest) {
   console.error(`DDE operator manifest is stale: ${relativeToRepo(manifestPath)}`);
   printSummary(manifest);

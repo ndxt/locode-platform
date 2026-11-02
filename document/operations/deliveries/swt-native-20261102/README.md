@@ -53,3 +53,5 @@
 [服务 journal 分类](stability-realdb-service-journal-summary.json)明确区分预期权限拒绝的 ERROR 记录与未分类异常；[证据文件摘要](EVIDENCE_SHA256SUMS)用于核对本目录。
 
 公开文本证据统一为 LF 并去除行末空白；原始回执另存受限目录。摘要覆盖本目录提交的实际字节，二进制截图保持原样。
+
+[主分支归并及版本边界](master-integration-evidence.json)、[合并后专项检查](master-integration-tests-index.log)。

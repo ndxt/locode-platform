@@ -1,0 +1,18 @@
+master-integration-tests.log
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.166 s -- in net.locode.platform.application.service.ResourceIdentityManagerTest
+[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.048 s -- in net.locode.platform.dde.engine.bizopt.data.RunSqlOperationClobTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.486 s -- in net.locode.platform.dde.engine.bizopt.system.DictionaryManagerOperationTest
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.731 s -- in net.locode.platform.resource.controller.OptionsControllerTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.403 s -- in net.locode.platform.resource.service.impl.DataServiceManagerRuntimeRefreshTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.390 s -- in net.locode.platform.resource.service.impl.OptionQueryManagerImplTest
+[INFO] Tests run: 54, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+master-identity-contract-tests.log
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.926 s -- in net.locode.platform.dde.engine.bizopt.system.UserManagerOperationContractTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+master-schema-integration-tests-final.log
+Test Files  2 passed (2)
+Tests  9 passed (9)
