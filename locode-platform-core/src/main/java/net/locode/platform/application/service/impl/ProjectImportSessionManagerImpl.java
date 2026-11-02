@@ -115,8 +115,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
     @Override public JSONArray list(String appId, String idempotencyKey, UserInfo user) {
         ApplicationInfo app = authorized(appId, user); JSONArray values = new JSONArray();
         if (idempotencyKey != null) key(idempotencyKey);
-        List<ApplicationImportSession> rows = sessions.listObjectsBySql("select * from F_APPLICATION_IMPORT_SESSION where APPLICATION_ID=? and PROJECT_IDENTITY=? and TOP_UNIT=? order by CREATE_TIME desc,SESSION_ID",
-                new Object[]{appId, app.getProjectIdentity(), app.getTopUnit()});
+        List<ApplicationImportSession> rows = sessions.listForProject(appId, app.getProjectIdentity(), app.getTopUnit());
         for (ApplicationImportSession value : rows == null ? List.<ApplicationImportSession>of() : rows) {
             if (idempotencyKey != null && !idempotencyKey.equals(value.getIdempotencyKey())) continue;
             if (user.getUserCode().equals(operator(value))) values.add(summary(value, false));

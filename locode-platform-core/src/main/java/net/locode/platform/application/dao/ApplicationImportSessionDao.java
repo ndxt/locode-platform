@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Date;
 import java.util.List;
+import java.util.HashMap;
 
 @Repository("applicationImportSessionDao")
 public class ApplicationImportSessionDao extends BaseDaoImpl<ApplicationImportSession, String> {
@@ -26,7 +27,23 @@ public class ApplicationImportSessionDao extends BaseDaoImpl<ApplicationImportSe
     }
 
     public List<ApplicationImportSession> list(String appId, String identity, String user) {
-        return listObjectsBySql("select * from F_APPLICATION_IMPORT_SESSION where APPLICATION_ID=? and PROJECT_IDENTITY=? and CREATOR=? order by CREATE_TIME desc", new Object[]{appId, identity, user});
+        return ordered("APPLICATION_ID=? and PROJECT_IDENTITY=? and CREATOR=?", new Object[]{appId, identity, user});
+    }
+
+    public List<ApplicationImportSession> listForProject(String appId, String identity, String tenant) {
+        return ordered("APPLICATION_ID=? and PROJECT_IDENTITY=? and TOP_UNIT=?", new Object[]{appId, identity, tenant});
+    }
+
+    private List<ApplicationImportSession> ordered(String scope, Object[] parameters) {
+        // Large import facts must never be copied into the database sort tuples. Vastbase's
+        // new_sort can fail even for one multi-megabyte session row. Sort the small keys,
+        // read the scoped bodies without ORDER BY, then retain that deterministic key order.
+        String query = " from F_APPLICATION_IMPORT_SESSION where " + scope;
+        List<ApplicationImportSession> order = listObjectsBySql("select SESSION_ID" + query + " order by CREATE_TIME desc,SESSION_ID", parameters);
+        if (order == null || order.isEmpty()) return List.of();
+        var rows = new HashMap<String, ApplicationImportSession>();
+        for (ApplicationImportSession row : listObjectsBySql("select *" + query, parameters)) rows.put(row.getSessionId(), row);
+        return order.stream().map(row -> rows.get(row.getSessionId())).filter(java.util.Objects::nonNull).toList();
     }
 
     public int advance(ApplicationImportSession value, long expectedRevision) {
