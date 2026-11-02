@@ -23,6 +23,7 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.service.OrganizeManager;
 import net.locode.platform.system.service.TenantManager;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,8 +65,59 @@ public class OrganizeManagerImpl implements OrganizeManager {
 
     @Override
     public void updateUnit(UnitInfo unitInfo) {
+        updateUnit(unitInfo, unitInfo.getParentUnit() != null);
+    }
+
+    @Override
+    public void updateUnit(UnitInfo unitInfo, boolean parentUnitProvided) {
         unitInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        unitInfoDao.updateObject(unitInfo);
+        UnitInfo original = parentUnitProvided ? unitInfoDao.getObjectById(unitInfo.getUnitCode()) : null;
+        if (parentUnitProvided && original == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.system.unit_not_found", unitInfo.getUnitCode()));
+        }
+        if (parentUnitProvided && !Objects.equals(original.getParentUnit(), unitInfo.getParentUnit())) {
+            String oldPath = original.getUnitPath();
+            if (StringUtils.isBlank(oldPath)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("error.system.unit_path_invalid"));
+            }
+            String newPath = "/" + original.getUnitCode();
+            if (StringUtils.isNotBlank(unitInfo.getParentUnit())) {
+                UnitInfo parent = unitInfoDao.getObjectById(unitInfo.getParentUnit());
+                if (parent == null || !Objects.equals(original.getTopUnit(), parent.getTopUnit())) {
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                            I18nSupport.getMessage("error.system.unit_parent_invalid"));
+                }
+                if (StringUtils.isBlank(parent.getUnitPath())) {
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                            I18nSupport.getMessage("error.system.unit_path_invalid"));
+                }
+                if (original.getUnitCode().equals(parent.getUnitCode()) || oldPath.equals(parent.getUnitPath())
+                        || parent.getUnitPath().startsWith(oldPath + "/")) {
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                            I18nSupport.getMessage("error.system.unit_parent_cycle"));
+                }
+                newPath = parent.getUnitPath() + "/" + original.getUnitCode();
+            }
+            List<UnitInfo> descendants = unitInfoDao.listObjectsByProperties(
+                    CollectionsOpt.createHashMap("topUnit", original.getTopUnit()));
+            unitInfo.setUnitPath(newPath);
+            unitInfo.setTopUnit(original.getTopUnit());
+            unitInfoDao.updateObject(unitInfo);
+            // Explicit fields retain the caller's null when moving an organization to the root.
+            if (unitInfo.getParentUnit() == null) {
+                unitInfoDao.updateObject(new String[]{"parentUnit"}, unitInfo);
+            }
+            for (UnitInfo child : descendants) {
+                if (child.getUnitPath() != null && child.getUnitPath().startsWith(oldPath + "/")) {
+                    child.setUnitPath(newPath + child.getUnitPath().substring(oldPath.length()));
+                    unitInfoDao.updateObject(new String[]{"unitPath"}, child);
+                }
+            }
+        } else {
+            unitInfoDao.updateObject(unitInfo);
+        }
         CodeRepositoryCache.evictCache("UnitInfo", unitInfo.getTopUnit());
         CodeRepositoryCache.evictCache("UserUnit", unitInfo.getTopUnit());
     }

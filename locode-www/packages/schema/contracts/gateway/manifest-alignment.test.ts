@@ -17,7 +17,7 @@ describe('DDE operator manifest alignment', () => {
     });
     expect(output).toContain('DDE operator manifest is up to date.');
     // 后端具体算子与七种控制类型共同构成当前运行时算子清单。
-    expect(output).toContain('backend=90');
-    expect(output).toContain('runtime=97');
+    expect(output).toContain('backend=91');
+    expect(output).toContain('runtime=98');
   });
 });

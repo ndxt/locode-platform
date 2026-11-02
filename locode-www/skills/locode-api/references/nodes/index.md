@@ -2,7 +2,7 @@
 
 Use this catalog to locate an unknown contract. Reuse sufficient current recipe/context; no index-first or per-contract reading checklist is required.
 
-Generated from `packages/schema/contracts/gateway`. Total node contracts: 98.
+Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 
 ## gateway-data
 
@@ -102,6 +102,7 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 98.
 
 ## gateway-system
 
+- `dict-manager` -> `gateway-system/dict-manager.md` - 按目录编码和条目编码维护单条字典数据或目录；新增、更新返回实际对象，删除返回数量；目录删除同时删除其全部条目; ports: params:in:object, result:out:any
 - `dictionary` -> `gateway-system/dictionary.md` - 数据字典操作; ports: params:in:object, data:out:array
 - `log-query` -> `gateway-system/log-query.md` - 查询日志; ports: params:in:object, logs:out:array
 - `log-write` -> `gateway-system/log-write.md` - 写入日志; ports: log:in:object, result:out:object

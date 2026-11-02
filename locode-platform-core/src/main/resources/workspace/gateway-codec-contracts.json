@@ -467,6 +467,11 @@
       "output": "data",
       "backendType": "dictionary"
     },
+    "dict-manager": {
+      "input": "params",
+      "output": "result",
+      "backendType": "dictManager"
+    },
     "notice": {
       "input": "notice",
       "output": "result",

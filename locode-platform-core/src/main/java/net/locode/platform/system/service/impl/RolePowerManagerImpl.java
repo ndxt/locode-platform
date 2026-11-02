@@ -411,7 +411,11 @@ public class RolePowerManagerImpl implements RolePowerManager {
     // 用户角色关系管理接口实现
     @Override
     public void saveUserRole(UserRole userRole) {
-        if (userRole.getCreateTime() == null) {
+        UserRole existing = userRoleDao.getUserRoleById(userRole.getUserCode(), userRole.getRoleCode());
+        if (existing != null) {
+            userRole.setCreator(existing.getCreator());
+            userRole.setCreateTime(existing.getCreateTime());
+        } else if (userRole.getCreateTime() == null) {
             userRole.setCreateTime(DatetimeOpt.currentUtilDate());
         }
         userRoleDao.mergeObject(userRole);
@@ -427,6 +431,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
     @Override
     public void deleteUserRole(String userCode, String roleCode) {
         UserRole userRole = getUserRoleById(userCode, roleCode);
+        if (userRole == null) { return; }
         userRoleDao.deleteUserRoleById(userCode, roleCode);
         CodeRepositoryCache.evictCache("RoleUser", userRole.getTopUnit());
         SecurityMetadata.evictUserPowerInfo(userRole.getUserCode());

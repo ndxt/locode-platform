@@ -28,7 +28,7 @@ export const userManagerProps: ContractProps = [
   propEntry(
     'userInfo',
     variableProp(
-      '用户信息JSON：各 optType 均通过此变量传入对应用户字段（userCode、userName、userStatus[T正常/F禁用]、userPin[新密码明文]、oldUserPin[旧密码明文] 等）',
+      '用户信息JSON：各 optType 传入对应字段（userCode、userName、userStatus、userPin、oldUserPin 等）；普通更新只写入明确提供的非 null 属性，省略 userOrder 时保留原排序；密码仍使用专门动作',
       {
         setter: typedValueSetter({ valueKinds: ['variable', 'template'] }),
       },

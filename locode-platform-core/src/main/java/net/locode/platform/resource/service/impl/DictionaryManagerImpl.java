@@ -4,6 +4,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.resource.dao.DataCatalogDao;
 import net.locode.platform.resource.dao.DataDictionaryDao;
@@ -14,7 +15,11 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +27,101 @@ import java.util.Map;
 @Service
 @Transactional
 public class DictionaryManagerImpl implements DictionaryManager {
+
+    @Override
+    public DataCatalog createDataCatalog(DataCatalog catalog) {
+        catalog.setDataDictionaries(null);
+        saveNewDataCatalog(catalog);
+        evictDictionaryAfterCommit(catalog.getCatalogCode());
+        return dataCatalogDao.getObjectById(catalog.getCatalogCode());
+    }
+
+    @Override
+    public DataCatalog updateDataCatalog(DataCatalog catalog, String[] fields) {
+        requireCatalog(catalog.getTopUnit(), catalog.getCatalogCode());
+        catalog.setDataDictionaries(null);
+        catalog.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        List<String> updated = new ArrayList<>(Arrays.asList(fields));
+        updated.add("lastUpdator");
+        updated.add("lastUpdateTime");
+        dataCatalogDao.updateObject(updated.toArray(String[]::new), catalog);
+        evictDictionaryAfterCommit(catalog.getCatalogCode());
+        return dataCatalogDao.getObjectById(catalog.getCatalogCode());
+    }
+
+    @Override
+    public int deleteDataCatalog(String topUnit, String catalogCode) {
+        DataCatalog catalog = requireCatalog(topUnit, catalogCode);
+        if ("F".equals(catalog.getCatalogStyle())) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                    I18nSupport.getMessage("error.403.permission_denied"));
+        }
+        deleteDataDictionary(catalogCode);
+        evictDictionaryAfterCommit(catalogCode);
+        return 1;
+    }
+
+    @Override
+    public DataDictionary createDataDictionary(String topUnit, DataDictionary dictionary) {
+        requireCatalog(topUnit, dictionary.getCatalogCode());
+        if (dataDictionaryDao.getDataDictionaryForUpdate(dictionary.getCatalogCode(), dictionary.getDataCode()) != null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.dictionary_data_code_exists", dictionary.getDataCode()));
+        }
+        dictionary.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        dataDictionaryDao.saveNewObject(dictionary);
+        evictDictionaryAfterCommit(dictionary.getCatalogCode());
+        return dataDictionaryDao.getDataDictionary(dictionary.getCatalogCode(), dictionary.getDataCode());
+    }
+
+    @Override
+    public DataDictionary updateDataDictionary(String topUnit, DataDictionary dictionary, String[] fields) {
+        requireCatalog(topUnit, dictionary.getCatalogCode());
+        if (dataDictionaryDao.getDataDictionaryForUpdate(dictionary.getCatalogCode(), dictionary.getDataCode()) == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    I18nSupport.getMessage("error.604.object_not_found", "DataDictionary", dictionary.getDataCode()));
+        }
+        dictionary.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        List<String> updated = new ArrayList<>(Arrays.asList(fields));
+        updated.add("lastUpdateTime");
+        dataDictionaryDao.updateObject(updated.toArray(String[]::new), dictionary);
+        evictDictionaryAfterCommit(dictionary.getCatalogCode());
+        return dataDictionaryDao.getDataDictionary(dictionary.getCatalogCode(), dictionary.getDataCode());
+    }
+
+    @Override
+    public int deleteDataDictionary(String topUnit, String catalogCode, String dataCode) {
+        requireCatalog(topUnit, catalogCode);
+        DataDictionary dictionary = dataDictionaryDao.getDataDictionaryForUpdate(catalogCode, dataCode);
+        if (dictionary == null) {
+            return 0;
+        }
+        dataDictionaryDao.deleteObject(dictionary);
+        evictDictionaryAfterCommit(catalogCode);
+        return 1;
+    }
+
+    private DataCatalog requireCatalog(String topUnit, String catalogCode) {
+        DataCatalog catalog = dataCatalogDao.lockCatalog(catalogCode);
+        if (catalog == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    I18nSupport.getMessage("error.604.object_not_found", "DataCatalog", catalogCode));
+        }
+        if (StringUtils.isBlank(topUnit) || !topUnit.equals(catalog.getTopUnit())) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                    I18nSupport.getMessage("error.403.permission_denied"));
+        }
+        return catalog;
+    }
+
+    private void evictDictionaryAfterCommit(String catalogCode) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                CodeRepositoryCache.evictCache("DataDictionary", catalogCode);
+            }
+        });
+    }
 
     @Override
     public void upsertDataDictionary(DataDictionary dictionary) {
@@ -32,13 +132,7 @@ public class DictionaryManagerImpl implements DictionaryManager {
         } else {
             dataDictionaryDao.updateDictionary(dictionary);
         }
-        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
-            new org.springframework.transaction.support.TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    CodeRepositoryCache.evictCache("DataDictionary", dictionary.getCatalogCode());
-                }
-            });
+        evictDictionaryAfterCommit(dictionary.getCatalogCode());
     }
 
     @Autowired

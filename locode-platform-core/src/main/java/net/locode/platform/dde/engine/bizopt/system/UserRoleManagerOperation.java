@@ -49,9 +49,11 @@ public class UserRoleManagerOperation implements BizOperation {
      * 创建用户角色关系时必须包含：
      * - userRole: 用户角色关系信息（userCode, roleCode）
      * - topUnit 从上下文自动获取
+     * - 重复保存保留原创建者和创建时间，仍可按原语义更新备注
      * 删除用户角色关系时必须包含：
      * - userRole.userCode: 用户代码
      * - userRole.roleCode: 角色代码
+     * - 关系不存在时直接返回，不因重复撤销报错
      *
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息

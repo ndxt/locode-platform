@@ -31,6 +31,7 @@ class SystemOperationRegistrationTest {
             Map.entry("userRoleQ", "userRoleQueryOperation"),
             Map.entry("userUnitQ", "userUnitQueryOperation"),
             Map.entry("dictionary", "dictionaryOperation"),
+            Map.entry("dictManager", "dictionaryManagerOperation"),
             Map.entry("notice", "notificationOperation"),
             Map.entry("logWrite", "logWriteOperation"),
             Map.entry("logQuery", "logQueryOperation"),

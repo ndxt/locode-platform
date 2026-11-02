@@ -3,7 +3,7 @@
   "callParams": {
     "optType": "操作类型：create(创建用户角色关系) | delete(删除用户角色关系)",
     "userRole": {
-      "__description": "-------------------------------------------------------------------------------------------------------------- 创建用户角色关系时必须包含： - userRole: 用户角色关系信息（userCode, roleCode） - topUnit 从上下文自动获取 删除用户角色关系时必须包含： - userRole.userCode: 用户代码 - userRole.roleCode: 角色代码",
+      "__description": "-------------------------------------------------------------------------------------------------------------- 创建用户角色关系时必须包含： - userRole: 用户角色关系信息（userCode, roleCode） - topUnit 从上下文自动获取 删除用户角色关系时必须包含： - userRole.userCode: 用户代码 - userRole.roleCode: 角色代码 create 保存已有关系时可更新 changeDesc，保留原创建人和创建时间；delete 撤销不存在的关系不报错。",
       "__type__": "variable",
       "value": "数据集名.变量名"
     }

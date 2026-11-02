@@ -3,7 +3,7 @@
   "callParams": {
     "optType": "操作类型：create(创建机构) | update(更新机构) | delete(删除机构)",
     "unitInfo": {
-      "__description": "-------------------------------------------------------------------------------------------------------------- 创建机构时必须包含： - unitInfo: 机构基本信息（unitName, parentUnit, unitType等） - topUnit 从上下文自动获取 更新机构时必须包含： - unitInfo.unitCode: 机构代码 - unitInfo中其他要更新的字段 删除机构时必须包含： - unitInfo.unitCode: 机构代码",
+      "__description": "-------------------------------------------------------------------------------------------------------------- 创建机构时必须包含： - unitInfo: 机构基本信息（unitName, parentUnit, unitType等） - topUnit 从上下文自动获取 更新机构时必须包含： - unitInfo.unitCode: 机构代码 - unitInfo中其他要更新的字段 删除机构时必须包含： - unitInfo.unitCode: 机构代码 update 明确改变 parentUnit 时同时维护自身及全部后代路径；parentUnit=null 调整为顶层，省略时保持层级。",
       "__type__": "variable",
       "value": "数据集名.变量名"
     }

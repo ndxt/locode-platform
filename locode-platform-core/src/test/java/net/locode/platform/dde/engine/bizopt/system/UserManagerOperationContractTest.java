@@ -94,7 +94,8 @@ class UserManagerOperationContractTest {
         operation.runOpt(new BizModel(), node("update", userInfo), context());
 
         ArgumentCaptor<UserInfo> captor = ArgumentCaptor.forClass(UserInfo.class);
-        verify(manager).updateUserInfo(captor.capture());
+        verify(manager).updateUserInfo(captor.capture(), argThat(fields ->
+                fields.contains("userName") && !fields.contains("userPin") && !fields.contains("userOrder")));
         UserInfo persisted = captor.getValue();
         assertEquals("U0001", persisted.getUserCode());
         assertEquals("张三", persisted.getUserName());
