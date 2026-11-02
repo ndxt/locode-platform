@@ -105,6 +105,15 @@ only the progress records scroll.
 
 ## Layout and persistence
 
+Save requests flush the current definition; only the host's `onDidSave` receipt acknowledges the
+saved baseline. The shared content comparison preserves newer edits when an earlier save finishes.
+Stage synchronization uses the definition's own module; a late response cannot replace an edited
+or externally replaced document. Context broadcasts apply only to the matching module. Replacing
+the definition also clears any unfinished node-drag queue, so later canvas events cannot restore
+the previous graph.
+When saving finishes while the tab is inactive, remounting uses the host's confirmed saved state
+as its baseline and preserves matching undo history instead of restoring a stale dirty flag.
+
 - `flow-layout-worker.ts` runs layout/routing in a dedicated worker. The client terminates it on cancellation or timeout. Canvas application checks both a revision and the editable graph snapshot, so an inspector edit, undo, or document replacement wins over late results.
 - Normal cards are 136×58; start, end and routing nodes are 32×32 circles. Shared geometry supplies size and perimeter anchors. Compact text sits beside vertical flows and below horizontal flows.
 - Canonical `document.layout` and `edge.layout` are presentation metadata. Backend conversion stores them as root and per-transition `editorLayout`. Edge-owned ports are authoritative; hydration reconstructs handles from the current edge ID after publishing remaps IDs.

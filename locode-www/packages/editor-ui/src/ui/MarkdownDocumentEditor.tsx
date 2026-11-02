@@ -269,6 +269,7 @@ export function MarkdownDocumentEditor({
   const previewUpdateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastPreviewUpdateAtRef = useRef(0);
   const savedContentRef = useRef(initialContent);
+  const receivedContentRef = useRef(initialContent);
   const dirtyRef = useRef(isDirty);
   const historyRef = useRef<string[]>([initialContent]);
   const historyIndexRef = useRef(0);
@@ -392,12 +393,16 @@ export function MarkdownDocumentEditor({
   useEffect(() => {
     const documentChanged = documentRef.current !== document;
     documentRef.current = document;
+    const contentChanged = receivedContentRef.current !== initialContent;
+    receivedContentRef.current = initialContent;
     const nextDirty = Boolean(isDirty);
     dirtyRef.current = nextDirty;
     if (!nextDirty) {
-      savedContentRef.current = sourceRef.current;
+      savedContentRef.current = initialContent;
     }
-    if (initialContent !== sourceRef.current) {
+    // A dirty-status notification is not a content replacement. The host may
+    // deliver it before the working-text echo; do not replay the previous text.
+    if ((contentChanged || documentChanged) && initialContent !== sourceRef.current) {
       sourceRef.current = initialContent;
       setSource(initialContent);
       syncPreviewSource(initialContent);
@@ -442,10 +447,11 @@ export function MarkdownDocumentEditor({
       return undefined;
     }
     const unsubscribeSave = document.onSaveRequest(() => {
-      savedContentRef.current = sourceRef.current;
-      dirtyRef.current = false;
-      document.markDirty(false);
       reportUndoRedoState();
+    });
+    const unsubscribeDidSave = document.onDidSave?.((content) => {
+      savedContentRef.current = coerceMarkdownContent(content);
+      dirtyRef.current = sourceRef.current !== savedContentRef.current;
     });
     const unsubscribeUndo = document.onUndoRequest(() => {
       if (readOnlyReason || isGenerating) return;
@@ -476,6 +482,7 @@ export function MarkdownDocumentEditor({
     reportUndoRedoState();
     return () => {
       unsubscribeSave();
+      unsubscribeDidSave?.();
       unsubscribeUndo();
       unsubscribeRedo();
     };

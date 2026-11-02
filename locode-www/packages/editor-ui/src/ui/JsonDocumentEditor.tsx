@@ -174,10 +174,6 @@ export function useJsonDocumentSession({
           const value = parseDocument(sourceRef.current);
           lastEmitted.current = JSON.stringify(value);
           document.replaceDocument?.(value);
-          // The save is being taken by the host (pre-persist flush); the
-          // renderer-side dirty mirror must not stay ahead of the host truth
-          // or the next state notify would re-flag the file as dirty.
-          document.markClean?.();
           setError('');
         } catch (cause) {
           const message =

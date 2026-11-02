@@ -436,8 +436,10 @@ export interface CanvasRendererDocumentContext {
   replaceDocument?: ((schema: object | string) => void) | undefined;
   /** Backward-compatible alias for replaceDocument. */
   syncSchema?: ((schema: object | string) => void) | undefined;
-  /** Register callback for host-initiated save (Ctrl+S). Returns unsubscribe. */
+  /** Flush/validate the working document before persistence; do not mark it saved here. */
   onSaveRequest: (callback: () => void | Promise<void>) => () => void;
+  /** Acknowledge the actual persisted body. Newer working edits must remain dirty. */
+  onDidSave?: ((callback: (content: object | string) => void) => () => void) | undefined;
   /** Register callback for host-initiated undo (Ctrl+Z). Returns unsubscribe. */
   onUndoRequest: (callback: () => void) => () => void;
   /** Register callback for host-initiated redo (Ctrl+Y). Returns unsubscribe. */

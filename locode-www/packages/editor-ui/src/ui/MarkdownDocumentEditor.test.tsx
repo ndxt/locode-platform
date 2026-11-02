@@ -2,6 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
+import { RendererDocumentProvider } from '@shenbi/editor-core';
 import { i18n } from '@shenbi/i18n';
 import { MarkdownDocumentEditor } from './MarkdownDocumentEditor';
 import {
@@ -146,12 +147,16 @@ function host() {
   let handlers!: { get: () => string; replace: (content: string) => void };
   let undo!: () => void;
   let redo!: () => void;
+  let save!: () => void | Promise<void>;
   const replaceDocument = vi.fn();
   const document = {
     replaceDocument,
     markDirty: vi.fn(),
     reportUndoRedoState: vi.fn(),
-    onSaveRequest: () => () => {},
+    onSaveRequest: (callback: typeof save) => {
+      save = callback;
+      return () => {};
+    },
     onUndoRequest: (callback: () => void) => {
       undo = callback;
       return () => {};
@@ -172,8 +177,118 @@ function host() {
     replace: (value: string) => handlers.replace(value),
     undo: () => undo(),
     redo: () => redo(),
+    save: () => save(),
   };
 }
+
+it('keeps Markdown dirty and its saved baseline when persistence fails after the flush', async () => {
+  const provider = new RendererDocumentProvider({ fileId: 'plan', docType: 'plan' });
+  render(<MarkdownDocumentEditor content="saved" document={provider} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'unsaved' } });
+  await act(async () => {
+    const persist = async () => {
+      await provider.save();
+      throw new Error('write failed');
+    };
+    await expect(persist()).rejects.toThrow('write failed');
+  });
+  expect(provider.getWorkingDocument()).toBe('unsaved');
+  expect(provider.getState().isDirty).toBe(true);
+  act(() => provider.undo());
+  expect(provider.getWorkingDocument()).toBe('saved');
+  expect(provider.getState().isDirty).toBe(false);
+  act(() => provider.redo());
+  expect(provider.getWorkingDocument()).toBe('unsaved');
+  expect(provider.getState().isDirty).toBe(true);
+});
+
+it('acknowledges only the Markdown that was persisted and preserves input made during the save', async () => {
+  const provider = new RendererDocumentProvider({ fileId: 'requirement', docType: 'requirement' });
+  render(<MarkdownDocumentEditor content="saved" document={provider} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'submitted' } });
+  await act(async () => provider.save());
+  expect(provider.getState().isDirty).toBe(true);
+  act(() => provider.notifySaved('submitted'));
+  expect(provider.getState().isDirty).toBe(false);
+
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'next submitted' } });
+  await act(async () => provider.save());
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'newer local input' } });
+  act(() => provider.notifySaved('next submitted'));
+  expect(provider.getWorkingDocument()).toBe('newer local input');
+  expect(provider.getState().isDirty).toBe(true);
+  act(() => provider.undo());
+  expect(provider.getWorkingDocument()).toBe('next submitted');
+  expect(provider.getState().isDirty).toBe(false);
+});
+
+it('stays clean when an external save receipt arrives before the chosen server text is rendered', () => {
+  const provider = new RendererDocumentProvider({ fileId: 'plan', docType: 'plan' });
+  const view = render(<MarkdownDocumentEditor content="saved" document={provider} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'local draft' } });
+  view.rerender(<MarkdownDocumentEditor content="local draft" isDirty document={provider} />);
+
+  act(() => {
+    provider.replaceDocument('chosen server');
+    provider.notifySaved('chosen server');
+  });
+  expect(provider.getState().isDirty).toBe(false);
+  view.rerender(<MarkdownDocumentEditor content="chosen server" document={provider} />);
+  expect(provider.getWorkingDocument()).toBe('chosen server');
+  expect(provider.getState().isDirty).toBe(false);
+});
+
+it.each(['requirement', 'plan'])(
+  'keeps the %s working text when dirty status arrives before the content echo',
+  (docType) => {
+    const h = host();
+    const view = render(
+      <MarkdownDocumentEditor documentId={docType} content="# saved" document={h.document} />,
+    );
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '# local edit' } });
+    h.replaceDocument.mockClear();
+
+    view.rerender(
+      <MarkdownDocumentEditor
+        documentId={docType}
+        content="# saved"
+        isDirty
+        document={h.document}
+      />,
+    );
+    expect(screen.getByRole('textbox')).toHaveValue('# local edit');
+    expect(h.get()).toBe('# local edit');
+    expect(h.replaceDocument).not.toHaveBeenCalled();
+
+    view.rerender(
+      <MarkdownDocumentEditor
+        documentId={docType}
+        content="# local edit"
+        isDirty
+        document={h.document}
+      />,
+    );
+    act(() => h.undo());
+    expect(h.get()).toBe('# saved');
+    act(() => h.redo());
+    expect(h.get()).toBe('# local edit');
+  },
+);
+
+it('adopts chosen server Markdown and saves subsequent edits without replaying the old draft', () => {
+  const h = host();
+  const view = render(<MarkdownDocumentEditor content="# saved" document={h.document} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '# local edit' } });
+  view.rerender(<MarkdownDocumentEditor content="# local edit" isDirty document={h.document} />);
+  view.rerender(<MarkdownDocumentEditor content="# chosen server" document={h.document} />);
+  expect(h.get()).toBe('# chosen server');
+  act(() => h.undo());
+  expect(h.get()).toBe('# chosen server');
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '# next edit' } });
+  act(() => h.save());
+  expect(h.get()).toBe('# next edit');
+  expect(h.replaceDocument).toHaveBeenLastCalledWith('# next edit');
+});
 
 it('reads unsaved Markdown and imports empty text as an undoable edit without losing history on host echo', () => {
   const h = host();

@@ -4322,6 +4322,74 @@ describe('AppShell', () => {
     });
   });
 
+  it('acknowledges the saved file without flushing the active renderer or losing newer content', () => {
+    const flush = vi.fn();
+    const acknowledged = vi.fn();
+    let receipt!: (fileId: string, content: object | string, working: object | string) => void;
+    const subscribe = (callback: typeof receipt) => {
+      receipt = callback;
+      return () => {};
+    };
+    function Probe({ context }: { context: CanvasRendererRenderContext }) {
+      React.useEffect(() => context.document?.onSaveRequest(flush), [context.document]);
+      React.useEffect(
+        () => context.document?.onDidSave?.((content) => acknowledged(context.file.id, content)),
+        [context.document, context.file.id],
+      );
+      return <div data-testid="saved-renderer-body">{JSON.stringify(context.content)}</div>;
+    }
+    const plugins = [
+      defineEditorPlugin({
+        id: 'save-receipt-probe',
+        name: 'Save receipt',
+        contributes: {
+          canvasRenderers: [
+            {
+              id: 'save-receipt-probe',
+              docTypes: ['api'],
+              render: (context) => <Probe context={context} />,
+            },
+          ],
+        },
+      }),
+    ];
+    const tabs = [createApiTab(), { ...createApiTab(), fileId: 'api-2', fileName: 'API 2' }];
+    const bodies: Record<string, object> = {
+      'api-1': { name: 'first' },
+      'api-2': { name: 'second' },
+    };
+    const getContent = (id: string) => bodies[id];
+    const props = {
+      tabs,
+      plugins,
+      getRendererContent: getContent,
+      onRendererSaveNotify: subscribe,
+    };
+    const view = render(
+      <AppShell {...props} activeTabId="api-1">
+        Content
+      </AppShell>,
+    );
+    view.rerender(
+      <AppShell {...props} activeTabId="api-2">
+        Content
+      </AppShell>,
+    );
+    act(() => receipt('api-1', bodies['api-1']!, bodies['api-1']!));
+    expect(acknowledged).not.toHaveBeenCalled();
+    expect(screen.getByTestId('saved-renderer-body')).toHaveTextContent('second');
+    const saved = { name: 'normalized second', version: 2 };
+    bodies['api-2'] = saved;
+    act(() => receipt('api-2', saved, saved));
+    expect(acknowledged).toHaveBeenLastCalledWith('api-2', saved);
+    expect(screen.getByTestId('saved-renderer-body')).toHaveTextContent('normalized second');
+    const edited = { name: 'newer local edit', version: 2 };
+    bodies['api-2'] = edited;
+    act(() => receipt('api-2', saved, edited));
+    expect(screen.getByTestId('saved-renderer-body')).toHaveTextContent('newer local edit');
+    expect(flush).not.toHaveBeenCalled();
+  });
+
   it('rendererContentVersion invalidates same-tab renderer session content', async () => {
     const plugins = [
       defineEditorPlugin({

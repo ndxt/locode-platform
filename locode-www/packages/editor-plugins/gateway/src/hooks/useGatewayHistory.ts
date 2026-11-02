@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------------
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { History, type HistorySnapshot } from '@shenbi/editor-core';
+import { History, sameFileContent, type HistorySnapshot } from '@shenbi/editor-core';
 import type { GatewayDocumentSchema } from '../types';
 
 export interface GatewayHistoryCacheEntry {
@@ -72,8 +72,8 @@ export interface GatewayHistoryState {
   undo: () => GatewayDocumentSchema | undefined;
   /** Redo to next state; returns the restored document or undefined */
   redo: () => GatewayDocumentSchema | undefined;
-  /** Mark the current state as the saved baseline (clears dirty) */
-  markSaved: () => void;
+  /** Confirm the actual saved baseline while retaining newer edits. */
+  markSaved: (document: GatewayDocumentSchema) => void;
   /** Replace the document without creating an undo point (e.g. initial load) */
   reset: (doc: GatewayDocumentSchema) => void;
   /** Start a batched history update for continuous interactions like dragging */
@@ -89,6 +89,7 @@ export function useGatewayHistory(
   options?: {
     cacheKey?: string | undefined;
     store?: GatewayHistoryStore | undefined;
+    isDirty?: boolean | undefined;
   },
 ): GatewayHistoryState {
   const cacheKey = options?.cacheKey;
@@ -96,7 +97,17 @@ export function useGatewayHistory(
     () => (cacheKey ? options?.store?.acquire(cacheKey) : undefined),
     [cacheKey, options?.store],
   );
-  const cachedEntry = cache?.get();
+  const storedEntry = cache?.get();
+  // A save can finish while this tab is unmounted. The host's confirmed body
+  // supersedes the cached baseline without discarding matching undo history.
+  const cachedEntry =
+    options?.isDirty === false &&
+    storedEntry &&
+    !sameFileContent(storedEntry.snapshot.current, initialDocument)
+      ? undefined
+      : storedEntry;
+  const initialSavedSnapshot =
+    options?.isDirty === false ? initialDocument : (cachedEntry?.savedSnapshot ?? initialDocument);
   const historyRef = useRef<History<GatewayDocumentSchema> | null>(null);
   if (!historyRef.current) {
     historyRef.current = new History(initialDocument, { maxSize: 100 });
@@ -108,14 +119,14 @@ export function useGatewayHistory(
   const history = historyRef.current;
   const [document, setDocument] = useState(history.getCurrent());
   const [isDirty, setIsDirty] = useState(
-    cachedEntry ? cachedEntry.snapshot.current !== cachedEntry.savedSnapshot : false,
+    !sameFileContent(history.getCurrent(), initialSavedSnapshot),
   );
   const [canUndo, setCanUndo] = useState(history.canUndo());
   const [canRedo, setCanRedo] = useState(history.canRedo());
   const [isLocked, setIsLocked] = useState(false);
 
   // Track the saved snapshot for dirty comparison
-  const savedSnapshotRef = useRef(cachedEntry?.savedSnapshot ?? initialDocument);
+  const savedSnapshotRef = useRef(initialSavedSnapshot);
 
   const persistCache = useCallback(() => {
     if (!cache) {
@@ -138,7 +149,7 @@ export function useGatewayHistory(
       const h = historyRef.current!;
       h.push(doc);
       setDocument(doc);
-      setIsDirty(true);
+      setIsDirty(!sameFileContent(doc, savedSnapshotRef.current));
       syncHistoryFlags();
       persistCache();
     },
@@ -150,7 +161,7 @@ export function useGatewayHistory(
     const prev = h.undo();
     if (prev === undefined) return undefined;
     setDocument(prev);
-    setIsDirty(prev !== savedSnapshotRef.current);
+    setIsDirty(!sameFileContent(prev, savedSnapshotRef.current));
     syncHistoryFlags();
     persistCache();
     return prev;
@@ -161,18 +172,21 @@ export function useGatewayHistory(
     const next = h.redo();
     if (next === undefined) return undefined;
     setDocument(next);
-    setIsDirty(next !== savedSnapshotRef.current);
+    setIsDirty(!sameFileContent(next, savedSnapshotRef.current));
     syncHistoryFlags();
     persistCache();
     return next;
   }, [persistCache, syncHistoryFlags]);
 
-  const markSaved = useCallback(() => {
-    const h = historyRef.current!;
-    savedSnapshotRef.current = h.getCurrent();
-    setIsDirty(false);
-    persistCache();
-  }, [persistCache]);
+  const markSaved = useCallback(
+    (savedDocument: GatewayDocumentSchema) => {
+      const h = historyRef.current!;
+      savedSnapshotRef.current = savedDocument;
+      setIsDirty(!sameFileContent(h.getCurrent(), savedSnapshotRef.current));
+      persistCache();
+    },
+    [persistCache],
+  );
 
   const reset = useCallback(
     (doc: GatewayDocumentSchema) => {
@@ -200,7 +214,7 @@ export function useGatewayHistory(
     const committed = h.commit();
     setDocument(h.getCurrent());
     setIsLocked(h.isLocked());
-    setIsDirty(h.getCurrent() !== savedSnapshotRef.current);
+    setIsDirty(!sameFileContent(h.getCurrent(), savedSnapshotRef.current));
     syncHistoryFlags();
     persistCache();
     return committed;

@@ -34,6 +34,7 @@ export function useCanvasDocumentContext(options: {
   dispatch: {
     fileId: string;
     save: () => Promise<void>;
+    notifySaved: (content: FileContent, working: FileContent) => void;
     undo: () => void;
     redo: () => void;
     getWorkingDocument: () => FileContent;
@@ -135,18 +136,10 @@ export function useCanvasDocumentContext(options: {
   const dispatch = useMemo(
     () => ({
       fileId: provider.fileId,
-      save: async () => {
-        try {
-          await provider.save();
-        } finally {
-          // A save dispatch runs when the host takes the renderer's content
-          // (pre-persist flush) or after it acknowledged the save. Either way
-          // the renderer-side dirty mirror must not stay ahead of the host
-          // truth; clearing it silently (no broadcast) keeps the next genuine
-          // markDirty(true) deliverable instead of swallowed by the
-          // same-value guard.
-          provider.markClean();
-        }
+      save: () => provider.save(),
+      notifySaved: (content: FileContent, working: FileContent) => {
+        if (provider.getDocument() !== working) provider.replaceDocument(working);
+        provider.notifySaved(content);
       },
       undo: () => provider.undo(),
       redo: () => provider.redo(),

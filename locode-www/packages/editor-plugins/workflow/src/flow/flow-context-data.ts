@@ -75,11 +75,9 @@ export async function loadFlowContextSnapshot(
     return undefined;
   }
 
-  const moduleContext = await loadFlowModuleContext(pluginContext, options);
-  if (!moduleContext) {
-    return undefined;
-  }
-  const moduleId = moduleContext.moduleId?.trim();
+  const moduleId =
+    options?.moduleId?.trim() ??
+    (await loadFlowModuleContext(pluginContext, options))?.moduleId?.trim();
   if (!moduleId) {
     return undefined;
   }

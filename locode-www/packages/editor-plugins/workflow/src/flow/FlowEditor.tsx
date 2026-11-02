@@ -3,6 +3,7 @@ import { workflowText } from '../i18n';
 import { patchFlowEdgeProperties } from '../flow-edge-layout';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MarkerType } from '@xyflow/react';
+import { sameFileContent } from '@shenbi/editor-core';
 import { ListTree } from 'lucide-react';
 import { Button } from 'antd';
 import { getPluginCommandAccess } from '@shenbi/editor-plugin-api';
@@ -55,7 +56,11 @@ import type {
   FlowSelection,
   FlowStage,
 } from '../types';
-import { loadFlowContextSnapshot, subscribeFlowContextSnapshot } from './flow-context-data';
+import {
+  loadFlowContextSnapshot,
+  loadFlowModuleContext,
+  subscribeFlowContextSnapshot,
+} from './flow-context-data';
 import { FlowCanvas } from './FlowCanvas';
 import '../styles/flow.css';
 import type { FlowEditorProps } from '../types';
@@ -198,6 +203,7 @@ function resolveFlowDocumentLayoutDirection(
 
 export function FlowEditor({
   documentSchema,
+  isDirty,
   fileId,
   fileName,
   pluginContext,
@@ -231,6 +237,7 @@ export function FlowEditor({
   );
   const history = useFlowHistory(initialDocument, {
     cacheKey: fileId ?? documentSchema?.id,
+    isDirty,
   });
   const flowAdapter = renderContext ? createFlowHostAdapter(renderContext) : undefined;
   const initialGraph = useMemo(() => flowDocumentToGraph(history.document), [history.document]);
@@ -242,6 +249,7 @@ export function FlowEditor({
     token: number;
   }>();
   const flowStoreKey = fileId ?? history.document.id;
+  const flowModuleId = history.document.attrs.moduleId?.trim();
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
   const historyDocumentRef = useRef(history.document);
@@ -365,7 +373,7 @@ export function FlowEditor({
 
   useEffect(() => {
     remoteContextRef.current = null;
-  }, [flowStoreKey]);
+  }, [flowModuleId, flowStoreKey]);
 
   const applyRemoteContextSnapshot = useCallback(
     (nextContext: FlowContextSnapshot) => {
@@ -385,20 +393,23 @@ export function FlowEditor({
 
   useEffect(() => {
     let cancelled = false;
+    let moduleId = flowModuleId;
     if (!pluginContext?.commands?.execute) {
       return undefined;
     }
 
-    void loadFlowContextSnapshot(pluginContext)
-      .then((nextContext) => {
-        if (cancelled || !nextContext) {
-          return;
-        }
-        applyRemoteContextSnapshot(nextContext);
-      })
-      .catch(() => undefined);
+    void (async () => {
+      moduleId ??= (await loadFlowModuleContext(pluginContext))?.moduleId?.trim();
+      if (cancelled || !moduleId) return;
+      const nextContext = await loadFlowContextSnapshot(pluginContext, { moduleId });
+      if (cancelled || !nextContext) {
+        return;
+      }
+      applyRemoteContextSnapshot(nextContext);
+    })().catch(() => undefined);
 
-    const unsubscribe = subscribeFlowContextSnapshot((_moduleId, nextContext) => {
+    const unsubscribe = subscribeFlowContextSnapshot((changedModuleId, nextContext) => {
+      if (!moduleId || changedModuleId !== moduleId) return;
       applyRemoteContextSnapshot(nextContext);
     });
 
@@ -406,7 +417,7 @@ export function FlowEditor({
       cancelled = true;
       unsubscribe();
     };
-  }, [applyRemoteContextSnapshot, pluginContext]);
+  }, [applyRemoteContextSnapshot, flowModuleId, pluginContext]);
 
   const persistDocument = useCallback(
     (nextDocument: FlowDocumentSchema) => {
@@ -823,6 +834,7 @@ export function FlowEditor({
     const localStages = (nextDocument.stages ?? []).filter((stage) =>
       normalizeStageCode(stage.stageCode),
     );
+    const moduleId = nextDocument.attrs.moduleId;
     if (localStages.length === 0) {
       return;
     }
@@ -833,6 +845,7 @@ export function FlowEditor({
         pluginContext,
         FLOW_HOST_COMMAND_IDS.listStages,
         undefined,
+        moduleId,
       );
     } catch {
       return;
@@ -857,7 +870,7 @@ export function FlowEditor({
       const commandId = existing
         ? FLOW_HOST_COMMAND_IDS.updateStage
         : FLOW_HOST_COMMAND_IDS.createStage;
-      await executeFlowHostCommand(pluginContext, commandId, payload);
+      await executeFlowHostCommand(pluginContext, commandId, payload, moduleId);
     }
   }, []);
 
@@ -866,18 +879,38 @@ export function FlowEditor({
       return undefined;
     }
     return documentContext.onSaveRequest(async () => {
-      const nextDocument = buildDocument(
-        nodesRef.current,
-        edgesRef.current,
-        history.document.attrs,
-      );
+      const sourceDocument = historyDocumentRef.current;
+      const sourceNodes = nodesRef.current;
+      const sourceEdges = edgesRef.current;
+      const nextDocument = buildDocument(sourceNodes, sourceEdges, history.document.attrs);
       const normalizedDocument = normalizeFlowBranchRoutes(nextDocument);
       await syncFlowStagesWithHost(normalizedDocument);
+      // Stage synchronization may finish after another edit or a conflict
+      // resolution replaced this file. Do not replay the captured old body.
+      if (
+        !sameFileContent(historyDocumentRef.current, sourceDocument) ||
+        !sameFileContent(nodesRef.current, sourceNodes) ||
+        !sameFileContent(edgesRef.current, sourceEdges)
+      )
+        return;
       documentContext.replaceDocument?.(normalizedDocument as unknown as Record<string, unknown>);
-      history.markSaved();
       publishFlowDocument(fileId ?? normalizedDocument.id, normalizedDocument);
     });
   }, [buildDocument, documentContext, fileId, history, syncFlowStagesWithHost]);
+
+  useEffect(
+    () =>
+      documentContext?.onDidSave?.((content) => {
+        if (isFlowDocumentSchema(content)) {
+          history.markSaved(
+            stripVolatileFlowFields(
+              normalizeFlowDocument(content, fileId ?? content.id, fileName ?? content.name),
+            ),
+          );
+        }
+      }),
+    [documentContext, fileId, fileName, history.markSaved],
+  );
 
   useEffect(() => {
     if (!documentContext) {
@@ -935,8 +968,8 @@ export function FlowEditor({
           const normalizedDocument = normalizeFlowBranchRoutes(nextDocument);
           await syncFlowStagesWithHost(normalizedDocument);
           await flowAdapter.saveDocument(normalizedDocument);
+          history.markSaved(normalizedDocument);
         }
-        history.markSaved();
       }
     };
     window.addEventListener('keydown', handleKeyDown);

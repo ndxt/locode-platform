@@ -542,6 +542,7 @@ function FlowCanvasInner({
   const displayStages = previewGraph?.stages ?? stagePreviewStages ?? stages;
   useEffect(() => {
     layoutAbortRef.current?.abort();
+    pendingPositionGraphRef.current = null;
     setLayoutPreview(null);
   }, [documentSnapshot, stageDirection]);
   useEffect(() => {

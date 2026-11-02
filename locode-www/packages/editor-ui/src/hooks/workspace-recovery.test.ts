@@ -57,17 +57,38 @@ function fixture() {
 }
 describe('recoverWorkspaceFile', () => {
   it.each(
-    (['page', 'api', 'flow', 'ontology', 'tableDesign', 'requirement'] as const).flatMap(
-      (docType) =>
-        (['keep-local', 'accept-remote'] as const).map((resolution) => ({ docType, resolution })),
+    (
+      [
+        'page',
+        'mobile',
+        'react-page',
+        'react-page-module',
+        'api',
+        'flow',
+        'ontology',
+        'ontoCandidate',
+        'tableDesign',
+        'requirement',
+        'plan',
+      ] as const
+    ).flatMap((docType) =>
+      (['keep-local', 'accept-remote'] as const).map((resolution) => ({ docType, resolution })),
     ),
   )(
     'applies $resolution to the actual $docType editor and allows the next save',
     async ({ docType, resolution }) => {
       const body = (name: string): FileContent =>
-        docType === 'requirement'
+        docType === 'requirement' ||
+        docType === 'plan' ||
+        docType === 'react-page' ||
+        docType === 'react-page-module'
           ? name
-          : { id: 'file', name, ...(docType === 'page' ? { body: [] } : {}) };
+          : {
+              id: 'file',
+              name,
+              ...(docType === 'page' || docType === 'mobile' ? { body: [] } : {}),
+              ...(docType === 'mobile' ? { surface: 'mobile' } : {}),
+            };
       let persisted = body('server');
       const node = {
         id: 'file',

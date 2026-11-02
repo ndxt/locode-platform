@@ -103,6 +103,7 @@ export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorP
               <GatewayEditor
                 key={`${historyStore?.identity ?? 'standalone'}:${context.file?.id ?? 'new'}`}
                 historyStore={historyStore}
+                isDirty={context.file.isDirty}
                 {...(context.content
                   ? {
                       documentSchema:

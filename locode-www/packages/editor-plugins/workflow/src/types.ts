@@ -1071,6 +1071,7 @@ export interface FlowEdgeContextMenuProps {
 
 export interface FlowEditorProps {
   documentSchema?: FlowDocumentSchema | undefined;
+  isDirty?: boolean | undefined;
   fileId?: string | undefined;
   fileName?: string | undefined;
   pluginContext?: PluginContext | undefined;
@@ -1533,7 +1534,7 @@ export interface FlowHistoryState {
   replaceRemoteSnapshot: (document: FlowDocumentSchema) => void;
   undo: () => FlowDocumentSchema | undefined;
   redo: () => FlowDocumentSchema | undefined;
-  markSaved: () => void;
+  markSaved: (document: FlowDocumentSchema) => void;
   reset: (document: FlowDocumentSchema) => void;
 }
 

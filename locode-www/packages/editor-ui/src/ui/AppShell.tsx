@@ -264,10 +264,13 @@ interface AppShellProps {
   onCanvasDocumentUndoRedoStateChange?:
     | ((fileId: string, state: { canUndo: boolean; canRedo: boolean }) => void)
     | undefined;
-  /** Subscribe to renderer-save-notify events from the host. When called, renderer
-   * save dispatch is triggered so the renderer can mark its history as saved.
-   * Pass a `subscribe(callback)` function; AppShell calls dispatch.save() in the callback. */
-  onRendererSaveNotify?: ((dispatch: () => Promise<void>) => () => void) | undefined;
+  /** Subscribe to successful saves with their file ID, persisted and working bodies.
+   * Acknowledge only the matching renderer; never rerun its pre-save callback. */
+  onRendererSaveNotify?:
+    | ((
+        dispatch: (fileId: string, content: FileContent, working: FileContent) => void,
+      ) => () => void)
+    | undefined;
   /** Read initial content for a renderer-owned tab from DocumentSessionManager. */
   getRendererContent?: ((fileId: string) => FileContent | undefined) | undefined;
   /** Invalidation signal for same-tab renderer content updates in the host session. */
@@ -4014,6 +4017,12 @@ export function AppShell({
   });
   const canvasDocDispatchRef = React.useRef(canvasDocContext.dispatch);
   canvasDocDispatchRef.current = canvasDocContext.dispatch;
+  const canvasDocProviderRef = React.useRef(canvasDocContext.provider);
+  canvasDocProviderRef.current = canvasDocContext.provider;
+  const [rendererSaveReceipt, setRendererSaveReceipt] = React.useState<{
+    fileId: string;
+    content: FileContent;
+  }>();
 
   React.useEffect(() => {
     if (!onRendererDocumentDispatchChange) {
@@ -4262,15 +4271,33 @@ export function AppShell({
     resolvedPluginContext,
   ]);
 
-  // When the host saves a renderer-owned file (via tab.save), notify the
-  // renderer so it can call history.markSaved().
+  // A late/background save belongs to its own file, not the newly active renderer.
   React.useEffect(() => {
     if (!onRendererSaveNotify) return undefined;
-    return onRendererSaveNotify(() => {
+    return onRendererSaveNotify((fileId, content, working) => {
+      if (
+        canvasDocDispatchRef.current.fileId !== fileId ||
+        isPageSchemaDocType(canvasDocProviderRef.current.docType)
+      )
+        return;
       setDiagnosticSaveEpoch((value) => value + 1);
-      return canvasDocDispatchRef.current.save();
+      // Use the host-acknowledged working body, including normalization and
+      // edits made while saving. Let the renderer receive it before its
+      // history acknowledges the saved baseline, avoiding a stale-body echo.
+      const provider =
+        canvasDocProviderRef.current as import('@shenbi/editor-core').RendererDocumentProvider;
+      if (provider.getDocument() !== working) provider.replaceDocument(working);
+      setRendererSaveReceipt({ fileId, content });
     });
   }, [onRendererSaveNotify]);
+  React.useEffect(() => {
+    if (!rendererSaveReceipt || canvasDocDispatchRef.current.fileId !== rendererSaveReceipt.fileId)
+      return;
+    const working = canvasDocProviderRef.current.getDocument();
+    if (working !== undefined) {
+      canvasDocDispatchRef.current.notifySaved(rendererSaveReceipt.content, working);
+    }
+  }, [rendererSaveReceipt]);
 
   const requestOpenTestPanel = useExecutionStore((state: any) => state.requestOpenTestPanel);
   const clearPageDebugTrace = usePageDebugStore((state) => state.clearTrace);

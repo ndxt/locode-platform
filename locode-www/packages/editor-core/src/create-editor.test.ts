@@ -634,6 +634,39 @@ describe('createEditor', () => {
       expect(conflict).toHaveBeenCalledTimes(update === 'newer-edit-and-external-write' ? 1 : 0);
     },
   );
+  it.each(['page', 'mobile'] as const)(
+    'keeps the %s editor and session aligned with the actual saved body',
+    async (docType) => {
+      const vfs = createVersionedMemoryVFS(createSchema('base'));
+      const node = await vfs.createFile('p', null, 'target', docType, createSchema('base'));
+      const editor = createEditor({ tabManager: new TabManager(), vfs, projectId: 'p' });
+      await editor.commands.execute('tab.open', { fileId: node.id });
+      const submitted = createSchema('edited');
+      await editor.commands.execute('schema.replace', { schema: submitted });
+      const persisted = { ...submitted, version: 'server-assigned' };
+      const write = vfs.writeFileAtomic!.bind(vfs);
+      vi.spyOn(vfs, 'writeFileAtomic').mockImplementationOnce((project, file, _content, options) =>
+        write(project, file, persisted, options),
+      );
+
+      await editor.commands.execute('tab.save');
+      expect(editor.state.getSchema()).toEqual(persisted);
+      expect(editor.sessions.getSession(node.id)).toMatchObject({
+        persistedContent: persisted,
+        workingContent: persisted,
+        dirty: false,
+      });
+
+      // Another ordinary edit must start from the accepted body, not resurrect
+      // the pre-save schema and erase fields supplied by the saved response.
+      await editor.commands.execute('schema.replace', {
+        schema: { ...editor.state.getSchema(), name: 'edited again' },
+      });
+      await editor.commands.execute('tab.save');
+      expect(await vfs.readFile('p', node.id)).toEqual({ ...persisted, name: 'edited again' });
+      editor.destroy();
+    },
+  );
   it('stays clean when a same-body renderer schema echo lands inside the save window', async () => {
     const vfs = createVersionedMemoryVFS(createGatewaySchema('base'));
     const tabManager = new TabManager();

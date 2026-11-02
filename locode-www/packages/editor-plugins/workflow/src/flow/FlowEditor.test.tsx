@@ -11,10 +11,11 @@ import { RendererDocumentProvider } from '@shenbi/editor-core';
 import { createDefaultFlowDocument } from '../flow-document';
 import type { FlowDocumentSchema } from '../types';
 import { FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { backendFormatToFlowDocument, flowDocumentToBackendFormat } from '../flow-backend-format';
 import { bindWorkflowFlowSaveIntent } from '@shenbi/schema';
 import { getFlowInspectorState } from '../flow-store';
+import { setFlowContextSnapshot } from './flow-context-data';
 
 afterEach(() => {
   cleanup();
@@ -30,6 +31,182 @@ function createPluginContext(execute: ReturnType<typeof vi.fn>): PluginContext {
 }
 
 describe('FlowEditor', () => {
+  it('uses the host saved state after saving while this flow tab was inactive', async () => {
+    const initial = createDefaultFlowDocument('flow-save-while-inactive', 'Inactive save');
+    const provider = new RendererDocumentProvider({ fileId: initial.id, docType: 'flow' });
+    const app = render(
+      <FlowEditor
+        fileId={initial.id}
+        documentSchema={initial}
+        documentContext={provider}
+        isDirty={false}
+      />,
+    );
+    await waitFor(() => expect(provider.getWorkingDocument()).toMatchObject({ id: initial.id }));
+    await act(async () =>
+      provider.replaceWorkingDocument({
+        ...(provider.getWorkingDocument() as FlowDocumentSchema),
+        attrs: { ...initial.attrs, flowDesc: 'Saved while inactive' },
+      }),
+    );
+    await act(async () => provider.save());
+    const saved = structuredClone(provider.getDocument()!) as FlowDocumentSchema;
+    expect(provider.getState().isDirty).toBe(true);
+    app.unmount();
+    const resumed = new RendererDocumentProvider({
+      fileId: initial.id,
+      docType: 'flow',
+      initialContent: saved,
+    });
+    const markDirty = vi.spyOn(resumed, 'markDirty');
+    render(
+      <FlowEditor
+        fileId={initial.id}
+        documentSchema={saved}
+        documentContext={resumed}
+        isDirty={false}
+      />,
+    );
+    await waitFor(() =>
+      expect(resumed.getWorkingDocument()).toMatchObject({
+        attrs: { flowDesc: 'Saved while inactive' },
+      }),
+    );
+    expect(resumed.getState().isDirty).toBe(false);
+    expect(markDirty.mock.calls.some(([dirty]) => dirty)).toBe(false);
+    expect(resumed.getState().canUndo).toBe(true);
+    act(() => resumed.undo());
+    expect(resumed.getState().isDirty).toBe(true);
+    act(() => resumed.redo());
+    expect(resumed.getState().isDirty).toBe(false);
+  });
+
+  it('adopts external saved content before confirming its history baseline', async () => {
+    const initial = createDefaultFlowDocument('flow-external-saved-body', 'External saved flow');
+    const provider = new RendererDocumentProvider({
+      fileId: initial.id,
+      docType: 'flow',
+      initialContent: initial,
+    });
+    const markDirty = vi.spyOn(provider, 'markDirty');
+    function Host({ content }: { content: FlowDocumentSchema }) {
+      useEffect(() => {
+        provider.notifySaved(content);
+      }, [content]);
+      return <FlowEditor fileId={initial.id} documentSchema={content} documentContext={provider} />;
+    }
+    const app = render(<Host content={initial} />);
+    await waitFor(() => expect(provider.getWorkingDocument()).toMatchObject({ id: initial.id }));
+    markDirty.mockClear();
+    const server = { ...initial, attrs: { ...initial.attrs, flowDesc: 'Selected server content' } };
+    act(() => {
+      provider.replaceDocument(server);
+      app.rerender(<Host content={server} />);
+    });
+    expect(provider.getWorkingDocument()).toMatchObject({
+      attrs: { flowDesc: 'Selected server content' },
+    });
+    expect(provider.getState().isDirty).toBe(false);
+    expect(markDirty.mock.calls.some(([dirty]) => dirty)).toBe(false);
+  });
+
+  it('keeps module context broadcasts scoped to the current flow module', async () => {
+    const initial = createDefaultFlowDocument('flow-context-scope', 'Scoped flow');
+    initial.attrs.moduleId = 'module-context-scope';
+    const ownRoles = [{ roleCode: 'own-role', roleName: 'Own role' }];
+    const execute = vi.fn(async (command: string) => {
+      if (command === FLOW_HOST_COMMAND_IDS.getModuleContext)
+        return { moduleId: initial.attrs.moduleId };
+      if (command === FLOW_HOST_COMMAND_IDS.listRoles) return ownRoles;
+      return [];
+    });
+    const provider = new RendererDocumentProvider({ fileId: initial.id, docType: 'flow' });
+    render(
+      <FlowEditor
+        fileId={initial.id}
+        documentSchema={initial}
+        documentContext={provider}
+        pluginContext={createPluginContext(execute)}
+      />,
+    );
+    await waitFor(() => expect(provider.getWorkingDocument()).toMatchObject({ roles: ownRoles }));
+    const before = structuredClone(provider.getWorkingDocument());
+    act(() =>
+      setFlowContextSnapshot('another-module', {
+        variables: [],
+        stages: [],
+        roles: [{ roleCode: 'other-role', roleName: 'Other role' }],
+        organizes: [],
+      }),
+    );
+    expect(provider.getWorkingDocument()).toEqual(before);
+    expect(provider.getState().isDirty).toBe(false);
+  });
+
+  it('does not restore an older body after stage synchronization finishes', async () => {
+    const initial = createDefaultFlowDocument('flow-pending-save-replacement', 'Pending save');
+    initial.attrs.moduleId = 'module-pending-save-replacement';
+    initial.stages = [{ stageCode: 'review', stageName: 'Review', stageOrder: 1 }];
+    let release!: (value: unknown) => void;
+    let holdStageRead = false;
+    const execute = vi.fn(async (command: string) => {
+      if (command === FLOW_HOST_COMMAND_IDS.getModuleContext)
+        return { moduleId: initial.attrs.moduleId };
+      if (command === FLOW_HOST_COMMAND_IDS.listStages) {
+        if (holdStageRead)
+          return new Promise((resolve) => {
+            release = resolve;
+          });
+        return initial.stages;
+      }
+      return [];
+    });
+    const provider = new RendererDocumentProvider({ fileId: initial.id, docType: 'flow' });
+    const pluginContext = createPluginContext(execute);
+    const view = render(
+      <FlowEditor
+        fileId={initial.id}
+        documentSchema={initial}
+        documentContext={provider}
+        pluginContext={pluginContext}
+      />,
+    );
+    await waitFor(() =>
+      expect(provider.getWorkingDocument()).toMatchObject({ stages: initial.stages }),
+    );
+    await act(async () =>
+      provider.replaceWorkingDocument({
+        ...(provider.getWorkingDocument() as FlowDocumentSchema),
+        attrs: { ...initial.attrs, flowDesc: 'Before save' },
+      }),
+    );
+    holdStageRead = true;
+    let pendingSave!: Promise<void>;
+    act(() => {
+      pendingSave = provider.save();
+    });
+    await waitFor(() => expect(release).toBeTypeOf('function'));
+    const server = { ...initial, attrs: { ...initial.attrs, flowDesc: 'Selected server content' } };
+    provider.replaceDocument(server);
+    view.rerender(
+      <FlowEditor
+        fileId={initial.id}
+        documentSchema={server}
+        documentContext={provider}
+        pluginContext={pluginContext}
+      />,
+    );
+    await waitFor(() =>
+      expect(provider.getWorkingDocument()).toMatchObject({ attrs: server.attrs }),
+    );
+    await act(async () => {
+      release(initial.stages);
+      await pendingSave;
+    });
+    expect(provider.getDocument()).toMatchObject({ attrs: server.attrs });
+    expect(provider.getWorkingDocument()).toMatchObject({ attrs: server.attrs });
+  });
+
   it('preserves native flow identity through editing and publication save when workspace file identity differs', async () => {
     const fileId = 'workspace-entry-id';
     const initial = createDefaultFlowDocument('native-flow-code', 'Imported workflow');
@@ -62,6 +239,20 @@ describe('FlowEditor', () => {
     expect(saved).toMatchObject({
       id: initial.id,
       attrs: { flowCode: initial.id, flowDesc: 'Edited before publication' },
+    });
+    expect(provider.getState().isDirty).toBe(true);
+    act(() => provider.notifySaved(structuredClone(saved)));
+    expect(provider.getState().isDirty).toBe(false);
+    await act(async () =>
+      provider.replaceWorkingDocument({
+        ...saved,
+        attrs: { ...saved.attrs, flowDesc: 'New edit during save' },
+      }),
+    );
+    act(() => provider.notifySaved(structuredClone(saved)));
+    expect(provider.getState().isDirty).toBe(true);
+    expect(provider.getWorkingDocument()).toMatchObject({
+      attrs: { flowDesc: 'New edit during save' },
     });
     // The publisher saves the working draft through this same strict native writer boundary.
     const bound = bindWorkflowFlowSaveIntent(saved, { id: initial.id, moduleId: 'target-module' });

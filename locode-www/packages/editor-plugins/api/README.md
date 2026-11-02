@@ -223,6 +223,16 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 空字符串明确表示应用级归属，缺失表示归属尚未确认。该字段仅用于展示、分组筛选和结果失效，
 不授予权限，也不能用文件夹名或正文中的声明猜测原生归属。
 
+## 文件保存与成功确认
+
+所有文件共用宿主的保存与冲突恢复。Renderer 修改正文时同步调用 `replaceDocument`，
+`onSaveRequest` 只提交编辑缓冲、执行本类型必要校验，不能提前清除未保存状态。
+宿主在实际保存成功后按文件 ID 分发 `onDidSave(content)`，参数是实际持久化正文；
+在通知之前，渲染器先接收宿主确认的工作正文。历史基线可在此更新，不能重新执行保存、
+重放旧正文或把保存期间的新编辑标成已保存。失败不发成功通知。
+
+冲突比较和“使用服务器内容 / 保留本地并覆盖”由共享宿主处理，插件不另建覆盖逻辑。
+
 ## 文件问题报告
 
 DiagnosticProviderContribution 返回 schema 的 ValidationIssue；文件和版本由宿主管理，不再使用 EditorDiagnostic 的重复结构、chain 或类型推导字段。页面/接口/流程只有共享 validateDocument 一套规则；其它已有领域 provider 只适配自己的原生报告。CanvasRendererHostRuntime.revealDiagnostic 接收同一问题，返回 revealed/not-found/unsupported；unsupported 由宿主打开 JSON 路径。定位不修改正文或历史。

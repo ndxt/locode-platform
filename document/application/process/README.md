@@ -25,6 +25,7 @@
 | 版本运行维护 | [部署、凭据与一次性环境操作说明](application-operations-notes.md) |
 | 工作区恢复 | [同步修复与验证说明](sync-recovery-validation.md) |
 | 文件冲突处理 | [2026-11-01 单人编辑状态、两种选择与数据库画布回写修正](file-conflict-resolution-2026-11-01.md) |
+| 各类文件保存一致性 | [2026-11-02 共用保存确认、恢复及旧状态回写核对](file-save-consistency-2026-11-02.md) |
 | 遗留事项整理 | [整理前条目、关闭事实和恢复线索](application-backlog-review.md) |
 
 同一主题的新记录应说明来源基线、实际执行范围和未执行项。测试计数、环境、操作 ID、原始失败与成功回执应记录在这里；`Description/testing.md` 只维护可复用方法和覆盖要求。

@@ -29,7 +29,6 @@ import {
   resolveLocodeMcpActiveTarget,
   resolveShellEntryWorkbenchMode,
   selectTitleBarTenantApplications,
-  shouldNotifyRendererSave,
   shouldRestoreProjectShellTab,
   useLocodeDatabaseWorkspaceContext,
   type PreviewShellAppProps,
@@ -1041,16 +1040,6 @@ describe('resolveForcedOpenDialogId', () => {
     expect(resolveForcedOpenDialogId(schema, [{ id: '__subview_scope__dialogs.0' }])).toBe(
       'formDialog',
     );
-  });
-});
-
-describe('shouldNotifyRendererSave', () => {
-  it('treats agent and external saves as content refreshes', () => {
-    expect(shouldNotifyRendererSave('agent')).toBe(false);
-    expect(shouldNotifyRendererSave('external')).toBe(false);
-    expect(shouldNotifyRendererSave('manual')).toBe(true);
-    expect(shouldNotifyRendererSave('auto')).toBe(true);
-    expect(shouldNotifyRendererSave()).toBe(true);
   });
 });
 

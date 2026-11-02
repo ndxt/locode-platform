@@ -43,6 +43,7 @@ export function WorkflowCanvasRenderer({ context }: { context: CanvasRendererRen
     <FlowEditor
       key={context.file.id}
       documentSchema={isFlowDocumentSchema(context.content) ? context.content : undefined}
+      isDirty={context.file.isDirty}
       fileId={context.file.id}
       fileName={context.file.name}
       pluginContext={context.environment.pluginContext}

@@ -593,6 +593,7 @@ export function ReactPageEditor({
   );
   const externalSource = useMemo(() => resolveSource(content, file.name), [content, file.name]);
   const [source, setSource] = useState(externalSource);
+  const sourceRef = useRef(source);
   const [projectModules, setProjectModules] = useState<Record<string, string>>({});
   const projectModulesRef = useRef(projectModules);
   projectModulesRef.current = projectModules;
@@ -621,11 +622,13 @@ export function ReactPageEditor({
     if (previousFileKeyRef.current !== fileKey) {
       previousFileKeyRef.current = fileKey;
       lastExternalSourceRef.current = externalSource;
+      sourceRef.current = externalSource;
       setSource(externalSource);
       return;
     }
     if (lastExternalSourceRef.current !== externalSource) {
       lastExternalSourceRef.current = externalSource;
+      sourceRef.current = externalSource;
       setSource(externalSource);
     }
   }, [externalSource, fileKey]);
@@ -695,12 +698,6 @@ export function ReactPageEditor({
 
   useEffect(() => {
     document?.reportUndoRedoState({ canUndo: false, canRedo: false });
-    const unsubscribeSave = document?.onSaveRequest(() => {
-      document.markDirty(false);
-    });
-    return () => {
-      unsubscribeSave?.();
-    };
   }, [document]);
 
   useEffect(() => {
@@ -726,19 +723,23 @@ export function ReactPageEditor({
 
   useEffect(() => {
     return registerReactPageSourceWriter(fileKey, (nextSource, options) => {
+      if (nextSource === sourceRef.current) return;
+      sourceRef.current = nextSource;
       setSource(nextSource);
       document?.replaceDocument?.(nextSource);
       if (options?.markDirty ?? true) {
-        document?.markDirty(nextSource !== lastExternalSourceRef.current);
+        document?.markDirty(true);
       }
     });
   }, [document, fileKey]);
 
   const handleChange = useCallback(
     (nextSource: string) => {
+      if (nextSource === sourceRef.current) return;
+      sourceRef.current = nextSource;
       setSource(nextSource);
       document?.replaceDocument?.(nextSource);
-      document?.markDirty(nextSource !== lastExternalSourceRef.current);
+      document?.markDirty(true);
     },
     [document],
   );

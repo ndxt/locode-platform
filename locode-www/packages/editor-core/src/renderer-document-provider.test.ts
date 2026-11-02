@@ -2,6 +2,32 @@ import { describe, expect, it, vi } from 'vitest';
 import { RendererDocumentProvider } from './renderer-document-provider';
 
 describe('RendererDocumentProvider', () => {
+  it('keeps unsaved content on flush failure and acknowledges only the actual saved body', async () => {
+    const provider = new RendererDocumentProvider({ fileId: 'A', docType: 'api' });
+    const saved = vi.fn();
+    provider.onDidSave(saved);
+    const flush = vi.fn(() => {
+      throw new Error('flush failed');
+    });
+    const unsubscribe = provider.onSaveRequest(flush);
+    provider.replaceDocument({ name: 'local' });
+    provider.markDirty(true);
+    await expect(provider.save()).rejects.toThrow('flush failed');
+    expect(provider.getState().isDirty).toBe(true);
+    expect(saved).not.toHaveBeenCalled();
+    unsubscribe();
+    await provider.save();
+    expect(provider.getState().isDirty).toBe(true);
+    provider.notifySaved({ name: 'local' });
+    expect(provider.getState().isDirty).toBe(false);
+    expect(saved).toHaveBeenCalledWith({ name: 'local' });
+    provider.replaceDocument({ name: 'new edit' });
+    provider.markDirty(true);
+    provider.notifySaved({ name: 'local' });
+    expect(provider.getDocument()).toEqual({ name: 'new edit' });
+    expect(provider.getState().isDirty).toBe(true);
+  });
+
   it('reads and replaces through the current renderer without invoking save, and retires stale callbacks', () => {
     const provider = new RendererDocumentProvider({ fileId: 'A', docType: 'api' });
     const save = vi.fn();

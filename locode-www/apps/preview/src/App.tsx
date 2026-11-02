@@ -603,12 +603,6 @@ export function resolveForcedOpenDialogId(
   )?.id;
 }
 
-export function shouldNotifyRendererSave(
-  source?: 'manual' | 'auto' | 'agent' | 'external',
-): boolean {
-  return source !== 'agent' && source !== 'external';
-}
-
 export function resolveShellEntryWorkbenchMode({
   usesEmbeddedProject,
   isExplicitAdminEntry,
@@ -844,7 +838,6 @@ function PreviewShellAppContent({
     getWorkingDocument: () => FileContent;
     replaceWorkingDocument: (content: FileContent) => void;
   } | null>(null);
-  const suppressNextRendererSaveNotifyRef = useRef(false);
   const locodeDatabasePersistenceRef = useRef<{
     api?: LocodeDatabaseResourceApi | undefined;
     context?: LocodeDatabaseCommandContext | undefined;
@@ -1290,7 +1283,10 @@ function PreviewShellAppContent({
         },
         actions: {
           save: async () => {
-            const rendererDispatch = activeRendererDispatchRef.current;
+            const rendererDispatch =
+              activeRendererDispatchRef.current?.fileId === activeDocumentTab.fileId
+                ? activeRendererDispatchRef.current
+                : null;
             if (rendererDispatch) {
               await rendererDispatch.save();
               const savedSession = fileEditor.sessions?.getSession(activeDocumentTab.fileId);
@@ -1306,15 +1302,11 @@ function PreviewShellAppContent({
                 saved.type === 'database-er-module-table-design'
               )
                 return;
-              suppressNextRendererSaveNotifyRef.current = true;
             }
-            try {
-              await fileEditor.commands.execute('tab.save');
-            } finally {
-              if (suppressNextRendererSaveNotifyRef.current) {
-                suppressNextRendererSaveNotifyRef.current = false;
-              }
-            }
+            await fileEditor.commands.execute('tab.saveFile', {
+              fileId: activeDocumentTab.fileId,
+              source: 'manual',
+            });
             if (activeDocumentTab.docType !== 'tableDesign') {
               return;
             }
@@ -1418,13 +1410,9 @@ function PreviewShellAppContent({
           previewText('fileContentHasNotFinishedLoadingLoadItSuccessfullyBeforePublishing'),
         );
       if (tabManager.getActiveTabId() === fileId && !isPageSchemaDocType(tab.docType)) {
-        await activeRendererDispatchRef.current?.save();
+        const renderer = activeRendererDispatchRef.current;
+        if (renderer?.fileId === fileId) await renderer.save();
       }
-      const content =
-        tabManager.getActiveTabId() === fileId && isPageSchemaDocType(tab.docType)
-          ? fileEditor.state.getSchema()
-          : fileEditor.sessions?.getSession(fileId)?.workingContent;
-      // Avoid the generic save notification dispatching a different renderer after a tab switch.
       const result = (await fileEditor.commands.execute('tab.saveFile', {
         fileId,
         source: 'external',
@@ -3874,19 +3862,13 @@ function PreviewShellAppContent({
           [],
         )}
         onRendererSaveNotify={useCallback(
-          (dispatch: () => Promise<void>) => {
-            return fileEditor.eventBus!.on('file:saved', ({ source }) => {
-              if (!shouldNotifyRendererSave(source)) {
-                return;
-              }
-              if (suppressNextRendererSaveNotifyRef.current) {
-                suppressNextRendererSaveNotifyRef.current = false;
-                return;
-              }
-              void dispatch().catch(() => undefined);
+          (dispatch: (fileId: string, content: FileContent, working: FileContent) => void) => {
+            return fileEditor.eventBus!.on('file:saved', ({ fileId }) => {
+              const session = fileEditor.sessions?.getSession(fileId);
+              if (session) dispatch(fileId, session.persistedContent, session.workingContent);
             });
           },
-          [fileEditor.eventBus],
+          [fileEditor.eventBus, fileEditor.sessions],
         )}
         onRendererDocumentDispatchChange={useCallback(
           (

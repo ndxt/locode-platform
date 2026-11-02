@@ -20,3 +20,12 @@ bundled with the host application. Opening a React page does not fetch these lib
 public CDN. The explicitly requested Baidu map integration still needs its service and API key.
 
 Applications 宿主增量注入 locode.navigate 和可选 locode.workspace。工作区桥提供 instanceId、onRefresh（返回注销函数）、refreshTabs、setTitle、setDirty；无工作区时属性缺失，页面应按能力检测。注册刷新回调应读取最新筛选与分页，不重跑页面初始化。
+
+## 编辑与保存
+
+React 页面及其模块在源码变更时同步调用共享文档的 `replaceDocument` 和 `markDirty`。
+它们没有独立的保存缓冲，不在保存请求阶段清除 dirty；是否保存成功由宿主统一确认。
+重复源码和 Monaco 的受控值回显不产生新编辑，也不能清除 dirty；宿主传入的工作正文
+不代表已保存基线。
+冲突处理采用共享的“使用服务器内容 / 保留本地并覆盖”流程，宿主替换正文后编辑器接纳
+所选源码，不回写替换前的源码，也不自行合并内容。

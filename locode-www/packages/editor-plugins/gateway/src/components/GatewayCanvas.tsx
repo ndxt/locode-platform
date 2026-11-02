@@ -168,6 +168,7 @@ export interface GatewayCanvasProps {
   readOnly?: boolean | undefined;
   documentId?: string;
   documentName?: string;
+  documentSnapshot?: import('../types').GatewayDocumentSchema | undefined;
   pluginContext?: PluginContext | undefined;
   activeCanvasTool?: CanvasToolMode | undefined;
   onActiveCanvasToolChange?: ((tool: CanvasToolMode) => void) | undefined;
@@ -296,6 +297,7 @@ export function GatewayCanvas({
   readOnly = false,
   documentId,
   documentName,
+  documentSnapshot,
   pluginContext,
   activeCanvasTool: externalActiveCanvasTool,
   onActiveCanvasToolChange,
@@ -324,6 +326,9 @@ export function GatewayCanvas({
     nodes: GatewayNode[];
     edges: GatewayEdge[];
   } | null>(null);
+  React.useEffect(() => {
+    pendingInteractionDocumentRef.current = null;
+  }, [documentId, documentSnapshot]);
   const hasInitializedViewportRef = useRef(false);
   const [flowReady, setFlowReady] = useState(false);
   const [localActiveTool, setLocalActiveTool] = useState<CanvasToolMode>('select');

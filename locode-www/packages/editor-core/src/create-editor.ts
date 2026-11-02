@@ -2896,7 +2896,6 @@ function registerTabCommands(
     let baselineContent = session.persistedContent;
     const submittedContent = content;
     let persistedContent = content;
-    let adoptedCurrent = false;
     if (vfs.readFileVersioned && vfs.writeFileAtomic) {
       // Re-read after a CAS race, but never merge divergent bodies or retry indefinitely.
       for (let attempt = 0; ; attempt++) {
@@ -2915,7 +2914,6 @@ function registerTabCommands(
         ) {
           if (sameContent(content, baselineContent)) {
             content = before.content;
-            adoptedCurrent = true;
           }
           baselineContent = before.content;
           sessions.acknowledgeNormalizedContent(
@@ -2937,7 +2935,6 @@ function registerTabCommands(
             throw fileConflict(tab.fileId);
           }
           persistedContent = before.content;
-          adoptedCurrent = true;
           break;
         }
         if (attempt >= 2)
@@ -2971,12 +2968,13 @@ function registerTabCommands(
     );
     const remainsDirty = acknowledged?.dirty ?? true;
     if (
-      adoptedCurrent &&
       !remainsDirty &&
       session.owner === 'page-editor' &&
-      tabManager.getActiveTabId() === tab.fileId
+      tabManager.getActiveTabId() === tab.fileId &&
+      !sameContent(currentState.getSchema(), session.workingContent)
     ) {
-      // Update the active schema before dirty-state notifications can echo the old page body.
+      // Both adopted reads and normalized write receipts can change the saved body.
+      // Apply it before dirty-state notifications can echo the old page schema.
       currentState.restoreSnapshot({
         ...currentState.getSnapshot(),
         schema: session.workingContent as PageSchema,
