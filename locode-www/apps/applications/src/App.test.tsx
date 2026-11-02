@@ -734,11 +734,11 @@ describe('applications App', () => {
     });
     expect(mocks.createLocodeGatewayExecutor).toHaveBeenCalledWith(undefined, {
       applicationId: 'app-from-page',
-      kind: 'node',
+      kind: 'legacy',
     });
     expect(mocks.createLocodeGatewayDownloader).toHaveBeenCalledWith(undefined, {
       applicationId: 'app-from-page',
-      kind: 'node',
+      kind: 'legacy',
     });
     expect(mocks.gatewayExecutor).toHaveBeenCalled();
   });
