@@ -27,7 +27,7 @@ import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.resource.utils.JdbcTableVerification;
 import net.locode.platform.resource.utils.TableBaselineReader;
 import net.locode.platform.resource.utils.TableStructureState;
-import net.locode.platform.resource.vo.MetaTableCascade;
+import net.locode.platform.resource.dto.MetaTableCascade;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.*;

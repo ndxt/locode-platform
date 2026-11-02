@@ -16,7 +16,7 @@ import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.dde.service.impl.ApiMetaDataServiceImpl;
 import net.locode.platform.dde.utils.McpToolBuilder;
-import net.locode.platform.dde.vo.ApiDocView;
+import net.locode.platform.dde.dto.ApiDocView;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;

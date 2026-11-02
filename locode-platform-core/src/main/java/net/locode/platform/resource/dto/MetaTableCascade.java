@@ -1,4 +1,4 @@
-package net.locode.platform.resource.vo;
+package net.locode.platform.resource.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;

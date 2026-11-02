@@ -8,7 +8,7 @@ import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaRelation;
 import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.vo.MetaTableCascade;
+import net.locode.platform.resource.dto.MetaTableCascade;
 
 import java.util.List;
 import java.util.Map;

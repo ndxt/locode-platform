@@ -1,4 +1,4 @@
-package net.locode.platform.resource.vo;
+package net.locode.platform.resource.dto;
 
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.database.utils.FieldType;

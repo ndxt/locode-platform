@@ -1,4 +1,4 @@
-package net.locode.platform.dde.vo;
+package net.locode.platform.dde.dto;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;

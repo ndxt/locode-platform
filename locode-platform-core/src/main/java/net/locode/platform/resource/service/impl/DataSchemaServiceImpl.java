@@ -8,7 +8,7 @@ import net.locode.platform.resource.service.DataSchemaService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import net.locode.platform.resource.transaction.MetadataJdbcTransaction;
-import net.locode.platform.resource.vo.ColumnSchema;
+import net.locode.platform.resource.dto.ColumnSchema;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

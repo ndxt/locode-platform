@@ -1,7 +1,7 @@
 package net.locode.platform.resource.service;
 
 import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.vo.ColumnSchema;
+import net.locode.platform.resource.dto.ColumnSchema;
 
 import java.util.List;
 import java.util.Map;
