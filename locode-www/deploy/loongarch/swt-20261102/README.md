@@ -22,3 +22,5 @@ node verify-application-adaptations.mjs --offline-baselines '受限目录中的f
 结构补充材料另按原生 ER/预览回执保留，禁止把业务 API 差异直接当作数据库迁移执行。JBRSH、SPRYSH 是从真实来源只读取得的模块配置；目标种子配置、来源摘要及回执保存在受限目录。数据库凭据、原 ZIP 和完整运行备份不进入本目录。
 
 `50_oracle_empty_string_view_semantics.sql` 为已执行的三视图 NULL 占位语义修正，仅适用于 MD5 守卫对应的修复前定义。已修复库重跑会明确拒绝；不是幂等建库脚本，也不修改基表记录。完整 Oracle 迁移生成器及其三个覆盖定义位于独立 jsswtspV3 仓库，本目录不复制真实业务数据。
+
+`RealDatabaseFixtureProbe.java` 是已在当前海量业务库执行的临时表探测，密码仅从标准输入读取，不写命令行或证据；使用运行包内同版 pgJDBC 42.6.0 和 Java 17。仅创建当前连接的临时表，不更新应用或历史记录，连接关闭即释放。覆盖批量、排序分页、精确数值、中文/表情、日期、NULL/空串、约束失败后的整批回滚与恢复。输出另列 JDBC 实际 scale 和固定尾零格式是否保留；当前 11 项行为通过，但四位尾零读回未通过。
