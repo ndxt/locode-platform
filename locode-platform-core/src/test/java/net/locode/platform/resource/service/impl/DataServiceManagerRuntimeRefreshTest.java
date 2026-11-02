@@ -3,15 +3,19 @@ package net.locode.platform.resource.service.impl;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.po.DataService;
+import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.sql.Connection;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.*;
 
 class DataServiceManagerRuntimeRefreshTest {
@@ -19,6 +23,66 @@ class DataServiceManagerRuntimeRefreshTest {
     @AfterEach
     void cleanup() {
         AbstractDBConnectPools.closeAllDataSources();
+    }
+
+    @Test
+    void resourceUpdateInvalidatesWarmMetadataConfiguration() {
+        DataService oldService = database("metadata-schema-switch", "old");
+        oldService.getExtProps().put("schema", "public");
+        DataService updated = database(oldService.getServiceId(), "new");
+        updated.getExtProps().put("schema", "business");
+        DataServiceDao dao = mock(DataServiceDao.class);
+        when(dao.getDataServiceById(oldService.getServiceId())).thenReturn(oldService, oldService, updated);
+        MetaDataCacheImpl cache = new MetaDataCacheImpl();
+        ReflectionTestUtils.setField(cache, "dataServiceDao", dao);
+        assertSame(oldService, cache.getDataService(oldService.getServiceId()));
+        DataServiceManagerImpl manager = new DataServiceManagerImpl();
+        ReflectionTestUtils.setField(manager, "dataServiceDao", dao);
+        ReflectionTestUtils.setField(manager, "metaDataCache", cache);
+
+        manager.updateService(updated);
+
+        assertSame(updated, cache.getDataService(updated.getServiceId()));
+    }
+
+    @Test
+    void metadataEvictionWaitsUntilResourceTransactionCommits() {
+        DataService resource = database("metadata-after-commit", "old");
+        DataServiceDao dao = mock(DataServiceDao.class);
+        when(dao.getDataServiceById(resource.getServiceId())).thenReturn(resource);
+        MetaDataCache cache = mock(MetaDataCache.class);
+        DataServiceManagerImpl manager = new DataServiceManagerImpl();
+        ReflectionTestUtils.setField(manager, "dataServiceDao", dao);
+        ReflectionTestUtils.setField(manager, "metaDataCache", cache);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            manager.updateService(resource);
+            verifyNoInteractions(cache);
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+            verify(cache).evictDataService(resource.getServiceId());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void rolledBackResourceDeletionDoesNotInvalidateMetadata() {
+        DataService resource = database("metadata-rollback", "old");
+        DataServiceDao dao = mock(DataServiceDao.class);
+        when(dao.getDataServiceById(resource.getServiceId())).thenReturn(resource);
+        MetaDataCache cache = mock(MetaDataCache.class);
+        DataServiceManagerImpl manager = new DataServiceManagerImpl();
+        ReflectionTestUtils.setField(manager, "dataServiceDao", dao);
+        ReflectionTestUtils.setField(manager, "metaDataCache", cache);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            manager.deleteService(resource.getServiceId());
+            TransactionSynchronizationManager.getSynchronizations().forEach(sync ->
+                    sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+            verifyNoInteractions(cache);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test
@@ -36,6 +100,7 @@ class DataServiceManagerRuntimeRefreshTest {
         when(dao.getDataServiceById(oldService.getServiceId())).thenReturn(oldService);
         DataServiceManagerImpl manager = new DataServiceManagerImpl();
         ReflectionTestUtils.setField(manager, "dataServiceDao", dao);
+        ReflectionTestUtils.setField(manager, "metaDataCache", mock(MetaDataCache.class));
 
         manager.updateService(updated);
 
@@ -53,6 +118,7 @@ class DataServiceManagerRuntimeRefreshTest {
         when(dao.getDataServiceById(service.getServiceId())).thenReturn(service);
         DataServiceManagerImpl manager = new DataServiceManagerImpl();
         ReflectionTestUtils.setField(manager, "dataServiceDao", dao);
+        ReflectionTestUtils.setField(manager, "metaDataCache", mock(MetaDataCache.class));
 
         manager.deleteService(service.getServiceId());
 
@@ -78,6 +144,7 @@ class DataServiceManagerRuntimeRefreshTest {
         when(dao.getDataServiceById(oldService.getServiceId())).thenReturn(oldService);
         DataServiceManagerImpl manager = new DataServiceManagerImpl();
         ReflectionTestUtils.setField(manager, "dataServiceDao", dao);
+        ReflectionTestUtils.setField(manager, "metaDataCache", mock(MetaDataCache.class));
 
         manager.updateService(redisService);
 
@@ -96,6 +163,7 @@ class DataServiceManagerRuntimeRefreshTest {
         when(dao.getDataServiceById(oldRedis.getServiceId())).thenReturn(oldRedis);
         DataServiceManagerImpl manager = new DataServiceManagerImpl();
         ReflectionTestUtils.setField(manager, "dataServiceDao", dao);
+        ReflectionTestUtils.setField(manager, "metaDataCache", mock(MetaDataCache.class));
 
         manager.updateService(newDatabase);
         try (Connection ignored = AbstractDBConnectPools.getDbcpConnect(newDatabase)) {
