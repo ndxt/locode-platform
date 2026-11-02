@@ -732,7 +732,14 @@ describe('applications App', () => {
     await waitFor(() => {
       expect(mocks.runtimeFetch).toHaveBeenCalledWith('/api/runtime-check');
     });
-    expect(mocks.createLocodeGatewayExecutor).toHaveBeenCalled();
+    expect(mocks.createLocodeGatewayExecutor).toHaveBeenCalledWith(undefined, {
+      applicationId: 'app-from-page',
+      kind: 'node',
+    });
+    expect(mocks.createLocodeGatewayDownloader).toHaveBeenCalledWith(undefined, {
+      applicationId: 'app-from-page',
+      kind: 'node',
+    });
     expect(mocks.gatewayExecutor).toHaveBeenCalled();
   });
 

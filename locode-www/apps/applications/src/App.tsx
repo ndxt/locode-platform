@@ -802,7 +802,7 @@ export function App() {
     () =>
       createLocodeGatewayExecutor(undefined, {
         applicationId: resourceApplicationId,
-        kind: 'resource',
+        kind: 'node',
       }),
     [resourceApplicationId],
   );
@@ -810,7 +810,7 @@ export function App() {
     () =>
       createLocodeGatewayDownloader(undefined, {
         applicationId: resourceApplicationId,
-        kind: 'resource',
+        kind: 'node',
       }),
     [resourceApplicationId],
   );
@@ -1563,11 +1563,11 @@ export function App() {
             fetcher={loginFetch}
             gatewayExecutor={createLocodeGatewayExecutor(loginClient, {
               applicationId: resourceApplicationId,
-              kind: 'resource',
+              kind: 'node',
             })}
             gatewayDownloader={createLocodeGatewayDownloader(loginClient, {
               applicationId: resourceApplicationId,
-              kind: 'resource',
+              kind: 'node',
             })}
             fileLoader={async (id) =>
               (
