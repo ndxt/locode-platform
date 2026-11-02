@@ -413,6 +413,168 @@ describe('ER canvas startup feedback', () => {
     ).toBe(false);
   });
 
+  it('keeps group creation, rename and membership deletion local across sidebar host echoes', async () => {
+    const { initial: seeded, bundle } = seedNewTableDesign();
+    const initial = { ...seeded };
+    delete initial.locodeResource;
+    useDatabaseErStore.getState().setDocument('file', initial);
+    useDatabaseErStore.setState({ compareResultsByFileId: {} });
+    const hydrated = {
+      ...initial,
+      nodes: initial.nodes.map((node) => ({
+        ...node,
+        data: {
+          ...node.data,
+          draftFingerprint: 'latest-shared-fingerprint',
+          columns: [...node.data.columns, { name: 'TITLE', type: 'VARCHAR', label: '最新标题' }],
+        },
+      })),
+    };
+    const opened = {
+      ...loaded(hydrated),
+      schemaBundle: {
+        ...bundle,
+        draft: {
+          ...bundle.draft,
+          tables: bundle.draft.tables.map((table) => ({
+            ...table,
+            draftFingerprint: 'latest-shared-fingerprint',
+            columns: hydrated.nodes[0]!.data.columns,
+          })),
+        },
+      },
+    };
+    let echoContent: (content: object) => void = () => undefined;
+    let latestContent: object = serializeDesignDocument(initial);
+    const execute = vi.fn((command: string, payload?: unknown) => {
+      if (command === 'locode.database.openResourceDraft') return opened;
+      if (command === 'tab.syncState') {
+        echoContent((payload as { schema: object }).schema);
+        return { synced: true };
+      }
+      return undefined;
+    });
+    const renderContext = context(initial, execute);
+    const setHistorySnapshot = vi.fn();
+    let undo: (() => void) | undefined;
+    let redo: (() => void) | undefined;
+    Object.assign(renderContext.document, {
+      setHistorySnapshot,
+      onUndoRequest: (handler: () => void) => {
+        undo = handler;
+        return () => undefined;
+      },
+      onRedoRequest: (handler: () => void) => {
+        redo = handler;
+        return () => undefined;
+      },
+    });
+    vi.mocked(renderContext.document!.replaceDocument).mockImplementation((content) => {
+      echoContent(content as object);
+    });
+    const sidebarContext: SidebarTabRenderContext = {
+      file: renderContext.file,
+      selection: {},
+      commands: {},
+      environment: renderContext.environment,
+    };
+    function HostEcho() {
+      const [content, setContent] = React.useState<object>(serializeDesignDocument(initial));
+      echoContent = (next) => {
+        latestContent = next;
+        setContent(next);
+      };
+      return (
+        <>
+          <DatabaseGroupPanel context={sidebarContext} />
+          <ERCanvasRenderer context={{ ...renderContext, content }} />
+        </>
+      );
+    }
+    render(<HostEcho />);
+    await waitForUsersTable();
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes[0]!.data.columns).toEqual(
+        hydrated.nodes[0]!.data.columns,
+      ),
+    );
+    const originalNode = useDatabaseErStore.getState().documentsByFileId.file!.nodes[0]!;
+    expect(originalNode.data.draftFingerprint).toBe('latest-shared-fingerprint');
+    const comparison = useDatabaseErStore.getState().compareResultsByFileId.file;
+    const assertLocalUpdate = async () => {
+      await act(waitForErCanvasPaint);
+      expect(
+        execute.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft'),
+      ).toHaveLength(1);
+      expect(
+        execute.mock.calls.some(([command]) => command === 'locode.database.refreshTables'),
+      ).toBe(false);
+      expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBe(comparison);
+      expect(screen.queryByText(/加载数据库结构/)).not.toBeInTheDocument();
+      expect(setHistorySnapshot.mock.calls.at(-1)![0].current).toBe(JSON.stringify(latestContent));
+    };
+
+    fireEvent.click(screen.getByTitle('新增分组'));
+    fireEvent.change(screen.getByRole('textbox', { name: '分组名称' }), {
+      target: { value: '空业务组' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /确\s*定/ }));
+    await screen.findByRole('button', { name: '空业务组', exact: true });
+    await assertLocalUpdate();
+    const created = useDatabaseErStore.getState().documentsByFileId.file!.groups.at(-1)!;
+    expect(useDatabaseErStore.getState().selectedGroupByFileId.file).toBe(created.id);
+    expect(screen.queryByRole('button', { name: '编辑 users' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '重命名分组「空业务组」' }));
+    fireEvent.change(screen.getByRole('textbox', { name: '分组名称' }), {
+      target: { value: '重命名空组' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /确\s*定/ }));
+    await screen.findByRole('button', { name: '重命名空组', exact: true });
+    await assertLocalUpdate();
+    expect(useDatabaseErStore.getState().documentsByFileId.file!.groups.at(-1)!.id).toBe(
+      created.id,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '删除分组「业务组」' }));
+    fireEvent.click(screen.getByRole('button', { name: /^删\s*除$/ }));
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().documentsByFileId.file!.groups).toEqual([
+        { ...created, name: '重命名空组' },
+      ]),
+    );
+    await assertLocalUpdate();
+    const retained = useDatabaseErStore.getState().documentsByFileId.file!.nodes[0]!;
+    expect(retained).toMatchObject({
+      id: originalNode.id,
+      position: originalNode.position,
+      data: { draftTableId: 'shared-users', columns: originalNode.data.columns, groupIds: [] },
+    });
+    const changes = execute.mock.calls.filter(([command]) => command === 'tab.syncState');
+    expect(changes).toHaveLength(3);
+    for (const [, payload] of changes)
+      expect(payload).toMatchObject({ fileId: 'file', isDirty: true });
+
+    act(() => undo!());
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().documentsByFileId.file!.groups).toHaveLength(2),
+    );
+    await assertLocalUpdate();
+    expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes[0]!.data.groupIds).toEqual([
+      'business',
+    ]);
+    act(() => redo!());
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().documentsByFileId.file!.groups).toHaveLength(1),
+    );
+    await assertLocalUpdate();
+    expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes[0]!.data).toMatchObject({
+      draftFingerprint: 'latest-shared-fingerprint',
+      columns: originalNode.data.columns,
+      groupIds: [],
+    });
+  });
+
   it.each(['scan', 'cache'] as const)(
     'preserves the comparison after a failed Diff %s and retries only the original scan',
     async (failure) => {

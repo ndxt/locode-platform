@@ -5,6 +5,12 @@ import { migrateTableDesign, type TableDesignV2 } from './table-design-migration
 import { tableIdentityKey } from './table-identity';
 import { readTableBusinessProperties } from './table-properties';
 
+export function workingDesignContent(document: DatabaseERDocument): Record<string, unknown> {
+  return document.docId || document.tableDesignSource
+    ? serializeDesignDocument(document)
+    : (document as unknown as Record<string, unknown>);
+}
+
 /** Host-visible working content, including inactive-tab saves. Contains no live editor buffers. */
 export function serializeDesignDocument(document: DatabaseERDocument): TableDesignV2 {
   const previous = document.tableDesignSource

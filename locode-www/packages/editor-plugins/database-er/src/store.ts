@@ -28,11 +28,54 @@ const DEFAULT_COMPARE_FILTERS: SchemaStatus[] = [
   'metadata_only',
 ];
 
+interface DocumentEcho {
+  content: string;
+  previousContent?: string;
+}
+
 const hotData = (
   import.meta as ImportMeta & {
-    hot?: { data: { databaseErStore?: UseBoundStore<StoreApi<DatabaseErState>> } };
+    hot?: {
+      data: {
+        databaseErStore?: UseBoundStore<StoreApi<DatabaseErState>>;
+        documentEchoes?: Map<string, DocumentEcho>;
+      };
+    };
   }
 ).hot?.data;
+
+const documentEchoes = hotData?.documentEchoes ?? new Map<string, DocumentEcho>();
+
+/** Register before publishing so sidebar and canvas changes share the same echo guard. */
+export function rememberDatabaseDocumentEcho(
+  fileId: string,
+  content: object,
+  previousContent?: object,
+): () => void {
+  const previous = documentEchoes.get(fileId);
+  const echo: DocumentEcho = {
+    content: JSON.stringify(content),
+    ...(previousContent ? { previousContent: JSON.stringify(previousContent) } : {}),
+  };
+  documentEchoes.set(fileId, echo);
+  return () => {
+    if (documentEchoes.get(fileId) !== echo) return;
+    if (previous) documentEchoes.set(fileId, previous);
+    else documentEchoes.delete(fileId);
+  };
+}
+
+export function getDatabaseDocumentEcho(
+  fileId: string,
+  content: unknown,
+): DocumentEcho | undefined {
+  const echo = documentEchoes.get(fileId);
+  return echo && echo.content === JSON.stringify(content) ? echo : undefined;
+}
+
+export function clearDatabaseDocumentEcho(fileId: string): void {
+  documentEchoes.delete(fileId);
+}
 
 // Vite can retain different module timestamps in the sidebar and canvas imports.
 // Its per-module hot data keeps those consumers on the same store instance.
@@ -73,6 +116,7 @@ export const useDatabaseErStore: UseBoundStore<StoreApi<DatabaseErState>> =
       }));
     },
     removeDocument: (fileId) => {
+      clearDatabaseDocumentEcho(fileId);
       set((state) => {
         const nextDocuments = { ...state.documentsByFileId };
         delete nextDocuments[fileId];
@@ -160,4 +204,7 @@ export const useDatabaseErStore: UseBoundStore<StoreApi<DatabaseErState>> =
     },
   }));
 
-if (hotData) hotData.databaseErStore = useDatabaseErStore;
+if (hotData) {
+  hotData.databaseErStore = useDatabaseErStore;
+  hotData.documentEchoes = documentEchoes;
+}

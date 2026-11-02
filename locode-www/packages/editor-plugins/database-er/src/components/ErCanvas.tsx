@@ -7,7 +7,7 @@ import {
   resolveErMessage,
   type ErDisplayMessage,
 } from '../i18n';
-import { serializeDesignDocument } from '../design-document-save';
+import { serializeDesignDocument, workingDesignContent } from '../design-document-save';
 import type { DatabaseEditSessions } from '../edit-sessions';
 import {
   buildDatabaseProblemsReport,
@@ -140,7 +140,12 @@ import {
   getRelationSignature,
 } from '../relation-highlight';
 import { isMockDatabaseDocument, rehydrateMockDatabaseDocument } from '../mock-data';
-import { useDatabaseErStore } from '../store';
+import {
+  clearDatabaseDocumentEcho,
+  getDatabaseDocumentEcho,
+  rememberDatabaseDocumentEcho,
+  useDatabaseErStore,
+} from '../store';
 import type {
   ColumnDef,
   DatabaseCompareResult,
@@ -212,12 +217,6 @@ const ER_EDGE_TYPES = {
 const FIT_VIEW_MAX_ZOOM = 1;
 const subscribeToNoEdits = () => () => {};
 const noEditRevision = () => 0;
-
-function workingDesignContent(document: DatabaseERDocument): Record<string, unknown> {
-  return document.docId || document.tableDesignSource
-    ? serializeDesignDocument(document)
-    : (document as unknown as Record<string, unknown>);
-}
 
 type ResourceHydrationResult = {
   kind: 'not-resource' | 'hydrated' | 'draft-only' | 'scan-failed';
@@ -616,13 +615,18 @@ export function ERCanvasRenderer({
   const previousFileDirtyPropRef = useRef(contextFileIsDirty);
   const latestFileDirtyRef = useRef(contextFileIsDirty);
   const workingHistoryRef = useRef<{ fileId: string; history: History<string> } | null>(null);
-  const lastHostEchoRef = useRef<{ fileId: string; content: string } | null>(null);
   const workingReplacementTokenRef = useRef(0);
+  useEffect(() => () => clearDatabaseDocumentEcho(fileId), [fileId]);
   const publishWorkingContent = useCallback(
     (content: Record<string, unknown>) => {
-      lastHostEchoRef.current = { fileId, content: JSON.stringify(content) };
+      const rollbackEcho = rememberDatabaseDocumentEcho(fileId, content);
       workingReplacementTokenRef.current += 1;
-      context.document?.replaceDocument?.(content);
+      try {
+        context.document?.replaceDocument?.(content);
+      } catch (error) {
+        rollbackEcho();
+        throw error;
+      }
     },
     [context.document, fileId],
   );
@@ -924,9 +928,14 @@ export function ERCanvasRenderer({
     void waitForErCanvasPaint().then(() => {
       if (cancelled || workingReplacementTokenRef.current !== replacementToken) return;
       // Compare the payload sent to the host before normalization changes source fields or key order.
-      const ownEcho = lastHostEchoRef.current;
-      if (ownEcho?.fileId === fileId && ownEcho.content === JSON.stringify(context.content)) {
-        reportWorkingHistory(getWorkingHistory(ownEcho.content));
+      const ownEcho = getDatabaseDocumentEcho(fileId, context.content);
+      if (ownEcho) {
+        const history = getWorkingHistory(ownEcho.previousContent ?? ownEcho.content);
+        if (ownEcho.previousContent && history.getCurrent() !== ownEcho.content) {
+          history.replaceCurrent(ownEcho.previousContent);
+          history.push(ownEcho.content);
+        }
+        reportWorkingHistory(history);
         return;
       }
       const normalized = normalizeDatabaseDocument(context.content, fallbackName);
@@ -1678,10 +1687,7 @@ export function ERCanvasRenderer({
       return undefined;
     }
     externalResourceContentRef.current = context.content;
-    if (
-      lastHostEchoRef.current?.fileId === fileId &&
-      lastHostEchoRef.current.content === JSON.stringify(context.content)
-    ) {
+    if (getDatabaseDocumentEcho(fileId, context.content)) {
       return undefined;
     }
 
@@ -2912,7 +2918,7 @@ export function ERCanvasRenderer({
           setDocument(fileId, nextDocument);
           latestDocumentRef.current = nextDocument;
           const content = JSON.stringify(workingDesignContent(nextDocument));
-          lastHostEchoRef.current = { fileId, content };
+          rememberDatabaseDocumentEcho(fileId, workingDesignContent(nextDocument));
           const history = getWorkingHistory(content);
           history.replaceCurrent(content);
           reportWorkingHistory(history);
