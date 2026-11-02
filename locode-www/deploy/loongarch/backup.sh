@@ -35,7 +35,11 @@ if [[ -f "$inventory" ]]; then
 fi
 [[ " ${databases[*]} " = *' locode_platform '* && " ${databases[*]} " = *' locode_business '* ]] || { echo 'Baseline databases must be retained' >&2; exit 2; }
 printf '%s\n' "${databases[@]}" > "$destination/databases.txt"
+touch "$destination/database-owners.tsv"
 for database in "${databases[@]}"; do
+  role=$(runuser -u vastbase -- bash -c 'source /home/vastbase/.Vastbase; exec vsql -v ON_ERROR_STOP=1 -d postgres -Atc "$1"' bash "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='$database'")
+  [[ "$role" =~ ^[a-z][a-z0-9_]{0,62}$ ]] || { echo "Missing or unsupported database owner: $database" >&2; exit 2; }
+  printf '%s\t%s\n' "$database" "$role" >> "$destination/database-owners.tsv"
   temporary=$(runuser -u vastbase -- mktemp /home/vastbase/locode-backup.XXXXXX)
   # G100 requires an explicit -f for custom archives; stdout redirection is insufficient.
   runuser -u vastbase -- bash -c 'source /home/vastbase/.Vastbase; exec vb_dump --format=custom --no-owner --no-privileges -f "$2" "$1"' bash "$database" "$temporary"
@@ -54,5 +58,5 @@ root = pathlib.Path(sys.argv[1])
 (root / 'receipt.json').write_text(json.dumps({'status': 'complete', 'createdAt': datetime.datetime.now().astimezone().isoformat(),
     'applicationWritesStopped': True, 'databases': (root / 'databases.txt').read_text().splitlines()}, indent=2))
 PY
-(cd "$destination"; sha256sum ./*.dump files.tar.gz units.tar.gz databases.txt receipt.json release.txt > SHA256SUMS)
+(cd "$destination"; sha256sum ./*.dump files.tar.gz units.tar.gz databases.txt database-owners.tsv receipt.json release.txt > SHA256SUMS)
 echo "$destination"

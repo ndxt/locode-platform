@@ -37,6 +37,16 @@ public final class TableStructureState {
     public static String databaseFieldType(String columnType, DBType dbType) {
         if (columnType == null) return null;
         String type = key(columnType).replaceFirst("\\(.*\\)", "").trim();
+        if (dbType == DBType.PostgreSql) type = switch (type) {
+            case "INT2" -> "SMALLINT";
+            case "INT4" -> "INTEGER";
+            case "INT8" -> "BIGINT";
+            case "FLOAT4" -> "REAL";
+            case "FLOAT8" -> "DOUBLE PRECISION";
+            case "BOOL" -> "BOOLEAN";
+            case "BPCHAR" -> "CHAR";
+            default -> type;
+        };
         if (type.startsWith("BIGINT ")) type = "BIGINT";
         if (dbType == DBType.H2 && "FLOAT".equals(type)) return FieldType.DOUBLE;
         if (Set.of("CHARACTER LARGE OBJECT", "LONGTEXT", "MEDIUMTEXT", "TINYTEXT", "NCLOB").contains(type)) return FieldType.TEXT;
