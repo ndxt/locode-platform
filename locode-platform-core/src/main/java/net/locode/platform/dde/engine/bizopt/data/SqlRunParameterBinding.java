@@ -120,7 +120,7 @@ final class SqlRunParameterBinding {
                                 readers.values.add(reader);
                                 // PostgreSQL-compatible databases map logical CLOBs to text, not OID large objects.
                                 if (databaseType == DBType.PostgreSql) {
-                                    statement.setCharacterStream(position, reader, (long) value.length());
+                                    statement.setCharacterStream(position, reader, value.length());
                                 } else {
                                     statement.setClob(position, reader, (long) value.length());
                                 }

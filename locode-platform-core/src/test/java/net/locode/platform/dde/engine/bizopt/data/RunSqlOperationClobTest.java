@@ -99,8 +99,8 @@ public class RunSqlOperationClobTest {
         f.config.getJSONObject("runParams").put("formJson", text);
         Mockito.doAnswer(call -> {
             f.positions.add(call.getArgument(0)); f.readers.add(call.getArgument(1));
-            f.lengths.add(call.getArgument(2)); return null;
-        }).when(f.statement).setCharacterStream(Mockito.anyInt(), Mockito.any(Reader.class), Mockito.anyLong());
+            f.lengths.add(((Integer) call.getArgument(2)).longValue()); return null;
+        }).when(f.statement).setCharacterStream(Mockito.anyInt(), Mockito.any(Reader.class), Mockito.anyInt());
         Mockito.when(f.statement.executeUpdate()).thenAnswer(call -> {
             Assertions.assertEquals(6, f.readers.size());
             for (int i = 0; i < f.readers.size(); i++) {
@@ -132,7 +132,7 @@ public class RunSqlOperationClobTest {
         Mockito.when(f.database.getDatabaseUrl()).thenReturn("jdbc:postgresql://localhost:5432/test");
         SQLException exact = new SQLException("text bind failed", "08006");
         Mockito.doAnswer(call -> { f.readers.add(call.getArgument(1)); throw exact; })
-                .when(f.statement).setCharacterStream(Mockito.anyInt(), Mockito.any(Reader.class), Mockito.anyLong());
+                .when(f.statement).setCharacterStream(Mockito.anyInt(), Mockito.any(Reader.class), Mockito.anyInt());
         Assertions.assertSame(exact, Assertions.assertThrows(SQLException.class, () -> f.run(context())));
         for (Reader reader : f.readers) Assertions.assertThrows(IOException.class, reader::read);
         Mockito.verify(f.statement, Mockito.never()).executeUpdate();
