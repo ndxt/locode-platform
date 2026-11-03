@@ -1,0 +1,38 @@
+{
+  "date": "2026-11-03",
+  "host": "192.168.137.12",
+  "applicationId": "swt_native",
+  "runtimePatchSourceCommit": "1142e017d",
+  "masterCodeCommit": "505fc6256",
+  "release": "/home/locode/releases/20261102-0170-r1",
+  "rollbackPrograms": "/home/locode/backups/updates/20261103-metadata-case-160341",
+  "programs": [
+    {
+      "program": "backend",
+      "sha256": "2dda0d26df813884d733ded2e04d39bc93f50ccf8b0108f2d7d4d7aa6de6e9b8",
+      "coreMatches": true,
+      "embeddedApplicationYaml": false
+    },
+    {
+      "program": "tasks",
+      "sha256": "e43840d7c7e4c5484b1768354bdae89684a9c50b6bf9ca2ee043e6e1863abea1",
+      "coreMatches": true,
+      "embeddedApplicationYaml": false
+    }
+  ],
+  "scope": "DAO tableName list filters; no DDL or business writes; Web and Agent unchanged",
+  "checks": {
+    "frozenTargetedTests": 74,
+    "masterMetadataLayerTests": 54,
+    "failures": 0,
+    "errors": 0,
+    "physicalBusinessTables": 192,
+    "physicalBusinessViews": 45,
+    "metadataTables": 79,
+    "tableDrafts": 79,
+    "remainingUiStructureItems": 27
+  },
+  "archive": "swt-native-metadata-case-20261103.tar.gz",
+  "archiveSHA256": "b49ce71bef594001d1cba3931d0f98fab994b5009a6059212f69551a54d6a381",
+  "archiveBytes": 542391847
+}

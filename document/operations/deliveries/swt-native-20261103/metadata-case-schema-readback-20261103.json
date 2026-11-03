@@ -1,0 +1,1260 @@
+{
+  "metadata": [
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "assignenginerole",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "assignteamrole",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "attentionfilter",
+      "column_type": "varchar",
+      "column_length": 100,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "attentionlabel",
+      "column_type": "varchar",
+      "column_length": 50,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "bookmarktype",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "canclose",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "candefer",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "canrollback",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "docreadonly",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "documentlabel",
+      "column_type": "varchar",
+      "column_length": 50,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "documenttemplateids",
+      "column_type": "varchar",
+      "column_length": 512,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "documenttemplatenames",
+      "column_type": "varchar",
+      "column_length": 512,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "documenttype",
+      "column_type": "varchar",
+      "column_length": 20,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "enginerolecode",
+      "column_type": "varchar",
+      "column_length": 32,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "enginerolefilter",
+      "column_type": "varchar",
+      "column_length": 100,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "enginerolename",
+      "column_type": "varchar",
+      "column_length": 50,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "hasattention",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "hasdocument",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "hasidea",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "hasorgrole",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "haspreidea",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "hasstuff",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "hasxbuser",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "haszbuser",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "ideacatalog",
+      "column_type": "varchar",
+      "column_length": 16,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "ideacontent",
+      "column_type": "varchar",
+      "column_length": 50,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "idealabel",
+      "column_type": "varchar",
+      "column_length": 50,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "isinuse",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "isquickcontent",
+      "column_type": "varchar",
+      "column_length": 2,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "isteamrolecheck",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "lastupdatetime",
+      "column_type": "timestamp",
+      "column_length": 29,
+      "scale": 6,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "modulecode",
+      "column_type": "varchar",
+      "column_length": 20,
+      "scale": 0,
+      "primary_key": "T",
+      "mandatory": "T",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "mustcreatedoc",
+      "column_type": "varchar",
+      "column_length": 1,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "nodename",
+      "column_type": "varchar",
+      "column_length": 100,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "quickcontentresult",
+      "column_type": "varchar",
+      "column_length": 200,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "riskid",
+      "column_type": "numeric",
+      "column_length": 8,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "risk_ids",
+      "column_type": "varchar",
+      "column_length": 2000,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "saveopturi",
+      "column_type": "varchar",
+      "column_length": 100,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "stuff_group_id",
+      "column_type": "varchar",
+      "column_length": 8,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "submitopturi",
+      "column_type": "varchar",
+      "column_length": 100,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "teamrolecode",
+      "column_type": "varchar",
+      "column_length": 32,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "teamrolefilter",
+      "column_type": "varchar",
+      "column_length": 100,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "teamrolename",
+      "column_type": "varchar",
+      "column_length": 50,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "xb_orgrolecode",
+      "column_type": "varchar",
+      "column_length": 32,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "xb_orgrolefilter",
+      "column_type": "varchar",
+      "column_length": 100,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "xb_orgrolename",
+      "column_type": "varchar",
+      "column_length": 50,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "xb_userfilter",
+      "column_type": "varchar",
+      "column_length": 100,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "xb_userlabel",
+      "column_type": "varchar",
+      "column_length": 50,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "xb_userrolecode",
+      "column_type": "varchar",
+      "column_length": 32,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "zb_orgrolecode",
+      "column_type": "varchar",
+      "column_length": 32,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "zb_orgrolefilter",
+      "column_type": "varchar",
+      "column_length": 100,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "zb_orgrolename",
+      "column_type": "varchar",
+      "column_length": 50,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "zb_userfilter",
+      "column_type": "varchar",
+      "column_length": 100,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "zb_userlabel",
+      "column_type": "varchar",
+      "column_length": 50,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "zb_userrolecode",
+      "column_type": "varchar",
+      "column_length": 32,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "F",
+      "default_value": null
+    },
+    {
+      "table_name": "locode_opt_dj_seq",
+      "column_name": "seq_date",
+      "column_type": "varchar",
+      "column_length": 8,
+      "scale": 0,
+      "primary_key": "T",
+      "mandatory": "T",
+      "default_value": null
+    },
+    {
+      "table_name": "locode_opt_dj_seq",
+      "column_name": "next_value",
+      "column_type": "int8",
+      "column_length": 19,
+      "scale": 0,
+      "primary_key": "F",
+      "mandatory": "T",
+      "default_value": null
+    },
+    {
+      "table_name": "locode_opt_dj_seq",
+      "column_name": "update_time",
+      "column_type": "timestamp",
+      "column_length": 29,
+      "scale": 6,
+      "primary_key": "F",
+      "mandatory": "T",
+      "default_value": null
+    }
+  ],
+  "physical": [
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "modulecode",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 20,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "idealabel",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 50,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "ideacatalog",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 16,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "ideacontent",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 50,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "hasattention",
+      "data_type": "character",
+      "udt_name": "bpchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "attentionlabel",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 50,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "attentionfilter",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 100,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "hasstuff",
+      "data_type": "character",
+      "udt_name": "bpchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "stuff_group_id",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 8,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "hasdocument",
+      "data_type": "character",
+      "udt_name": "bpchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "documentlabel",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 50,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "documenttype",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 20,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "documenttemplatenames",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 512,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "candefer",
+      "data_type": "character",
+      "udt_name": "bpchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "canrollback",
+      "data_type": "character",
+      "udt_name": "bpchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "canclose",
+      "data_type": "character",
+      "udt_name": "bpchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "riskid",
+      "data_type": "numeric",
+      "udt_name": "numeric",
+      "character_maximum_length": null,
+      "numeric_precision": 8,
+      "numeric_scale": 0,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "assignteamrole",
+      "data_type": "character",
+      "udt_name": "bpchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "teamrolecode",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 32,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "teamrolename",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 50,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "teamrolefilter",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 100,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "mustcreatedoc",
+      "data_type": "character",
+      "udt_name": "bpchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "documenttemplateids",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 512,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "isinuse",
+      "data_type": "character",
+      "udt_name": "bpchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "submitopturi",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 100,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "saveopturi",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 100,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "nodename",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 100,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "hasidea",
+      "data_type": "character",
+      "udt_name": "bpchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "lastupdatetime",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "character_maximum_length": null,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "docreadonly",
+      "data_type": "character",
+      "udt_name": "bpchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "haspreidea",
+      "data_type": "character",
+      "udt_name": "bpchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "hasorgrole",
+      "data_type": "character",
+      "udt_name": "bpchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "xb_orgrolecode",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 32,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "xb_orgrolename",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 50,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "xb_orgrolefilter",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 100,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "zb_orgrolecode",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 32,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "zb_orgrolename",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 50,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "zb_orgrolefilter",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 100,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "assignenginerole",
+      "data_type": "character",
+      "udt_name": "bpchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "enginerolecode",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 32,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "enginerolename",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 50,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "enginerolefilter",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 100,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "isteamrolecheck",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "isquickcontent",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 2,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "quickcontentresult",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 200,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "haszbuser",
+      "data_type": "character",
+      "udt_name": "bpchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "zb_userrolecode",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 32,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "zb_userlabel",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 50,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "zb_userfilter",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 100,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "hasxbuser",
+      "data_type": "character",
+      "udt_name": "bpchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "xb_userrolecode",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 32,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "xb_userlabel",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 50,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "xb_userfilter",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 100,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "bookmarktype",
+      "data_type": "character",
+      "udt_name": "bpchar",
+      "character_maximum_length": 1,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "c_general_module_param",
+      "column_name": "risk_ids",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 2000,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "locode_opt_dj_seq",
+      "column_name": "seq_date",
+      "data_type": "character varying",
+      "udt_name": "varchar",
+      "character_maximum_length": 8,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "locode_opt_dj_seq",
+      "column_name": "next_value",
+      "data_type": "numeric",
+      "udt_name": "numeric",
+      "character_maximum_length": null,
+      "numeric_precision": 18,
+      "numeric_scale": 0,
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "locode_opt_dj_seq",
+      "column_name": "update_time",
+      "data_type": "timestamp without time zone",
+      "udt_name": "timestamp",
+      "character_maximum_length": null,
+      "numeric_precision": null,
+      "numeric_scale": null,
+      "is_nullable": "NO",
+      "column_default": null
+    }
+  ],
+  "counts": {
+    "metadata": 79,
+    "drafts": 79,
+    "documents": [
+      {
+        "doc_id": "gPPB2mK1S9ud5wfOycXyWw",
+        "doc_name": "商务厅海量业务库",
+        "doc_type": "tableDesign",
+        "is_deleted": "T"
+      },
+      {
+        "doc_id": "Lz50sBEORSCq56jblDewxw",
+        "doc_name": "商务厅海量独立本地业务库",
+        "doc_type": "tableDesign",
+        "is_deleted": "T"
+      },
+      {
+        "doc_id": "30eb8c22966e41e6a3d20992d5f6e7f3",
+        "doc_name": "商务厅行政审批库",
+        "doc_type": "tableDesign",
+        "is_deleted": "F"
+      }
+    ],
+    "bindings": [
+      {
+        "resource_id": "swt_vastbase_business",
+        "association_type": "W",
+        "as_default": "T"
+      },
+      {
+        "resource_id": "swt_vastbase_local",
+        "association_type": "W",
+        "as_default": "F"
+      }
+    ]
+  }
+}

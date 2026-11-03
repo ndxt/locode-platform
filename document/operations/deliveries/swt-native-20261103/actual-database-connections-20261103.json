@@ -1,0 +1,20 @@
+[
+  {
+    "resourceId": "swt_vastbase_business",
+    "connected": true,
+    "database": "jsswtsp_oracle_mig",
+    "schema": "jsswtsp",
+    "tables": 192,
+    "views": 45,
+    "readOnly": true
+  },
+  {
+    "resourceId": "swt_vastbase_local",
+    "connected": true,
+    "database": "swt_local",
+    "schema": "public",
+    "tables": 0,
+    "views": 1,
+    "readOnly": true
+  }
+]
