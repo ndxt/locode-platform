@@ -1824,20 +1824,20 @@ function TreeNodeItem({
                 title={t('status.savingShort')}
               >
                 {isDir ? (
-                  <span className="inline-block h-[6px] w-[6px] rounded-full bg-primary" />
+                  <span className="inline-block h-[8px] w-[8px] rounded-full bg-primary" />
                 ) : (
                   <Loader2 size={11} className="animate-spin text-primary" />
                 )}
               </span>
             ) : isDirty && !isDir ? (
               <span
-                className="inline-block h-[6px] w-[6px] shrink-0 rounded-full bg-[var(--text-secondary)] opacity-80"
+                className="inline-block h-[8px] w-[8px] shrink-0 rounded-full bg-[var(--text-secondary)] opacity-80"
                 title={t('status.unsavedShort')}
               />
             ) : null}
             {isDir && isDirty ? (
               <span
-                className="inline-block h-[6px] w-[6px] shrink-0 rounded-full bg-[var(--text-secondary)] opacity-80"
+                className="inline-block h-[8px] w-[8px] shrink-0 rounded-full bg-[var(--text-secondary)] opacity-80"
                 title={t('status.unsavedShort')}
               />
             ) : null}
