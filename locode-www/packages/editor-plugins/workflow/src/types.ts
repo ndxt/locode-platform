@@ -1629,6 +1629,7 @@ export interface CreateFlowInstanceModalProps {
   pluginContext: PluginContext;
   flowCode: string;
   flowName: string;
+  moduleId?: string | undefined;
   userOptions: FlowUserOption[];
   unitOptions: FlowUnitOption[];
   onCancel: () => void;

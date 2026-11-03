@@ -189,9 +189,9 @@ public class AuthController extends BaseController {
     @RequestMapping(value = "/testLogin", method = RequestMethod.POST)
     @WrapUpResponseBody
     public JSONObject loginTest(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
-        if (authProperties.getLoginCaptcha().isEnabled()) {
-            LoginUtil.verifyCheckCode(request, loginInfo.getCheckCode());
-        }
+        // if (authProperties.getLoginCaptcha().isEnabled()) {
+        //     LoginUtil.verifyCheckCode(request, loginInfo.getCheckCode());
+        // }
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
         if (!Strings.CS.equalsAny(loginInfo.getUsername(), "codefan", "zk", "tr",

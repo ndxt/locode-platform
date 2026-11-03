@@ -1,0 +1,1083 @@
+{
+  "source": {
+    "generator": "locode-www/scripts/generate-outbound-approval-fixtures.mts",
+    "constructor": "packages/schema/types/workflow-approval.ts#buildWorkflowApprovalFragment",
+    "codec": "vendor/claude-lib/packages/locode-mcp/src/flowDraft.ts#flowDocumentToBackendFormat"
+  },
+  "scenarios": {
+    "L": {
+      "request": {
+        "mode": "L",
+        "nodeCode": "APPROVE",
+        "param": "approverList",
+        "reject": "route",
+        "approveProperties": {
+          "stageCode": "S1",
+          "optType": "A",
+          "roleType": "BJ",
+          "roleCode": "macro-reviewers"
+        },
+        "expansionProperties": {
+          "nodeCode": "EXPAND",
+          "stageCode": "S1",
+          "roleType": "BJ",
+          "roleCode": "macro-reviewers"
+        },
+        "position": {
+          "x": 200,
+          "y": 180
+        }
+      },
+      "fragment": {
+        "nodes": [
+          {
+            "id": "out-L-commonly-1",
+            "type": "commonly",
+            "x": 200,
+            "y": 180,
+            "properties": {
+              "noticeType": "N",
+              "limitType": "N",
+              "expireOpt": "O",
+              "stageCode": "S1",
+              "optType": "A",
+              "roleType": "BJ",
+              "roleCode": "macro-reviewers",
+              "nodeCode": "APPROVE",
+              "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"L\",\"param\":\"approverList\",\"reject\":\"route\"}}",
+              "nodeType": "C",
+              "label": "交互操作",
+              "type": "commonly",
+              "nodeName": "审批环节"
+            }
+          },
+          {
+            "id": "out-L-branch-2",
+            "type": "branch",
+            "x": 252,
+            "y": 290,
+            "properties": {
+              "nodeCode": "APPROVE_RESULT",
+              "stageCode": "S1",
+              "nodeType": "R",
+              "routerType": "D",
+              "label": "分支",
+              "type": "branch",
+              "nodeName": "审批结果"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "out-L-edge-3",
+            "startNodeId": "out-L-commonly-1",
+            "endNodeId": "out-L-branch-2",
+            "properties": {
+              "label": "",
+              "limitType": "I",
+              "canIgnore": "F"
+            }
+          }
+        ],
+        "entryNodeId": "out-L-commonly-1",
+        "approveNodeId": "out-L-commonly-1",
+        "resultNodeId": "out-L-branch-2",
+        "resultVariable": "_approveResult_APPROVE",
+        "passCondition": "_approveResult_APPROVE == 'agree'",
+        "rejectCondition": "else"
+      },
+      "terminalCodes": {
+        "agree": "APPROVED",
+        "reject": "REJECTED"
+      },
+      "document": {
+        "id": "TEST_OUTBOUND_L",
+        "name": "出库验收－逐层审批",
+        "type": "workflow-flow",
+        "attrs": {
+          "moduleId": "test-module-outbound",
+          "flowCode": "TEST_OUTBOUND_L",
+          "flowName": "出库验收－逐层审批"
+        },
+        "nodes": [
+          {
+            "id": "out-L-start",
+            "type": "start",
+            "x": 200,
+            "y": 60,
+            "properties": {
+              "nodeCode": "START",
+              "stageCode": "S1",
+              "type": "start",
+              "nodeType": "A",
+              "label": "开始",
+              "nodeName": "开始"
+            }
+          },
+          {
+            "id": "out-L-commonly-1",
+            "type": "commonly",
+            "x": 200,
+            "y": 180,
+            "properties": {
+              "noticeType": "N",
+              "limitType": "N",
+              "expireOpt": "O",
+              "stageCode": "S1",
+              "optType": "A",
+              "roleType": "BJ",
+              "roleCode": "macro-reviewers",
+              "nodeCode": "APPROVE",
+              "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"L\",\"param\":\"approverList\",\"reject\":\"route\"}}",
+              "nodeType": "C",
+              "label": "交互操作",
+              "type": "commonly",
+              "nodeName": "审批环节"
+            }
+          },
+          {
+            "id": "out-L-branch-2",
+            "type": "branch",
+            "x": 252,
+            "y": 290,
+            "properties": {
+              "nodeCode": "APPROVE_RESULT",
+              "stageCode": "S1",
+              "nodeType": "R",
+              "routerType": "D",
+              "label": "分支",
+              "type": "branch",
+              "nodeName": "审批结果",
+              "optType": "D"
+            }
+          },
+          {
+            "id": "out-L-end-agree",
+            "type": "end",
+            "x": 100,
+            "y": 550,
+            "properties": {
+              "nodeCode": "APPROVED",
+              "stageCode": "S1",
+              "type": "end",
+              "nodeType": "F",
+              "label": "结束",
+              "nodeName": "结束"
+            }
+          },
+          {
+            "id": "out-L-end-reject",
+            "type": "end",
+            "x": 340,
+            "y": 550,
+            "properties": {
+              "nodeCode": "REJECTED",
+              "stageCode": "S1",
+              "type": "end",
+              "nodeType": "F",
+              "label": "结束",
+              "nodeName": "结束"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "out-L-entry",
+            "startNodeId": "out-L-start",
+            "endNodeId": "out-L-commonly-1",
+            "properties": {},
+            "type": "customLine"
+          },
+          {
+            "id": "out-L-edge-3",
+            "startNodeId": "out-L-commonly-1",
+            "endNodeId": "out-L-branch-2",
+            "properties": {
+              "label": "",
+              "limitType": "I",
+              "canIgnore": "F"
+            },
+            "type": "customLine"
+          },
+          {
+            "id": "out-L-result-agree",
+            "startNodeId": "out-L-branch-2",
+            "endNodeId": "out-L-end-agree",
+            "properties": {
+              "transCondition": "_approveResult_APPROVE == 'agree'"
+            },
+            "type": "customLine"
+          },
+          {
+            "id": "out-L-result-reject",
+            "startNodeId": "out-L-branch-2",
+            "endNodeId": "out-L-end-reject",
+            "properties": {
+              "transCondition": "else"
+            },
+            "type": "customLine"
+          }
+        ]
+      },
+      "nativeFlow": {
+        "nodeList": [
+          {
+            "nodeId": "out-L-start",
+            "nodeType": "A",
+            "editorLabel": "开始",
+            "nodeName": "开始",
+            "nodeCode": "START",
+            "iconPos": {
+              "x": 200,
+              "y": 60
+            },
+            "stageCode": "S1"
+          },
+          {
+            "nodeId": "out-L-commonly-1",
+            "nodeType": "C",
+            "editorLabel": "交互操作",
+            "nodeName": "审批环节",
+            "nodeCode": "APPROVE",
+            "iconPos": {
+              "x": 200,
+              "y": 180
+            },
+            "stageCode": "S1",
+            "optType": "A",
+            "roleType": "BJ",
+            "roleCode": "macro-reviewers",
+            "limitType": "N",
+            "expireOpt": "O",
+            "noticeType": "N",
+            "optParam": {
+              "mode": "form",
+              "approve": {
+                "mode": "L",
+                "param": "approverList",
+                "reject": "route"
+              }
+            },
+            "editorOptParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"L\",\"param\":\"approverList\",\"reject\":\"route\"}}"
+          },
+          {
+            "nodeId": "out-L-branch-2",
+            "nodeType": "R",
+            "editorLabel": "分支",
+            "nodeName": "审批结果",
+            "nodeCode": "APPROVE_RESULT",
+            "iconPos": {
+              "x": 252,
+              "y": 290
+            },
+            "optType": "D",
+            "stageCode": "S1"
+          },
+          {
+            "nodeId": "out-L-end-agree",
+            "nodeType": "F",
+            "editorLabel": "结束",
+            "nodeName": "结束",
+            "nodeCode": "APPROVED",
+            "iconPos": {
+              "x": 100,
+              "y": 550
+            },
+            "stageCode": "S1"
+          },
+          {
+            "nodeId": "out-L-end-reject",
+            "nodeType": "F",
+            "editorLabel": "结束",
+            "nodeName": "结束",
+            "nodeCode": "REJECTED",
+            "iconPos": {
+              "x": 340,
+              "y": 550
+            },
+            "stageCode": "S1"
+          }
+        ],
+        "transList": [
+          {
+            "transId": "out-L-entry",
+            "editorTransId": "out-L-entry",
+            "startNodeId": "out-L-start",
+            "endNodeId": "out-L-commonly-1"
+          },
+          {
+            "transId": "out-L-edge-3",
+            "editorTransId": "out-L-edge-3",
+            "startNodeId": "out-L-commonly-1",
+            "endNodeId": "out-L-branch-2",
+            "label": "",
+            "limitType": "I",
+            "canIgnore": "F"
+          },
+          {
+            "transId": "out-L-result-agree",
+            "editorTransId": "out-L-result-agree",
+            "startNodeId": "out-L-branch-2",
+            "endNodeId": "out-L-end-agree",
+            "transCondition": "_approveResult_APPROVE == 'agree'"
+          },
+          {
+            "transId": "out-L-result-reject",
+            "editorTransId": "out-L-result-reject",
+            "startNodeId": "out-L-branch-2",
+            "endNodeId": "out-L-end-reject",
+            "transCondition": "else"
+          }
+        ],
+        "attrs": {
+          "moduleId": "test-module-outbound",
+          "flowCode": "TEST_OUTBOUND_L",
+          "flowName": "出库验收－逐层审批"
+        }
+      }
+    },
+    "S": {
+      "request": {
+        "mode": "S",
+        "nodeCode": "APPROVE",
+        "reject": "route",
+        "approveProperties": {
+          "stageCode": "S1",
+          "optType": "A",
+          "roleType": "BJ",
+          "roleCode": "macro-reviewers"
+        },
+        "expansionProperties": {
+          "nodeCode": "EXPAND",
+          "stageCode": "S1",
+          "roleType": "BJ",
+          "roleCode": "macro-reviewers"
+        },
+        "position": {
+          "x": 200,
+          "y": 180
+        }
+      },
+      "fragment": {
+        "nodes": [
+          {
+            "id": "out-S-instance-1",
+            "type": "instance",
+            "x": 200,
+            "y": 180,
+            "properties": {
+              "nodeCode": "EXPAND",
+              "stageCode": "S1",
+              "roleType": "BJ",
+              "roleCode": "macro-reviewers",
+              "multiInstType": "U",
+              "nodeType": "R",
+              "routerType": "G",
+              "label": "多实例",
+              "type": "instance",
+              "nodeName": "审批人展开"
+            }
+          },
+          {
+            "id": "out-S-commonly-2",
+            "type": "commonly",
+            "x": 200,
+            "y": 290,
+            "properties": {
+              "noticeType": "N",
+              "limitType": "N",
+              "expireOpt": "O",
+              "stageCode": "S1",
+              "optType": "A",
+              "roleType": "BJ",
+              "roleCode": "macro-reviewers",
+              "nodeCode": "APPROVE",
+              "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"S\",\"reject\":\"route\"}}",
+              "nodeType": "C",
+              "label": "交互操作",
+              "type": "commonly",
+              "nodeName": "审批环节"
+            }
+          },
+          {
+            "id": "out-S-branch-3",
+            "type": "branch",
+            "x": 252,
+            "y": 400,
+            "properties": {
+              "nodeCode": "APPROVE_RESULT",
+              "stageCode": "S1",
+              "nodeType": "R",
+              "routerType": "D",
+              "label": "分支",
+              "type": "branch",
+              "nodeName": "审批结果"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "out-S-edge-4",
+            "startNodeId": "out-S-instance-1",
+            "endNodeId": "out-S-commonly-2",
+            "properties": {
+              "label": "",
+              "limitType": "I",
+              "canIgnore": "F"
+            }
+          },
+          {
+            "id": "out-S-edge-5",
+            "startNodeId": "out-S-commonly-2",
+            "endNodeId": "out-S-branch-3",
+            "properties": {
+              "label": "",
+              "limitType": "I",
+              "canIgnore": "F"
+            }
+          }
+        ],
+        "entryNodeId": "out-S-instance-1",
+        "approveNodeId": "out-S-commonly-2",
+        "resultNodeId": "out-S-branch-3",
+        "resultVariable": "_approveResult_APPROVE",
+        "passCondition": "_approveResult_APPROVE == 'agree'",
+        "rejectCondition": "else"
+      },
+      "terminalCodes": {
+        "agree": "APPROVED",
+        "reject": "REJECTED"
+      },
+      "document": {
+        "id": "TEST_OUTBOUND_S",
+        "name": "出库验收－并行会签",
+        "type": "workflow-flow",
+        "attrs": {
+          "moduleId": "test-module-outbound",
+          "flowCode": "TEST_OUTBOUND_S",
+          "flowName": "出库验收－并行会签"
+        },
+        "nodes": [
+          {
+            "id": "out-S-start",
+            "type": "start",
+            "x": 200,
+            "y": 60,
+            "properties": {
+              "nodeCode": "START",
+              "stageCode": "S1",
+              "type": "start",
+              "nodeType": "A",
+              "label": "开始",
+              "nodeName": "开始"
+            }
+          },
+          {
+            "id": "out-S-instance-1",
+            "type": "instance",
+            "x": 200,
+            "y": 180,
+            "properties": {
+              "nodeCode": "EXPAND",
+              "stageCode": "S1",
+              "roleType": "BJ",
+              "roleCode": "macro-reviewers",
+              "multiInstType": "U",
+              "nodeType": "R",
+              "routerType": "G",
+              "label": "多实例",
+              "type": "instance",
+              "nodeName": "审批人展开",
+              "optType": "G"
+            }
+          },
+          {
+            "id": "out-S-commonly-2",
+            "type": "commonly",
+            "x": 200,
+            "y": 290,
+            "properties": {
+              "noticeType": "N",
+              "limitType": "N",
+              "expireOpt": "O",
+              "stageCode": "S1",
+              "optType": "A",
+              "roleType": "BJ",
+              "roleCode": "macro-reviewers",
+              "nodeCode": "APPROVE",
+              "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"S\",\"reject\":\"route\"}}",
+              "nodeType": "C",
+              "label": "交互操作",
+              "type": "commonly",
+              "nodeName": "审批环节"
+            }
+          },
+          {
+            "id": "out-S-branch-3",
+            "type": "branch",
+            "x": 252,
+            "y": 400,
+            "properties": {
+              "nodeCode": "APPROVE_RESULT",
+              "stageCode": "S1",
+              "nodeType": "R",
+              "routerType": "D",
+              "label": "分支",
+              "type": "branch",
+              "nodeName": "审批结果",
+              "optType": "D"
+            }
+          },
+          {
+            "id": "out-S-end-agree",
+            "type": "end",
+            "x": 100,
+            "y": 550,
+            "properties": {
+              "nodeCode": "APPROVED",
+              "stageCode": "S1",
+              "type": "end",
+              "nodeType": "F",
+              "label": "结束",
+              "nodeName": "结束"
+            }
+          },
+          {
+            "id": "out-S-end-reject",
+            "type": "end",
+            "x": 340,
+            "y": 550,
+            "properties": {
+              "nodeCode": "REJECTED",
+              "stageCode": "S1",
+              "type": "end",
+              "nodeType": "F",
+              "label": "结束",
+              "nodeName": "结束"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "out-S-entry",
+            "startNodeId": "out-S-start",
+            "endNodeId": "out-S-instance-1",
+            "properties": {},
+            "type": "customLine"
+          },
+          {
+            "id": "out-S-edge-4",
+            "startNodeId": "out-S-instance-1",
+            "endNodeId": "out-S-commonly-2",
+            "properties": {
+              "label": "",
+              "limitType": "I",
+              "canIgnore": "F"
+            },
+            "type": "customLine"
+          },
+          {
+            "id": "out-S-edge-5",
+            "startNodeId": "out-S-commonly-2",
+            "endNodeId": "out-S-branch-3",
+            "properties": {
+              "label": "",
+              "limitType": "I",
+              "canIgnore": "F"
+            },
+            "type": "customLine"
+          },
+          {
+            "id": "out-S-result-agree",
+            "startNodeId": "out-S-branch-3",
+            "endNodeId": "out-S-end-agree",
+            "properties": {
+              "transCondition": "_approveResult_APPROVE == 'agree'"
+            },
+            "type": "customLine"
+          },
+          {
+            "id": "out-S-result-reject",
+            "startNodeId": "out-S-branch-3",
+            "endNodeId": "out-S-end-reject",
+            "properties": {
+              "transCondition": "else"
+            },
+            "type": "customLine"
+          }
+        ]
+      },
+      "nativeFlow": {
+        "nodeList": [
+          {
+            "nodeId": "out-S-start",
+            "nodeType": "A",
+            "editorLabel": "开始",
+            "nodeName": "开始",
+            "nodeCode": "START",
+            "iconPos": {
+              "x": 200,
+              "y": 60
+            },
+            "stageCode": "S1"
+          },
+          {
+            "nodeId": "out-S-instance-1",
+            "nodeType": "R",
+            "editorLabel": "多实例",
+            "nodeName": "审批人展开",
+            "nodeCode": "EXPAND",
+            "iconPos": {
+              "x": 200,
+              "y": 180
+            },
+            "optType": "G",
+            "stageCode": "S1",
+            "roleType": "BJ",
+            "roleCode": "macro-reviewers",
+            "multiInstType": "U"
+          },
+          {
+            "nodeId": "out-S-commonly-2",
+            "nodeType": "C",
+            "editorLabel": "交互操作",
+            "nodeName": "审批环节",
+            "nodeCode": "APPROVE",
+            "iconPos": {
+              "x": 200,
+              "y": 290
+            },
+            "stageCode": "S1",
+            "optType": "A",
+            "roleType": "BJ",
+            "roleCode": "macro-reviewers",
+            "limitType": "N",
+            "expireOpt": "O",
+            "noticeType": "N",
+            "optParam": {
+              "mode": "form",
+              "approve": {
+                "mode": "S",
+                "reject": "route"
+              }
+            },
+            "editorOptParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"S\",\"reject\":\"route\"}}"
+          },
+          {
+            "nodeId": "out-S-branch-3",
+            "nodeType": "R",
+            "editorLabel": "分支",
+            "nodeName": "审批结果",
+            "nodeCode": "APPROVE_RESULT",
+            "iconPos": {
+              "x": 252,
+              "y": 400
+            },
+            "optType": "D",
+            "stageCode": "S1"
+          },
+          {
+            "nodeId": "out-S-end-agree",
+            "nodeType": "F",
+            "editorLabel": "结束",
+            "nodeName": "结束",
+            "nodeCode": "APPROVED",
+            "iconPos": {
+              "x": 100,
+              "y": 550
+            },
+            "stageCode": "S1"
+          },
+          {
+            "nodeId": "out-S-end-reject",
+            "nodeType": "F",
+            "editorLabel": "结束",
+            "nodeName": "结束",
+            "nodeCode": "REJECTED",
+            "iconPos": {
+              "x": 340,
+              "y": 550
+            },
+            "stageCode": "S1"
+          }
+        ],
+        "transList": [
+          {
+            "transId": "out-S-entry",
+            "editorTransId": "out-S-entry",
+            "startNodeId": "out-S-start",
+            "endNodeId": "out-S-instance-1"
+          },
+          {
+            "transId": "out-S-edge-4",
+            "editorTransId": "out-S-edge-4",
+            "startNodeId": "out-S-instance-1",
+            "endNodeId": "out-S-commonly-2",
+            "label": "",
+            "limitType": "I",
+            "canIgnore": "F"
+          },
+          {
+            "transId": "out-S-edge-5",
+            "editorTransId": "out-S-edge-5",
+            "startNodeId": "out-S-commonly-2",
+            "endNodeId": "out-S-branch-3",
+            "label": "",
+            "limitType": "I",
+            "canIgnore": "F"
+          },
+          {
+            "transId": "out-S-result-agree",
+            "editorTransId": "out-S-result-agree",
+            "startNodeId": "out-S-branch-3",
+            "endNodeId": "out-S-end-agree",
+            "transCondition": "_approveResult_APPROVE == 'agree'"
+          },
+          {
+            "transId": "out-S-result-reject",
+            "editorTransId": "out-S-result-reject",
+            "startNodeId": "out-S-branch-3",
+            "endNodeId": "out-S-end-reject",
+            "transCondition": "else"
+          }
+        ],
+        "attrs": {
+          "moduleId": "test-module-outbound",
+          "flowCode": "TEST_OUTBOUND_S",
+          "flowName": "出库验收－并行会签"
+        }
+      }
+    },
+    "F": {
+      "request": {
+        "mode": "F",
+        "nodeCode": "APPROVE",
+        "param": "outbound-u1",
+        "reject": "route",
+        "approveProperties": {
+          "stageCode": "S1",
+          "optType": "A",
+          "roleType": "BJ",
+          "roleCode": "macro-reviewers"
+        },
+        "expansionProperties": {
+          "nodeCode": "EXPAND",
+          "stageCode": "S1",
+          "roleType": "BJ",
+          "roleCode": "macro-reviewers"
+        },
+        "position": {
+          "x": 200,
+          "y": 180
+        }
+      },
+      "fragment": {
+        "nodes": [
+          {
+            "id": "out-F-commonly-1",
+            "type": "commonly",
+            "x": 200,
+            "y": 180,
+            "properties": {
+              "noticeType": "N",
+              "limitType": "N",
+              "expireOpt": "O",
+              "stageCode": "S1",
+              "optType": "A",
+              "roleType": "BJ",
+              "roleCode": "macro-reviewers",
+              "nodeCode": "APPROVE",
+              "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"F\",\"param\":\"outbound-u1\",\"reject\":\"route\"}}",
+              "nodeType": "C",
+              "label": "交互操作",
+              "type": "commonly",
+              "nodeName": "审批环节"
+            }
+          },
+          {
+            "id": "out-F-branch-2",
+            "type": "branch",
+            "x": 252,
+            "y": 290,
+            "properties": {
+              "nodeCode": "APPROVE_RESULT",
+              "stageCode": "S1",
+              "nodeType": "R",
+              "routerType": "D",
+              "label": "分支",
+              "type": "branch",
+              "nodeName": "审批结果"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "out-F-edge-3",
+            "startNodeId": "out-F-commonly-1",
+            "endNodeId": "out-F-branch-2",
+            "properties": {
+              "label": "",
+              "limitType": "I",
+              "canIgnore": "F"
+            }
+          }
+        ],
+        "entryNodeId": "out-F-commonly-1",
+        "approveNodeId": "out-F-commonly-1",
+        "resultNodeId": "out-F-branch-2",
+        "resultVariable": "_approveResult_APPROVE",
+        "passCondition": "_approveResult_APPROVE == 'agree'",
+        "rejectCondition": "else"
+      },
+      "terminalCodes": {
+        "agree": "APPROVED",
+        "reject": "REJECTED"
+      },
+      "document": {
+        "id": "TEST_OUTBOUND_F",
+        "name": "出库验收－动态后加签",
+        "type": "workflow-flow",
+        "attrs": {
+          "moduleId": "test-module-outbound",
+          "flowCode": "TEST_OUTBOUND_F",
+          "flowName": "出库验收－动态后加签"
+        },
+        "nodes": [
+          {
+            "id": "out-F-start",
+            "type": "start",
+            "x": 200,
+            "y": 60,
+            "properties": {
+              "nodeCode": "START",
+              "stageCode": "S1",
+              "type": "start",
+              "nodeType": "A",
+              "label": "开始",
+              "nodeName": "开始"
+            }
+          },
+          {
+            "id": "out-F-commonly-1",
+            "type": "commonly",
+            "x": 200,
+            "y": 180,
+            "properties": {
+              "noticeType": "N",
+              "limitType": "N",
+              "expireOpt": "O",
+              "stageCode": "S1",
+              "optType": "A",
+              "roleType": "BJ",
+              "roleCode": "macro-reviewers",
+              "nodeCode": "APPROVE",
+              "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"F\",\"param\":\"outbound-u1\",\"reject\":\"route\"}}",
+              "nodeType": "C",
+              "label": "交互操作",
+              "type": "commonly",
+              "nodeName": "审批环节"
+            }
+          },
+          {
+            "id": "out-F-branch-2",
+            "type": "branch",
+            "x": 252,
+            "y": 290,
+            "properties": {
+              "nodeCode": "APPROVE_RESULT",
+              "stageCode": "S1",
+              "nodeType": "R",
+              "routerType": "D",
+              "label": "分支",
+              "type": "branch",
+              "nodeName": "审批结果",
+              "optType": "D"
+            }
+          },
+          {
+            "id": "out-F-end-agree",
+            "type": "end",
+            "x": 100,
+            "y": 550,
+            "properties": {
+              "nodeCode": "APPROVED",
+              "stageCode": "S1",
+              "type": "end",
+              "nodeType": "F",
+              "label": "结束",
+              "nodeName": "结束"
+            }
+          },
+          {
+            "id": "out-F-end-reject",
+            "type": "end",
+            "x": 340,
+            "y": 550,
+            "properties": {
+              "nodeCode": "REJECTED",
+              "stageCode": "S1",
+              "type": "end",
+              "nodeType": "F",
+              "label": "结束",
+              "nodeName": "结束"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "out-F-entry",
+            "startNodeId": "out-F-start",
+            "endNodeId": "out-F-commonly-1",
+            "properties": {},
+            "type": "customLine"
+          },
+          {
+            "id": "out-F-edge-3",
+            "startNodeId": "out-F-commonly-1",
+            "endNodeId": "out-F-branch-2",
+            "properties": {
+              "label": "",
+              "limitType": "I",
+              "canIgnore": "F"
+            },
+            "type": "customLine"
+          },
+          {
+            "id": "out-F-result-agree",
+            "startNodeId": "out-F-branch-2",
+            "endNodeId": "out-F-end-agree",
+            "properties": {
+              "transCondition": "_approveResult_APPROVE == 'agree'"
+            },
+            "type": "customLine"
+          },
+          {
+            "id": "out-F-result-reject",
+            "startNodeId": "out-F-branch-2",
+            "endNodeId": "out-F-end-reject",
+            "properties": {
+              "transCondition": "else"
+            },
+            "type": "customLine"
+          }
+        ]
+      },
+      "nativeFlow": {
+        "nodeList": [
+          {
+            "nodeId": "out-F-start",
+            "nodeType": "A",
+            "editorLabel": "开始",
+            "nodeName": "开始",
+            "nodeCode": "START",
+            "iconPos": {
+              "x": 200,
+              "y": 60
+            },
+            "stageCode": "S1"
+          },
+          {
+            "nodeId": "out-F-commonly-1",
+            "nodeType": "C",
+            "editorLabel": "交互操作",
+            "nodeName": "审批环节",
+            "nodeCode": "APPROVE",
+            "iconPos": {
+              "x": 200,
+              "y": 180
+            },
+            "stageCode": "S1",
+            "optType": "A",
+            "roleType": "BJ",
+            "roleCode": "macro-reviewers",
+            "limitType": "N",
+            "expireOpt": "O",
+            "noticeType": "N",
+            "optParam": {
+              "mode": "form",
+              "approve": {
+                "mode": "F",
+                "param": "outbound-u1",
+                "reject": "route"
+              }
+            },
+            "editorOptParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"F\",\"param\":\"outbound-u1\",\"reject\":\"route\"}}"
+          },
+          {
+            "nodeId": "out-F-branch-2",
+            "nodeType": "R",
+            "editorLabel": "分支",
+            "nodeName": "审批结果",
+            "nodeCode": "APPROVE_RESULT",
+            "iconPos": {
+              "x": 252,
+              "y": 290
+            },
+            "optType": "D",
+            "stageCode": "S1"
+          },
+          {
+            "nodeId": "out-F-end-agree",
+            "nodeType": "F",
+            "editorLabel": "结束",
+            "nodeName": "结束",
+            "nodeCode": "APPROVED",
+            "iconPos": {
+              "x": 100,
+              "y": 550
+            },
+            "stageCode": "S1"
+          },
+          {
+            "nodeId": "out-F-end-reject",
+            "nodeType": "F",
+            "editorLabel": "结束",
+            "nodeName": "结束",
+            "nodeCode": "REJECTED",
+            "iconPos": {
+              "x": 340,
+              "y": 550
+            },
+            "stageCode": "S1"
+          }
+        ],
+        "transList": [
+          {
+            "transId": "out-F-entry",
+            "editorTransId": "out-F-entry",
+            "startNodeId": "out-F-start",
+            "endNodeId": "out-F-commonly-1"
+          },
+          {
+            "transId": "out-F-edge-3",
+            "editorTransId": "out-F-edge-3",
+            "startNodeId": "out-F-commonly-1",
+            "endNodeId": "out-F-branch-2",
+            "label": "",
+            "limitType": "I",
+            "canIgnore": "F"
+          },
+          {
+            "transId": "out-F-result-agree",
+            "editorTransId": "out-F-result-agree",
+            "startNodeId": "out-F-branch-2",
+            "endNodeId": "out-F-end-agree",
+            "transCondition": "_approveResult_APPROVE == 'agree'"
+          },
+          {
+            "transId": "out-F-result-reject",
+            "editorTransId": "out-F-result-reject",
+            "startNodeId": "out-F-branch-2",
+            "endNodeId": "out-F-end-reject",
+            "transCondition": "else"
+          }
+        ],
+        "attrs": {
+          "moduleId": "test-module-outbound",
+          "flowCode": "TEST_OUTBOUND_F",
+          "flowName": "出库验收－动态后加签"
+        }
+      }
+    }
+  }
+}

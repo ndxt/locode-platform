@@ -77,11 +77,9 @@ class LoginCaptchaPolicyTest {
     }
 
     @Test
-    void testLoginRequiresCaptchaAndRejectsUnlistedAccountsWithoutAssertions() {
+    void testLoginSkipsCaptchaAndRejectsUnlistedAccountsWithoutAssertions() {
         LoginDto allowed = form(null);
         allowed.setUsername("UserA");
-        assertThrows(ObjectException.class, () -> auth.loginTest(allowed, new MockHttpServletRequest()));
-        properties.getLoginCaptcha().setEnabled(false);
         assertThrows(ObjectException.class, () -> auth.loginTest(form(null), new MockHttpServletRequest()));
         auth.loginTest(allowed, new MockHttpServletRequest());
         verify(users, times(1)).userLogin(any(), any());

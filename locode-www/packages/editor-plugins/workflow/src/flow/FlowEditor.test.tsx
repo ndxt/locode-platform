@@ -652,21 +652,22 @@ describe('FlowEditor', () => {
           params: {
             flowCode: 'flow-1',
             flowName: '请假审批',
+            moduleId: undefined,
           },
         }),
       );
     });
   });
 
-  it('falls back to the document meta when opening instances without file props', async () => {
-    const execute = vi.fn(async () => ({}));
+  it('uses the document identity and module when opening instances without file props', async () => {
+    const execute = vi.fn(async () => []);
     render(
       <FlowEditor
         documentSchema={{
           id: 'flow-doc',
           name: '报销流程',
-          type: 'workflow',
-          attrs: {},
+          type: 'workflow-flow',
+          attrs: { moduleId: 'module-expense' },
           nodes: [],
           edges: [],
         }}
@@ -685,6 +686,7 @@ describe('FlowEditor', () => {
           params: {
             flowCode: 'flow-doc',
             flowName: '报销流程',
+            moduleId: 'module-expense',
           },
         }),
       );

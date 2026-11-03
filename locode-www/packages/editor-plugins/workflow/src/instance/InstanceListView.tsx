@@ -301,6 +301,7 @@ function CreateFlowInstanceModal({
   pluginContext,
   flowCode,
   flowName,
+  moduleId,
   userOptions,
   unitOptions,
   onCancel,
@@ -320,13 +321,23 @@ function CreateFlowInstanceModal({
 
   const loadParams = useCallback(async () => {
     const [variables, stages, roles, organizes] = await Promise.all([
-      executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listVariables, undefined),
-      executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listStages, undefined),
-      executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listRoles, undefined),
-      executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listOrganizes, undefined),
+      executeFlowHostCommand(
+        pluginContext,
+        FLOW_HOST_COMMAND_IDS.listVariables,
+        undefined,
+        moduleId,
+      ),
+      executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listStages, undefined, moduleId),
+      executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listRoles, undefined, moduleId),
+      executeFlowHostCommand(
+        pluginContext,
+        FLOW_HOST_COMMAND_IDS.listOrganizes,
+        undefined,
+        moduleId,
+      ),
     ]);
     setParamLists({ variables, stages, roles, organizes });
-  }, [pluginContext]);
+  }, [moduleId, pluginContext]);
 
   useEffect(() => {
     if (!open) {
@@ -410,7 +421,12 @@ function CreateFlowInstanceModal({
       if (!validateRoleUsers(roleUsers)) {
         return;
       }
-      await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.createInstance, payload);
+      await executeFlowHostCommand(
+        pluginContext,
+        FLOW_HOST_COMMAND_IDS.createInstance,
+        payload,
+        moduleId,
+      );
       message.success(workflowText('instanceListView.handleOk.savedSuccessfully'));
       form.resetFields();
       onCreated();
@@ -426,7 +442,7 @@ function CreateFlowInstanceModal({
     } finally {
       setLoading(false);
     }
-  }, [flowCode, flowName, form, onCreated, pluginContext, validateRoleUsers]);
+  }, [flowCode, flowName, form, moduleId, onCreated, pluginContext, validateRoleUsers]);
 
   return (
     <Modal
@@ -688,6 +704,7 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
   const { message } = App.useApp();
   const flowCode = getString(tab.params?.flowCode || tab.instanceId?.replace(/^flow:/, ''));
   const flowName = getString(tab.params?.flowName || tab.fileName || flowCode);
+  const moduleId = getTrimmedString(tab.params?.moduleId);
   const [hostContext, setHostContext] = useState<FlowHostContext>({});
   const [rows, setRows] = useState<FlowInstanceListItem[]>([]);
   const [users, setUsers] = useState<FlowUserOption[]>([]);
@@ -778,14 +795,19 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
 
   const loadMeta = useCallback(async () => {
     const [moduleContext, userOptionsResult, unitOptionsResult] = await Promise.all([
-      executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.getModuleContext, undefined),
+      executeFlowHostCommand(
+        pluginContext,
+        FLOW_HOST_COMMAND_IDS.getModuleContext,
+        undefined,
+        moduleId,
+      ),
       executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listUsers, undefined),
       executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listUnits, undefined),
     ]);
     setHostContext(moduleContext);
     setUsers(userOptionsResult);
     setUnits(unitOptionsResult);
-  }, [pluginContext]);
+  }, [moduleId, pluginContext]);
 
   useEffect(() => {
     paginationRef.current = pagination;
@@ -1241,6 +1263,7 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
         pluginContext={pluginContext}
         flowCode={flowCode}
         flowName={flowName}
+        moduleId={moduleId}
         userOptions={users}
         unitOptions={units}
         onCancel={() => setCreateOpen(false)}

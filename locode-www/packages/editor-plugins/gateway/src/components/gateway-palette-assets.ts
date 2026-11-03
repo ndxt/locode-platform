@@ -217,6 +217,8 @@ const GATEWAY_GROUPS: Record<string, GatewayGroupConfig> = {
     assets: [
       buildGatewayNodeAsset(gatewayContractByKind['create-flow']!, 'workflow'),
       buildGatewayNodeAsset(gatewayContractByKind['submit-flow']!, 'workflow'),
+      buildGatewayNodeAsset(gatewayContractByKind['flow-query']!, 'workflow'),
+      buildGatewayNodeAsset(gatewayContractByKind['flow-script']!, 'workflow'),
       buildGatewayNodeAsset(gatewayContractByKind['task-list']!, 'workflow'),
       buildGatewayNodeAsset(gatewayContractByKind['task-manager']!, 'workflow'),
       buildGatewayNodeAsset(gatewayContractByKind['flow-runtime']!, 'workflow'),

@@ -25,6 +25,8 @@ results and the shared layout engine remain unchanged. Unknown diagnostic messag
 Workflow files use the shared Files panel for creation, opening, copying, moving, renaming and
 deletion. The workflow plugin contributes the flow canvas, file context and inspector panels, and
 instance workbench views. Open the instance list from the flow editor's `流程实例` button.
+The instance view retains the definition's module in its tab parameters. Creation loads variables,
+stages, work roles and organization roles from that module, independently of the active inspector.
 
 The outline's search extension displays the current definition's node count as plain text, including disconnected
 nodes. It updates as nodes are added or removed; groups, stages and edges do not contribute to it.

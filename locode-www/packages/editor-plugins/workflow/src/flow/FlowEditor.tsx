@@ -1154,9 +1154,10 @@ export function FlowEditor({
       params: {
         flowCode,
         flowName,
+        moduleId: flowModuleId,
       },
     });
-  }, [fileName, fileId, history.document.id, history.document.name]);
+  }, [fileName, fileId, flowModuleId, history.document.id, history.document.name]);
 
   return (
     <div className="flow-editor">

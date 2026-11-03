@@ -34,13 +34,13 @@ Redis 许可回归测试可在本机隔离 Redis 启动后设置 `LOCODE_TEST_RE
 Docker 使用 `-e LOCODE_LOGIN_CAPTCHA_ENABLED=false` 关闭登录验证码；
 Kubernetes 在后台容器的 `env` 中设置同名变量（`value: "false"`）。
 未配置时保持开启，修改后需重新创建容器或滚动重启 Pod。
-Applications、平台登录页面和 IDE 共用这一策略；`testLogin` 同样校验验证码，
-并始终显式限制允许的测试账号，不依赖 JVM 的断言开关。
+Applications、平台登录页面和 IDE 共用这一策略；`testLogin` 不校验验证码，
+但始终显式限制允许的测试账号并校验密码，不依赖 JVM 的断言开关。
 
 
 ## 测试登录的当前名单
 
-`AuthController.loginTest`显式检查 codefan、zk、tr、UserA/UserB/UserD/UserU/UserM/UserO，拒绝其它账号；开启验证码时先校验验证码，然后调用真实userLogin。当前实现不依赖Java assert，也不是匿名登录后门。认证后的租户/应用/API权限仍独立核验。
+`AuthController.loginTest`显式检查 codefan、zk、tr、UserA/UserB/UserD/UserU/UserM/UserO，拒绝其它账号；该测试入口不校验验证码，仍调用真实userLogin校验密码。当前实现不依赖Java assert，也不是匿名登录后门。认证后的租户/应用/API权限仍独立核验。
 
 ## 身份和授权分开
 

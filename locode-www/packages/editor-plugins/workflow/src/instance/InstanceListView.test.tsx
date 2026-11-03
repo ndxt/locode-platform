@@ -5,10 +5,53 @@ import { App } from 'antd';
 import type { InstanceListViewProps } from '../types';
 import { FLOW_HOST_COMMAND_IDS as commands } from '../flow-host-adapter';
 import { InstanceListView } from './InstanceListView';
+import { clearFlowInspectorState } from '../flow-store';
 
 afterEach(cleanup);
 
 describe('InstanceListView initialization', () => {
+  it('loads creation parameters from the tab module after the flow inspector is unmounted', async () => {
+    clearFlowInspectorState();
+    const parameterCommands = [
+      commands.listVariables,
+      commands.listStages,
+      commands.listRoles,
+      commands.listOrganizes,
+    ];
+    const execute = vi.fn(async (command: string, payload: { moduleId?: string }) => {
+      if (command === commands.getModuleContext) return { applicationId: 'app1' };
+      if (command === commands.listInstances) return { rows: [], total: 0 };
+      if (parameterCommands.includes(command as (typeof parameterCommands)[number])) {
+        if (payload.moduleId !== 'module-approval') throw new Error('Missing workflow module');
+        if (command === commands.listRoles)
+          return [{ roleCode: 'reviewers', roleName: '审批人员' }];
+      }
+      return [];
+    });
+    render(
+      <App>
+        <InstanceListView
+          {...({
+            pluginContext: { commands: { execute } },
+            tab: {
+              params: {
+                flowCode: 'flow1',
+                flowName: '审批流程',
+                moduleId: 'module-approval',
+              },
+            },
+          } as unknown as InstanceListViewProps)}
+        />
+      </App>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /新\s*建/ }));
+    expect(await screen.findByText('审批人员')).toBeTruthy();
+    for (const command of [commands.getModuleContext, ...parameterCommands]) {
+      expect(execute).toHaveBeenCalledWith(command, { moduleId: 'module-approval' });
+    }
+  });
+
   it('shows directory names and the bound workflow version after the business ID', async () => {
     const execute = vi.fn(async (command: string) => {
       if (command === commands.getModuleContext) return { applicationId: 'app1' };
