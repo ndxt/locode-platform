@@ -227,14 +227,15 @@ public class FlowInstanceDao extends BaseDaoImpl<FlowInstance, String> {
     /**
      * 流程行排他锁（审批组并发收敛串行化，先到先得口径）：SELECT ... FOR UPDATE
      * 当前读，在流程行上排队——后到者获锁时先到者的组内提交已落库可见，
-     * 判定基于最新状态而非请求进入时的内存快照。仅审批节点（带 approve 规则）
-     * 的提交链路调用，普通节点不加锁。
+     * 判定基于最新状态而非请求进入时的内存快照。定义含 approve 的流程在任意节点
+     * 提交前先取此锁，再写节点；不含审批规则的流程保持原来的并发行为。
      */
     @Transactional
-    public void lockFlowInstanceForUpdate(String flowInstId) {
-        DatabaseOptUtils.getScalarObjectQuery(this,
-                "select FLOW_INST_ID from f_flow_instance where FLOW_INST_ID = ? for update",
+    public String lockFlowInstanceForUpdate(String flowInstId) {
+        Object state = DatabaseOptUtils.getScalarObjectQuery(this,
+                "select INST_STATE from f_flow_instance where FLOW_INST_ID = ? for update",
                 new Object[]{flowInstId});
+        return state == null ? null : state.toString();
     }
 
     /**

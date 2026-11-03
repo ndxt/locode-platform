@@ -80,7 +80,6 @@ function FlowDefinitionCanvas({ document }: FlowDefinitionViewProps) {
           onSelectElement={setSelection}
           onNodesChange={setNodes}
           onEdgesChange={setEdges}
-          onStagesChange={ignoreGraphChange}
           onGraphChange={ignoreGraphChange}
         />
       </div>

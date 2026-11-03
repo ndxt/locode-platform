@@ -39,6 +39,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.function.Supplier;
 
 /**
  * 工作流执行服务实现：流程/节点生命周期与流转执行核心。
@@ -50,6 +51,21 @@ import java.util.*;
 public class FlowExecutionServiceImpl implements FlowExecutionService {
 
     private static final Logger logger = LoggerFactory.getLogger(FlowExecutionServiceImpl.class);
+
+    // 一次原生路由展开先物化全部实例，再自动审批；线程状态只在本次调用栈存活。
+    private final ThreadLocal<ApprovalArrivalBatch> approvalArrivalBatch = new ThreadLocal<>();
+
+    private static final class ApprovalArrivalBatch {
+        private final List<ApprovalArrival> arrivals = new ArrayList<>();
+        private Set<AutoApprovalStep> currentPath = Collections.emptySet();
+    }
+
+    private record AutoApprovalStep(String flowInstId, String nodeId, String userCode) { }
+
+    private record ApprovalArrival(NodeInfo node, NodeInstance instance, FlowInstance flow,
+                                   FlowInfo definition, FlowOptParamOptions options,
+                                   FlowVariableTranslate variables, Runnable notifyArrival,
+                                   Set<AutoApprovalStep> ancestors) { }
 
     @Autowired
     private FlowInstanceDao flowInstanceDao;
@@ -104,6 +120,110 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     private FlowNodeDispatchService flowNodeDispatchService;
     @Autowired
     private MessageSource messageSource;
+
+    /**
+     * 路由树完整展开后再处理自动同意，避免 G/U 首人完成时兄弟尚未创建而提前收敛。
+     * 自动流转产生的新到达项继续排入同一队列；通知只发给最终仍活动的待办。
+     */
+    private List<String> withApprovalArrivals(Supplier<List<String>> operation) {
+        if (approvalArrivalBatch.get() != null) {
+            return operation.get();
+        }
+        ApprovalArrivalBatch batch = new ApprovalArrivalBatch();
+        approvalArrivalBatch.set(batch);
+        try {
+            List<String> result = new ArrayList<>(operation.get());
+            for (int index = 0; index < batch.arrivals.size(); index++) {
+                result.addAll(completeAutomaticApproval(batch.arrivals.get(index)));
+            }
+            for (ApprovalArrival arrival : batch.arrivals) {
+                if (arrival.flow().checkIsInRunning() && arrival.instance().checkIsInRunning()) {
+                    arrival.notifyArrival().run();
+                }
+            }
+            return result;
+        } finally {
+            approvalArrivalBatch.remove();
+        }
+    }
+
+    private void queueApprovalArrival(NodeInfo node, NodeInstance instance, FlowInstance flow,
+                                      FlowInfo definition, FlowOptParamOptions options,
+                                      FlowVariableTranslate variables, Runnable notification) {
+        ApprovalArrivalBatch batch = approvalArrivalBatch.get();
+        batch.arrivals.add(new ApprovalArrival(node, instance, flow, definition, options, variables,
+                notification, Set.copyOf(batch.currentPath)));
+    }
+
+    private List<String> completeAutomaticApproval(ApprovalArrival arrival) {
+        NodeInstance nodeInst = arrival.instance();
+        FlowInstance flowInst = arrival.flow();
+        ApproveRule rule = PageBindingSupport.parseApproveRule(arrival.node().getOptParam());
+        if (rule == null || !rule.isDedup() || ApproveRule.MODE_LAYER.equals(rule.getMode())
+                || !flowInst.checkIsInRunning() || !nodeInst.checkIsInRunning()
+                || StringUtils.isBlank(nodeInst.getUserCode())) {
+            return Collections.emptyList();
+        }
+        Set<String> approveNodeIds = collectApproveNodeIds(arrival.definition());
+        lockAndRefreshApprovalFlow(flowInst);
+        if (!flowInst.checkIsInRunning() || !nodeInst.checkIsInRunning()) {
+            return Collections.emptyList();
+        }
+        FlowApproveService.AutoApproval automatic = flowApproveService.findAutoApproval(
+                flowInst, nodeInst, rule, approveNodeIds);
+        if (automatic == null) {
+            return Collections.emptyList();
+        }
+        AutoApprovalStep step = new AutoApprovalStep(flowInst.getFlowInstId(), nodeInst.getNodeId(),
+                nodeInst.getUserCode());
+        if (arrival.ancestors().contains(step)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    getI18nMessage("workflow.approve.auto_cycle", arrival.options().getClientLocale(),
+                            arrival.node().getNodeCode(), nodeInst.getUserCode()));
+        }
+
+        // 保留实际触发者和目标审批人；不伪造目标用户登录，不沿用前一轮的 nextApprover/意见。
+        SubmitOptOptions options = SubmitOptOptions.create().nodeInst(nodeInst.getNodeInstId());
+        options.copy(arrival.options());
+        options.setLockOptUser(false);
+        options.setWorkUserCode(null);
+        options.setNodeOptTag(SubmitOptOptions.APPROVAL_RESULT_AGREE);
+        options.setNodeOptDesc(automatic.sourceNodeInstId() == null
+                ? getI18nMessage("workflow.approve.auto_creator", options.getClientLocale())
+                : getI18nMessage("workflow.approve.auto_previous", options.getClientLocale(),
+                        automatic.sourceNodeInstId()));
+        Date now = DatetimeOpt.currentUtilDate();
+        nodeInst.setNodeState(NodeInstance.NODE_STATE_COMPLETE);
+        nodeInst.setNodeOptTag(options.getNodeOptTag());
+        nodeInst.setNodeOptDesc(options.getNodeOptDesc());
+        nodeInst.setLastUpdateTime(now);
+        nodeInst.setLastUpdator(options.getUserCode());
+        flowInst.setLastUpdateTime(now);
+        flowInst.setLastUpdator(options.getUserCode());
+        OperationLogCenter.log(FlowOptUtils.createActionLog(flowInst.getTopUnit(), options.getUserCode(),
+                        nodeInst, options.getNodeOptDesc(), arrival.node())
+                .application(flowInst.getApplicationId()).module(flowInst.getModuleId())
+                .method("autoApprove").loginIp(options.getAuditLoginIp()).correlation(options.getCorrelationId()));
+
+        FlowVariableTranslate variables = FlowOptUtils.createVariableTranslate(
+                nodeInst, flowInstanceDao, flowInst, flowVariableDao,
+                flowOrganizeService, flowTeamService, options);
+        variables.setFlowVarTrans(arrival.variables().getFlowVarTrans());
+        ApproveVerdict verdict = flowApproveService.isSerialMode(rule)
+                ? flowApproveService.judgeSerialApprove(flowInst, nodeInst, rule, options, variables)
+                : flowApproveService.judgeApprove(flowInst, nodeInst, rule);
+        ApprovalArrivalBatch batch = approvalArrivalBatch.get();
+        Set<AutoApprovalStep> previousPath = batch.currentPath;
+        Set<AutoApprovalStep> nextPath = new HashSet<>(arrival.ancestors());
+        nextPath.add(step);
+        batch.currentPath = nextPath;
+        try {
+            return applyApproveConvergence(options, nodeInst, flowInst, arrival.definition(),
+                    arrival.node(), rule, verdict, variables.getFlowVarTrans(), variables);
+        } finally {
+            batch.currentPath = previousPath;
+        }
+    }
 
     /**
      * R-B 并发收口：状态条件更新返回 0 行（节点已被并发提交/关闭）时抛 IncorrectNodeState，
@@ -355,6 +475,23 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         }
         FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(flowInst.getFlowCode(), flowInst.getFlowVersion());
 
+        Set<String> approveNodeIds = collectApproveNodeIds(flowInfo);
+        if (!approveNodeIds.isEmpty()) {
+            // 包含审批的流程统一 flow→node 锁序；普通分支也必须先获锁再写节点。
+            // 锁后当前读补齐其他事务新建的审批实例，不能只刷新请求初始快照中已知的主键。
+            lockAndRefreshApprovalFlow(flowInst);
+            NodeInstance current = nodeInstanceDao.getNodeInstanceForUpdate(nodeInst.getNodeInstId());
+            if (current == null) {
+                throw new ObjectException(WorkflowException.NodeInstNotFound,
+                        getI18nMessage("workflow.651.node_inst_not_found", options.getClientLocale(),
+                                options.getNodeInstId()));
+            }
+            nodeInst.copy(current);
+            nodeInst.setNodeOptTag(current.getNodeOptTag());
+            nodeInst.setNodeOptDesc(current.getNodeOptDesc());
+            nodeInst.setGrantor(current.getGrantor());
+        }
+
         /*if (FlowWarning.TIMER_STATUS_SUSPEND.equals(nodeInst.getTimerStatus())) {
             String errorMsg = getI18nMessage("workflow.655.node_is_paused", options.getClientLocale(),
                 nodeInst.getFlowInstId(), options.getNodeInstId());
@@ -395,30 +532,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             }
         }
 
-        // A2-7 审批同人自动沿用（§4.3 前置规则）：审批节点上办理人已审过或为流程发起人时
-        // 自动置 agree（desc 标注"自动通过(去重)"），缺省生效零配置
         ApproveRule approveRule = PageBindingSupport.parseApproveRule(currNode.getOptParam());
         if (approveRule != null) {
-            // 并发提交口径（先到先得）：同流程审批提交在流程行上串行排队，获锁后
-            // 以 FOR UPDATE 当前读刷新本组实例状态再判定——杜绝按请求进入时的陈旧
-            // 快照收敛（B3 交叉检查修复）。S 模式下与"拒绝优先"同结果：只要 reject
-            // 已落库，S 规则必然判否决。仅审批节点加锁，普通节点行为不变。
-            flowInstanceDao.lockFlowInstanceForUpdate(flowInst.getFlowInstId());
-            refreshApproveGroupState(flowInst, nodeInst);
-            // 获锁后本实例可能已被先到者的组收敛关闭——以最新状态重新校验
-            if (!nodeInst.checkIsInRunning()) {
-                String errorMsg = getI18nMessage("workflow.654.node_incorrect_state", options.getClientLocale(),
-                        nodeInst.getFlowInstId(), flowInst.getInstState(),
-                        options.getNodeInstId(), nodeInst.getNodeState());
-                logger.error(errorMsg);
-                throw new ObjectException(WorkflowException.IncorrectNodeState, errorMsg);
-            }
-            // A2-7 同人自动沿用（dedup 缺省开启，E1 可按节点配置 approve.dedup=false 关闭）；
-            // 已审集合只统计带 approve 规则的节点（R4：非审批节点自由 tag 不污染去重）
-            if (!isSkipNode && approveRule.isDedup()) {
-                flowApproveService.applyAutoApprove(flowInst, nodeInst, options,
-                        collectApproveNodeIds(flowInfo));
-            }
             // R5 审批提交约束（交叉检查 B5）：交互式提交（saveOptions 入口）必须携带
             // 审批结果枚举——空白票在 S（等效同意）与 W（等效弃权）间语义分叉；
             // F 自由链宽松语义：不带结论但指定 nextApprover = "同意并转审"（置 agree）。
@@ -573,8 +688,13 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                 String nextApprover = flowApproveService.resolveNextApprover(flowInst, nodeInst,
                         approveRule, options, serialVarTrans);
                 if (StringUtils.isNotBlank(nextApprover)) {
-                    reopenApproveNode(flowInst, nodeInst, flowInfo, currNode, approveRule, options,
-                            nextApprover);
+                    return withApprovalArrivals(() -> {
+                        NodeInstance reopened = reopenApproveNode(flowInst, nodeInst, flowInfo, currNode,
+                                approveRule, options, nextApprover);
+                        queueApprovalArrival(currNode, reopened, flowInst, flowInfo, options,
+                                serialVarTrans, () -> { });
+                        return new ArrayList<>();
+                    });
                 }
             }
             flowInstanceDao.updateObject(flowInst);
@@ -677,27 +797,23 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         }
     }
 
-    /**
-     * 审批组状态当前读刷新（先到先得并发口径）：流程行锁获锁后，以 FOR UPDATE 读取
-     * 同节点定义的全部实例最新已落库状态并回写内存快照——判定（judgeApprove/
-     * judgeSerialApprove）与收敛执行（closeGroupSiblings）基于最新状态。
-     * 只回写结果承载字段（状态/结果/意见/更新人/更新时间），不动 userCode 等
-     * 提交入口已设置的本地字段；并发新增的组内实例（如管理员调度）并入内存视图。
-     */
-    private void refreshApproveGroupState(FlowInstance flowInst, NodeInstance nodeInst) {
-        List<NodeInstance> freshList = nodeInstanceDao.listFlowNodeInstsForUpdate(
-                flowInst.getFlowInstId(), nodeInst.getNodeId());
+    /** 含审批流程先锁流程，再刷新完整原生节点视图，保证审批与原生汇聚都使用当前状态。 */
+    private void lockAndRefreshApprovalFlow(FlowInstance flowInst) {
+        flowInst.setInstState(flowInstanceDao.lockFlowInstanceForUpdate(flowInst.getFlowInstId()));
+        refreshFlowInstances(flowInst, nodeInstanceDao.listFlowNodeInstsForUpdate(flowInst.getFlowInstId()));
+    }
+
+    private void refreshFlowInstances(FlowInstance flowInst, List<NodeInstance> freshList) {
         for (NodeInstance fresh : freshList) {
             NodeInstance local = flowInst.getNodeInstanceById(fresh.getNodeInstId());
             if (local == null) {
                 flowInst.addNodeInstance(fresh);
                 continue;
             }
-            local.setNodeState(fresh.getNodeState());
+            local.copy(fresh);
             local.setNodeOptTag(fresh.getNodeOptTag());
             local.setNodeOptDesc(fresh.getNodeOptDesc());
-            local.setLastUpdator(fresh.getLastUpdator());
-            local.setLastUpdateTime(fresh.getLastUpdateTime());
+            local.setGrantor(fresh.getGrantor());
         }
     }
 
@@ -724,7 +840,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
      * 审批结果枚举（agree/agree2/reject）；F 自由链不带结论但指定 nextApprover
      * 视为"同意并转审"（置 agree）；approve.allowBlankSubmit=true 放行无结论提交；
      * approve.opinionRequired=true 时 reject 必须携带审批意见。
-     * 在同人自动沿用之后执行——去重命中的提交已被置 agree，天然过检。
+     * 人工提交保留本次意见；自动同意在节点到达时执行，不经过此入口。
      */
     private void validateApproveSubmission(ApproveRule approveRule, NodeInstance nodeInst, SubmitOptOptions options) {
         String tag = StringUtils.trimToNull(options.getNodeOptTag());
@@ -751,7 +867,14 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             // 增强批 E-1：F 加签人存在性校验——写错 userCode 链会重开到不存在的人而卡死
             if (ApproveRule.MODE_FREE_CHAIN.equals(approveRule.getMode())
                     && !SubmitOptOptions.APPROVAL_RESULT_REJECT.equals(tag)) {
-                requireApproverExists(options.getNextApprover(), nodeInst);
+                String nextApprover = StringUtils.trimToNull(options.getNextApprover());
+                options.setNextApprover(nextApprover);
+                if (nextApprover != null && nextApprover.equals(nodeInst.getUserCode())) {
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                            getI18nMessage("workflow.670.adjacent_approver", options.getClientLocale(),
+                                    nextApprover));
+                }
+                requireApproverExists(nextApprover, nodeInst);
             }
             if (SubmitOptOptions.APPROVAL_RESULT_REJECT.equals(tag)
                     && approveRule.isOpinionRequired()
@@ -982,6 +1105,14 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                                           NodeInstance preNodeInst, String transPath, FlowTransition nodeTran,
                                           FlowOptParamOptions options,
                                           FlowVariableTranslate varTrans) {
+        return withApprovalArrivals(() -> submitToNextNodeInside(nextNode, nodeToken, flowInst, flowInfo,
+                preNodeInst, transPath, nodeTran, options, varTrans));
+    }
+
+    private List<String> submitToNextNodeInside(NodeInfo nextNode, String nodeToken, FlowInstance flowInst,
+                                              FlowInfo flowInfo, NodeInstance preNodeInst, String transPath,
+                                              FlowTransition nodeTran, FlowOptParamOptions options,
+                                              FlowVariableTranslate varTrans) {
         //每次重置当前节点实例
         varTrans.setNodeInst(preNodeInst);
         // A:开始 B:首节点(首节点不能是路由节点，如果是路由节点请设置为 哑元，跳转到后一个节点； B 的处理换个C一样)
@@ -1018,6 +1149,14 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             NodeInstance preNodeInst/*创建首节点时为null*/, String transPath, FlowTransition trans,
             FlowOptParamOptions options,
             FlowVariableTranslate flowVarTrans) {
+        return withApprovalArrivals(() -> submitToNextRouterNodeInside(nextRouterNode, nodeToken, flowInst,
+                flowInfo, preNodeInst, transPath, trans, options, flowVarTrans));
+    }
+
+    private List<String> submitToNextRouterNodeInside(
+            NodeInfo nextRouterNode, String nodeToken, FlowInstance flowInst, FlowInfo flowInfo,
+            NodeInstance preNodeInst, String transPath, FlowTransition trans,
+            FlowOptParamOptions options, FlowVariableTranslate flowVarTrans) {
 
         String routerType = nextRouterNode.getOptType();
         StringBuilder preTransPath = new StringBuilder();
@@ -1313,6 +1452,25 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     public List<String> submitToNextOptNode(NodeInfo nextOptNode, String nodeToken, FlowInstance flowInst, FlowInfo flowInfo,
                                              NodeInstance preNodeInst, String transPath, FlowTransition trans, FlowOptParamOptions options,
                                              FlowVariableTranslate varTrans) {
+        return withApprovalArrivals(() -> submitToNextOptNodeInside(nextOptNode, nodeToken, flowInst, flowInfo,
+                preNodeInst, transPath, trans, options, varTrans));
+    }
+
+    private List<String> submitToNextOptNodeInside(NodeInfo nextOptNode, String nodeToken, FlowInstance flowInst,
+                                                FlowInfo flowInfo, NodeInstance preNodeInst, String transPath,
+                                                FlowTransition trans, FlowOptParamOptions options,
+                                                FlowVariableTranslate varTrans) {
+        if (NodeInfo.NODE_TYPE_OPT.equals(nextOptNode.getNodeType())
+                && PageBindingSupport.parseApproveRule(nextOptNode.getOptParam()) != null) {
+            // 先锁流程再物化审批实例；两个普通并行分支不能各持审批行后相互等待流程锁。
+            flowInst.setInstState(flowInstanceDao.lockFlowInstanceForUpdate(flowInst.getFlowInstId()));
+            if (!flowInst.checkIsInRunning()) {
+                throw new ObjectException(WorkflowException.IncorrectNodeState,
+                        getI18nMessage("workflow.654.node_incorrect_state", options.getClientLocale(),
+                                flowInst.getFlowInstId(), flowInst.getInstState(),
+                                nextOptNode.getNodeId(), "-"));
+            }
+        }
         Date currentTime = new Date(System.currentTimeMillis());
         NodeInstance nodeInst = createTracedNodeInstance(nextOptNode, nodeToken, flowInst, flowInfo,
                 preNodeInst, transPath, trans, options, varTrans);
@@ -1375,7 +1533,15 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         flowInst.setLastUpdateTime(currentTime);
         flowInst.setLastUpdator(options.getUserCode());
 
-        sendNodeArriveNotice(nextOptNode, nodeInst, context, flowInst, nodeUnits, optUsers, options);
+        if (NodeInfo.NODE_TYPE_OPT.equals(nextOptNode.getNodeType())
+                && PageBindingSupport.parseApproveRule(nextOptNode.getOptParam()) != null) {
+            // G/U 的 cursor 与节点上下文会随下一个人改变；延迟通知保留本次到达的变量快照。
+            context.setVarTrans(varTrans.snapshot());
+            queueApprovalArrival(nextOptNode, nodeInst, flowInst, flowInfo, options, varTrans,
+                    () -> sendNodeArriveNotice(nextOptNode, nodeInst, context, flowInst, nodeUnits, optUsers, options));
+        } else {
+            sendNodeArriveNotice(nextOptNode, nodeInst, context, flowInst, nodeUnits, optUsers, options);
+        }
 
         //检查自动执行节点 并执行相关操作
         if (NodeInfo.NODE_TYPE_AUTO.equals(nextOptNode.getNodeType())) {

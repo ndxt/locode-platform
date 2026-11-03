@@ -62,11 +62,11 @@ public class ApproveRule {
     private Integer maxChainLength;
 
     /**
-     * 同人自动沿用（去重）开关（E1）：缺省 true——办理人已在本流程其他审批节点
-     * 同意过、或为流程发起人时自动置 agree；显式配 false 关闭（同人在不同环节
-     * 必须真实复审的场景）。
+     * S/O/W/F 到达时自动沿用同意结果（去重），缺省 true；办理人已在本流程
+     * 审批节点同意过、或为流程发起人时自动完成。false 要求实际办理。
+     * L 严格按有序名单逐轮办理，不使用此开关。
      */
-    @Schema(description = "同人自动沿用（去重），缺省 true")
+    @Schema(description = "S/O/W/F 到达时自动同意，缺省 true；L 始终逐轮实际办理")
     private Boolean dedup;
 
     /**

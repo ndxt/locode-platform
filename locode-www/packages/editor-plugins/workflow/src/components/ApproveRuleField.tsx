@@ -1,7 +1,7 @@
 import { useCurrentLocale } from '@shenbi/i18n';
 import { workflowText } from '../i18n';
 import React from 'react';
-import { Button, Checkbox, Input, Radio, Select } from 'antd';
+import { Button, Checkbox, Input, Radio } from 'antd';
 import { Trash2 } from 'lucide-react';
 import { Field, SelectField } from './FlowFields';
 import {
@@ -221,24 +221,14 @@ export function ApproveRuleField({
               onChange={(param) => commit({ param })}
             />
           ) : (
-            <Select
-              mode="tags"
-              size="small"
-              style={{ width: '100%', marginTop: 4 }}
+            <Field
+              label={workflowText('approveRuleField.ApproveRuleField.orderedUserCodes')}
               disabled={Boolean(disabled)}
-              open={false}
-              value={
-                draft.param
-                  ? draft.param
-                      .split(',')
-                      .map((item) => item.trim())
-                      .filter(Boolean)
-                  : []
-              }
+              value={draft.param ?? ''}
               placeholder={workflowText(
-                'approveRuleField.ApproveRuleField.placeholder.enterUserCodesInApprovalOrderEnterTo',
+                'approveRuleField.ApproveRuleField.orderedUserCodesPlaceholder',
               )}
-              onChange={(values) => commit({ param: values.join(',') || undefined })}
+              onChange={(param) => commit({ param: param || undefined })}
             />
           )}
         </div>
@@ -283,15 +273,21 @@ export function ApproveRuleField({
         />
       </div>
       <div className="flow-config__field" data-field="approve-flags">
-        <Checkbox
-          disabled={Boolean(disabled)}
-          checked={draft.dedup !== false}
-          onChange={(e) => commit({ dedup: e.target.checked ? undefined : false })}
-        >
-          {workflowText(
-            'approveRuleField.ApproveRuleField.reuseTheSamePersonSApprovalAlreadyAgreed',
-          )}
-        </Checkbox>
+        {draft.mode === 'L' ? (
+          <span className="flow-config__field-hint">
+            {workflowText('approveRuleField.ApproveRuleField.sequentialReviewHint')}
+          </span>
+        ) : (
+          <Checkbox
+            disabled={Boolean(disabled)}
+            checked={draft.dedup !== false}
+            onChange={(e) => commit({ dedup: e.target.checked ? undefined : false })}
+          >
+            {workflowText(
+              'approveRuleField.ApproveRuleField.reuseTheSamePersonSApprovalAlreadyAgreed',
+            )}
+          </Checkbox>
+        )}
         <Checkbox
           disabled={Boolean(disabled)}
           checked={draft.allowBlankSubmit === true}

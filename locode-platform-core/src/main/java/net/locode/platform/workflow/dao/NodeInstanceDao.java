@@ -470,15 +470,14 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
     }
 
     /**
-     * 审批组当前读刷新（先到先得并发口径）：FOR UPDATE 锁定并读取同流程同节点定义的
-     * 全部实例最新已落库状态——配合流程行锁（FlowInstanceDao.lockFlowInstanceForUpdate），
-     * 获锁后到者据此刷新内存快照再判定，杜绝按请求进入时的陈旧快照收敛。
+     * 含审批流程获流程锁后当前读全部节点。普通并行节点也影响原生汇聚，不能只刷新审批组。
+     * 调用方统一先取流程锁再写节点，获锁后者据此补齐等待期间创建/完成的节点。
      */
     @Transactional
-    public List<NodeInstance> listFlowNodeInstsForUpdate(String flowInstId, String nodeId) {
+    public List<NodeInstance> listFlowNodeInstsForUpdate(String flowInstId) {
         JSONArray rows = DatabaseOptUtils.listObjectsBySqlAsJson(this,
-                "SELECT * FROM f_flow_node_instance WHERE FLOW_INST_ID = ? AND NODE_ID = ? FOR UPDATE",
-                new Object[]{flowInstId, nodeId});
+                "SELECT * FROM f_flow_node_instance WHERE FLOW_INST_ID = ? FOR UPDATE",
+                new Object[]{flowInstId});
         List<NodeInstance> list = new ArrayList<>(rows == null ? 0 : rows.size());
         if (rows != null) {
             for (int i = 0; i < rows.size(); i++) {
@@ -486,6 +485,15 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
             }
         }
         return list;
+    }
+
+    /** 按主键当前读，用于流程锁获锁后重新校验本次待办状态和办理人。 */
+    @Transactional
+    public NodeInstance getNodeInstanceForUpdate(String nodeInstId) {
+        JSONArray rows = DatabaseOptUtils.listObjectsBySqlAsJson(this,
+                "SELECT * FROM f_flow_node_instance WHERE NODE_INST_ID = ? FOR UPDATE",
+                new Object[]{nodeInstId});
+        return rows == null || rows.isEmpty() ? null : rows.getObject(0, NodeInstance.class);
     }
 
 }

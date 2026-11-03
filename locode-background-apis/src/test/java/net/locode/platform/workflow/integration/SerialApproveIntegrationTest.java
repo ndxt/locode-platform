@@ -73,10 +73,16 @@ class SerialApproveIntegrationTest {
     private net.locode.platform.system.dao.UserInfoDao userInfoDao;
     @Autowired
     private FlowVariableDao flowVariableDao;
+    @Autowired
+    private FlowStageDao flowStageDao;
+    @Autowired
+    private FlowStageDefineDao flowStageDefineDao;
 
     @BeforeEach
     void setUp() {
         flowVariableDao.deleteObjectsByProperties(new HashMap<>());
+        flowStageDao.deleteObjectsByProperties(new HashMap<>());
+        flowStageDefineDao.deleteObjectsByProperties(new HashMap<>());
         flowInstanceDao.deleteObjectsByProperties(new HashMap<>());
         nodeInstanceDao.deleteObjectsByProperties(new HashMap<>());
         flowTransitionDao.deleteObjectsByProperties(new HashMap<>());
@@ -85,6 +91,11 @@ class SerialApproveIntegrationTest {
         // 增强批 E-1：审批人存在性校验要求用户库里有 u1/u2/u3
         userInfoDao.deleteObjectsByProperties(new HashMap<>());
         seedUsers("u1", "u2", "u3", "creator");
+        FlowStageDefine stage = new FlowStageDefine();
+        stage.setModuleId(MODULE_ID);
+        stage.setStageCode("S1");
+        stage.setStageName("Serial approval stage");
+        flowStageDefineDao.saveNewObject(stage);
     }
 
     private void seedUsers(String... userCodes) {
@@ -443,6 +454,69 @@ class SerialApproveIntegrationTest {
         assertEquals(Collections.singletonList("0"), afterLast, "新 epoch 全员同意应收敛通过");
         assertEquals(FlowInstance.FLOW_STATE_COMPLETE,
                 flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+    }
+
+    @Test
+    void layerPriorAgreementOnAnotherNodeDoesNotSkipConfiguredReview() {
+        seedFlowDefine("L", "approverList", "end", null);
+        configureFirstNodeAsApproval("u1");
+        FlowInstance instance = createInstance(Map.of("approverList", "u1,u2"));
+        String priorId = firstNodeInstId(instance.getFlowInstId());
+        submitApprover(priorId, "u1", "agree", "earlier node agreement", null);
+
+        NodeInstance current = approveNodeInst(instance.getFlowInstId());
+        assertEquals("u1", current.getUserCode(), "L must retain every configured round even after another node's agreement");
+        assertNull(current.getNodeOptTag());
+        submitApprover(current.getNodeInstId(), "u1", "reject", "separate review rejects", null);
+        assertEquals("reject", nodeInstanceDao.getObjectById(current.getNodeInstId()).getNodeOptTag());
+        assertEquals("separate review rejects", nodeInstanceDao.getObjectById(current.getNodeInstId()).getNodeOptDesc());
+        assertEquals("earlier node agreement", nodeInstanceDao.getObjectById(priorId).getNodeOptDesc());
+        assertEquals(FlowInstance.FLOW_STATE_FORCE,
+            flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+    }
+
+    @Test
+    void freeChainPriorAgreementOnAnotherNodeAutomaticallyCompletesOnArrival() {
+        seedFlowDefine("F", "u1", "end", null);
+        configureFirstNodeAsApproval("u1");
+        FlowInstance instance = createInstance(null);
+        String priorId = firstNodeInstId(instance.getFlowInstId());
+        submitApprover(priorId, "u1", "agree", "earlier node agreement", null);
+
+        NodeInstance automatic = listNodeInstances(instance.getFlowInstId()).stream()
+            .filter(n -> NODE_C_ID.equals(n.getNodeId())).findFirst().orElseThrow();
+        assertEquals("u1", automatic.getUserCode());
+        assertEquals(NodeInstance.NODE_STATE_COMPLETE, automatic.getNodeState());
+        assertEquals("agree", automatic.getNodeOptTag());
+        assertNotNull(automatic.getNodeOptDesc());
+        assertTrue(automatic.getNodeOptDesc().contains(priorId));
+        assertEquals(FlowInstance.FLOW_STATE_COMPLETE,
+            flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+        assertTrue(listNodeInstances(instance.getFlowInstId()).stream().noneMatch(NodeInstance::checkIsInRunning));
+    }
+
+    @Test
+    void freeChainApplicantAutomaticallyCompletesWithoutAnotherRound() {
+        seedFlowDefine("F", "creator", "end", null);
+        FlowInstance instance = createInstance(null);
+        submitNode(firstNodeInstId(instance.getFlowInstId()), "creator", null, null, null);
+
+        List<NodeInstance> rounds = listNodeInstances(instance.getFlowInstId()).stream()
+            .filter(n -> NODE_C_ID.equals(n.getNodeId())).toList();
+        assertEquals(1, rounds.size());
+        assertEquals("creator", rounds.get(0).getUserCode());
+        assertEquals(NodeInstance.NODE_STATE_COMPLETE, rounds.get(0).getNodeState());
+        assertEquals("agree", rounds.get(0).getNodeOptTag());
+        assertNotNull(rounds.get(0).getNodeOptDesc());
+        assertFalse(rounds.get(0).getNodeOptDesc().isBlank());
+        assertEquals(FlowInstance.FLOW_STATE_COMPLETE,
+            flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+    }
+
+    private void configureFirstNodeAsApproval(String approver) {
+        NodeInfo first = nodeInfoDao.getObjectById(NODE_P_ID);
+        first.setOptParam(JSONObject.of("approve", JSONObject.of("mode", "F", "param", approver, "reject", "end")));
+        nodeInfoDao.updateObject(first);
     }
 
     // ===================== 辅助方法 =====================

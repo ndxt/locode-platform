@@ -82,7 +82,12 @@ export interface FlowNodePortChangePayload {
 
 export type FlowCanvasNodeType = FlowNodeType | 'group';
 
-export type FlowPaletteItemType = FlowNodeType | FlowDesignNodeType | 'approveMacro';
+export type FlowApprovalMacroType =
+  | 'approveParallelMacro'
+  | 'approveSequentialMacro'
+  | 'approveDynamicMacro';
+
+export type FlowPaletteItemType = FlowNodeType | FlowDesignNodeType | FlowApprovalMacroType;
 
 export interface FlowNodeDefinition {
   type: FlowNodeType;
@@ -962,7 +967,6 @@ export interface FlowCanvasProps {
     | undefined;
   onNodesChange: (nodes: FlowCanvasNode[]) => void;
   onEdgesChange: (edges: FlowCanvasEdge[]) => void;
-  onStagesChange: (stages: FlowStage[], nodes?: FlowCanvasNode[] | undefined) => void;
   onGraphChange: (
     nodes: FlowCanvasNode[],
     edges: FlowCanvasEdge[],

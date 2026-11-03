@@ -44,7 +44,6 @@ describe('workflow diagnostic reveal', () => {
         selectedElement={{ kind: 'document' }}
         onNodesChange={change}
         onEdgesChange={change}
-        onStagesChange={change}
         onGraphChange={change}
         onSelectElement={select}
         onCanvasRuntimeReady={(value) => {

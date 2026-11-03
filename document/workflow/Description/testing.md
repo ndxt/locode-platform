@@ -1,7 +1,7 @@
 # 工作流验证入口
 
-所属领域：workflow。状态：当前实现与契约。更新日期：2026-10-24。
-代码核验：2026-10-24。
+所属领域：workflow。状态：当前实现与契约。更新日期：2026-11-03。
+各轮验证范围及日期分别记录，不将隔离测试等同于实际业务办理。
 
 [core流程测试](../../../locode-platform-core/src/test/java/net/locode/platform/workflow/)、[DDE流程测试](../../../locode-platform-core/src/test/java/net/locode/platform/dde/engine/bizopt/workflow/)、[后台H2/并发](../../../locode-background-apis/src/test/java/)、[插件测试](../../../locode-www/packages/editor-plugins/workflow/src/)。mvn -pl locode-platform-core test -DskipTests=false -Dtest=受影响类；无真实库变量时MySQL Assumptions跳过须明确报告。
 
@@ -30,3 +30,25 @@ Stage5 的 sourceManifest 是当前输入映射合同，本次审核全量 nodeL
 定向命令：`mvn -pl locode-platform-core -am test -DskipTests=false -Dtest=FlowModuleContextManagerImplTest,FlowModuleContextControllerTest,TodoSyncFlowDemoTest,DictionaryControllerTest -Dsurefire.failIfNoSpecifiedTests=false -B`。该组 20 项通过；H2 不替代 MySQL 隔离级别及已登录产品入口验收。
 
 2026-10-25 约束审计移除前后端 entries>100 人为门。新增真实 H2 101 办件角色和 101 行政字典写入及旧 fingerprint 拒绝反例，Manager 当前 8/8；与原 20 项分组覆盖重叠，不相加。两次无用预 GET 和 Skill 阅读戳已移除，真实锁内快照、权限、回执及未知写保护保留。
+
+## 2026-11-03 审批宏实际业务验收
+
+在专用测试项目 TestOnt01 中通过浏览器创建、发布并办理五个流程，UserA 保存并发起五张出库单，
+UserB/UserD/UserM 通过实际待办页操作。S 三人全部同意后完成；O 第一人同意后完成；W 两票同意后完成；
+L 按预设 B→D→M 逐层办理；F 由 B 指定 D、D 指定 M，最后留空下一人结束。中间审批保持出库单
+`pending`，最终五张单据均为 `approved`，并核对 O/W 剩余人员不再有待办。
+
+初始验收额外复现 F 的 M→M 新待办，随后正常办结；未在该次验收修改审批语义。宏插入时内部连线丢失，
+通过手工补线完成原有能力验收。这些事实对应修复前版本，不能作为相邻合并、到达去重修复已通过的证据。
+原始浏览器记录位于本机 `target/ui-approval-acceptance/`；真实应用资源保留在 TestOnt01。
+
+用户确认的后续规则：L 合并相邻同人，A→A→B→B→A 按 A→B→A 办理，非相邻重复保留；每轮同意才
+进入下一轮，拒绝即停止后续名单。L 不应用跨环节历史或发起人自动去重。S/O/W/F 的历史去重在到达时
+自动完成并留审计；F 自转审拒绝。本轮同时修改宏连线持久化、三种宏入口和固定办理页生成器。
+
+改进代码的定向验证：core 审批服务、执行服务与页面绑定共 75 项通过；后台六组审批集成共 63 项、
+到达与并发安全回归 6 项通过，均无失败或跳过。后台集成使用隔离 H2；打包时跳过测试不计入此结果。
+前端相关 79 项不同测试通过，包含宏插入/保存/重开、规则编辑、模板生成 UI 和真实 ActionChain
+执行；workflow type-check 和 60 套双语资源配对检查通过。现有 ESLint 配置忽略 TSX，不能视为
+TSX lint 已覆盖。
+修改后拒绝、退回与并发的真实浏览器验收另记，不以这些自动测试替代。

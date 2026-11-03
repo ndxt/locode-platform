@@ -32,6 +32,7 @@ import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
+import net.locode.platform.system.service.CachedDataSupplier;
 import net.locode.platform.workflow.commons.WorkflowException;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.dao.*;
@@ -125,9 +126,17 @@ class SubmitOptIntegrationTest {
     private UserUnitDao userUnitDao;
     @Autowired
     private FlowWorkTeamDao flowWorkTeamDao;
+    @Autowired
+    private CachedDataSupplier cachedDataSupplier;
 
     @BeforeEach
     void setUp() {
+        // Another Spring test context may point the JVM-wide dictionary cache at its private H2.
+        // Native role resolution must read this fixture's real directory, not the previous context.
+        CodeRepositoryCache.setCachedDataSupplier(cachedDataSupplier);
+        CodeRepositoryCache.evictCache("UserInfo", TOP_UNIT);
+        CodeRepositoryCache.evictCache("UnitInfo", TOP_UNIT);
+        CodeRepositoryCache.evictCache("UserUnit", TOP_UNIT);
         // 清理同 VM 内多个测试方法共享 H2 的残留数据
         flowInstanceDao.deleteObjectsByProperties(new HashMap<>());
         nodeInstanceDao.deleteObjectsByProperties(new HashMap<>());

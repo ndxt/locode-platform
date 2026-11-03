@@ -67,15 +67,26 @@ class ApproveConcurrencyIntegrationTest {
     private NodeInstanceDao nodeInstanceDao;
     @Autowired
     private FlowVariableDao flowVariableDao;
+    @Autowired
+    private FlowStageDao flowStageDao;
+    @Autowired
+    private FlowStageDefineDao flowStageDefineDao;
 
     @BeforeEach
     void setUp() {
         flowVariableDao.deleteObjectsByProperties(new HashMap<>());
+        flowStageDao.deleteObjectsByProperties(new HashMap<>());
+        flowStageDefineDao.deleteObjectsByProperties(new HashMap<>());
         flowInstanceDao.deleteObjectsByProperties(new HashMap<>());
         nodeInstanceDao.deleteObjectsByProperties(new HashMap<>());
         flowTransitionDao.deleteObjectsByProperties(new HashMap<>());
         nodeInfoDao.deleteObjectsByProperties(new HashMap<>());
         flowInfoDao.deleteObjectsByProperties(new HashMap<>());
+        FlowStageDefine stage = new FlowStageDefine();
+        stage.setModuleId(MODULE_ID);
+        stage.setStageCode("S1");
+        stage.setStageName("Concurrent approval stage");
+        flowStageDefineDao.saveNewObject(stage);
     }
 
     @Test

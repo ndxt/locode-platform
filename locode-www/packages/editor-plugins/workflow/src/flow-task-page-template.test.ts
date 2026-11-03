@@ -1,83 +1,61 @@
 import { describe, expect, it } from 'vitest';
+import type { SchemaNode } from '@shenbi/schema';
 import { createTaskPageTemplate } from './flow-task-page-template';
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
-function findById(node: any, id: string): any | undefined {
-  if (!node || typeof node !== 'object') return undefined;
-  if (node.id === id) return node;
-  const children = node.children ?? node.body;
-  if (Array.isArray(children)) {
-    for (const child of children) {
-      const found = findById(child, id);
+function findNode(nodes: SchemaNode | SchemaNode[], id: string): SchemaNode | undefined {
+  for (const node of Array.isArray(nodes) ? nodes : [nodes]) {
+    if (node.id === id) return node;
+    if (Array.isArray(node.children)) {
+      const found = findNode(node.children, id);
       if (found) return found;
     }
   }
   return undefined;
 }
 
-describe('createTaskPageTemplate（R8：F 自由链"同意并转审"模板）', () => {
-  it('默认模板：意见 + 结果 + 单提交按钮，无转审元素', () => {
-    const template: any = createTaskPageTemplate();
-    expect(findById(template.body[0], 'form-item-remark')).toBeTruthy();
-    expect(findById(template.body[0], 'form-item-result')).toBeTruthy();
-    expect(findById(template.body[0], 'submit-button')).toBeTruthy();
-    expect(findById(template.body[0], 'form-item-next-approver')).toBeUndefined();
-    expect(findById(template.body[0], 'transfer-button')).toBeUndefined();
-    expect((template.methods as any).submitTransfer).toBeUndefined();
-  });
-
-  it('F 自由链模板：追加加签转审人字段与"同意并转审"按钮/方法', () => {
-    const template: any = createTaskPageTemplate({ freeChain: true });
-    const nextApproverItem = findById(template.body[0], 'form-item-next-approver');
-    expect(nextApproverItem).toBeTruthy();
-    expect(nextApproverItem.props.name).toBe('nextApprover');
-    // E-5 升级：加签转审人用系统选人组件（值为 userCode）
-    expect(nextApproverItem.children[0].component).toBe('UserPicker');
-
-    const transferButton: any = findById(template.body[0], 'transfer-button');
-    expect(transferButton).toBeTruthy();
-    expect(transferButton.props.children).toBe('同意并转审');
-    expect(transferButton.events.onClick[0].name).toBe('submitTransfer');
-
-    const submitTransfer: any = (template.methods as any).submitTransfer;
-    expect(submitTransfer).toBeTruthy();
-    const gateway = submitTransfer.body.find((step: any) => step.type === 'callGateway');
-    expect(gateway.data.approvalResult).toBe('agree');
-    expect(gateway.data.nextApprover).toBe('{{ values.nextApprover }}');
-    expect(gateway.data.approvalOpinion).toBe('{{ values.remark }}');
-  });
-
-  it('E-5：审批节点模板追加审批记录区块（state + onMount 拉取 + Table 渲染）', () => {
-    const template: any = createTaskPageTemplate({ withApproveRecords: true });
-    expect(template.state?.approvalRecords).toEqual({ type: 'array', default: [] });
-    expect(template.lifecycle?.onMount?.[0]?.name).toBe('loadApprovals');
-    const loadApprovals: any = template.methods.loadApprovals;
-    expect(loadApprovals).toBeTruthy();
-    const gateway = loadApprovals.body.find((step: any) => step.type === 'callGateway');
-    expect(gateway.data.flowInstId).toBe('{{ params.flowInstId }}');
-    expect(gateway.onSuccess[0]).toEqual({
-      type: 'setState',
-      key: 'approvalRecords',
-      value: '{{ response }}',
+describe('workflow task page scaffold contract', () => {
+  it('requires a real selected submission API and emits native task parameter schemas', () => {
+    expect(() => createTaskPageTemplate({ submitGatewayId: ' ' })).toThrow(
+      '请选择工作区中的提交 API',
+    );
+    const template = createTaskPageTemplate({ submitGatewayId: 'selected-api', approvalMode: 'L' });
+    expect(template.paramsSchema).toMatchObject({
+      nodeInstId: { kind: 'string', required: true },
+      flowInstId: { kind: 'string', required: true },
+      userCode: { kind: 'string', required: true },
+      grantor: { kind: 'string' },
     });
-    const table: any = findById(template.body[0], 'approve-records-table');
-    expect(table).toBeTruthy();
-    expect(table.component).toBe('Table');
-    expect(table.props.dataSource).toBe('{{ state.approvalRecords }}');
-    expect(table.props.columns.map((column: any) => column.dataIndex)).toEqual([
-      'userCode',
-      'result',
-      'opinion',
-      'time',
+    const result = findNode(template.body, 'form-item-result')!;
+    expect(result.props).toMatchObject({ name: 'approvalResult', required: true });
+    expect(findNode(template.body, 'select-result')!.props?.options).toEqual([
+      { value: 'agree', label: '同意' },
+      { value: 'reject', label: '不同意（按节点策略）' },
+      { value: 'toStart', label: '退回发起人' },
     ]);
+    expect(JSON.stringify(template)).not.toContain('"gatewayFileId":""');
+    expect(template.lifecycle).toBeUndefined();
+    expect(template.methods?.loadApprovals).toBeUndefined();
+    expect(findNode(template.body, 'task-flow-instance')).toMatchObject({
+      component: 'FlowInstanceView',
+      props: { flowInstId: '{{ params.flowInstId }}' },
+    });
   });
 
-  it('E-5：非审批节点模板不含审批记录区块', () => {
-    const template: any = createTaskPageTemplate();
-    expect(template.state).toBeUndefined();
-    expect(template.lifecycle).toBeUndefined();
-    expect((template.methods as any).loadApprovals).toBeUndefined();
-    expect(findById(template.body[0], 'approve-records-table')).toBeUndefined();
+  it('ordinary tasks have remarks and submission, while F adds an optional user picker', () => {
+    const ordinary = createTaskPageTemplate({ submitGatewayId: 'task-api', withFlowView: false });
+    expect(findNode(ordinary.body, 'task-flow-instance')).toBeUndefined();
+    expect(findNode(ordinary.body, 'form-item-opinion')?.props?.name).toBe('remark');
+    expect(findNode(ordinary.body, 'form-item-result')).toBeUndefined();
+    expect(findNode(ordinary.body, 'form-item-next-approver')).toBeUndefined();
+    const dynamic = createTaskPageTemplate({ submitGatewayId: 'approval-api', approvalMode: 'F' });
+    expect(findNode(dynamic.body, 'form-item-opinion')?.props?.name).toBe('approvalOpinion');
+    expect(findNode(dynamic.body, 'input-next-approver')?.component).toBe('UserPicker');
+    expect(findNode(dynamic.body, 'form-item-next-approver')?.props?.required).toBeUndefined();
+    const button = findNode(dynamic.body, 'submit-button')!;
+    expect(button.children).toBe('提交办理');
+    expect(button.props).toMatchObject({
+      loading: '{{ state.submitting }}',
+      disabled: '{{ state.submitting }}',
+    });
   });
 });

@@ -102,12 +102,12 @@ interaction node:
 
 | Field              | Values / type                                    | Meaning                                                                                                                                                                                                                                                                          |
 | ------------------ | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mode`             | `S` / `O` / `W` / `L` / `F` (required)           | Convergence mode, see table below                                                                                                                                                                                                                                                |
+| `mode`             | `S` / `O` / `W` / `L` / `F` (required)           | S/O/W are parallel convergence rules; L is ordered approval and F is dynamic/free approval, see table below |
 | `param`            | string                                           | `W`: vote threshold — decimal number that is `> 0` and an integer when `>= 1` (`1.0`, `.5`, `2` all pass); `L`: name of the ordered approver-list flow variable **or a literal comma-separated user list** (`"u1,u2,u3"`, ordered); `F`: first approver (user code / expression) |
 | `reject`           | `end` (default) / `toStart` / `toPrev` / `route` | Reject strategy: terminate flow / send back to initiator node / roll back to previous approval node / follow the reject exit edge                                                                                                                                                |
 | `maxChainLength`   | positive integer, optional                       | `L`/`F` chain-length guard against accidental circular countersigning; unlimited when omitted                                                                                                                                                                                    |
 | `urge.dailyLimit`  | positive integer, optional                       | Daily urge limit for this node (system timeout warnings and manual urges count together); unlimited when omitted                                                                                                                                                                 |
-| `dedup`            | boolean, default `true`                          | Same-person auto-carry: a handler who already agreed on another approval node in this flow (or who is the initiator) auto-passes with "自动通过(去重)". Set `false` when the same person must genuinely re-approve at different steps                                            |
+| `dedup`            | boolean, default `true`                          | S/O/W/F only: on arrival, an approver who already agreed at an approval node in this flow (or who is the initiator) is automatically completed with an audit record. Set `false` to require another review. L always requires each listed round. |
 | `allowBlankSubmit` | boolean, default `false`                         | Interactive submits on approval nodes must carry an approval result (`agree`/`agree2`/`reject`); a blank submit is rejected at the entry. Set `true` only for custom pages that deliberately submit without a conclusion                                                         |
 | `opinionRequired`  | boolean, default `false`                         | When `true`, a `reject` submit must carry a non-empty opinion (`approvalOpinion`/opt desc) — the common "veto must state a reason" compliance rule                                                                                                                               |
 
@@ -121,11 +121,21 @@ Convergence rules (checked after every submit on the approval node):
 | `L` layered    | Sequential per-list    | Current approver agrees and a next list entry exists → node reopens to the next approver; `reject` → veto; last approver agrees → pass                       |
 | `F` free chain | Countersign (post-add) | `agree` + submit carries `nextApprover` → node reopens to that person; `agree` without `nextApprover` → chain ends and passes; `reject` → whole chain vetoed |
 
-Built-in dedup rule (zero config, applies to all five modes): when the current handler
-has already approved any round of this flow instance, or the handler is the flow
-initiator, the submit is auto-recorded as `agree` ("自动通过(去重)") reusing their first
-actual result — including F countersigning someone who already approved (circular
-countersign guard).
+For S/O/W/F, enabled dedup completes the target instance on arrival, before exposing a
+new actionable todo. It records the automatic reason and source approval, and never
+rewrites a later human submission. Only completed approval-node agreement counts;
+historical rejection and ordinary nodes with an agreement-like tag do not count.
+Parallel groups are fully materialized before automatic completion and convergence.
+
+L collapses adjacent duplicate users only: A→A→B→B→A runs as A→B→A. Non-adjacent repeats
+and a round assigned to the initiator remain real reviews; dedup does not skip those L
+entries. First and subsequent approvers use the same normalized list. A next round is created only after agreement: any rejection
+stops the remaining list and follows the configured reject strategy; if B rejects in
+A→B→A, the third round is never created. F transfers to the current approver are rejected
+regardless of dedup. With dedup enabled, F A→B→A records
+the third round as automatic agreement and ends the chain, because that automatic
+round supplies no new nextApprover. Never replay a historical nextApprover. With
+dedup disabled, F A→B→A creates a real third-round todo.
 
 ## Approve Macro Expansion and Hand-Built Equivalents
 
@@ -146,7 +156,9 @@ Copy `passCondition` and `rejectCondition` into the corresponding outgoing edge'
 It does not look up an application, choose approvers, save or publish. Hand-authoring an
 existing valid equivalent remains supported; calling the constructor is not a save prerequisite.
 
-The editor "审批环节(宏)" macro (in the palette's "其他" group, first entry) expands to real node combinations (three equivalent paths:
+The editor offers three palette entries: parallel approval (default S, selectable O/W),
+ordered approval (L), and dynamic approval (F). All expand through the shared constructor
+to real node combinations (three equivalent authoring paths:
 drag the macro / hand-build C and configure `approve` / expand the macro then tweak):
 
 - `S` / `O` / `W` (parallel modes): `instance` node with `multiInstType: "U"`
@@ -154,7 +166,7 @@ drag the macro / hand-build C and configure `approve` / expand the macro then tw
 - `L` / `F` (serial modes): a **single `commonly` C node** carrying `approve` (the node
   instance reopens sequentially — no multi-instance router).
 
-Both macro forms append a result `branch`: parallel `instance(U) -> commonly -> branch`, serial `commonly -> branch`. The C node has exactly one unconditional exit; the result branch owns pass/reject conditions. No extra convergence node is needed.
+Both macro forms append a result `branch`: parallel `instance(U) -> commonly -> branch`, serial `commonly -> branch`. Internal edges are inserted and persisted together with nodes and stages. The C node has exactly one unconditional exit; the result branch owns pass/reject conditions. No extra convergence node is needed. The actual upstream and business outcome destinations still need to be connected.
 
 ## Exit Edges (Pass / Reject)
 
@@ -184,6 +196,20 @@ means "agree and transfer"); a non-enum opt tag is rejected; `reject` without an
 rejected when `approve.opinionRequired: true`; `F`/`L` approver user codes are validated
 against the user directory — an unknown user code fails the submit instead of silently
 stranding the chain on a nonexistent person.
+
+## Fixed Handling Page Scaffold
+
+The editor's fixed `createTaskPageTemplate` scaffold is separate from ShenBi Agent page
+generation. Creation requires a page name and an existing submission API runtime identity.
+The selected API must map the canonical fields above and perform business writeback;
+the scaffold does not invent application SQL. Ordinary tasks receive a remark form,
+approval tasks receive an opinion and decision form, and F additionally receives a
+next-approver picker. Explicit return sends `approvalResult: reject` plus
+`rejectAction: toStart`; configure a real applicant/correction node for that route.
+The scaffold validates before submitting, prevents duplicate clicks, and resets loading
+on failure. Optional FlowInstanceView supplies progress and node history without an
+unbound approval-record query. Workspace creation saves locally and synchronizes the
+page draft/file tree asynchronously; it does not publish the page.
 
 ## Built-in Approve Variables
 

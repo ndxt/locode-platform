@@ -125,7 +125,6 @@ function Harness({
         onSelectElement={() => {}}
         onNodesChange={setNodes}
         onEdgesChange={setEdges}
-        onStagesChange={() => {}}
         onGraphChange={(nextNodes, nextEdges, stages, layout, canonicalDocument) =>
           history.pushState(
             canonicalDocument ??

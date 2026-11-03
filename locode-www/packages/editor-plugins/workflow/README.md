@@ -10,6 +10,28 @@ fragments to canvas nodes/edges and preserves existing canvas state during a str
 The Agent uses the same constructor. W/L parameters are supplied by the application; the editor
 does not insert a sample vote threshold or approver-list variable. Construction does not save,
 publish or prove that the configured participants can handle a task.
+The palette has three approval macros: parallel (defaults to S), sequential (L) and dynamic (F).
+S/O/W are the countersign/any-approval/voting convergence rules within parallel approval.
+All entries expand to ordinary nodes with their internal edges connected. Ordered participants,
+the first dynamic approver and vote thresholds remain application configuration.
+Sequential L advances only after agreement and stops remaining list reviews on rejection, following
+the configured rejection policy. The initiator and previous reviewers must act too; A→B→A is retained,
+while adjacent repeats are merged at runtime. Ordered user codes use comma-separated text so the
+editor preserves repeated entries. Its dedup option applies only to S/O/W/F, where it defaults to true.
+
+The task-page scaffold requires a page name and an existing submission API selected by runtime ID.
+Its dialog suggests an unused root filename. Creation adds the local file, queues workspace/draft
+synchronization and binds the returned file ID; publication is still separate. The selected POST API
+accepts `nodeInstId`, `flowInstId`, `userCode`, `grantorUser` and `form`, verifies the operator against
+the server session, and owns any business-data update. Approval pages additionally send
+`approvalResult` and `approvalOpinion`; F sends an optional `nextApprover` only for agreement.
+The explicit return option sends `approvalResult=reject` and `rejectAction=toStart`, requiring an
+initiator correction task at the start of the workflow. Ordinary task pages have no approval controls.
+Submission runs inside `validate.onSuccess`, disables repeat clicks while pending, displays errors
+without leaving the page, and navigates back only after API success. Generated parameter contracts
+use `paramsSchema.kind`. No empty API placeholders or speculative approval-record requests are
+created. The optional native `FlowInstanceView` (enabled by default) loads progress and node handling
+records by `flowInstId`; applications can add their own record table against a known API contract.
 
 Platform labels use the shared i18n instance and the paired `workflow` namespace. Definition
 diagnostics use the shared document-validation messages owned by `editorUi`. Open canvases,
@@ -106,6 +128,9 @@ refreshes preserve the user's pan, zoom, and selected tool. Progress headers rem
 only the progress records scroll.
 
 ## Layout and persistence
+
+Canvas edits submit nodes, edges and stages as one document update. Macro drops and edge insertion
+retain their new edges even when stage layout changes; undo/redo and saving use the same snapshot.
 
 Save requests flush the current definition; only the host's `onDidSave` receipt acknowledges the
 saved baseline. The shared content comparison preserves newer edits when an earlier save finishes.

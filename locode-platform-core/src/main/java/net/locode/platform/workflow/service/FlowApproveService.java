@@ -99,24 +99,17 @@ public interface FlowApproveService {
     String resolveFirstApprover(FlowInstance flowInst, NodeInstance preNodeInst,
                                 NodeInfo node, FlowVariableTranslate varTrans);
 
+    /** 自动同意的依据；sourceNodeInstId 为空表示审批人为流程发起人。 */
+    record AutoApproval(String sourceNodeInstId) { }
+
     /**
-     * 同人自动沿用前置检查（A2-7，§4.3 前置规则，审批人去重缺省生效零配置）：
-     * 当前办理人在本流程<b>曾同意</b>过（全轮次 agree/agree2 记录——曾 reject 不算，
-     * M2 修复：非 end 拒绝策略下流程继续运行，曾拒者须正常提交真实意见）或
-     * 办理人 == 流程发起人时，自动改写提交参数为 agree + "自动通过(去重)"，
-     * 沿用首次同意，不产生新意见。
+     * 到达时判断 S/O/W/F 是否可以自动同意，不修改人工提交参数。
+     * 仅沿用审批节点已完成的 agree/agree2，或处理发起人自审；L 严格按名单实际办理。
      *
-     * @param flowInst 流程实例（需已加载节点实例集合）
-     * @param nodeInst 待提交节点实例
-     * @param options  提交参数（命中时就地改写 nodeOptTag/nodeOptDesc）
-     * @param approveNodeIds 带 approve 规则的节点定义 ID 集合——已审集合只统计
-     *                       审批节点的历史（R4，交叉检查 B4 修复：非审批节点的
-     *                       nodeOptTag 是自由用法，"agree" 字样不得污染去重判定）；
-     *                       传 null 不过滤（兼容旧行为）
-     * @return true 表示已自动沿用（改写了 options）
+     * @return 自动同意依据；dedup 关闭、L 或未命中时返回 null
      */
-    boolean applyAutoApprove(FlowInstance flowInst, NodeInstance nodeInst, SubmitOptOptions options,
-                             java.util.Set<String> approveNodeIds);
+    AutoApproval findAutoApproval(FlowInstance flowInst, NodeInstance nodeInst, ApproveRule rule,
+                                  java.util.Set<String> approveNodeIds);
 
     /**
      * 聚合审批明细（内置变量 _approvals 的数据源，组内实时结果集）：

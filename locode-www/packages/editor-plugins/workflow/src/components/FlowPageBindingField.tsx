@@ -1,13 +1,17 @@
 import { useCurrentLocale } from '@shenbi/i18n';
 import { workflowText } from '../i18n';
 import React from 'react';
-import { App, AutoComplete, Button, Input, Select, Space } from 'antd';
+import { App, AutoComplete, Button, Checkbox, Input, Modal, Select, Space } from 'antd';
 import { FilePlus2, Plus, Trash2 } from 'lucide-react';
 import { getPluginStorageAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import { Field, SelectField } from './FlowFields';
-import { FlowBusinessField, FlowBusinessOptionsContext } from './FlowBusinessField';
+import {
+  FlowBusinessField,
+  FlowBusinessOptionsContext,
+  queryBusinessOptions,
+} from './FlowBusinessField';
 import { ApproveRuleField } from './ApproveRuleField';
-import { serializeApproveRuleValue } from '../approve-rule-value';
+import { parseApproveRuleValue, serializeApproveRuleValue } from '../approve-rule-value';
 import { createTaskPageTemplate } from '../flow-task-page-template';
 
 /** 参数映射来源（方案 §3.1；var 流程变量留待 Phase 3，不提供配置项） */
@@ -262,11 +266,15 @@ export function FlowPageBindingField({
   const locale = useCurrentLocale();
   const contextValue = React.useContext(FlowBusinessOptionsContext);
   const pluginContext = contextValue?.pluginContext;
-  const { message, modal } = App.useApp();
+  const { message } = App.useApp();
   const { binding, legacy } = parseBinding(value);
   const [legacyDraft, setLegacyDraft] = React.useState(legacy ?? '');
   const [pageParamNames, setPageParamNames] = React.useState<string[] | undefined>(undefined);
   const [creating, setCreating] = React.useState(false);
+  const [createDialogOpen, setCreateDialogOpen] = React.useState(false);
+  const [taskPageName, setTaskPageName] = React.useState('');
+  const [submitGatewayId, setSubmitGatewayId] = React.useState('');
+  const [withFlowView, setWithFlowView] = React.useState(true);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -281,78 +289,78 @@ export function FlowPageBindingField({
     };
   }, [optCode, pluginContext]);
 
-  /** P2-4：按"工作流办理页"模板创建页面并回填 optCode */
-  const handleCreateTaskPage = React.useCallback(() => {
-    const ctx = pluginContext;
-    if (!ctx) {
-      message.warning(
+  const openCreateTaskPage = async () => {
+    const filesystem = pluginContext ? getPluginStorageAccess(pluginContext).filesystem : undefined;
+    if (!filesystem) {
+      message.error(
         workflowText(
-          'flowPageBindingField.handleCreateTaskPage.pluginContextIsUnavailableCannotCreateThePage',
+          'flowPageBindingField.handleCreateTaskPage.onOk.filesystemIsUnavailableCannotCreateThePage',
         ),
       );
       return;
     }
-    modal.confirm({
-      get title() {
-        return workflowText(
-          'flowPageBindingField.handleCreateTaskPage.title.generateWorkflowTaskPage',
-        );
-      },
-      content:
+    try {
+      const roots = (await filesystem.listTree?.()) ?? [];
+      const names = new Set(roots.map((node) => node.name.toLocaleLowerCase()));
+      const baseName = workflowText('taskPageTemplate.name');
+      let name = baseName;
+      for (let suffix = 2; names.has(name.toLocaleLowerCase()); suffix += 1)
+        name = `${baseName} ${suffix}`;
+      setTaskPageName(name);
+      setSubmitGatewayId('');
+      setWithFlowView(true);
+      setCreateDialogOpen(true);
+    } catch (error) {
+      message.error(
+        error instanceof Error
+          ? error.message
+          : workflowText('flowPageBindingField.handleCreateTaskPage.onOk.pageCreationFailed'),
+      );
+    }
+  };
+
+  const handleCreateTaskPage = async () => {
+    const filesystem = pluginContext ? getPluginStorageAccess(pluginContext).filesystem : undefined;
+    const name = taskPageName.trim();
+    if (!filesystem || !name || !submitGatewayId || creating) return;
+    setCreating(true);
+    try {
+      const roots = (await filesystem.listTree?.()) ?? [];
+      if (roots.some((node) => node.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+        message.error(workflowText('taskPageTemplate.nameExists'));
+        return;
+      }
+      const apiOptions = queryBusinessOptions(pluginContext, 'api', undefined, undefined);
+      if (!apiOptions.some((option) => option.value === submitGatewayId)) {
+        message.error(workflowText('taskPageTemplate.submitApiRequired'));
+        return;
+      }
+      const approvalMode = parseApproveRuleValue(binding?.approve)?.mode;
+      const fileId = await filesystem.createFile(name, 'page', {
+        ...createTaskPageTemplate({
+          submitGatewayId,
+          withFlowView,
+          ...(approvalMode ? { approvalMode } : {}),
+        }),
+        name,
+      });
+      if (fileId) onOptCodeChange?.(fileId);
+      setCreateDialogOpen(false);
+      message.success(
         workflowText(
-          'flowPageBindingField.handleCreateTaskPage.content.createAPageContainingTaskContextParametersA',
-        ) +
-        workflowText(
-          'flowPageBindingField.handleCreateTaskPage.content.thePageWillBeAssignedToThisNode',
+          'flowPageBindingField.handleCreateTaskPage.onOk.taskPageGeneratedCompleteTheFormAndSubmission',
         ),
-      get okText() {
-        return workflowText('flowPageBindingField.handleCreateTaskPage.okText.create');
-      },
-      get cancelText() {
-        return workflowText('cancel');
-      },
-      onOk: async () => {
-        setCreating(true);
-        try {
-          const storage = getPluginStorageAccess(ctx);
-          if (!storage.filesystem) {
-            message.error(
-              workflowText(
-                'flowPageBindingField.handleCreateTaskPage.onOk.filesystemIsUnavailableCannotCreateThePage',
-              ),
-            );
-            return;
-          }
-          const fileId = await storage.filesystem.createFile(
-            '工作流办理页',
-            'page',
-            // R8：F 自由链节点模板追加"加签转审人"字段与"同意并转审"按钮；
-            // E-5：审批节点（任意模式）追加"审批记录"只读区块（意见互见）
-            createTaskPageTemplate({
-              freeChain: binding?.approve?.mode === 'F',
-              withApproveRecords: binding?.approve != null,
-            }),
-          );
-          if (fileId && onOptCodeChange) {
-            onOptCodeChange(fileId);
-          }
-          message.success(
-            workflowText(
-              'flowPageBindingField.handleCreateTaskPage.onOk.taskPageGeneratedCompleteTheFormAndSubmission',
-            ),
-          );
-        } catch (error) {
-          message.error(
-            error instanceof Error
-              ? error.message
-              : workflowText('flowPageBindingField.handleCreateTaskPage.onOk.pageCreationFailed'),
-          );
-        } finally {
-          setCreating(false);
-        }
-      },
-    });
-  }, [message, modal, onOptCodeChange, pluginContext]);
+      );
+    } catch (error) {
+      message.error(
+        error instanceof Error
+          ? error.message
+          : workflowText('flowPageBindingField.handleCreateTaskPage.onOk.pageCreationFailed'),
+      );
+    } finally {
+      setCreating(false);
+    }
+  };
 
   if (legacy !== undefined) {
     // 兼容模式：旧格式原文可编辑，或一键转为结构化
@@ -573,10 +581,53 @@ export function FlowPageBindingField({
         icon={<FilePlus2 size={12} />}
         loading={creating}
         disabled={Boolean(disabled)}
-        onClick={handleCreateTaskPage}
+        onClick={() => void openCreateTaskPage()}
       >
         {workflowText('flowPageBindingField.FlowPageBindingField.generateWorkflowTaskPageScaffold')}
       </Button>
+      <Modal
+        title={workflowText(
+          'flowPageBindingField.handleCreateTaskPage.title.generateWorkflowTaskPage',
+        )}
+        open={createDialogOpen}
+        onCancel={() => setCreateDialogOpen(false)}
+        onOk={() => void handleCreateTaskPage()}
+        confirmLoading={creating}
+        okButtonProps={{ disabled: !taskPageName.trim() || !submitGatewayId }}
+        okText={workflowText('flowPageBindingField.handleCreateTaskPage.okText.create')}
+        cancelText={workflowText('cancel')}
+        mask={{ closable: false }}
+      >
+        <Space orientation="vertical" style={{ width: '100%' }}>
+          <label className="flow-config__field">
+            <span className="flow-config__field-label">
+              {workflowText('taskPageTemplate.pageName')}
+            </span>
+            <Input
+              value={taskPageName}
+              onChange={(event) => setTaskPageName(event.target.value)}
+              disabled={creating}
+            />
+          </label>
+          <FlowBusinessField
+            label={workflowText('taskPageTemplate.submitApi')}
+            source="api"
+            value={submitGatewayId}
+            onChange={setSubmitGatewayId}
+            required
+            disabled={creating}
+          />
+          <div>{workflowText('taskPageTemplate.apiHint')}</div>
+          <Checkbox
+            checked={withFlowView}
+            onChange={(event) => setWithFlowView(event.target.checked)}
+            disabled={creating}
+          >
+            {workflowText('taskPageTemplate.includeFlowView')}
+          </Checkbox>
+          {binding?.approve ? <div>{workflowText('taskPageTemplate.returnHint')}</div> : null}
+        </Space>
+      </Modal>
     </div>
   );
 }

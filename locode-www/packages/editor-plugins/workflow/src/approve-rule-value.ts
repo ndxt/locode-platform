@@ -3,12 +3,14 @@
  * optParam JSON 的 approve 键 —— {mode, param, reject, maxChainLength, urge,
  * dedup, allowBlankSubmit, opinionRequired}。
  * urge.dailyLimit 为催办限次（与系统超时预警同概念：该节点每日提醒合计上限，缺省不限）。
- * dedup 同人自动沿用（缺省 true）；allowBlankSubmit 允许无结论提交（缺省 false）；
+ * dedup 在 S/O/W/F 中同人自动沿用（缺省 true）；L 仅合并名单中相邻同人，
+ * 按顺序实际办理，不应用审批历史复用或发起人跳过；
+ * allowBlankSubmit 允许无结论提交（缺省 false）；
  * opinionRequired 拒绝必填意见（缺省 false）。
  * 纯逻辑零 UI 依赖（组件与测试共用），与后端 ApproveRule/PageBindingSupport 对齐。
  */
 
-/** 审批模式（与后端 ApproveRule 对齐：S 会签 / O 或签 / W 票决 / L 逐层 / F 自由链） */
+/** S/O/W 为并行审批的会签/或签/票决汇聚方式；L 逐层，F 动态（自由）审批。 */
 export type ApproveRuleMode = 'S' | 'O' | 'W' | 'L' | 'F';
 
 /**
@@ -26,7 +28,7 @@ export interface ApproveRuleValue {
   reject?: string | undefined;
   maxChainLength?: number | undefined;
   urge?: ApproveUrgeValue | undefined;
-  /** 同人自动沿用（去重），缺省 true；显式 false 关闭 */
+  /** S/O/W/F 同人自动沿用，缺省 true；显式 false 关闭。L 不应用此选项。 */
   dedup?: boolean | undefined;
   /** 允许无审批结论提交，缺省 false（必须给结论） */
   allowBlankSubmit?: boolean | undefined;

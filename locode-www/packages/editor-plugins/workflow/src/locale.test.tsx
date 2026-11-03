@@ -28,6 +28,14 @@ describe('workflow presentation locale and authored data', () => {
     const codes = FLOW_INSTANCE_NODE_STATE_OPTIONS.map((option) => option.value);
     await changeLanguage('en-US');
     expect(buildFlowPaletteAssets()[0]?.assets[0]?.name).toBe('Start');
+    const englishMacros = buildFlowPaletteAssets()
+      .flatMap((group) => group.assets)
+      .filter((asset) => asset.sourceType === 'workflow-approve-macro');
+    expect(englishMacros.map((asset) => asset.name)).toEqual([
+      'Parallel approval (macro)',
+      'Sequential approval (macro)',
+      'Dynamic approval (macro)',
+    ]);
     expect(FLOW_INSTANCE_NODE_STATE_CONFIG.N?.text).toBe('In Progress');
     for (const definition of FLOW_NODE_DEFINITIONS) {
       const display = getFlowNodePresentation(definition);
@@ -38,6 +46,17 @@ describe('workflow presentation locale and authored data', () => {
     const custom = { ...FLOW_NODE_DEFINITIONS[0]!, label: '用户自定义', description: '用户说明' };
     expect(getFlowNodePresentation(custom)).toMatchObject(custom);
     await changeLanguage('zh-CN');
+    const chineseMacros = buildFlowPaletteAssets()
+      .flatMap((group) => group.assets)
+      .filter((asset) => asset.sourceType === 'workflow-approve-macro');
+    expect(chineseMacros.map((asset) => asset.name)).toEqual([
+      '并行审批（宏）',
+      '逐层审批（宏）',
+      '动态审批（宏）',
+    ]);
+    expect(chineseMacros.map((asset) => asset.type)).toEqual(
+      englishMacros.map((asset) => asset.type),
+    );
     expect(FLOW_INSTANCE_NODE_STATE_CONFIG.N?.text).toBe('办理中');
     expect(FLOW_INSTANCE_NODE_STATE_OPTIONS.map((option) => option.value)).toEqual(codes);
     expect(JSON.stringify(FLOW_NODE_DEFINITIONS)).toBe(canonical);

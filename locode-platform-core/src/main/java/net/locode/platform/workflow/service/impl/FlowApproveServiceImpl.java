@@ -16,6 +16,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -186,19 +187,30 @@ public class FlowApproveServiceImpl implements FlowApproveService {
             if (value != null) {
                 List<String> list = StringBaseOpt.objectToStringList(value);
                 if (!list.isEmpty()) {
-                    return list;
+                    return normalizeOrderedApprovers(list);
                 }
             }
         }
         if (flowAssigneeResolver != null && isFormulaParam(param)) {
             Set<String> users = flowAssigneeResolver.calcFormulaApprover(flowInst, preNodeInst, param);
             if (users != null && !users.isEmpty()) {
-                return List.copyOf(users);
+                return normalizeOrderedApprovers(List.copyOf(users));
             }
         }
         // 字面有序列表兜底（E-6）
         List<String> literal = StringBaseOpt.objectToStringList(param);
-        return literal.isEmpty() ? null : literal;
+        return literal.isEmpty() ? null : normalizeOrderedApprovers(literal);
+    }
+
+    private List<String> normalizeOrderedApprovers(List<String> users) {
+        List<String> ordered = new ArrayList<>();
+        for (String value : users) {
+            String user = StringUtils.trimToNull(value);
+            if (user != null && (ordered.isEmpty() || !user.equals(ordered.get(ordered.size() - 1)))) {
+                ordered.add(user);
+            }
+        }
+        return ordered;
     }
 
     /**
@@ -232,40 +244,28 @@ public class FlowApproveServiceImpl implements FlowApproveService {
     }
 
     @Override
-    public boolean applyAutoApprove(FlowInstance flowInst, NodeInstance nodeInst, SubmitOptOptions options,
-                                    Set<String> approveNodeIds) {
-        if (options == null || StringUtils.isBlank(options.getUserCode())) {
-            return false;
+    public AutoApproval findAutoApproval(FlowInstance flowInst, NodeInstance nodeInst, ApproveRule rule,
+                                         Set<String> approveNodeIds) {
+        if (rule == null || !rule.isDedup() || ApproveRule.MODE_LAYER.equals(rule.getMode())
+                || nodeInst == null || StringUtils.isBlank(nodeInst.getUserCode())) {
+            return null;
         }
-        // 明示拒绝不覆盖：拒绝即整组否决，是有效业务意图
-        if (SubmitOptOptions.APPROVAL_RESULT_REJECT.equals(options.getNodeOptTag())) {
-            return false;
-        }
-        String userCode = options.getUserCode();
-        boolean isCreator = userCode.equals(flowInst.getUserCode());
+        String userCode = nodeInst.getUserCode();
         // 已审集合只收同意类历史（M2 白盒审查修复）：曾 reject 的人不算"已审过"——
         // reject≠end 策略（toPrev/toStart/route）下流程否决后继续运行，曾拒者再到达
         // 后续审批节点时应正常提交真实意见，自动沿用会把他"曾经否决"静默翻转为同意
-        boolean approvedBefore = false;
         if (flowInst.getFlowNodeInstances() != null) {
             for (NodeInstance ni : flowInst.getFlowNodeInstances()) {
                 if (!ni.getNodeInstId().equals(nodeInst.getNodeInstId())
                         && NodeInstance.NODE_STATE_COMPLETE.equals(ni.getNodeState())
                         && userCode.equals(ni.getUserCode())
-                        && (approveNodeIds == null || approveNodeIds.contains(ni.getNodeId()))
+                        && approveNodeIds != null && approveNodeIds.contains(ni.getNodeId())
                         && ApproveSupport.isAgreeTag(ni.getNodeOptTag())) {
-                    approvedBefore = true;
-                    break;
+                    return new AutoApproval(ni.getNodeInstId());
                 }
             }
         }
-        if (!isCreator && !approvedBefore) {
-            return false;
-        }
-        // 沿用首次实际结果：已审集合只含同意（见上），自动置 agree 即"沿用其首次同意"
-        options.setNodeOptTag(SubmitOptOptions.APPROVAL_RESULT_AGREE);
-        options.setNodeOptDesc("自动通过(去重)");
-        return true;
+        return userCode.equals(flowInst.getUserCode()) ? new AutoApproval(null) : null;
     }
 
     @Override

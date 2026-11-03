@@ -79,6 +79,10 @@ class ApproveNoticeUrgeIntegrationTest {
     @Autowired
     private FlowVariableDao flowVariableDao;
     @Autowired
+    private FlowStageDao flowStageDao;
+    @Autowired
+    private FlowStageDefineDao flowStageDefineDao;
+    @Autowired
     private FlowWarningDao flowWarningDao;
     @Autowired
     private net.locode.platform.system.dao.UserInfoDao userInfoDao;
@@ -90,11 +94,18 @@ class ApproveNoticeUrgeIntegrationTest {
     void setUp() {
         flowWarningDao.deleteObjectsByProperties(new HashMap<>());
         flowVariableDao.deleteObjectsByProperties(new HashMap<>());
+        flowStageDao.deleteObjectsByProperties(new HashMap<>());
+        flowStageDefineDao.deleteObjectsByProperties(new HashMap<>());
         flowInstanceDao.deleteObjectsByProperties(new HashMap<>());
         nodeInstanceDao.deleteObjectsByProperties(new HashMap<>());
         flowTransitionDao.deleteObjectsByProperties(new HashMap<>());
         nodeInfoDao.deleteObjectsByProperties(new HashMap<>());
         flowInfoDao.deleteObjectsByProperties(new HashMap<>());
+        FlowStageDefine stage = new FlowStageDefine();
+        stage.setModuleId(MODULE_ID);
+        stage.setStageCode("S1");
+        stage.setStageName("Approval notice stage");
+        flowStageDefineDao.saveNewObject(stage);
         // 注册 recording sender 并设为默认通道：通知发送是旁路（无 sender 不抛异常），
         // 测试用它验证与超时预警一致的调用形态（逐人 / method=warning / tag）
         notificationCenter.registerMessageSender("test-recording", recorder);

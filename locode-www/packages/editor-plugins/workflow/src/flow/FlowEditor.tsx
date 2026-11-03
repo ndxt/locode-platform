@@ -478,6 +478,8 @@ export function FlowEditor({
       layout?: FlowDocumentSchema['layout'],
       canonicalDocument?: FlowDocumentSchema,
     ) => {
+      nodesRef.current = nextNodes;
+      edgesRef.current = nextEdges;
       if (canonicalDocument) {
         persistDocument(canonicalDocument);
         return;
@@ -624,23 +626,6 @@ export function FlowEditor({
       persistDocument(buildDocument(nodesRef.current, nextEdges, history.document.attrs));
     },
     [buildDocument, history.document.attrs, persistDocument],
-  );
-
-  const handleStagesChange = useCallback(
-    (nextStages: FlowStage[], nextNodes: FlowCanvasNode[] = nodesRef.current) => {
-      nodesRef.current = nextNodes;
-      setNodes(nextNodes);
-      persistDocument(
-        buildDocument(
-          nextNodes,
-          edgesRef.current,
-          history.document.attrs,
-          history.document,
-          nextStages,
-        ),
-      );
-    },
-    [buildDocument, history.document, history.document.attrs, persistDocument],
   );
 
   const handleStageChange = useCallback(
@@ -1182,7 +1167,6 @@ export function FlowEditor({
         }}
         onNodesChange={setNodes}
         onEdgesChange={setEdges}
-        onStagesChange={handleStagesChange}
         onGraphChange={handleGraphChange}
         onSelectElement={handleSelectElement}
       />

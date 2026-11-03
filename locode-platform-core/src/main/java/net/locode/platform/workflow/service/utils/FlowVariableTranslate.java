@@ -82,6 +82,19 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
         collectNodeUnitsAndUsers(this.flowInst);
     }
 
+    /** 保存延迟执行所需的令牌、cursor 与变量视图，后续路由展开不改写此上下文。 */
+    public FlowVariableTranslate snapshot() {
+        FlowVariableTranslate snapshot = new FlowVariableTranslate(nodeInst, flowInst);
+        for (Map.Entry<String, Map<String, Object>> entry : innerVariable.entrySet()) {
+            snapshot.innerVariable.put(entry.getKey(), new HashMap<>(entry.getValue()));
+        }
+        snapshot.flowVarTrans = flowVarTrans;
+        snapshot.flowVariables = flowVariables == null ? null : new ArrayList<>(flowVariables);
+        snapshot.flowOrganizes = flowOrganizes == null ? null : new HashMap<>(flowOrganizes);
+        snapshot.flowWorkTeam = flowWorkTeam == null ? null : new ArrayList<>(flowWorkTeam);
+        return snapshot;
+    }
+
     public void setInnerVariable(String name, String token, Object value) {
         Map<String/*token*/, Object> varMap = this.innerVariable.get(name);
         if(varMap == null){

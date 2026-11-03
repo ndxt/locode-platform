@@ -7,16 +7,31 @@ import {
   type FlowNodeDefinition,
   type FlowNodeType,
 } from './types';
-import type { FlowDesignNodeType, FlowNodeDragPayload, FlowPaletteItemType } from './types';
+import type {
+  FlowApprovalMacroType,
+  FlowDesignNodeType,
+  FlowNodeDragPayload,
+  FlowPaletteItemType,
+} from './types';
 
 export const FLOW_NODE_DRAG_MIME = 'application/x-shenbi-flow-node';
 const SHARED_PALETTE_DRAG_MIME = 'application/x-shenbi-palette-item';
 
 const FLOW_DESIGN_NODE_TYPES = ['group', 'stage'] as const satisfies FlowDesignNodeType[];
+export const FLOW_APPROVAL_MACRO_MODES = {
+  approveParallelMacro: 'S',
+  approveSequentialMacro: 'L',
+  approveDynamicMacro: 'F',
+} as const satisfies Record<FlowApprovalMacroType, 'S' | 'L' | 'F'>;
+
+export function isFlowApprovalMacroType(type: unknown): type is FlowApprovalMacroType {
+  return typeof type === 'string' && Object.hasOwn(FLOW_APPROVAL_MACRO_MODES, type);
+}
+
 const FLOW_PALETTE_TYPE_SET = new Set<string>([
   ...FLOW_NODE_TYPES,
   ...FLOW_DESIGN_NODE_TYPES,
-  'approveMacro',
+  ...Object.keys(FLOW_APPROVAL_MACRO_MODES),
 ]);
 
 const FLOW_NODE_ICON_BY_TYPE: Record<FlowNodeType, string> = {
@@ -95,48 +110,35 @@ function buildFlowNodePayload(
   };
 }
 
-/** 审批环节宏（A3-1）：一个面板替代 G+C+双出线的手工组合，落画布时展开 */
-const FLOW_APPROVE_MACRO_ASSET = {
-  id: 'approveMacro',
-  type: 'approveMacro',
-  get name() {
-    return workflowText('palette.FLOW_APPROVE_MACRO_ASSET.name.approvalNodeMacro');
-  },
-  get description() {
-    return workflowText(
-      'palette.FLOW_APPROVE_MACRO_ASSET.description.configureApprovalSemanticsCountersignAnyApprovalVotingParallel',
-    );
-  },
-  icon: 'Stamp',
-  color: '#7c2d92',
-  extra: {
-    nodeGroup: 'other',
-  },
-  sourceType: 'workflow-approve-macro',
-  groupId: 'other',
-  get groupName() {
-    return workflowText('palette.FLOW_APPROVE_MACRO_ASSET.groupName.other');
-  },
-  dragPayload: {
-    kind: 'workflow-approve-macro',
-    type: 'approveMacro',
-    get label() {
-      return workflowText('palette.FLOW_APPROVE_MACRO_ASSET.dragPayload.label.approvalNodeMacro');
-    },
-    get description() {
-      return workflowText(
-        'palette.FLOW_APPROVE_MACRO_ASSET.dragPayload.description.approvalNodeMacroExpandsIntoASetOf',
-      );
-    },
-    icon: 'Stamp',
-    meta: { color: '#7c2d92' },
-  },
-  draggable: true,
-  // insertable 与兄弟资产一致置 true：侧栏未接 onInsert（所有资产点击均无效），
-  // false 会被 PalettePanel 渲染成禁用灰（opacity-45 grayscale），那是给"已存在的
-  // 开始节点"类真禁用项的样式；edge-insert 菜单由 visibility 控制（宏不出现）
-  insertable: true,
-} as const;
+function buildApprovalMacroAssets(): PaletteAssetGroup['assets'] {
+  return (Object.keys(FLOW_APPROVAL_MACRO_MODES) as FlowApprovalMacroType[]).map((type) => {
+    const name = workflowText(`palette.approvalMacro.${type}.name`);
+    const description = workflowText(`palette.approvalMacro.${type}.description`);
+    return {
+      id: type,
+      type,
+      name,
+      description,
+      icon: 'Stamp',
+      color: '#7c2d92',
+      extra: { nodeGroup: 'other' },
+      sourceType: 'workflow-approve-macro',
+      groupId: 'other',
+      groupName: workflowText('palette.buildFlowPaletteAssets.name.other'),
+      dragPayload: {
+        kind: 'workflow-approve-macro',
+        type,
+        label: name,
+        description,
+        icon: 'Stamp',
+        meta: { color: '#7c2d92' },
+      },
+      draggable: true,
+      insertable: true,
+      visibility: { sidebar: true, 'edge-insert': false },
+    };
+  });
+}
 
 export function buildFlowPaletteAssets(): PaletteAssetGroup[] {
   const groupConfigs = [
@@ -188,9 +190,8 @@ export function buildFlowPaletteAssets(): PaletteAssetGroup[] {
       get name() {
         return workflowText('palette.buildFlowPaletteAssets.name.other');
       },
-      // 审批环节(宏) 固定在"其他"组第一位（2026-08-31 起取消独立"审批"类别）
       assets: [
-        FLOW_APPROVE_MACRO_ASSET,
+        ...buildApprovalMacroAssets(),
         ...FLOW_DESIGN_NODE_DEFINITIONS.map((definition) => ({
           id: definition.type,
           type: definition.type,

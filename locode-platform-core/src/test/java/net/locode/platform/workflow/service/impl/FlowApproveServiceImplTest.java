@@ -353,65 +353,62 @@ class FlowApproveServiceImplTest {
     // ===================== 同人自动沿用（A2-7） =====================
 
     @Test
-    void applyAutoApprove_userApprovedBeforeAutoAgrees() {
-        FlowInstance flowInst = flowInst(
-                completed("n0", "1", "u1", "agree"),
-                active("n1", "1.1", "u2"));
-        SubmitOptOptions options = submitOptions("u1");
-        assertTrue(service.applyAutoApprove(flowInst, flowInst.getFlowNodeInstances().get(1), options, java.util.Set.of("n0", "n1")));
-        assertEquals("agree", options.getNodeOptTag());
-        assertEquals("自动通过(去重)", options.getNodeOptDesc());
+    void findAutoApproval_matchesTargetAssigneeAndReturnsAuditSource() {
+        NodeInstance prior = completed("n0", "1", "u1", "agree");
+        NodeInstance next = active("n1", "1.1", "u1");
+        FlowInstance flowInst = flowInst(prior, next);
+        var automatic = service.findAutoApproval(flowInst, next, rule("F", "u1"), java.util.Set.of("n0", "n1"));
+        assertNotNull(automatic);
+        assertEquals(prior.getNodeInstId(), automatic.sourceNodeInstId());
+        assertNull(next.getNodeOptTag(), "判定不得改写节点状态或人工意见");
+        assertNull(service.findAutoApproval(flowInst, active("n1", "1.1", "u2"),
+                rule("F", "u1"), java.util.Set.of("n0", "n1")));
     }
 
     @Test
-    void applyAutoApprove_creatorAutoAgrees() {
+    void findAutoApproval_creatorCanBeCompletedAutomatically() {
         // 发起人 u9 自审：办理人 == 流程创建人 → 自动 agree
         FlowInstance flowInst = flowInst(active("n1", "1.1", "u9"));
         flowInst.setUserCode("u9");
-        SubmitOptOptions options = submitOptions("u9");
-        assertTrue(service.applyAutoApprove(flowInst, flowInst.getFlowNodeInstances().get(0), options, java.util.Set.of("n0", "n1")));
-        assertEquals("agree", options.getNodeOptTag());
+        var automatic = service.findAutoApproval(flowInst, flowInst.getFlowNodeInstances().get(0),
+                rule("S", null), java.util.Set.of("n1"));
+        assertNotNull(automatic);
+        assertNull(automatic.sourceNodeInstId());
     }
 
     @Test
-    void applyAutoApprove_explicitRejectNotOverwritten() {
+    void findAutoApproval_disabledRuleRequiresActualApproval() {
         FlowInstance flowInst = flowInst(
                 completed("n0", "1", "u1", "agree"),
                 active("n1", "1.1", "u1"));
-        SubmitOptOptions options = submitOptions("u1");
-        options.setNodeOptTag("reject");
-        assertFalse(service.applyAutoApprove(flowInst, flowInst.getFlowNodeInstances().get(1), options, java.util.Set.of("n0", "n1")));
-        assertEquals("reject", options.getNodeOptTag());
+        ApproveRule rule = rule("F", "u1");
+        rule.setDedup(false);
+        assertNull(service.findAutoApproval(flowInst, flowInst.getFlowNodeInstances().get(1),
+                rule, java.util.Set.of("n0", "n1")));
     }
 
     @Test
-    void applyAutoApprove_freshUserUntouched() {
+    void findAutoApproval_freshUserRequiresActualApproval() {
         FlowInstance flowInst = flowInst(completed("n0", "1", "u1", "agree"));
         flowInst.setUserCode("u9");
-        SubmitOptOptions options = submitOptions("u2");
-        options.setNodeOptTag("agree");
-        assertFalse(service.applyAutoApprove(flowInst, active("n1", "1.1", "u2"), options, java.util.Set.of("n0", "n1")));
-        assertEquals("agree", options.getNodeOptTag());
-        assertNull(options.getNodeOptDesc());
+        assertNull(service.findAutoApproval(flowInst, active("n1", "1.1", "u2"),
+                rule("S", null), java.util.Set.of("n0", "n1")));
     }
 
     @Test
-    void applyAutoApprove_rejectHistoryDoesNotCarryOver() {
+    void findAutoApproval_rejectHistoryDoesNotCarryOver() {
         // M2 修复：曾 reject 的用户不算"已审过"——非 end 拒绝策略下流程继续运行，
         // 该用户再到达后续审批节点时须正常提交真实意见，不得被自动沿用翻转为 agree
         FlowInstance flowInst = flowInst(
                 completed("n0", "1", "u1", "reject"),
                 active("n1", "1.1", "u1"));
         flowInst.setUserCode("u9");
-        SubmitOptOptions options = submitOptions("u1");
-        options.setNodeOptTag("agree");
-        assertFalse(service.applyAutoApprove(flowInst, flowInst.getFlowNodeInstances().get(1), options, java.util.Set.of("n0", "n1")));
-        assertEquals("agree", options.getNodeOptTag());
-        assertNull(options.getNodeOptDesc());
+        assertNull(service.findAutoApproval(flowInst, flowInst.getFlowNodeInstances().get(1),
+                rule("F", "u1"), java.util.Set.of("n0", "n1")));
     }
 
     @Test
-    void applyAutoApprove_nonApproveNodeTagDoesNotPollute() {
+    void findAutoApproval_nonApproveNodeTagDoesNotPollute() {
         // R4（交叉检查 B4）：非审批节点（不在 approveNodeIds 集合中）的自由 tag
         // "agree" 不得计入已审集合——否则业务节点写过 "agree" 的用户到后续审批
         // 节点会被误判已审自动通过
@@ -419,11 +416,34 @@ class FlowApproveServiceImplTest {
                 completed("biz1", "1", "u1", "agree"),
                 active("n1", "1.1", "u1"));
         flowInst.setUserCode("u9");
-        SubmitOptOptions options = submitOptions("u1");
-        assertFalse(service.applyAutoApprove(flowInst, flowInst.getFlowNodeInstances().get(1),
-                options, java.util.Set.of("n1")),
+        assertNull(service.findAutoApproval(flowInst, flowInst.getFlowNodeInstances().get(1),
+                rule("O", null), java.util.Set.of("n1")),
                 "非审批节点的 agree tag 不得触发自动沿用");
-        assertNull(options.getNodeOptTag());
+    }
+
+    @Test
+    void layerAlwaysRequiresActualApprovalIncludingCreatorAndEarlierNodes() {
+        NodeInstance prior = completed("n0", "1", "u1", "agree");
+        NodeInstance next = active("n1", "2", "u1");
+        FlowInstance flowInst = flowInst(prior, next);
+        flowInst.setUserCode("u1");
+        assertNull(service.findAutoApproval(flowInst, next, rule("L", "u1,u2,u1"),
+                java.util.Set.of("n0", "n1")));
+    }
+
+    @Test
+    void layerCollapsesAdjacentUsersButKeepsNonAdjacentRepeat() {
+        NodeInstance first = completed("n1", "1", "u1", "agree");
+        NodeInstance second = completed("n1", "1.2", "u2", "agree");
+        FlowInstance flowInst = flowInst(first, second);
+        FlowVariableTranslate variables = new FlowVariableTranslate(second, flowInst);
+        assertEquals("u1", service.resolveNextApprover(flowInst, second,
+                rule("L", "u1,u2,u1"), submitOptions("u2"), variables));
+        assertEquals("u1", service.resolveNextApprover(flowInst, second,
+                rule("L", "u1,u1,u2,u2,u1"), submitOptions("u2"), variables));
+        variables.setInnerVariable("orderedList", "1", List.of(" u1 ", "u1", "u2", " u2 ", "u1"));
+        assertEquals("u1", service.resolveNextApprover(flowInst, second,
+                rule("L", "orderedList"), submitOptions("u2"), variables));
     }
 
     // ===================== 明细聚合（_approvals 数据源） =====================
@@ -450,6 +470,19 @@ class FlowApproveServiceImplTest {
     }
 
     // ===================== 审批变量表达式求值（A2-4 出口条件语法基准） =====================
+
+    @Test
+    void deferredArrivalContextKeepsItsOwnUserCursor() {
+        NodeInstance first = active("n1", "1.1", "u1");
+        NodeInstance second = active("n1", "1.2", "u2");
+        FlowVariableTranslate variables = new FlowVariableTranslate(first, flowInst(first, second));
+        variables.setInnerVariable("cursor", "1", "u1");
+        FlowVariableTranslate firstArrival = variables.snapshot();
+        variables.setNodeInst(second);
+        variables.setInnerVariable("cursor", "1", "u2");
+        assertEquals("u1", firstArrival.getVarValue("cursor"));
+        assertEquals("u2", variables.getVarValue("cursor"));
+    }
 
     @Test
     void approvalVariables_evaluateInVariableFormula() {

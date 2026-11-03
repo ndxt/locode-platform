@@ -54,7 +54,9 @@ import {
 import { buildFlowMinimapModel } from './flow-minimap';
 import {
   buildFlowPaletteAssets,
+  FLOW_APPROVAL_MACRO_MODES,
   hasFlowNodeDragPayload,
+  isFlowApprovalMacroType,
   readFlowNodeDragPayload,
 } from '../palette';
 import {
@@ -303,7 +305,7 @@ function canCreateNodeType(
   nodes: FlowCanvasNode[],
   replaceNodeId?: string | undefined,
 ): boolean {
-  if (isDesignNodeType(type) || type === 'approveMacro') {
+  if (isDesignNodeType(type) || isFlowApprovalMacroType(type)) {
     return true;
   }
   return type !== 'start' || !hasStartNode(nodes, replaceNodeId);
@@ -472,7 +474,6 @@ function FlowCanvasInner({
   onCanvasExportReady,
   onNodesChange,
   onEdgesChange,
-  onStagesChange,
   onGraphChange,
   onSelectElement,
 }: FlowCanvasProps) {
@@ -597,13 +598,19 @@ function FlowCanvasInner({
   );
 
   const emitGraphChange = useCallback(
-    (nextNodes: FlowCanvasNode[], nextEdges: FlowCanvasEdge[]) => {
+    (
+      nextNodes: FlowCanvasNode[],
+      nextEdges: FlowCanvasEdge[],
+      nextStages: FlowStage[] = stagesRef.current,
+    ) => {
       graphRevisionRef.current += 1;
       layoutAbortRef.current?.abort();
       const anchored = updateFlowEdgeAnchors(nextEdges, nextNodes, stageDirection);
+      nodesRef.current = nextNodes;
       edgesRef.current = anchored;
+      stagesRef.current = nextStages;
       onEdgesChange(anchored);
-      onGraphChange(nextNodes, anchored);
+      onGraphChange(nextNodes, anchored, nextStages);
     },
     [onGraphChange, onEdgesChange, stageDirection],
   );
@@ -1059,17 +1066,15 @@ function FlowCanvasInner({
           [...stagesRef.current, nextStage],
           stageDirection,
         );
-        stagesRef.current = nextStages;
-        onStagesChange(nextStages);
+        emitGraphChange(nodesRef.current, edgesRef.current, nextStages);
         onSelectElement({ kind: 'stage', stageCode: nextStage.stageCode ?? '' });
         return;
       }
       const nodeIds = new Set(nodesRef.current.map((node) => node.id));
-      // 审批环节宏（A3-1）：展开为 G(多实例 U)+C(带 approve) / 单 C 组合，
-      // 缺省会签模式——审批方式/拒绝策略在生成的 C 节点属性面板调整
-      if (type === 'approveMacro') {
+      // All three palette entries expand through the shared approval constructor.
+      if (isFlowApprovalMacroType(type)) {
         const macro = buildApproveMacroGraph({
-          mode: 'S',
+          mode: FLOW_APPROVAL_MACRO_MODES[type],
           position,
           existingIds: nodeIds,
           existingNodeCodes: new Set(
@@ -1095,12 +1100,7 @@ function FlowCanvasInner({
         onEdgesChange(nextEdges);
         onSelectElement({ kind: 'node', id: macro.approveNodeId });
         markStageTransitions(previousNodes, layout.nodes);
-        if (layout.stages !== stagesRef.current) {
-          stagesRef.current = layout.stages;
-          onStagesChange(layout.stages, layout.nodes);
-          return;
-        }
-        emitGraphChange(layout.nodes, nextEdges);
+        emitGraphChange(layout.nodes, nextEdges, layout.stages);
         return;
       }
       const nextNode =
@@ -1127,19 +1127,14 @@ function FlowCanvasInner({
       onNodesChange(nextNodes);
       onSelectElement({ kind: 'node', id: nextNode.id });
       markStageTransitions(previousNodes, nextNodes);
-      if (nextStages !== stagesRef.current) {
-        stagesRef.current = nextStages;
-        onStagesChange(nextStages, nextNodes);
-        return;
-      }
-      emitGraphChange(nextNodes, edgesRef.current);
+      emitGraphChange(nextNodes, edgesRef.current, nextStages);
     },
     [
       emitGraphChange,
       markStageTransitions,
       onNodesChange,
+      onEdgesChange,
       onSelectElement,
-      onStagesChange,
       readOnly,
       stageDirection,
     ],
@@ -1296,19 +1291,13 @@ function FlowCanvasInner({
       onNodesChange(nextNodes);
       onSelectElement({ kind: 'node', id: nextNode.id });
       markStageTransitions(previousNodes, nextNodes);
-      if (nextStages !== stagesRef.current) {
-        stagesRef.current = nextStages;
-        onStagesChange(nextStages, nextNodes);
-        return;
-      }
-      emitGraphChange(nextNodes, edgesRef.current);
+      emitGraphChange(nextNodes, edgesRef.current, nextStages);
     },
     [
       emitGraphChange,
       markStageTransitions,
       onNodesChange,
       onSelectElement,
-      onStagesChange,
       readOnly,
       stageDirection,
     ],
@@ -1495,13 +1484,7 @@ function FlowCanvasInner({
       onEdgesChange(nextEdges);
       onSelectElement({ kind: 'node', id: newNode.id });
       markStageTransitions(previousNodes, nextNodes);
-      if (nextStages !== stagesRef.current) {
-        stagesRef.current = nextStages;
-        onStagesChange(nextStages, nextNodes);
-        setSelectorPanel(null);
-        return;
-      }
-      emitGraphChange(nextNodes, nextEdges);
+      emitGraphChange(nextNodes, nextEdges, nextStages);
       setSelectorPanel(null);
     },
     [
@@ -1511,7 +1494,6 @@ function FlowCanvasInner({
       onEdgesChange,
       onNodesChange,
       onSelectElement,
-      onStagesChange,
       readOnly,
       selectorPanel,
       stageDirection,

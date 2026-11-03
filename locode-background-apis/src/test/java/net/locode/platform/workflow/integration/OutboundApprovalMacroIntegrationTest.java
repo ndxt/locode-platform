@@ -39,6 +39,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -211,37 +212,188 @@ class OutboundApprovalMacroIntegrationTest {
     }
 
     @Test
-    void freeChainReturningToAnApprovedPersonRecordsNonBlockingObservation() throws Exception {
-        start("F", "F-dedup-loop-observation");
+    void freeChainReturningToAnApprovedPersonCompletesOnArrivalAndWritesBack() throws Exception {
+        start("F", "F-dedup-on-arrival");
+        String firstRoundId = active().get(0).getNodeInstId();
         submit(U1, "agree", "first review", U2);
         submit(U2, "agree", "return to an already approved person", U1);
-        // Repeat-review policy is an observation, not a gate for the three requested capabilities.
-        // Both automatic completion and a correctly assigned repeat review preserve this chain.
-        boolean automaticallyFinished = active().isEmpty();
-        steps.add(JSONObject.of("observation", "repeat-approver-on-arrival",
-            "blocking", false, "automaticallyFinished", automaticallyFinished,
-            "flowState", currentState(), "businessState", businessState()));
-        if (automaticallyFinished) {
-            Assertions.assertEquals(FlowInstance.FLOW_STATE_COMPLETE, currentState());
-            Assertions.assertEquals("approved", businessState());
-        } else {
-            Assertions.assertEquals(List.of(U1), active().stream().map(NodeInstance::getUserCode).toList(),
-                "A repeat review must remain assigned to the explicitly selected approver");
-            Assertions.assertEquals(FlowInstance.FLOW_STATE_NORMAL, currentState());
+        Assertions.assertTrue(active().isEmpty(), "The repeated person must not receive a fresh pending task");
+        Assertions.assertEquals(FlowInstance.FLOW_STATE_COMPLETE, currentState());
+        Assertions.assertEquals("approved", businessState(), "The same submitFlow call must expose the final conclusion to SQL writeback");
+        Assertions.assertEquals("agree", resultVariable());
+        List<NodeInstance> rounds = approvalInstances();
+        Assertions.assertEquals(3, rounds.size(), "Automatic completion must retain a third approval round for audit");
+        NodeInstance repeated = rounds.stream().filter(n -> U1.equals(n.getUserCode())
+            && !firstRoundId.equals(n.getNodeInstId())).findFirst().orElseThrow();
+        Assertions.assertEquals(NodeInstance.NODE_STATE_COMPLETE, repeated.getNodeState());
+        Assertions.assertEquals("agree", repeated.getNodeOptTag());
+        Assertions.assertNotNull(repeated.getNodeOptDesc());
+        Assertions.assertTrue(repeated.getNodeOptDesc().contains(firstRoundId), "Automatic audit must identify the source agreement");
+        Assertions.assertEquals(U2, repeated.getLastUpdator(), "Audit must retain the real actor who triggered the automatic round");
+        Assertions.assertEquals("first review", nodeInstanceDao.getObjectById(firstRoundId).getNodeOptDesc());
+    }
+
+    @Test
+    void freeChainDedupDisabledKeepsRepeatTaskAndPreservesExplicitRejection() throws Exception {
+        start("F", "F-dedup-disabled", List.of(U1, U2, U3), JSONObject.of("dedup", false));
+        submit(U1, "agree", "first review", U2);
+        submit(U2, "agree", "repeat review required", U1);
+        Assertions.assertEquals(List.of(U1), active().stream().map(NodeInstance::getUserCode).toList());
+        Assertions.assertEquals(FlowInstance.FLOW_STATE_NORMAL, currentState());
+        Assertions.assertEquals("pending", businessState());
+
+        submit(U1, "reject", "changed conclusion after re-review", null);
+        Assertions.assertEquals("rejected", businessState());
+        Assertions.assertEquals("reject", resultVariable());
+        Assertions.assertEquals(2, approvalInstances().stream().filter(n -> U1.equals(n.getUserCode())).count());
+    }
+
+    @Test
+    void layerRepeatingAfterAnotherPersonStillRequiresThirdReview() throws Exception {
+        start("L", "L-A-B-A", List.of(U1, U2, U1), null);
+        submit(U1, "agree", "first round agreement", null);
+        submit(U2, "agree", "second round agreement", null);
+        Assertions.assertEquals(List.of(U1), active().stream().map(NodeInstance::getUserCode).toList(),
+            "L must follow the configured third round even though this person agreed in round one");
+        Assertions.assertEquals("pending", businessState());
+        Assertions.assertEquals(FlowInstance.FLOW_STATE_NORMAL, currentState());
+
+        submit(U1, "reject", "third round rejection", null);
+        Assertions.assertEquals("rejected", businessState());
+        Assertions.assertEquals("reject", resultVariable());
+        List<NodeInstance> repeated = approvalInstances().stream().filter(n -> U1.equals(n.getUserCode())).toList();
+        Assertions.assertEquals(2, repeated.size());
+        Assertions.assertTrue(repeated.stream().anyMatch(n -> "agree".equals(n.getNodeOptTag())
+            && "first round agreement".equals(n.getNodeOptDesc())));
+        Assertions.assertTrue(repeated.stream().anyMatch(n -> "reject".equals(n.getNodeOptTag())
+            && "third round rejection".equals(n.getNodeOptDesc())));
+    }
+
+    @Test
+    void layerApplicantStillReceivesConfiguredFirstRound() throws Exception {
+        start("L", "L-applicant-round", List.of(APPLICANT, U1), null);
+        Assertions.assertEquals(List.of(APPLICANT), active().stream().map(NodeInstance::getUserCode).toList(),
+            "L must not automatically skip the applicant's configured review");
+        submit(APPLICANT, "reject", "applicant withdraws approval", null);
+        Assertions.assertEquals("rejected", businessState());
+        Assertions.assertEquals("reject", resultVariable());
+        Assertions.assertEquals(1, approvalInstances().size(), "Reject must not open the next configured round");
+    }
+
+    @Test
+    void layerConsecutiveDuplicatesCollapseWithoutRemovingLaterReview() throws Exception {
+        start("L", "L-A-A-B-B-A", List.of(U1, U1, U2, U2, U1), null);
+        Assertions.assertEquals(List.of(U1), active().stream().map(NodeInstance::getUserCode).toList());
+        submit(U1, "agree", "first agreement", null);
+        Assertions.assertEquals(List.of(U2), active().stream().map(NodeInstance::getUserCode).toList());
+        submit(U2, "agree", "second agreement", null);
+        Assertions.assertEquals(List.of(U1), active().stream().map(NodeInstance::getUserCode).toList());
+        submit(U1, "reject", "third round rejection", null);
+        Assertions.assertEquals(3, approvalInstances().size());
+        Assertions.assertEquals("rejected", businessState());
+        Assertions.assertEquals("reject", resultVariable());
+        Assertions.assertTrue(active().isEmpty());
+    }
+
+    @Test
+    void layerRejectionStopsBeforeTheRepeatedLaterApprover() throws Exception {
+        start("L", "L-A-B-reject-before-A", List.of(U1, U2, U1), null);
+        submit(U1, "agree", "first agreement", null);
+        submit(U2, "reject", "stop the ordered chain", null);
+        Assertions.assertEquals(2, approvalInstances().size(), "Rejection must not create the later U1 round");
+        Assertions.assertTrue(active().isEmpty());
+        Assertions.assertEquals("rejected", businessState());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"agree", "agree2", "''"})
+    void freeChainCannotTransferAnAgreementToTheCurrentApprover(String decision) throws Exception {
+        start("F", "F-self-transfer-" + (decision.isEmpty() ? "implicit" : decision));
+        NodeInstance current = active().get(0);
+        Assertions.assertThrows(ObjectException.class,
+            () -> submitTask(current, U1, decision, "self transfer must be rejected", " " + U1 + " "));
+        NodeInstance unchanged = nodeInstanceDao.getObjectById(current.getNodeInstId());
+        Assertions.assertEquals(NodeInstance.NODE_STATE_NORMAL, unchanged.getNodeState());
+        Assertions.assertNull(unchanged.getNodeOptTag());
+        Assertions.assertNull(unchanged.getNodeOptDesc());
+        Assertions.assertEquals(1, approvalInstances().size());
+        Assertions.assertEquals("pending", businessState());
+    }
+
+    @Test
+    void freeChainRejectionIgnoresAnInvalidNextApprover() throws Exception {
+        start("F", "F-reject-ignores-next");
+        submit(U1, "reject", "no further approval", "nonexistent-reviewer");
+        Assertions.assertEquals("rejected", businessState());
+        Assertions.assertEquals("reject", resultVariable());
+        Assertions.assertEquals(1, approvalInstances().size());
+        Assertions.assertTrue(active().isEmpty());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"S,'',U", "W,0.6,U", "S,'',V", "W,0.6,V"})
+    void parallelGroupIsFullyCreatedBeforeApplicantAutomaticAgreement(String mode, String threshold, String expansionType) throws Exception {
+        JSONObject ruleOverrides = threshold.isEmpty() ? null : JSONObject.of("param", threshold);
+        start(mode, mode + "-" + expansionType + "-materialize-before-auto",
+            List.of(APPLICANT, U1, U2), ruleOverrides, expansionType);
+        Assertions.assertEquals(3, approvalInstances().size(), "Every member must exist before convergence is evaluated");
+        NodeInstance automatic = approvalInstances().stream()
+            .filter(n -> APPLICANT.equals(n.getUserCode())).findFirst().orElseThrow();
+        Assertions.assertEquals(NodeInstance.NODE_STATE_COMPLETE, automatic.getNodeState());
+        Assertions.assertEquals("agree", automatic.getNodeOptTag());
+        Assertions.assertNotNull(automatic.getNodeOptDesc());
+        Assertions.assertFalse(automatic.getNodeOptDesc().isBlank());
+        Assertions.assertEquals(Set.of(U1, U2), Set.copyOf(active().stream().map(NodeInstance::getUserCode).toList()));
+        Assertions.assertEquals(FlowInstance.FLOW_STATE_NORMAL, currentState(), "One automatic vote must not converge a partially materialized group");
+        Assertions.assertNull(resultVariable());
+
+        submit(U1, "agree", "first manual vote", null);
+        if ("S".equals(mode)) {
             Assertions.assertEquals("pending", businessState());
+            Assertions.assertEquals(List.of(U2), active().stream().map(NodeInstance::getUserCode).toList());
+            submit(U2, "agree", "last countersign vote", null);
+        } else {
+            NodeInstance canceled = approvalInstances().stream().filter(n -> U2.equals(n.getUserCode())).findFirst().orElseThrow();
+            Assertions.assertEquals(NodeInstance.NODE_STATE_FORCE, canceled.getNodeState());
+            Assertions.assertNull(canceled.getNodeOptTag());
         }
+        Assertions.assertEquals(FlowInstance.FLOW_STATE_COMPLETE, currentState());
+        Assertions.assertEquals("approved", businessState());
+        Assertions.assertTrue(active().isEmpty());
     }
 
     private void start(String mode, String name) throws Exception {
+        start(mode, name, List.of(U1, U2, U3), null);
+    }
+
+    private void start(String mode, String name, List<String> reviewers, JSONObject ruleOverrides) throws Exception {
+        start(mode, name, reviewers, ruleOverrides, null);
+    }
+
+    private void start(String mode, String name, List<String> reviewers, JSONObject ruleOverrides, String expansionType) throws Exception {
         caseName = name;
         recordId = "outbound-" + name;
         JSONObject fixture;
         try (var stream = getClass().getResourceAsStream("/workflow/outbound-approval-macros.json")) {
             Assertions.assertNotNull(stream, "Generate the S/L/F native macro fixtures before running acceptance");
             fixture = JSON.parseObject(new String(stream.readAllBytes(), StandardCharsets.UTF_8))
-                .getJSONObject("scenarios").getJSONObject(mode);
+                .getJSONObject("scenarios").getJSONObject("W".equals(mode) ? "S" : mode);
         }
         JSONObject document = fixture.getJSONObject("document");
+        JSONObject nativeFlow = fixture.getJSONObject("nativeFlow");
+        for (Object value : nativeFlow.getJSONArray("nodeList")) {
+            JSONObject node = (JSONObject) value;
+            if ("APPROVE".equals(node.getString("nodeCode"))) {
+                JSONObject rule = node.getJSONObject("optParam").getJSONObject("approve");
+                rule.put("mode", mode);
+                if (ruleOverrides != null) rule.putAll(ruleOverrides);
+                node.put("editorOptParam", node.getJSONObject("optParam").toJSONString());
+            }
+            if (expansionType != null && "EXPAND".equals(node.getString("nodeCode"))) {
+                node.put("multiInstType", expansionType);
+                if ("V".equals(expansionType)) node.put("multiInstParam", "approverList");
+            }
+        }
         FlowStageDefine stage = new FlowStageDefine();
         stage.setModuleId(MODULE_ID);
         stage.setStageCode("S1");
@@ -253,7 +405,7 @@ class OutboundApprovalMacroIntegrationTest {
         draft.setTopUnit(TOP_UNIT);
         draft.setApplicationId(APPLICATION_ID);
         draft.setModuleId(MODULE_ID);
-        draft.setFlowJsonDesc(fixture.getJSONObject("nativeFlow"));
+        draft.setFlowJsonDesc(nativeFlow);
         flowDefine.saveNewFlowDefine(draft);
         int version = flowDefine.publishFlowDef(draft.getFlowCode(), null);
         published = flowInfoDao.getFlowDefineWithReferencesById(draft.getFlowCode(), version);
@@ -272,8 +424,8 @@ class OutboundApprovalMacroIntegrationTest {
         options.setModuleId(MODULE_ID);
         options.setFlowOptId(recordId);
         options.setFlowOptName("Isolated outbound approval " + name);
-        options.setFlowRoleUsers(Map.of("macro-reviewers", List.of(U1, U2, U3)));
-        options.setVariables(Map.of("approverList", List.of(U1, U2, U3)));
+        options.setFlowRoleUsers(Map.of("macro-reviewers", List.copyOf(new LinkedHashSet<>(reviewers))));
+        options.setVariables(Map.of("approverList", reviewers));
         instance = flowExecutionService.createInstance(options, WorkflowExecutionContext.fromDataOptContext(context(APPLICANT)));
     }
 
@@ -350,6 +502,10 @@ class OutboundApprovalMacroIntegrationTest {
 
     private List<NodeInstance> active() {
         return allNodes().stream().filter(n -> approval.getNodeId().equals(n.getNodeId()) && n.checkIsInRunning()).toList();
+    }
+
+    private List<NodeInstance> approvalInstances() {
+        return allNodes().stream().filter(n -> approval.getNodeId().equals(n.getNodeId())).toList();
     }
 
     private String currentState() {
