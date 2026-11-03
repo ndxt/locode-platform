@@ -614,7 +614,7 @@ describe('createLocodeAdminCommandBindings', () => {
     expect(request).toHaveBeenCalledWith('/app/info/app%201/statistics');
   });
 
-  it('returns the application runtime entry URL from the preview command', async () => {
+  it('returns the published application entry URL from the preview command', async () => {
     vi.stubEnv('DEV', false);
     setAccessToken('token +/=');
     const bindings = createLocodeAdminCommandBindings({
@@ -634,7 +634,7 @@ describe('createLocodeAdminCommandBindings', () => {
     });
 
     expect(result).toEqual({
-      url: '/locode2/applications/#/app/app-1?__locodePreview=draft&token=token+%2B%2F%3D&unit=tenant%2F1',
+      url: '/locode2/applications/#/app/app-1?token=token+%2B%2F%3D&unit=tenant%2F1',
     });
   });
 
