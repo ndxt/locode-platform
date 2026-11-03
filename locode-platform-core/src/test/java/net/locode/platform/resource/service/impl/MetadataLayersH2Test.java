@@ -132,6 +132,27 @@ class MetadataLayersH2Test {
         assertEquals(outsideDraftBefore, JSON.toJSONString(drafts.getObjectById(outsideDraft.getTableId())));
     }
 
+    @Test void metadataNameFilterUsesNativeCaseWithoutLosingResourceAndTypeScope() {
+        jdbc.update("insert into F_META_TABLE(TABLE_ID,SERVICE_ID,TABLE_NAME,TABLE_TYPE) values(?,?,?,?)", "meta-a", "resource-a", "case_probe", "T");
+        jdbc.update("insert into F_META_TABLE(TABLE_ID,SERVICE_ID,TABLE_NAME,TABLE_TYPE) values(?,?,?,?)", "meta-b", "resource-b", "case_probe", "T");
+        jdbc.update("insert into F_META_TABLE(TABLE_ID,SERVICE_ID,TABLE_NAME,TABLE_TYPE) values(?,?,?,?)", "meta-extra", "resource-a", "case_probe_extra", "T");
+        var selected = meta.listObjectsByPropertiesAsJson(java.util.Map.of("serviceId", "resource-a", "tableName", "CASE_PROBE", "tableType", "T"), new com.centit.support.database.utils.PageDesc(1, 10));
+        assertEquals(1, selected.size());
+        assertEquals("meta-a", selected.getJSONObject(0).getString("tableId"));
+        assertEquals("case_probe", selected.getJSONObject(0).getString("tableName"));
+        assertTrue(meta.listObjectsByPropertiesAsJson(java.util.Map.of("serviceId", "resource-a", "tableName", "CASE_PRO%"), new com.centit.support.database.utils.PageDesc(1, 10)).isEmpty());
+        assertTrue(meta.listObjectsByPropertiesAsJson(java.util.Map.of("serviceId", "resource-a", "tableName", "CASE_PROBE", "tableType", "V"), new com.centit.support.database.utils.PageDesc(1, 10)).isEmpty());
+    }
+
+    @Test void draftNameFilterFindsUppercaseDraftFromLowercasePhysicalNameWithinItsResource() {
+        draft("CASE_PROBE");
+        jdbc.update("insert into F_TABLE_STRUCT(TABLE_ID,SERVICE_ID,TABLE_NAME,PUBLISH_STATUS) values(?,?,?,?)", "other-draft", "resource-b", "CASE_PROBE", "N");
+        var selected = drafts.listObjectsByPropertiesAsJson(java.util.Map.of("serviceId", "resource-a", "tableName", "case_probe"), new com.centit.support.database.utils.PageDesc(1, 10));
+        assertEquals(1, selected.size());
+        assertEquals("draft-CASE_PROBE", selected.getJSONObject(0).getString("tableId"));
+        assertTrue(drafts.listObjectsByPropertiesAsJson(java.util.Map.of("serviceId", "resource-a", "tableName", "CASE_PRO%"), new com.centit.support.database.utils.PageDesc(1, 10)).isEmpty());
+    }
+
     @Test void reverseLeavesDraftBodyAndIdentityUntouched() throws Exception {
         ddl("create table SAMPLE (ID bigint primary key, NAME varchar(80))"); ddl("create unique index UX_NAME on SAMPLE(NAME)");
         TableStruct draft = draft("SAMPLE"); String before = draft.getMetadataJson().toJSONString();

@@ -11,9 +11,17 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Map;
 
 @Repository
 public class TableStructDao extends BaseDaoImpl<TableStruct, String> {
+
+    @Override
+    public Map<String, String> getFilterField() {
+        Map<String, String> filters = new java.util.HashMap<>();
+        filters.put("tableName", "lower(TABLE_NAME) = lower(:tableName)");
+        return filters;
+    }
 
     public boolean isTableNameExist(String serviceId, String tableName) {
         String sql = " SELECT COUNT(1) FROM F_TABLE_STRUCT WHERE service_id = ? and LOWER(TABLE_NAME) = ? ";

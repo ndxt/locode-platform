@@ -16,6 +16,13 @@ import java.util.Map;
 @Repository("metaTableDao")
 public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
 
+    @Override
+    public Map<String, String> getFilterField() {
+        Map<String, String> filters = new java.util.HashMap<>();
+        filters.put("tableName", "lower(TABLE_NAME) = lower(:tableName)");
+        return filters;
+    }
+
     public MetaTable getMetaTableByName(String serviceId, String tableName) {
         List<MetaTable> tables = listObjectsByFilter(
                 "where SERVICE_ID = :serviceId and lower(TABLE_NAME) = lower(:tableName)",
