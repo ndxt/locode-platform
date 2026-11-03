@@ -98,6 +98,40 @@ class MetadataLayersH2Test {
     MetaTable reverse(String name) { reverse.syncDb(resource.getServiceId(), "tester", new String[]{name}); return meta.getMetaTableByName(resource.getServiceId(), name); }
     JSONObject ref(TableStruct d) { return JSONObject.of("resourceId", resource.getServiceId(), "draftTableId", d.getTableId()); }
 
+    @Test void selectedReverseDoesNotListUnselectedPlatformMetadataOrDraftsAndKeepsTheirCache() throws Exception {
+        ddl("create table SELECTED_SCOPE (ID bigint primary key, TITLE varchar(80))");
+        ddl("create table OUTSIDE_SCOPE (ID bigint primary key)");
+        MetaTable outside = reverse("OUTSIDE_SCOPE");
+        TableStruct outsideDraft = draft("OUTSIDE_SCOPE");
+        String outsideBefore = JSON.toJSONString(meta.getObjectWithReferences(outside.getTableId()));
+        String outsideDraftBefore = JSON.toJSONString(drafts.getObjectById(outsideDraft.getTableId()));
+        TableStruct selectedDraft = draft("SELECTED_SCOPE");
+        String selectedBody = selectedDraft.getMetadataJson().toJSONString();
+        MetaTableDao scopedMeta = spy(meta);
+        TableStructDao scopedDrafts = spy(drafts);
+        doThrow(new AssertionError("Selected reverse must not list every metadata table"))
+                .when(scopedMeta).listObjectsByProperties(java.util.Map.of("serviceId", resource.getServiceId()));
+        doThrow(new AssertionError("Selected reverse must not list every shared draft"))
+                .when(scopedDrafts).listObjectsByProperties(java.util.Map.of("serviceId", resource.getServiceId()));
+        inject(reverse, "metaTableDao", scopedMeta, "tableStructDao", scopedDrafts);
+        inject(batch, "metaTableDao", scopedMeta, "tableStructDao", scopedDrafts);
+        clearInvocations(cache);
+        JSONArray result = reverse.syncDb(resource.getServiceId(), "tester", new String[]{"selected_scope", "SELECTED_SCOPE"});
+        assertEquals(1, result.size());
+        assertEquals("SELECTED_SCOPE", result.getJSONObject(0).getString("tableName"));
+        assertEquals(selectedBody, drafts.getObjectById(selectedDraft.getTableId()).getMetadataJson().toJSONString());
+        assertEquals(outsideBefore, JSON.toJSONString(meta.getObjectWithReferences(outside.getTableId())));
+        assertEquals(outsideDraftBefore, JSON.toJSONString(drafts.getObjectById(outsideDraft.getTableId())));
+        verify(cache).evictDataServiceMetadata(resource.getServiceId());
+        verify(cache, never()).evictAll();
+        clearInvocations(scopedMeta, scopedDrafts);
+        assertTrue(reverse.syncDb(resource.getServiceId(), "tester", new String[0]).isEmpty());
+        verify(scopedMeta, never()).getMetaTableByName(anyString(), anyString());
+        verify(scopedDrafts, never()).getTableByName(anyString(), anyString());
+        assertEquals(outsideBefore, JSON.toJSONString(meta.getObjectWithReferences(outside.getTableId())));
+        assertEquals(outsideDraftBefore, JSON.toJSONString(drafts.getObjectById(outsideDraft.getTableId())));
+    }
+
     @Test void reverseLeavesDraftBodyAndIdentityUntouched() throws Exception {
         ddl("create table SAMPLE (ID bigint primary key, NAME varchar(80))"); ddl("create unique index UX_NAME on SAMPLE(NAME)");
         TableStruct draft = draft("SAMPLE"); String before = draft.getMetadataJson().toJSONString();

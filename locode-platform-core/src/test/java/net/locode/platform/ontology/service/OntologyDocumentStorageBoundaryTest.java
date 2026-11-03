@@ -1,6 +1,5 @@
 package net.locode.platform.ontology.service;
 
-import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;

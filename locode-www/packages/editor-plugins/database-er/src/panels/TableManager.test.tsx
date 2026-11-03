@@ -940,53 +940,63 @@ describe('TableManager', () => {
     expect(props.onSaveColumns).not.toHaveBeenCalled();
   });
 
-  it('shows a sync-only structure view for locode metadata sync targets', () => {
-    const displayNode: DisplayTableNode = {
-      id: 'table-sync-1',
-      type: 'table',
-      position: { x: 0, y: 0 },
-      data: {
-        tableName: 'USERS',
-        tableLabelName: '用户表',
-        columns: [
-          {
-            name: 'USER_CODE',
-            type: 'string(100)',
-            label: '用户编码',
-            schemaStatus: 'physical_only',
-            displayStatus: 'out_of_sync',
-          },
-        ],
-        schemaStatus: 'physical_only',
-        displayStatus: 'out_of_sync',
-        statusOrigin: 'physical',
-        structureStatus: 'physical_only',
-        physicalDriftStatus: 'physical_only',
-        draftMetadataStatus: 'unknown',
-      },
-    };
-    const onSyncMetadata = vi.fn();
+  it.each(['physical_only', 'metadata_missing'] as const)(
+    'only offers single-table metadata synchronization for a real design target: %s',
+    (structureStatus) => {
+      const displayNode: DisplayTableNode = {
+        id: 'table-sync-1',
+        type: 'table',
+        position: { x: 0, y: 0 },
+        data: {
+          tableName: 'USERS',
+          tableLabelName: '用户表',
+          columns: [
+            {
+              name: 'USER_CODE',
+              type: 'string(100)',
+              label: '用户编码',
+              schemaStatus: 'physical_only',
+              displayStatus: 'out_of_sync',
+            },
+          ],
+          schemaStatus: 'physical_only',
+          displayStatus: 'out_of_sync',
+          statusOrigin: 'physical',
+          structureStatus,
+          hasDraftTable: structureStatus === 'metadata_missing',
+          physicalDriftStatus: 'physical_only',
+          draftMetadataStatus: 'unknown',
+        },
+      };
+      const onSyncMetadata = vi.fn();
 
-    render(
-      <TableManager
-        documentNode={null}
-        displayNode={withCompareKinds(displayNode)}
-        showMetadataSyncAction
-        onUpdateColumns={() => {}}
-        onUpdateTableName={() => {}}
-        onSyncMetadata={onSyncMetadata}
-      />,
-    );
+      render(
+        <TableManager
+          documentNode={null}
+          displayNode={withCompareKinds(displayNode)}
+          showMetadataSyncAction
+          onUpdateColumns={() => {}}
+          onUpdateTableName={() => {}}
+          onSyncMetadata={onSyncMetadata}
+        />,
+      );
 
-    expect(screen.queryByText('表数据')).not.toBeInTheDocument();
-    expect(screen.queryByText('DDL')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '添加字段' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /同\s*步/ })).toBeInTheDocument();
-    expect(screen.queryByDisplayValue('用户编码')).not.toBeInTheDocument();
+      expect(screen.queryByText('表数据')).not.toBeInTheDocument();
+      expect(screen.queryByText('DDL')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '添加字段' })).not.toBeInTheDocument();
+      const syncButton = screen.queryByRole('button', { name: /同\s*步/ });
+      expect(screen.queryByDisplayValue('用户编码')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /同\s*步/ }));
-    expect(onSyncMetadata).toHaveBeenCalledTimes(1);
-  });
+      if (structureStatus === 'metadata_missing') {
+        expect(syncButton).toBeInTheDocument();
+        fireEvent.click(syncButton!);
+        expect(onSyncMetadata).toHaveBeenCalledTimes(1);
+      } else {
+        expect(syncButton).not.toBeInTheDocument();
+        expect(onSyncMetadata).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it('renders remote metadata table data in the data tab', () => {
     const documentNode: TableNode = {

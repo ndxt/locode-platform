@@ -618,7 +618,7 @@ describe('database compare helpers', () => {
     expect(physicalOnlyDisplay.data.isRemoteProjection).toBeUndefined();
     expect(physicalOnlyDisplay.data.columns[0]?.isProjected).toBeUndefined();
     expect(physicalOnlyDisplay.data).not.toHaveProperty('tableId');
-    expect(canSyncMetadata(physicalOnlyDisplay.data.physicalDriftStatus)).toBe(true);
+    expect(canSyncMetadata(physicalOnlyDisplay.data)).toBe(false);
     expect(canPublishTable(physicalOnlyDisplay.data.compareKind, 'N')).toBe(false);
     expect(displayNodes.find((node) => node.id === syncedNode.id)?.data).toMatchObject({
       schemaStatus: 'synced',

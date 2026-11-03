@@ -34,6 +34,7 @@ import {
   isFileTabUnavailable,
   isPageSchemaDocType,
   isWorkbenchTabState,
+  sameFileContent,
   type FileContent,
   type FileTabState,
   type DocType,
@@ -268,7 +269,12 @@ interface AppShellProps {
    * Acknowledge only the matching renderer; never rerun its pre-save callback. */
   onRendererSaveNotify?:
     | ((
-        dispatch: (fileId: string, content: FileContent, working: FileContent) => void,
+        dispatch: (
+          fileId: string,
+          content: FileContent,
+          working: FileContent,
+          metadata?: { contentAcknowledged?: boolean },
+        ) => void,
       ) => () => void)
     | undefined;
   /** Read initial content for a renderer-owned tab from DocumentSessionManager. */
@@ -4022,7 +4028,10 @@ export function AppShell({
   const [rendererSaveReceipt, setRendererSaveReceipt] = React.useState<{
     fileId: string;
     content: FileContent;
+    workingContent: FileContent;
+    contentAcknowledged: boolean;
   }>();
+  const rendererSaveReceiptRef = React.useRef(rendererSaveReceipt);
 
   React.useEffect(() => {
     if (!onRendererDocumentDispatchChange) {
@@ -4096,6 +4105,22 @@ export function AppShell({
     getRendererContent,
     rendererContentVersionValue,
   ]);
+  const currentRendererSaveReceipt = rendererSaveReceiptRef.current;
+  if (
+    currentRendererSaveReceipt &&
+    (currentRendererSaveReceipt.fileId !== activeFileTab?.fileId ||
+      !sameFileContent(canvasRendererContent, currentRendererSaveReceipt.workingContent))
+  ) {
+    // Once the body or file changes, the receipt cannot authenticate a later
+    // external replacement that happens to contain the old saved body.
+    rendererSaveReceiptRef.current = undefined;
+  }
+  const rendererContentAcknowledgement = rendererSaveReceiptRef.current?.contentAcknowledged
+    ? {
+        content: rendererSaveReceiptRef.current.content,
+        workingContent: rendererSaveReceiptRef.current.workingContent,
+      }
+    : undefined;
   // 数据中台定时任务：从当前接口（gateway 文档 meta）提取 taskType，供 Console 接口日志面板的任务状态区判断是否展示。
   const activeApiTaskType = React.useMemo(() => {
     if (!activeFileTab || activeFileTab.docType !== 'api') {
@@ -4274,7 +4299,7 @@ export function AppShell({
   // A late/background save belongs to its own file, not the newly active renderer.
   React.useEffect(() => {
     if (!onRendererSaveNotify) return undefined;
-    return onRendererSaveNotify((fileId, content, working) => {
+    return onRendererSaveNotify((fileId, content, working, metadata) => {
       if (
         canvasDocDispatchRef.current.fileId !== fileId ||
         isPageSchemaDocType(canvasDocProviderRef.current.docType)
@@ -4286,8 +4311,15 @@ export function AppShell({
       // history acknowledges the saved baseline, avoiding a stale-body echo.
       const provider =
         canvasDocProviderRef.current as import('@shenbi/editor-core').RendererDocumentProvider;
+      const receipt = {
+        fileId,
+        content,
+        workingContent: working,
+        contentAcknowledged: metadata?.contentAcknowledged === true,
+      };
+      rendererSaveReceiptRef.current = receipt;
+      setRendererSaveReceipt(receipt);
       if (provider.getDocument() !== working) provider.replaceDocument(working);
-      setRendererSaveReceipt({ fileId, content });
     });
   }, [onRendererSaveNotify]);
   React.useEffect(() => {
@@ -5030,6 +5062,9 @@ export function AppShell({
                     {activeCanvasRenderer.render({
                       file: canvasRendererFile,
                       ...(canvasRendererContent ? { content: canvasRendererContent } : {}),
+                      ...(rendererContentAcknowledgement
+                        ? { contentAcknowledgement: rendererContentAcknowledgement }
+                        : {}),
                       ...(resolvedPluginContext.filesystem
                         ? { filesystem: resolvedPluginContext.filesystem }
                         : {}),

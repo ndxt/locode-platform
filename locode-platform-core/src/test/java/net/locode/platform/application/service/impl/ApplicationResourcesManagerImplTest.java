@@ -12,19 +12,28 @@ import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.context.MessageSource;
+import org.springframework.context.i18n.LocaleContext;
+import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.context.support.ResourceBundleMessageSource;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -51,9 +60,18 @@ class ApplicationResourcesManagerImplTest {
     @Mock private ProjectWriteGateManager projectWriteGateManager;
 
     private ApplicationResourcesManagerImpl manager;
+    private MessageSource previousMessageSource;
+    private LocaleContext previousLocaleContext;
 
     @BeforeEach
     void setUp() {
+        previousMessageSource = (MessageSource) ReflectionTestUtils.getField(I18nSupport.class, "messageSource");
+        previousLocaleContext = LocaleContextHolder.getLocaleContext();
+        ResourceBundleMessageSource messages = new ResourceBundleMessageSource();
+        messages.setBasename("i18n/messages");
+        messages.setDefaultEncoding("UTF-8");
+        messages.setFallbackToSystemLocale(false);
+        new I18nSupport().setMessageSource(messages);
         lenient().when(dataServiceDao.listObjectsBySql(contains("for update"), any(Object[].class)))
                 .thenAnswer(call -> { DataService service = dataServiceDao.getDataServiceById((String) ((Object[]) call.getArgument(1))[0]); return service == null ? List.of() : List.of(service); });
         manager = new ApplicationResourcesManagerImpl();
@@ -67,6 +85,12 @@ class ApplicationResourcesManagerImplTest {
         ReflectionTestUtils.setField(manager, "dataServiceDao", dataServiceDao);
         ReflectionTestUtils.setField(manager, "applicationDocumentDao", applicationDocumentDao);
         ReflectionTestUtils.setField(manager, "workspaceSyncManager", workspaceSyncManager);
+    }
+
+    @AfterEach
+    void restoreLocale() {
+        new I18nSupport().setMessageSource(previousMessageSource);
+        LocaleContextHolder.setLocaleContext(previousLocaleContext);
     }
 
     @Test
@@ -107,8 +131,10 @@ class ApplicationResourcesManagerImplTest {
         }
     }
 
-    @Test
-    void createsApplicationTableDesignDocumentWhenBindingDatabaseResource() {
+    @ParameterizedTest
+    @CsvSource({"zh-CN, 默认分组", "en, Default group"})
+    void createsEmptyDesignWithDefaultGroupWhenBindingDatabaseResource(String language, String groupName) {
+        LocaleContextHolder.setLocale(Locale.forLanguageTag(language));
         ApplicationInfo application = application("app-1", "tenant-real");
         ApplicationResources resources = databaseResources("app-1", "DB-1");
         UserInfo currentUser = user("user-1");
@@ -134,11 +160,21 @@ class ApplicationResourcesManagerImplTest {
             assertEquals("订单库", content.getString("resourceName"));
             assertEquals(2, content.getIntValue("version"));
             assertEquals("unified", content.getString("format"));
+            assertEquals(0, content.getJSONArray("tables").size());
+            assertEquals(1, content.getJSONArray("resources").size());
+            assertEquals("DB-1", content.getJSONArray("resources").getJSONObject(0).getString("resourceId"));
             JSONObject graph = content.getJSONObject("graph");
             assertEquals("DB-1", graph.getString("id"));
             assertEquals("订单库", graph.getString("name"));
             assertEquals(0, graph.getJSONArray("tables").size());
             assertEquals(0, graph.getJSONArray("relations").size());
+            assertEquals(0, graph.getJSONArray("tableIds").size());
+            assertEquals(1, graph.getJSONArray("groups").size());
+            JSONObject group = graph.getJSONArray("groups").getJSONObject(0);
+            assertEquals("default", group.getString("id"));
+            assertEquals(groupName, group.getString("name"));
+            assertEquals(10, group.getIntValue("order"));
+            verifyNoMoreInteractions(workspaceSyncManager);
         }
     }
 
@@ -149,14 +185,17 @@ class ApplicationResourcesManagerImplTest {
         UserInfo currentUser = user("user-1");
         when(applicationInfoDao.getObjectById("app-1")).thenReturn(application);
         when(dataServiceDao.getDataServiceById("DB-1")).thenReturn(dataService("DB-1", "订单库"));
+        String existingContent = "{\"resources\":[{\"resourceId\":\"DB-1\"}],\"tables\":[],"
+                + "\"graph\":{\"groups\":[{\"id\":\"business\",\"name\":\"订单业务\",\"order\":10}]}}";
+        ApplicationDocument existing = document("doc-1", "订单库", existingContent);
         when(applicationDocumentDao.listDocumentsWithContent("app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
-                .thenReturn(List.of(document("doc-1", "订单库",
-                        "{\"resourceId\":\"DB-1\",\"tables\":[]}")));
+                .thenReturn(List.of(existing));
 
         try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
             manager.configureApplicationResources(resources, "0", currentUser);
 
             verifyNoInteractions(workspaceSyncManager);
+            assertEquals(existingContent, existing.getDocContent());
         }
     }
 

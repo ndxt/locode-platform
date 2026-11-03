@@ -1,8 +1,26 @@
-import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TableOperationPanel } from './TableOperationPanel';
-import type { TableOperationRow, TableOperationService } from '../table-operations';
-import type { DatabaseSchemaBundle, DatabaseTablePublishReceipt } from '../types';
+import {
+  buildTableOperationRows,
+  type TableOperationRow,
+  type TableOperationService,
+} from '../table-operations';
+import { compareDatabaseSchemas, computePhysicalDrift } from '../compare';
+import { getTableStructureStatusLabel } from '../table-structure-status';
+import type {
+  DatabaseERDocument,
+  DatabaseSchemaBundle,
+  DatabaseTablePublishReceipt,
+} from '../types';
 
 const rows: TableOperationRow[] = ['orders', 'outside', 'already'].map((tableName) => ({
   key: tableName,
@@ -16,6 +34,15 @@ const rows: TableOperationRow[] = ['orders', 'outside', 'already'].map((tableNam
   pendingRebuild: false,
   eligible: tableName !== 'already',
   reason: tableName === 'already' ? '没有待发布变更' : '',
+}));
+const syncRows = rows.map((row) => ({
+  ...row,
+  structureStatus:
+    row.key === 'orders'
+      ? ('db_meta_different' as const)
+      : row.key === 'outside'
+        ? ('metadata_missing' as const)
+        : row.structureStatus,
 }));
 function host(): TableOperationService {
   return {
@@ -33,6 +60,153 @@ beforeAll(() => configure({ asyncUtilTimeout: 10000 }));
 afterAll(() => configure({ asyncUtilTimeout: 1000 }));
 
 describe('TableOperationPanel', () => {
+  it('defaults only real compared metadata repair categories and uses the legend status labels', () => {
+    const tables = ['NO_META', 'DRIFTED', 'SYNCED', 'CHANGED', 'UNCHECKED', 'DB_ONLY'].map(
+      (tableName) => ({
+        id: tableName,
+        tableName,
+        tableType: 'T',
+        position: { x: 0, y: 0 },
+        columns: [{ name: 'ID', type: 'INT', isPrimaryKey: true }],
+      }),
+    );
+    const metadata = {
+      id: 'db',
+      name: 'db',
+      tables: tables.filter((table) => !['NO_META', 'DB_ONLY'].includes(table.tableName)),
+    };
+    const physical = {
+      id: 'db',
+      name: 'db',
+      tables: tables.map((table) => ({
+        ...table,
+        ...(table.tableName === 'UNCHECKED' ? { readStatus: 'incomplete' as const } : {}),
+        columns:
+          table.tableName === 'DRIFTED'
+            ? [...table.columns, { name: 'EXTERNAL_FIELD', type: 'INT' }]
+            : table.columns,
+      })),
+    };
+    const document: DatabaseERDocument = {
+      id: 'design',
+      name: 'design',
+      groups: [],
+      edges: [],
+      nodes: tables.map((table) => ({
+        id: `node-${table.id}`,
+        type: 'table',
+        position: table.position,
+        data: table,
+      })),
+    };
+    const comparison = compareDatabaseSchemas(document, metadata, {
+      draftSnapshot: {
+        id: 'db',
+        name: 'db',
+        source: 'shared',
+        tables: tables
+          .filter((table) => table.tableName !== 'DB_ONLY')
+          .map((table) => ({
+            ...table,
+            id: `draft-${table.id}`,
+            columns:
+              table.tableName === 'CHANGED'
+                ? [...table.columns, { name: 'DRAFT_FIELD', type: 'INT' }]
+                : table.columns,
+          })),
+      },
+      physicalDrift: computePhysicalDrift(metadata, physical),
+    });
+    const candidates = buildTableOperationRows(comparison, 'sync');
+    const service = host();
+    render(
+      <TableOperationPanel
+        operation="sync"
+        resourceName="测试库"
+        initialRows={candidates}
+        service={service}
+        onClose={vi.fn()}
+      />,
+    );
+    for (const [tableName, status] of [
+      ['NO_META', 'metadata_missing'],
+      ['DRIFTED', 'db_meta_different'],
+    ] as const) {
+      const checkbox = screen.getByRole('checkbox', { name: `选择表 ${tableName}` });
+      expect(checkbox).toBeChecked();
+      expect(
+        within(checkbox.closest('tr')!).getByText(getTableStructureStatusLabel(status)),
+      ).toBeInTheDocument();
+    }
+    expect(screen.getByRole('checkbox', { name: '选择表 SYNCED' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: '选择表 CHANGED' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: '选择表 UNCHECKED' })).not.toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: '选择表 DB_ONLY' })).not.toBeInTheDocument();
+    expect(service.read).not.toHaveBeenCalled();
+  });
+
+  it('preselects an explicitly requested table even outside the default repair categories', () => {
+    render(
+      <TableOperationPanel
+        operation="sync"
+        resourceName="测试库"
+        initialRows={rows}
+        initialTableKey="orders"
+        service={host()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('combobox', { name: '操作范围' })).toHaveValue('selected');
+    expect(screen.getByRole('checkbox', { name: '选择表 orders' })).toBeChecked();
+    expect(screen.getByRole('button', { name: '确认反向工程（1）' })).toBeDisabled();
+  });
+
+  it('accepts the written table result without a final scan and preserves other rows', async () => {
+    const service = host();
+    service.write = vi.fn(async () => ({}) as DatabaseSchemaBundle);
+    service.accept = vi.fn(() => [{ ...syncRows[0]!, completed: true, structureStatus: 'synced' }]);
+    render(
+      <TableOperationPanel
+        operation="sync"
+        resourceName="测试库"
+        initialRows={syncRows}
+        initialTableKey="orders"
+        service={service}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: '已了解：按物理结构更新元数据，保留草稿正文' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '确认反向工程（1）' }));
+    await screen.findByText('成功 1 · 跳过 0 · 失败 0 · 待核实 0');
+    expect(service.read).not.toHaveBeenCalled();
+    expect(screen.getByRole('checkbox', { name: '选择表 orders' })).not.toBeChecked();
+    fireEvent.change(screen.getByRole('combobox', { name: '操作范围' }), {
+      target: { value: 'view' },
+    });
+    expect(screen.getByRole('checkbox', { name: '选择表 outside' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: '选择表 orders' })).not.toBeChecked();
+  });
+
+  it('refreshes only the current scope rather than every row received from the host', async () => {
+    const service = host();
+    service.read = vi.fn(async () => [syncRows[0]!]);
+    render(
+      <TableOperationPanel
+        operation="sync"
+        resourceName="测试库"
+        initialRows={syncRows}
+        viewKeys={['orders']}
+        service={service}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '刷新状态' }));
+    await waitFor(() => expect(service.read).toHaveBeenCalledExactlyOnceWith([syncRows[0]!]));
+    expect(screen.queryByRole('checkbox', { name: '选择表 outside' })).toBeNull();
+  });
+
   it('shows the actual publication check error without claiming a pending schema change', () => {
     render(
       <TableOperationPanel
@@ -214,9 +388,9 @@ describe('TableOperationPanel', () => {
 
   it('defaults to current group across databases and excludes tables outside the group', () => {
     const scopedRows = [
-      { ...rows[0]!, key: 'db-a::ORDERS', resourceId: 'db-a' },
-      { ...rows[0]!, key: 'db-b::ORDERS', resourceId: 'db-b' },
-      { ...rows[1]!, key: 'db-a::OUTSIDE', resourceId: 'db-a' },
+      { ...syncRows[0]!, key: 'db-a::ORDERS', resourceId: 'db-a' },
+      { ...syncRows[0]!, key: 'db-b::ORDERS', resourceId: 'db-b' },
+      { ...syncRows[1]!, key: 'db-a::OUTSIDE', resourceId: 'db-a' },
     ];
     render(
       <TableOperationPanel
@@ -257,6 +431,7 @@ describe('TableOperationPanel', () => {
       target: { value: 'database' },
     });
     await screen.findByRole('checkbox', { name: '选择表 orders' });
+    expect(screen.getByRole('checkbox', { name: '选择表 orders' })).not.toBeChecked();
     expect(service.readDatabase).toHaveBeenCalledWith('db-a');
     expect(service.read).not.toHaveBeenCalled();
     expect(screen.getByRole('option', { name: '数据库 B' })).toBeTruthy();
@@ -267,7 +442,7 @@ describe('TableOperationPanel', () => {
       target: { value: 'db-b' },
     });
     await waitFor(() => expect(service.readDatabase).toHaveBeenLastCalledWith('db-b'));
-    expect(await screen.findByRole('button', { name: '确认反向工程（1）' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: '确认反向工程（0）' })).toBeDisabled();
     fireEvent.change(screen.getByRole('combobox', { name: '操作范围' }), {
       target: { value: 'view' },
     });
@@ -476,7 +651,7 @@ describe('TableOperationPanel', () => {
       <TableOperationPanel
         operation="sync"
         resourceName="测试库"
-        initialRows={rows}
+        initialRows={syncRows}
         service={service}
         onClose={vi.fn()}
       />,
@@ -494,7 +669,7 @@ describe('TableOperationPanel', () => {
       <TableOperationPanel
         operation="sync"
         resourceName="测试库"
-        initialRows={rows}
+        initialRows={syncRows}
         service={host()}
         onClose={vi.fn()}
       />,

@@ -7,7 +7,12 @@ import {
   resolveErMessage,
   type ErDisplayMessage,
 } from '../i18n';
-import { serializeDesignDocument } from '../design-document-save';
+import {
+  applyWrittenSchemaBundle,
+  serializeDesignDocument,
+  workingDesignContent,
+} from '../design-document-save';
+import { acknowledgeDesignDocument } from '../design-document-acknowledgement';
 import type { DatabaseEditSessions } from '../edit-sessions';
 import {
   buildDatabaseProblemsReport,
@@ -133,18 +138,24 @@ import {
   normalizeTablePublishPreview,
   tableOperationKey,
   type TableOperation,
+  type TableOperationRow,
 } from '../table-operations';
 import {
   buildRelationNodeHighlightStateForEdges,
   getRelationSignature,
 } from '../relation-highlight';
 import { isMockDatabaseDocument, rehydrateMockDatabaseDocument } from '../mock-data';
-import { useDatabaseErStore } from '../store';
+import {
+  clearDatabaseDocumentEcho,
+  getDatabaseDocumentEcho,
+  rememberDatabaseDocumentEcho,
+  useDatabaseErStore,
+} from '../store';
 import type {
   ColumnDef,
   DatabaseCompareResult,
   DatabaseSchemaBundle,
-  DatabaseDiffScanResult,
+  DatabaseTableTarget,
   DatabaseERDisplayDocument,
   DatabaseERDocument,
   DatabaseResourceDraftOpenResult,
@@ -211,12 +222,6 @@ const ER_EDGE_TYPES = {
 const FIT_VIEW_MAX_ZOOM = 1;
 const subscribeToNoEdits = () => () => {};
 const noEditRevision = () => 0;
-
-function workingDesignContent(document: DatabaseERDocument): Record<string, unknown> {
-  return document.docId || document.tableDesignSource
-    ? serializeDesignDocument(document)
-    : (document as unknown as Record<string, unknown>);
-}
 
 type ResourceHydrationResult = {
   kind: 'not-resource' | 'hydrated' | 'draft-only' | 'scan-failed';
@@ -380,7 +385,7 @@ function isDatabaseAiContextContent(
 }
 
 function canSyncMetadataFromNode(node: DisplayTableNode | null | undefined) {
-  return Boolean(node && canSyncMetadata(node.data.physicalDriftStatus, node.data.publishStatus));
+  return Boolean(node && canSyncMetadata(node.data));
 }
 
 function buildFallbackComparison(
@@ -561,6 +566,10 @@ export function ERCanvasRenderer({
   const locale = useErLocale();
   const fileId = context.file.id ?? '';
   const hasFileId = fileId.length > 0;
+  const contentAcknowledged = Boolean(
+    context.contentAcknowledgement &&
+    sameFileContent(context.content, context.contentAcknowledgement.workingContent),
+  );
   const activeProblemFileIdRef = useRef(fileId);
   activeProblemFileIdRef.current = fileId;
   const editRevision = useSyncExternalStore(
@@ -587,6 +596,9 @@ export function ERCanvasRenderer({
   const locodeResourceFileIdsRef = useRef(new Set<string>());
   const externalResourceContentRef = useRef<unknown>(undefined);
   const externalResourceContentSeenRef = useRef(false);
+  const savedDesignSourceRef = useRef<
+    { fileId: string; content: Record<string, unknown> } | undefined
+  >(undefined);
   const isNodeDraggingRef = useRef(false);
   const isCanvasInteractingRef = useRef(false);
   const tableDesignPersistPromiseRef = useRef<Promise<void> | null>(null);
@@ -615,8 +627,21 @@ export function ERCanvasRenderer({
   const previousFileDirtyPropRef = useRef(contextFileIsDirty);
   const latestFileDirtyRef = useRef(contextFileIsDirty);
   const workingHistoryRef = useRef<{ fileId: string; history: History<string> } | null>(null);
-  const lastHostEchoRef = useRef<{ fileId: string; content: string } | null>(null);
   const workingReplacementTokenRef = useRef(0);
+  useEffect(() => () => clearDatabaseDocumentEcho(fileId), [fileId]);
+  const publishWorkingContent = useCallback(
+    (content: Record<string, unknown>) => {
+      const rollbackEcho = rememberDatabaseDocumentEcho(fileId, content);
+      workingReplacementTokenRef.current += 1;
+      try {
+        context.document?.replaceDocument?.(content);
+      } catch (error) {
+        rollbackEcho();
+        throw error;
+      }
+    },
+    [context.document, fileId],
+  );
   const getWorkingHistory = useCallback(
     (content: string) => {
       if (workingHistoryRef.current?.fileId !== fileId) {
@@ -914,13 +939,44 @@ export function ERCanvasRenderer({
     const replacementToken = workingReplacementTokenRef.current;
     void waitForErCanvasPaint().then(() => {
       if (cancelled || workingReplacementTokenRef.current !== replacementToken) return;
+      if (contentAcknowledged) {
+        const stored = useDatabaseErStore.getState().documentsByFileId[fileId];
+        const savedContent = context.contentAcknowledgement?.content;
+        if (
+          !stored ||
+          !savedContent ||
+          typeof savedContent !== 'object' ||
+          Array.isArray(savedContent)
+        )
+          return;
+        const predecessor = savedDesignSourceRef.current;
+        const next = acknowledgeDesignDocument(
+          stored,
+          savedContent as Record<string, unknown>,
+          predecessor?.fileId === fileId ? predecessor.content : stored.tableDesignSource,
+        );
+        savedDesignSourceRef.current = { fileId, content: savedContent as Record<string, unknown> };
+        setDocument(fileId, next);
+        const history = getWorkingHistory(JSON.stringify(workingDesignContent(next)));
+        history.replaceCurrent(JSON.stringify(workingDesignContent(next)));
+        reportWorkingHistory(history);
+        return;
+      }
       // Compare the payload sent to the host before normalization changes source fields or key order.
-      const ownEcho = lastHostEchoRef.current;
-      if (ownEcho?.fileId === fileId && ownEcho.content === JSON.stringify(context.content)) {
-        reportWorkingHistory(getWorkingHistory(ownEcho.content));
+      const ownEcho = getDatabaseDocumentEcho(fileId, context.content);
+      if (ownEcho) {
+        const history = getWorkingHistory(ownEcho.previousContent ?? ownEcho.content);
+        if (ownEcho.previousContent && history.getCurrent() !== ownEcho.content) {
+          history.replaceCurrent(ownEcho.previousContent);
+          history.push(ownEcho.content);
+        }
+        reportWorkingHistory(history);
         return;
       }
       const normalized = normalizeDatabaseDocument(context.content, fallbackName);
+      savedDesignSourceRef.current = normalized.tableDesignSource
+        ? { fileId, content: normalized.tableDesignSource }
+        : undefined;
       const stored = useDatabaseErStore.getState().documentsByFileId[fileId];
       const content = JSON.stringify(workingDesignContent(normalized));
       const historyAlreadyLoaded = workingHistoryRef.current?.fileId === fileId;
@@ -939,6 +995,8 @@ export function ERCanvasRenderer({
     };
   }, [
     context.content,
+    context.contentAcknowledgement?.content,
+    contentAcknowledged,
     currentDocument?.locodeResource?.serviceId,
     fallbackName,
     fileId,
@@ -965,11 +1023,7 @@ export function ERCanvasRenderer({
     setCompareResult(fileId, compareDatabaseSchemas(nextDocument, remoteSnapshot));
     setFocusedCompareTable(fileId, undefined);
     autoDiffFileIdsRef.current.add(fileId);
-    context.document?.replaceDocument?.(
-      nextDocument.docId
-        ? serializeDesignDocument(nextDocument)
-        : (nextDocument as unknown as Record<string, unknown>),
-    );
+    publishWorkingContent(workingDesignContent(nextDocument));
   }, [
     context.document,
     currentDocument,
@@ -978,6 +1032,7 @@ export function ERCanvasRenderer({
     setCompareResult,
     setDocument,
     setFocusedCompareTable,
+    publishWorkingContent,
   ]);
 
   useEffect(() => {
@@ -1239,7 +1294,7 @@ export function ERCanvasRenderer({
   const selectedGroupName = useMemo(
     () =>
       selectedGroupId === ALL_DATABASE_GROUP_ID
-        ? erText('ui.all')
+        ? erText('ui.allTables')
         : (document.groups.find((group) => group.id === selectedGroupId)?.name ??
           erText('ui.ungrouped')),
     [locale, document.groups, selectedGroupId],
@@ -1364,20 +1419,26 @@ export function ERCanvasRenderer({
       } else {
         history.replaceCurrent(content);
       }
-      lastHostEchoRef.current = { fileId, content };
-      workingReplacementTokenRef.current += 1;
       latestDocumentRef.current = nextDocument;
       setDocument(fileId, nextDocument);
       // 数据库设计文档在 hydrate 未完成时 docId 可能缺失，但 tableDesignSource 仍在：
       // 依据二者任一走标准序列化，避免把运行时画布文档原样写盘后失去设计文档身份。
-      context.document?.replaceDocument?.(persistContent);
+      publishWorkingContent(persistContent);
       reportWorkingHistory(history);
       if (options?.markDirty ?? true) {
         latestFileDirtyRef.current = true;
         context.document?.markDirty(true);
       }
     },
-    [context.document, fileId, getWorkingHistory, hasFileId, reportWorkingHistory, setDocument],
+    [
+      context.document,
+      fileId,
+      getWorkingHistory,
+      hasFileId,
+      publishWorkingContent,
+      reportWorkingHistory,
+      setDocument,
+    ],
   );
 
   const hydrateResourceDraft = useCallback(
@@ -1401,7 +1462,13 @@ export function ERCanvasRenderer({
 
       const force = options?.force === true;
       const preserveDocument = options?.preserveDocument ?? latestFileDirtyRef.current;
-      if (!force && currentDocument?.locodeResource?.serviceId && compareResult) {
+      if (
+        !force &&
+        (currentDocument?.docId ||
+          currentDocument?.resources?.length ||
+          currentDocument?.locodeResource?.serviceId) &&
+        compareResult
+      ) {
         locodeResourceFileIdsRef.current.add(fileId);
         setIsLocodeResourceFile(true);
         return {
@@ -1660,10 +1727,7 @@ export function ERCanvasRenderer({
       return undefined;
     }
     externalResourceContentRef.current = context.content;
-    if (
-      lastHostEchoRef.current?.fileId === fileId &&
-      lastHostEchoRef.current.content === JSON.stringify(context.content)
-    ) {
+    if (contentAcknowledged || getDatabaseDocumentEcho(fileId, context.content)) {
       return undefined;
     }
 
@@ -1687,6 +1751,7 @@ export function ERCanvasRenderer({
   }, [
     commandAccess,
     context.content,
+    contentAcknowledged,
     beginCanvasBusy,
     endCanvasBusy,
     fallbackName,
@@ -1696,16 +1761,15 @@ export function ERCanvasRenderer({
     isLocodeResourceFile,
   ]);
 
-  const enqueueResourceDiffScan = useCallback(
+  const refreshResourceTables = useCallback(
     async (options?: {
       resourceId?: string;
-      resourceIds?: string[];
-      cacheResourceIds?: string[];
       tableName?: string;
-      force?: boolean;
+      targets?: DatabaseTableTarget[];
       notifyOnFailure?: boolean;
       updateFocus?: boolean;
       syncDocument?: boolean;
+      adoptWrittenSources?: boolean;
       canCommitDocument?: () => boolean;
       preserveView?: boolean;
     }) => {
@@ -1719,20 +1783,29 @@ export function ERCanvasRenderer({
       resourceDiffRequestRef.current = request;
       const isCurrentRequest = () =>
         rendererLifecycleRef.current === lifecycle && resourceDiffRequestRef.current === request;
-      const cacheResourceIds =
-        options?.cacheResourceIds ??
-        latestDocumentRef.current.resources?.map((ref) => ref.resourceId);
-      const resourceIds =
-        options?.resourceIds ?? (options?.resourceId ? [options.resourceId] : cacheResourceIds);
-      const boundResourceIds = latestDocumentRef.current.locodeResource?.serviceId
-        ? [latestDocumentRef.current.locodeResource.serviceId]
-        : undefined;
-      const retryResourceIds = resourceIds ?? boundResourceIds;
-      const retryCacheResourceIds = cacheResourceIds ?? boundResourceIds;
+      const current = latestDocumentRef.current;
+      const defaultResourceId =
+        current.resources?.length === 1
+          ? current.resources[0]!.resourceId
+          : current.locodeResource?.serviceId;
+      const targets =
+        options?.targets ??
+        (options?.tableName && (options.resourceId ?? defaultResourceId)
+          ? [
+              {
+                resourceId: (options.resourceId ?? defaultResourceId)!,
+                tableName: options.tableName,
+              },
+            ]
+          : visibleGraphRef.current.nodes
+              .filter((node) => !options?.tableName || node.data.tableName === options.tableName)
+              .map((node) => ({
+                resourceId: node.data.resourceId ?? defaultResourceId ?? '',
+                tableName: node.data.tableName,
+              })));
       const retry: ErCanvasResourceLoadState['retry'] = {
         kind: 'diff',
-        ...(retryResourceIds ? { resourceIds: [...retryResourceIds] } : {}),
-        ...(retryCacheResourceIds ? { cacheResourceIds: [...retryCacheResourceIds] } : {}),
+        targets: targets.map((target) => ({ ...target })),
         ...(options?.tableName ? { tableName: options.tableName } : {}),
       };
       const updateReadState = (message?: string | (() => string | undefined)) => {
@@ -1756,44 +1829,20 @@ export function ERCanvasRenderer({
       };
       setResourceLoadState({ fileId, token, status: 'loading', retry });
 
-      let scanResult: DatabaseDiffScanResult | undefined;
+      let schemaBundle: DatabaseSchemaBundle | undefined;
       try {
-        scanResult = (await commandAccess.execute('locode.database.enqueueDiffScan', {
+        schemaBundle = (await commandAccess.execute('locode.database.refreshTables', {
           fileId,
-          resourceIds,
-          ...(options?.force ? { force: true } : {}),
-        })) as DatabaseDiffScanResult | undefined;
+          targets,
+          resourceIds:
+            current.resources?.map((resource) => resource.resourceId) ??
+            (current.locodeResource?.serviceId ? [current.locodeResource.serviceId] : []),
+        })) as DatabaseSchemaBundle | undefined;
       } catch (error) {
         fail(
           error instanceof Error && error.message
             ? erText('ui.databaseComparisonFailed', { value1: error.message })
             : erText('ui.databaseComparisonFailed2'),
-        );
-        return undefined;
-      }
-      if (!isCurrentRequest()) return undefined;
-
-      if (!scanResult) {
-        fail(erText('ui.databaseComparisonFailed2'));
-        return undefined;
-      }
-
-      if (scanResult.status !== 'success') {
-        fail(erText('ui.databaseComparisonFailed', { value1: scanResult.message }));
-        return undefined;
-      }
-
-      let schemaBundle: DatabaseSchemaBundle | undefined;
-      try {
-        schemaBundle = (await commandAccess.execute('locode.database.readCachedSchemaBundle', {
-          fileId,
-          resourceIds: cacheResourceIds,
-        })) as DatabaseSchemaBundle | undefined;
-      } catch (error) {
-        fail(
-          error instanceof Error && error.message
-            ? erText('ui.failedToLoadDatabaseComparisonResults', { value1: error.message })
-            : erText('ui.failedToLoadDatabaseComparisonResults2'),
         );
         return undefined;
       }
@@ -1807,14 +1856,16 @@ export function ERCanvasRenderer({
       const canCommitResult = options?.canCommitDocument?.() ?? true;
       const shouldSyncDocument =
         canCommitResult && options?.syncDocument === true && !latestFileDirtyRef.current;
-      const refreshedDocument = syncDocumentWithSchemaBundle(
-        latestDocumentRef.current,
-        schemaBundle,
-      );
+      const refreshedDocument = options?.adoptWrittenSources
+        ? applyWrittenSchemaBundle(latestDocumentRef.current, schemaBundle, targets)
+        : syncDocumentWithSchemaBundle(latestDocumentRef.current, schemaBundle);
       const comparisonDocument = shouldSyncDocument
         ? refreshedDocument
         : {
             ...latestDocumentRef.current,
+            ...(options?.adoptWrittenSources && refreshedDocument.tableDesignSource
+              ? { tableDesignSource: refreshedDocument.tableDesignSource }
+              : {}),
             ...(refreshedDocument.databaseType
               ? { databaseType: refreshedDocument.databaseType }
               : {}),
@@ -1825,15 +1876,13 @@ export function ERCanvasRenderer({
         physicalDrift: schemaBundle.physicalDrift,
         scannedAt: schemaBundle.scannedAt,
         debugDifferences: true,
-        debugSource: options?.force
-          ? 'enqueueDiffScan(force=true)->readCachedSchemaBundle'
-          : 'enqueueDiffScan(cache-or-scan)->readCachedSchemaBundle',
+        debugSource: 'refreshTables',
       });
       if (!canCommitResult) {
         updateReadState();
         return nextResult;
       }
-      if (shouldSyncDocument) {
+      if (shouldSyncDocument || options?.adoptWrittenSources) {
         setDocument(fileId, comparisonDocument);
       }
       setCompareResult(fileId, nextResult);
@@ -1860,7 +1909,7 @@ export function ERCanvasRenderer({
   );
 
   useEffect(() => {
-    // Each activation reads shared drafts again, including files with a cached graph.
+    // Reuse verified state on activation; explicit Diff refreshes the current view.
     autoDiffFileIdsRef.current.delete(fileId);
   }, [commandAccess, fileId]);
 
@@ -1877,6 +1926,11 @@ export function ERCanvasRenderer({
 
     const syncCompareResult = async () => {
       if (!isMockDatabaseDocument(currentDocument)) {
+        if (compareResultRef.current?.draftSnapshot.source === 'shared') {
+          autoDiffFileIdsRef.current.add(fileId);
+          setIsLocodeResourceFile(true);
+          return;
+        }
         const busyToken = beginCanvasBusy(erMessage('ui.loadingDatabaseStructure'));
         try {
           const hydrated = await hydrateResourceDraft({ force: true });
@@ -1920,17 +1974,8 @@ export function ERCanvasRenderer({
     setFocusedCompareTable,
   ]);
 
-  const hydrateResourceDraftRef = useRef(hydrateResourceDraft);
-  hydrateResourceDraftRef.current = hydrateResourceDraft;
-  useEffect(() => {
-    if (!hasFileId || !isLocodeResourceFile) return;
-    const refresh = () => void hydrateResourceDraftRef.current({ force: true });
-    window.addEventListener('focus', refresh);
-    return () => window.removeEventListener('focus', refresh);
-  }, [fileId, hasFileId, isLocodeResourceFile]);
-
   const runDiff = useCallback(
-    async (tableName?: string, options?: { forceRemoteScan?: boolean; resourceId?: string }) => {
+    async (tableName?: string, options?: { resourceId?: string }) => {
       if (!hasFileId) {
         return undefined;
       }
@@ -1958,9 +2003,8 @@ export function ERCanvasRenderer({
                 ? erMessage('ui.scanningDifferencesForTable', { value1: tableName })
                 : erMessage('ui.scanningDatabaseDifferences'),
             );
-            const nextResult = await enqueueResourceDiffScan({
+            const nextResult = await refreshResourceTables({
               ...(tableName ? { tableName } : {}),
-              ...(options?.forceRemoteScan ? { force: true } : {}),
               ...(options?.resourceId ? { resourceId: options.resourceId } : {}),
             });
             if (!isCurrentFile()) return undefined;
@@ -1987,7 +2031,7 @@ export function ERCanvasRenderer({
       compareResult?.scannedAt,
       document,
       endCanvasBusy,
-      enqueueResourceDiffScan,
+      refreshResourceTables,
       fileId,
       hasFileId,
       hydrateResourceDraft,
@@ -2135,13 +2179,23 @@ export function ERCanvasRenderer({
           ? latestDocumentRef.current.resources[0]!.resourceId
           : latestDocumentRef.current.locodeResource?.serviceId;
       const operationRows = (result: DatabaseCompareResult) =>
-        buildTableOperationRows(result, operation).map((row) => {
-          const owner = row.resourceId ?? defaultResourceId;
-          return {
-            ...row,
-            ...(owner ? { resourceId: owner, key: tableOperationKey(row.tableName, owner) } : {}),
-          };
-        });
+        buildTableOperationRows(result, operation)
+          .map((row) => {
+            const owner = row.resourceId ?? defaultResourceId;
+            return {
+              ...row,
+              ...(owner ? { resourceId: owner, key: tableOperationKey(row.tableName, owner) } : {}),
+            };
+          })
+          .filter((row) =>
+            latestDocumentRef.current.nodes.some(
+              (node) =>
+                tableOperationKey(
+                  node.data.tableName,
+                  node.data.resourceId ?? defaultResourceId,
+                ) === row.key,
+            ),
+          );
       const assertReady = () => {
         if (activeResourceRef.current !== identity)
           throw new ErDisplayError(
@@ -2164,15 +2218,24 @@ export function ERCanvasRenderer({
           );
         preparingTableOperationRef.current = true;
         setPreparingTableOperation(true);
-        const read = async () => {
+        const viewTargets = visibleGraphRef.current.nodes.map((node) => ({
+          resourceId: node.data.resourceId ?? defaultResourceId ?? '',
+          tableName: node.data.tableName,
+        }));
+        const read = async (rows?: TableOperationRow[]) => {
           assertReady();
           if (
             !latestDocumentRef.current.resources?.length &&
             !latestDocumentRef.current.locodeResource
           )
             return [];
-          const result = await enqueueResourceDiffScan({
-            force: true,
+          const result = await refreshResourceTables({
+            targets: rows
+              ? rows.map((row) => ({
+                  resourceId: row.resourceId ?? defaultResourceId ?? '',
+                  tableName: row.tableName,
+                }))
+              : viewTargets,
             updateFocus: false,
             preserveView: true,
             syncDocument: true,
@@ -2189,7 +2252,7 @@ export function ERCanvasRenderer({
             );
           return operationRows(result);
         };
-        const initialRows = await read();
+        const initialRows = compareResultRef.current ? operationRows(compareResultRef.current) : [];
         const resources =
           (
             (await commandAccess.execute('locode.database.listResources')) as
@@ -2293,6 +2356,19 @@ export function ERCanvasRenderer({
                       : {}),
                 },
               );
+              if (written && !row.associate) {
+                assertReady();
+                latestDocumentRef.current = applyWrittenSchemaBundle(
+                  latestDocumentRef.current,
+                  written as DatabaseSchemaBundle,
+                  [
+                    {
+                      resourceId: row.resourceId ?? defaultResourceId ?? '',
+                      tableName: row.tableName,
+                    },
+                  ],
+                );
+              }
               if (row.associate) {
                 try {
                   assertReady();
@@ -2303,12 +2379,16 @@ export function ERCanvasRenderer({
                         'ui.reverseEngineeringCompletedButDesignRelationResultsCouldNotBeLoadedRefresh',
                       ),
                     );
-                  const next = addDesignMembers(
-                    latestDocumentRef.current,
-                    resource,
-                    [row.tableName],
+                  const next = applyWrittenSchemaBundle(
+                    addDesignMembers(
+                      latestDocumentRef.current,
+                      resource,
+                      [row.tableName],
+                      written as DatabaseSchemaBundle,
+                      selectedGroupId,
+                    ),
                     written as DatabaseSchemaBundle,
-                    selectedGroupId,
+                    [{ resourceId: resource.serviceId, tableName: row.tableName }],
                   );
                   latestDocumentRef.current = next;
                   didAssociate = true;
@@ -2354,7 +2434,7 @@ export function ERCanvasRenderer({
     },
     [
       commandAccess,
-      enqueueResourceDiffScan,
+      refreshResourceTables,
       feedbackAccess,
       fileId,
       hasFileId,
@@ -2631,7 +2711,6 @@ export function ERCanvasRenderer({
 
   const handleDiffTable = useCallback((tableName: string, resourceId?: string) => {
     void runDiffRef.current(tableName, {
-      forceRemoteScan: true,
       ...(resourceId ? { resourceId } : {}),
     });
   }, []);
@@ -2783,6 +2862,31 @@ export function ERCanvasRenderer({
       }
       const current = getCurrentDesignDocument();
       const normalized = normalizeDatabaseDocument(content, fallbackName);
+      if (!recordHistory && current.tableDesignSource && normalized.tableDesignSource) {
+        const liveNodes = new Map(current.nodes.map((node) => [node.id, node]));
+        const liveTables = new Map(
+          serializeDesignDocument(current).tables.map((table) => [table.id, table]),
+        );
+        const restoredTables = new Map(
+          serializeDesignDocument(normalized).tables.map((table) => [table.id, table]),
+        );
+        normalized.nodes = normalized.nodes.map((node) => {
+          const live = liveNodes.get(node.id);
+          const before = liveTables.get(node.id);
+          const restored = restoredTables.get(node.id);
+          if (
+            !live ||
+            !before ||
+            !restored ||
+            tableIdentityKey(before.resourceId, before.tableName) !==
+              tableIdentityKey(restored.resourceId, restored.tableName) ||
+            !sameFileContent(before.sources, restored.sources)
+          )
+            return node;
+          // Layout history must not roll a read-only shared-schema projection back.
+          return { ...node, data: { ...live.data, groupIds: node.data.groupIds ?? [] } };
+        });
+      }
       const next = {
         ...normalized,
         ...(current.docId ? { docId: current.docId } : {}),
@@ -2852,6 +2956,9 @@ export function ERCanvasRenderer({
       const lifecycleAtSave = rendererLifecycleRef.current;
       const documentForPersist = getCurrentDesignDocument();
       const submittedContent = workingDesignContent(documentForPersist);
+      const previousSavedSource = savedDesignSourceRef.current;
+      const sourceAtSave = { fileId, content: submittedContent };
+      savedDesignSourceRef.current = sourceAtSave;
       const positions = isTableSearchActive
         ? []
         : collectProjectionPositionPersistItems(latestCanvasNodesRef.current);
@@ -2871,28 +2978,39 @@ export function ERCanvasRenderer({
                 adoptedCurrent?: boolean;
               }
             | undefined;
-          const savedDocument = {
-            ...documentForPersist,
-            ...(result?.adoptedCurrent && result.content
-              ? normalizeDatabaseDocument(result.content, fallbackName)
-              : {}),
-            ...(result?.localRevision !== undefined ? { localRevision: result.localRevision } : {}),
-            ...(result?.content ? { tableDesignSource: result.content } : {}),
-          };
           if (rendererLifecycleRef.current !== lifecycleAtSave) return;
-          const changedDuringSave = !sameFileContent(
-            workingDesignContent(getCurrentDesignDocument()),
-            submittedContent,
-          );
-          const nextDocument = changedDuringSave
-            ? {
-                ...latestDocumentRef.current,
-                ...(result?.localRevision !== undefined
-                  ? { localRevision: result.localRevision }
-                  : {}),
-                ...(result?.content ? { tableDesignSource: result.content } : {}),
-              }
-            : savedDocument;
+          const current = getCurrentDesignDocument();
+          const currentContent = workingDesignContent(current);
+          // Source-only write receipts are already saved in their shared objects.
+          // Detect subsequent document edits independently of their normalization.
+          const submittedWithCurrentSources = workingDesignContent({
+            ...documentForPersist,
+            ...(current.tableDesignSource ? { tableDesignSource: current.tableDesignSource } : {}),
+          });
+          const changedDuringSave =
+            !sameFileContent(currentContent, submittedContent) &&
+            !sameFileContent(currentContent, submittedWithCurrentSources);
+          let nextDocument = current;
+          if (
+            result?.adoptedCurrent &&
+            result.content &&
+            !changedDuringSave &&
+            savedDesignSourceRef.current === sourceAtSave
+          ) {
+            nextDocument = {
+              ...current,
+              ...normalizeDatabaseDocument(result.content, fallbackName),
+            };
+            savedDesignSourceRef.current = { fileId, content: result.content };
+          } else if (result?.content && savedDesignSourceRef.current === sourceAtSave) {
+            nextDocument = acknowledgeDesignDocument(current, result.content, submittedContent);
+            savedDesignSourceRef.current = { fileId, content: result.content };
+          }
+          if (result?.localRevision !== undefined)
+            nextDocument = {
+              ...nextDocument,
+              localRevision: Math.max(nextDocument.localRevision ?? 0, result.localRevision),
+            };
           if (result?.adoptedCurrent && !changedDuringSave) {
             latestCanvasNodesRef.current = [];
             pendingCanvasViewportRef.current = nextDocument.viewport ?? null;
@@ -2900,7 +3018,6 @@ export function ERCanvasRenderer({
           setDocument(fileId, nextDocument);
           latestDocumentRef.current = nextDocument;
           const content = JSON.stringify(workingDesignContent(nextDocument));
-          lastHostEchoRef.current = { fileId, content };
           const history = getWorkingHistory(content);
           history.replaceCurrent(content);
           reportWorkingHistory(history);
@@ -2909,6 +3026,8 @@ export function ERCanvasRenderer({
           context.document?.markDirty(changedDuringSave);
         })
         .catch((error) => {
+          if (savedDesignSourceRef.current === sourceAtSave)
+            savedDesignSourceRef.current = previousSavedSource;
           if (!isFileSaveConflict(error)) {
             feedbackAccess?.notifications?.warning?.(
               error instanceof Error && error.message
@@ -3155,7 +3274,7 @@ export function ERCanvasRenderer({
       if (nextDocument !== document) {
         setDocument(fileId, nextDocument);
         if (options?.markDirty ?? true) {
-          context.document?.replaceDocument?.(workingDesignContent(nextDocument));
+          publishWorkingContent(workingDesignContent(nextDocument));
           latestFileDirtyRef.current = true;
           context.document?.markDirty(true);
         }
@@ -3197,6 +3316,7 @@ export function ERCanvasRenderer({
       hasFileId,
       isLocodeResourceFile,
       isTableSearchActive,
+      publishWorkingContent,
       setCompareResult,
       setDocument,
     ],
@@ -3326,11 +3446,7 @@ export function ERCanvasRenderer({
 
       setDocument(fileId, nextDocument);
       if (hasPersistentEdgeChanges(nonSelectionChanges)) {
-        context.document?.replaceDocument?.(
-          nextDocument.docId || nextDocument.tableDesignSource
-            ? serializeDesignDocument(nextDocument)
-            : (nextDocument as unknown as Record<string, unknown>),
-        );
+        publishWorkingContent(workingDesignContent(nextDocument));
         latestFileDirtyRef.current = true;
         context.document?.markDirty(true);
       }
@@ -3341,6 +3457,7 @@ export function ERCanvasRenderer({
       editableVisibleGraph.edges,
       fileId,
       isTableSearchActive,
+      publishWorkingContent,
       replaceDocument,
       setDocument,
     ],
@@ -3465,10 +3582,9 @@ export function ERCanvasRenderer({
             target.resourceId,
           )
         ) {
-          await enqueueResourceDiffScan({
+          await refreshResourceTables({
             tableName: target.tableName,
             ...(target.resourceId ? { resourceId: target.resourceId } : {}),
-            force: true,
             notifyOnFailure: false,
             updateFocus: false,
             syncDocument: true,
@@ -3571,7 +3687,7 @@ export function ERCanvasRenderer({
     },
     [
       fileId,
-      enqueueResourceDiffScan,
+      refreshResourceTables,
       focusTableNodeInVisibleArea,
       hasFileId,
       hydrateResourceDraft,
@@ -3709,7 +3825,7 @@ export function ERCanvasRenderer({
           selectedGroupId,
         );
       }
-      const nextDocument = syncDocumentWithSchemaBundle(
+      const nextDocument = applyWrittenSchemaBundle(
         {
           ...memberDocument,
           nodes: memberDocument.nodes.map((node) =>
@@ -3720,6 +3836,7 @@ export function ERCanvasRenderer({
           ),
         },
         schemaBundle,
+        [{ resourceId: newTableResourceId, tableName }],
       );
       replaceDocument(nextDocument, { markDirty: true });
       const refreshedResult = compareDatabaseSchemas(nextDocument, schemaBundle.metadata, {
@@ -3961,7 +4078,12 @@ export function ERCanvasRenderer({
           fileId,
           resourceIds: document.resources.map((ref) => ref.resourceId),
         })) as DatabaseSchemaBundle;
-      const nextDocument = syncDocumentWithSchemaBundle(document, schemaBundle);
+      const nextDocument = applyWrittenSchemaBundle(document, schemaBundle, [
+        {
+          resourceId: resourceId ?? document.locodeResource?.serviceId ?? schemaBundle.draft.id,
+          tableName,
+        },
+      ]);
       replaceDocument(nextDocument, { markDirty: false });
       const refreshedResult = compareDatabaseSchemas(nextDocument, schemaBundle.metadata, {
         draftSnapshot: schemaBundle.draft,
@@ -4374,7 +4496,9 @@ export function ERCanvasRenderer({
         throw new ErDisplayError(
           erMessage('ui.theDraftWasCreatedButItsNewStatusWasNotConfirmedRefresh'),
         );
-      const next = syncDocumentWithSchemaBundle(latestDocumentRef.current, bundle);
+      const next = applyWrittenSchemaBundle(latestDocumentRef.current, bundle, [
+        { resourceId: node.data.resourceId ?? bundle.draft.id, tableName: node.data.tableName },
+      ]);
       replaceDocument(next, { markDirty: true });
       setCompareResult(
         fileId,
@@ -4469,7 +4593,9 @@ export function ERCanvasRenderer({
             : node,
         ),
       };
-      const next = syncDocumentWithSchemaBundle(nextSource, bundle);
+      const next = applyWrittenSchemaBundle(nextSource, bundle, [
+        { resourceId: targetResourceId ?? bundle.draft.id, tableName: values.tableName },
+      ]);
       latestDocumentRef.current = next;
       replaceDocument(next, { markDirty: identityChanged });
       setCompareResult(
@@ -4537,7 +4663,15 @@ export function ERCanvasRenderer({
           fileId,
           resourceIds: document.resources.map((ref) => ref.resourceId),
         })) as DatabaseSchemaBundle;
-      const nextDocument = syncDocumentWithSchemaBundle(document, schemaBundle);
+      const nextDocument = applyWrittenSchemaBundle(document, schemaBundle, [
+        {
+          resourceId:
+            selectedNode.data.resourceId ??
+            document.locodeResource?.serviceId ??
+            schemaBundle.draft.id,
+          tableName: selectedNode.data.tableName,
+        },
+      ]);
       replaceDocument(nextDocument, { markDirty: false });
       const refreshedResult = compareDatabaseSchemas(nextDocument, schemaBundle.metadata, {
         draftSnapshot: schemaBundle.draft,
@@ -5116,7 +5250,7 @@ export function ERCanvasRenderer({
               className="canvas-chrome-button"
               disabled={preparingTableOperation || Boolean(tableOperation)}
               onClick={() => {
-                void runDiff(undefined, { forceRemoteScan: true });
+                void runDiff();
               }}
             >
               <GitCompareArrows size={16} />
@@ -5356,11 +5490,9 @@ export function ERCanvasRenderer({
               const retry =
                 resourceLoadState?.fileId === fileId ? resourceLoadState.retry : undefined;
               if (retry?.kind === 'diff') {
-                await enqueueResourceDiffScan({
-                  ...(retry.resourceIds ? { resourceIds: retry.resourceIds } : {}),
-                  ...(retry.cacheResourceIds ? { cacheResourceIds: retry.cacheResourceIds } : {}),
+                await refreshResourceTables({
+                  targets: retry.targets,
                   ...(retry.tableName ? { tableName: retry.tableName } : {}),
-                  force: true,
                   preserveView: true,
                 });
               } else {
@@ -5595,8 +5727,13 @@ export function ERCanvasRenderer({
           )}
           execute={async (payload) => commandAccess.execute('locode.database.batchPatch', payload)}
           onClose={() => setBatchAction(undefined)}
-          onWritten={async () => {
-            await enqueueResourceDiffScan({ force: true, syncDocument: true, preserveView: true });
+          onWritten={async (targets) => {
+            await refreshResourceTables({
+              targets,
+              syncDocument: true,
+              adoptWrittenSources: true,
+              preserveView: true,
+            });
           }}
         />
       )}
@@ -5605,8 +5742,21 @@ export function ERCanvasRenderer({
           execute={commandAccess.execute}
           onClose={() => setResourcePickerOpen(false)}
           onAdd={(resource, names, bundle) => {
+            const source = latestDocumentRef.current;
+            const newNames = names.filter(
+              (name) =>
+                !source.nodes.some(
+                  (node) =>
+                    node.data.resourceId === resource.serviceId &&
+                    isSameTableName(node.data.tableName, name),
+                ),
+            );
             replaceDocument(
-              addDesignMembers(latestDocumentRef.current, resource, names, bundle, selectedGroupId),
+              applyWrittenSchemaBundle(
+                addDesignMembers(source, resource, names, bundle, selectedGroupId),
+                bundle,
+                newNames.map((tableName) => ({ resourceId: resource.serviceId, tableName })),
+              ),
             );
           }}
         />

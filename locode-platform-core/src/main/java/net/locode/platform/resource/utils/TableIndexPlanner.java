@@ -5,8 +5,8 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.DBType;
 import net.locode.platform.framework.common.I18nSupport;
-import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.resource.dto.TableIndexInfo;
+import net.locode.platform.resource.po.TableStruct;
 import org.apache.commons.lang3.StringUtils;
 
 import java.sql.DatabaseMetaData;

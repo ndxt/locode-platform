@@ -311,21 +311,20 @@ export function DatabaseResourceEditorHost() {
           return;
         }
 
-        // Refresh the active resource's draft and its diff scan after the update.
+        // Refresh only members of the updated connection in the active design.
         const storeState = useDatabaseErStore.getState();
         const activeDatabaseId = storeState.activeDatabaseId;
-        const draftFileId = Object.entries(storeState.documentsByFileId).find(
-          ([, document]) => document.locodeResource?.serviceId === editorState.resourceId,
-        )?.[0];
+        const activeDocument = activeDatabaseId
+          ? storeState.documentsByFileId[activeDatabaseId]
+          : undefined;
         const shouldRefreshDraft = Boolean(
-          activeDatabaseId &&
-          (draftFileId === activeDatabaseId ||
-            activeDatabaseId === editorState.resourceId ||
-            activeDatabaseId.endsWith(`_${editorState.resourceId}`)),
+          activeDocument?.resources?.some((ref) => ref.resourceId === editorState.resourceId) ||
+          activeDocument?.locodeResource?.serviceId === editorState.resourceId,
         );
 
-        if (shouldRefreshDraft) {
+        if (activeDatabaseId && shouldRefreshDraft) {
           await refreshLocodeResourceDraftAfterResourceUpdate({
+            fileId: activeDatabaseId,
             execute,
             isActive: () => requestRef.current === current && pendingRequest === current,
             resource: {

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildTableOperationRows,
+  defaultTableOperationSelection,
   executeTableOperation,
   reconcileTableOperationResults,
   type TableOperationRow,
@@ -43,6 +44,46 @@ function service(overrides: Partial<TableOperationService> = {}): TableOperation
 }
 
 describe('table operations', () => {
+  it('only defaults verified metadata drift and missing metadata into reverse engineering', () => {
+    const states = [
+      'synced',
+      'draft_new',
+      'draft_changed',
+      'db_meta_different',
+      'db_missing',
+      'metadata_missing',
+      'unverified',
+    ] as const;
+    const candidates = states.map((structureStatus) => ({
+      ...pending,
+      key: structureStatus,
+      structureStatus,
+    }));
+    expect(defaultTableOperationSelection(candidates, 'sync')).toEqual([
+      'db_meta_different',
+      'metadata_missing',
+    ]);
+    expect(defaultTableOperationSelection(candidates, 'sync', 'db_missing')).toEqual([
+      'db_missing',
+    ]);
+    expect(
+      defaultTableOperationSelection(
+        candidates.map((row) => ({ ...row, eligible: false })),
+        'sync',
+      ),
+    ).toEqual([]);
+  });
+
+  it('verifies only the written table when no schema result was returned', async () => {
+    const host = service({
+      write: vi.fn(async () => undefined),
+      read: vi.fn(async () => [published]),
+    });
+    expect((await executeTableOperation(host, 'sync', pending, undefined, vi.fn())).phase).toBe(
+      'success',
+    );
+    expect(host.read).toHaveBeenCalledExactlyOnceWith([pending]);
+  });
   it.each([
     ['W', false],
     [undefined, false],
@@ -117,7 +158,7 @@ describe('table operations', () => {
     ).toMatchObject({ phase: 'failed', message: '元数据已同步，但导入未完成' });
     expect(host.read).not.toHaveBeenCalled();
   });
-  it('includes all resource tables and counts pending metadata-only changes independently of SQL', () => {
+  it('keeps document repair candidates separate from database-only imports and pending SQL', () => {
     const tables = ['orders', 'outside-group', 'physical-only'].map((tableName) => ({
       id: tableName,
       tableName,
@@ -146,7 +187,8 @@ describe('table operations', () => {
         .map((r) => r.tableName),
     ).toEqual(['orders', 'outside-group']);
     const sync = buildTableOperationRows(comparison, 'sync');
-    expect(sync.filter((r) => r.eligible)).toHaveLength(3);
+    expect(sync.filter((r) => r.eligible)).toHaveLength(2);
+    expect(sync.some((row) => row.tableName === 'physical-only')).toBe(false);
     expect(sync.filter((r) => r.pendingDraft)).toHaveLength(2);
   });
 
@@ -186,6 +228,7 @@ describe('table operations', () => {
       phase: 'success',
     });
     expect(host.write).toHaveBeenCalledTimes(1);
+    expect(host.read).toHaveBeenCalledExactlyOnceWith([pending]);
   });
 
   it('does not confirm missing-table publication from an old S flag after a failed or uncertain write', async () => {

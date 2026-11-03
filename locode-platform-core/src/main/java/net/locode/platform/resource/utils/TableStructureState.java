@@ -7,10 +7,10 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.FieldType;
-import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.po.MetaColumn;
-import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.resource.po.MetaColumn;
+import net.locode.platform.resource.po.MetaTable;
+import net.locode.platform.resource.po.TableStruct;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

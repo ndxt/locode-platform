@@ -8,6 +8,7 @@ import com.github.benmanes.caffeine.cache.stats.CacheStats;
 
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 
 /**
@@ -75,6 +76,11 @@ public class RefreshableCache<K, V> {
     /** 清空全部。对应旧 CachedMap.evictCache。 */
     public void evictCache() {
         cache.invalidateAll();
+    }
+
+    /** 按已有缓存值失效，不为定位待失效对象触发加载。 */
+    public void evictMatchingCache(BiPredicate<K, V> predicate) {
+        cache.asMap().entrySet().removeIf(entry -> predicate.test(entry.getKey(), entry.getValue()));
     }
 
     /** 运行时调整 TTL。注：仅 ttl 模式生效（经 JitterExpiry 动态读取）；refreshing 模式的 refreshAfterWrite 为固定值。 */

@@ -15,8 +15,14 @@ import net.locode.platform.application.service.ProjectImportApplyManager.Decisio
 import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
-import net.locode.platform.resource.dao.*;
-import net.locode.platform.resource.po.*;
+import net.locode.platform.resource.dao.DataCatalogDao;
+import net.locode.platform.resource.dao.DataCheckRuleDao;
+import net.locode.platform.resource.dao.DataDictionaryDao;
+import net.locode.platform.resource.dao.RoleFormulaDao;
+import net.locode.platform.resource.po.DataCatalog;
+import net.locode.platform.resource.po.DataCheckRule;
+import net.locode.platform.resource.po.DataDictionary;
+import net.locode.platform.resource.po.RoleFormula;
 import net.locode.platform.resource.service.impl.DictionaryManagerImpl;
 import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.AfterEach;

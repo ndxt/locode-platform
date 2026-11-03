@@ -34,7 +34,6 @@ import net.locode.platform.resource.dao.*;
 import net.locode.platform.system.dao.RoleInfoDao;
 import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.workflow.dao.*;
-import net.locode.platform.workflow.po.FlowInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;

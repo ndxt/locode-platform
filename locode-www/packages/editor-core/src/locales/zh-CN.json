@@ -1,4 +1,5 @@
 {
+  "db.defaultGroup": "默认分组",
   "save.concurrentUpdate": "文件在保存期间持续更新，本次未写入。请稍后重试。",
   "save.externalConflict": "文件「{{file}}」保存冲突：本地编辑与最新已保存内容不同。未保存修改已保留，请比较后选择本地或服务器内容；关闭对话框不会丢弃本地编辑。",
   "save.currentFileRequired": "请先打开文件或另存为，再保存当前内容。",

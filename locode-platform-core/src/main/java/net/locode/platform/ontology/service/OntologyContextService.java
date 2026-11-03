@@ -2,8 +2,8 @@ package net.locode.platform.ontology.service;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import net.locode.platform.ontology.utils.OntologyDocumentValues;
 import net.locode.platform.ontology.po.OntologyDefine;
+import net.locode.platform.ontology.utils.OntologyDocumentValues;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;

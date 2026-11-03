@@ -4,6 +4,8 @@
 
 `@shenbi/editor-ui` 是编辑器宿主层。它负责壳层 UI、扩展点容器、宿主桥接和可复用的 host hooks，不应该再承载 Files / Setter / AI 的主业务实现。
 
+文件树新建表结构文件调用 `locode.database.createTableDesignDocument`，传递文件名和目标 `parentId`，由宿主创建空白文档并打开。未提供该宿主命令的本地工作区通过 `fs.createFile` 使用默认模板创建并打开。表结构文件创建与数据库连接资源管理是独立操作，创建失败按原错误提示，不改走其他创建流程。
+
 `useWorkspaceHost` 只在 VFS 提供 `reloadRemoteFile` 时兑现插件的单件 `filesystem.reloadFile`。
 它在读取前及基线提交前检查目标编辑 session、正文、dirty、保存、生成和工作区归属，
 原生通知期间抑制该件自动重载，完成后以 `expectedSessionContent`
@@ -20,6 +22,7 @@ React effect 重播不将第二个只读请求误判为恢复写入，真正卸�
 保存前 `onSaveRequest` 只整理编辑正文；实际持久化成功才按文件 ID 分发 `onDidSave`。
 宿主先让渲染器接收确认后的工作正文，再通知其更新历史基线，不重跑保存回调。
 保存期间切换页签仍保存原文件，迟到回执不影响新页签；有后续编辑时保留当前工作正文。
+`onRendererSaveNotify` 的可选 `contentAcknowledged` 元信息将确认回执与工作正文一起投影为 renderer 的 `contentAcknowledgement`，在替换正文前登记，避免渲染器把自身保存的归一化回显误判成外部变更。普通外部通知、切换文件和后续正文变化均使旧回执失效。
 需求和计划共用 Markdown 编辑器，dirty 标记更新不重放旧正文；本体共用 JSON 编辑器。
 
 AppShell 的二次插件上下文包装保持同一工作区及服务身份下的对象稳定。

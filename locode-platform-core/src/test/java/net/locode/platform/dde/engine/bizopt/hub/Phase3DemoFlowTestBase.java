@@ -140,6 +140,7 @@ public abstract class Phase3DemoFlowTestBase extends DdeMysqlIntegrationTestBase
             @Override public void evictTableInfo(String tableId) { /* no-op */ }
             @Override public void evictDataService(String serviceId) { /* no-op */ }
             @Override public void evictAll() { /* no-op */ }
+            @Override public void evictDataServiceMetadata(String serviceId) { /* no-op */ }
         };
     }
 

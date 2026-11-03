@@ -3,6 +3,12 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { createEmptyDatabaseDocument } from '../document';
+import {
+  createDatabaseSchemaBundle,
+  createEmptyDraftDatabaseSnapshot,
+  createEmptyMetadataDatabaseSnapshot,
+  createEmptyPhysicalDatabaseSnapshot,
+} from '../adapters';
 import { useDatabaseErStore } from '../store';
 import type { DatabaseResourceCreateInput } from '../types';
 import {
@@ -401,13 +407,110 @@ describe('DatabaseResourceEditorHost', () => {
       openTab: false,
       refreshSchemaBundle: true,
     });
-    await vi.waitFor(() => {
-      expect(execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', {
-        fileId: 'file-1',
-        force: true,
+    expect(execute.mock.calls.some(([id]) => id === 'locode.database.enqueueDiffScan')).toBe(false);
+    expect(notifications.success).toHaveBeenCalledWith('已更新数据库资源「测试数据库」。');
+  });
+
+  it('edit flow: refreshes only the updated database members of an active V2 design', async () => {
+    const document = {
+      ...createEmptyDatabaseDocument('双库设计', 'mysql'),
+      docId: 'native-design',
+      resources: [
+        { resourceId: 'svc-1', resourceName: '测试数据库' },
+        { resourceId: 'svc-2', resourceName: '另一个数据库' },
+      ],
+      nodes: ['svc-1', 'svc-2'].map((resourceId) => ({
+        id: resourceId,
+        type: 'table' as const,
+        position: { x: 450, y: 300 },
+        data: { resourceId, tableName: 'ORDERS', columns: [] },
+      })),
+    };
+    useDatabaseErStore.getState().setDocument('v2-design-file', document);
+    useDatabaseErStore.getState().setActiveDatabaseId('v2-design-file');
+    const detail = { serviceId: 'svc-1', serviceName: '测试数据库', dbtype: 'mysql' as const };
+    const bundle = createDatabaseSchemaBundle({
+      draft: createEmptyDraftDatabaseSnapshot({ id: 'svc-1', name: '测试数据库' }),
+      metadata: createEmptyMetadataDatabaseSnapshot({ id: 'svc-1', name: '测试数据库' }),
+      physical: createEmptyPhysicalDatabaseSnapshot({ id: 'svc-1', name: '测试数据库' }),
+    });
+    const execute = vi.fn(async (commandId: string) => {
+      if (commandId === 'locode.database.getResourceDetail') return detail;
+      if (commandId === 'locode.database.updateResource') return detail;
+      if (commandId === 'locode.database.refreshTables') return bundle;
+      throw new Error(`Unexpected command: ${commandId}`);
+    });
+    const { context } = createPluginContext(execute);
+    render(<DatabaseResourceEditorHost />);
+    let resultPromise!: Promise<unknown>;
+    act(() => {
+      resultPromise = requestDatabaseResourceEditor(context, {
+        mode: 'edit',
+        resourceId: 'svc-1',
       });
     });
+    await screen.findByTestId('resource-editor-modal');
+    await submitModal(CREATE_INPUT);
+    await expect(resultPromise).resolves.toEqual({ saved: true, resource: detail });
+    expect(execute).toHaveBeenCalledWith('locode.database.refreshTables', {
+      fileId: 'v2-design-file',
+      resourceIds: ['svc-1', 'svc-2'],
+      targets: [{ resourceId: 'svc-1', tableName: 'ORDERS' }],
+    });
+    expect(execute.mock.calls.some(([id]) => id === 'locode.database.openResourceDraft')).toBe(
+      false,
+    );
+    expect(execute.mock.calls.some(([id]) => id === 'locode.database.enqueueDiffScan')).toBe(false);
+    expect(useDatabaseErStore.getState().documentsByFileId['v2-design-file']).toBe(document);
+    expect(useDatabaseErStore.getState().compareResultsByFileId['v2-design-file']).toBeDefined();
+  });
+
+  it('keeps a saved connection update successful when its targeted refresh fails', async () => {
+    const document = {
+      ...createEmptyDatabaseDocument('Design', 'mysql'),
+      docId: 'failure-design',
+      resources: [{ resourceId: 'svc-1', resourceName: '测试数据库' }],
+      nodes: [
+        {
+          id: 'orders',
+          type: 'table' as const,
+          position: { x: 120, y: 300 },
+          data: { resourceId: 'svc-1', tableName: 'ORDERS', columns: [] },
+        },
+      ],
+    };
+    useDatabaseErStore.getState().setDocument('failure-design', document);
+    useDatabaseErStore.getState().setActiveDatabaseId('failure-design');
+    const resource = { serviceId: 'svc-1', serviceName: '测试数据库', dbtype: 'mysql' as const };
+    const execute = vi.fn(async (commandId: string) => {
+      if (commandId === 'locode.database.getResourceDetail') return resource;
+      if (commandId === 'locode.database.updateResource') return resource;
+      if (commandId === 'locode.database.refreshTables') throw new Error('JDBC unavailable');
+      throw new Error(`Unexpected command: ${commandId}`);
+    });
+    const { context, notifications } = createPluginContext(execute);
+    render(<DatabaseResourceEditorHost />);
+    let resultPromise!: Promise<unknown>;
+    act(() => {
+      resultPromise = requestDatabaseResourceEditor(context, { mode: 'edit', resourceId: 'svc-1' });
+    });
+    await screen.findByTestId('resource-editor-modal');
+    await submitModal(CREATE_INPUT);
+    await expect(resultPromise).resolves.toEqual({ saved: true, resource });
+    expect(
+      execute.mock.calls.filter(([id]) => id === 'locode.database.updateResource'),
+    ).toHaveLength(1);
+    expect(
+      execute.mock.calls.filter(([id]) => id === 'locode.database.refreshTables'),
+    ).toHaveLength(1);
+    expect(execute.mock.calls.some(([id]) => id === 'locode.database.openResourceDraft')).toBe(
+      false,
+    );
+    expect(execute.mock.calls.some(([id]) => id === 'locode.database.enqueueDiffScan')).toBe(false);
+    expect(notifications.warning).toHaveBeenCalledWith('JDBC unavailable');
     expect(notifications.success).toHaveBeenCalledWith('已更新数据库资源「测试数据库」。');
+    expect(notifications.error).not.toHaveBeenCalled();
+    expect(useDatabaseErStore.getState().documentsByFileId['failure-design']).toBe(document);
   });
 
   it('edit flow: skips the draft refresh when the resource draft is not active', async () => {

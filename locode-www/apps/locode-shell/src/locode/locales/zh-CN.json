@@ -1,5 +1,6 @@
 {
   "messages": {
+    "defaultTableDesignGroup": "默认分组",
     "tableDeletionDesignUnsynced": "请先保存并同步当前设计文件，再删除共享表定义。",
     "committedContentMismatch": "后台返回的已保存表结构设计内容与本次文件身份不匹配，本地内容和原同步请求已保留。请核对同步结果。",
     "generationRecoveryRemoteChanged": "备份期间远端项目发生变化，本地内容仍保留，请重新核对后恢复。",

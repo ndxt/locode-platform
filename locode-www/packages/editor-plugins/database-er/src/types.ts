@@ -771,6 +771,18 @@ export interface DatabaseDiffScanEnqueueInput extends DatabaseSchemaBundleReadIn
   force?: boolean;
 }
 
+export interface DatabaseTableTarget {
+  resourceId: string;
+  tableName: string;
+}
+
+export interface DatabaseTablesRefreshInput {
+  fileId: string;
+  targets: DatabaseTableTarget[];
+  /** Additional working-document resources whose cached sources must be retained. */
+  resourceIds?: string[];
+}
+
 export interface DatabaseDiffScanResult {
   taskId: string;
   status: DatabaseDiffScanStatus;

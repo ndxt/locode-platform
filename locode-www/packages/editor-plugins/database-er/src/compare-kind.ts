@@ -1,15 +1,16 @@
 import { erText } from './i18n';
 import type {
   DatabaseCompareKind,
+  DisplayTableNodeData,
   DraftPublishStatus,
-  PhysicalDriftStatus,
   TableStructureStatus,
 } from './types';
 
 export function canSyncMetadata(
-  physicalDriftStatus?: PhysicalDriftStatus,
-  publishStatus?: DraftPublishStatus,
+  data: Pick<DisplayTableNodeData, 'structureStatus' | 'physicalDriftStatus' | 'publishStatus'>,
 ) {
+  const { structureStatus = 'unverified', physicalDriftStatus, publishStatus } = data;
+  if (structureStatus === 'physical_only' || structureStatus === 'unverified') return false;
   return (
     physicalDriftStatus === 'different' ||
     physicalDriftStatus === 'physical_only' ||

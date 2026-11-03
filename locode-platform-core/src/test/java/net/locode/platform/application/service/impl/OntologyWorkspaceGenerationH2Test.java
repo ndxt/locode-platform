@@ -33,7 +33,6 @@ import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 
 /** Actual controller -> ontology store -> workspace -> nested project gate, using only H2 memory. */

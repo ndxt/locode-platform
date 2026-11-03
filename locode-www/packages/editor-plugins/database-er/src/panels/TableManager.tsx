@@ -768,9 +768,7 @@ export function TableManager({
   const compareKind = displayNode.data.compareKind;
   const singlePaneMode = isSinglePaneCompareKind(compareKind);
   const canSyncMetadataAction =
-    Boolean(showMetadataSyncAction) &&
-    canSyncMetadata(displayNode.data.physicalDriftStatus, displayNode.data.publishStatus) &&
-    Boolean(onSyncMetadata);
+    Boolean(showMetadataSyncAction) && canSyncMetadata(displayNode.data) && Boolean(onSyncMetadata);
   const effectiveReadOnly = Boolean(readOnly) || isMetadataReadonlyCompareKind(compareKind);
   const canEditStructure = hasPersistentSource && !effectiveReadOnly;
   const useRemoteTableData = tableDataMode === 'remote';

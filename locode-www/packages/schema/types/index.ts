@@ -35,6 +35,7 @@ export * from './workflow-flow-intent';
 export * from './workflow-approval';
 
 export * from './table-design-structure';
+export * from './table-design-document';
 export * from './gateway-api-description';
 export * from './gateway-api-identity';
 export * from './file-resource-path';

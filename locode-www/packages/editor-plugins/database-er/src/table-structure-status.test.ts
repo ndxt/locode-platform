@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildDisplayNodes, compareDatabaseSchemas, computePhysicalDrift } from './compare';
 import { cloneDatabaseSchemaBundle } from './adapters';
 import { buildTableOperationRows } from './table-operations';
+import { canSyncMetadata } from './compare-kind';
 import type {
   DatabaseERDocument,
   DraftTableSnapshot,
@@ -119,7 +120,33 @@ describe('table structure status', () => {
     const result = compare({ physical: table, doc: { ...document, nodes: [] } });
     expect(result.tables[0]?.structureStatus).toBe('physical_only');
     expect(buildDisplayNodes({ ...document, nodes: [] }, result)).toEqual([]);
-    expect(buildTableOperationRows(result, 'sync')[0]?.eligible).toBe(true);
+    expect(buildTableOperationRows(result, 'sync')).toEqual([]);
+  });
+
+  it('keeps a DB-only design member visible but excludes it from single-table and group sync', () => {
+    const result = compare({ physical: table });
+    const node = buildDisplayNodes(document, result)[0]!;
+    expect(node.data).toMatchObject({
+      tableName: 'ORDERS',
+      structureStatus: 'physical_only',
+      physicalDriftStatus: 'physical_only',
+      compareKind: 'physical_only',
+    });
+    expect(node.data.hasDraftTable).not.toBe(true);
+    expect(canSyncMetadata(node.data)).toBe(false);
+    expect(buildTableOperationRows(result, 'sync')).toEqual([]);
+    expect(buildTableOperationRows(result, 'publish')).toHaveLength(1);
+    expect(buildTableOperationRows(result, 'revert')).toHaveLength(1);
+  });
+
+  it('retains normal drafted metadata repair and blocks unread physical-only evidence', () => {
+    const missing = compare({ draft: table, physical: table });
+    const node = buildDisplayNodes(document, missing)[0]!;
+    expect(node.data.structureStatus).toBe('metadata_missing');
+    expect(canSyncMetadata(node.data)).toBe(true);
+    expect(buildTableOperationRows(missing, 'sync')).toHaveLength(1);
+    expect(canSyncMetadata({ ...node.data, structureStatus: 'unverified' })).toBe(false);
+    expect(canSyncMetadata({ physicalDriftStatus: 'different' })).toBe(false);
   });
 
   it.each(['N', 'W', 'S', undefined] as const)(

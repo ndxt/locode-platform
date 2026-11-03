@@ -1,6 +1,5 @@
 package net.locode.platform.application.service.impl;
 
-import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.po.ApplicationDocument;
 import org.junit.jupiter.api.Assertions;

@@ -9,8 +9,8 @@ import {
 } from '@shenbi/editor-plugin-api';
 import { FolderTree, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ALL_DATABASE_GROUP_ID, normalizeDatabaseDocument } from '../document';
-import { serializeDesignDocument } from '../design-document-save';
-import { useDatabaseErStore } from '../store';
+import { workingDesignContent } from '../design-document-save';
+import { rememberDatabaseDocumentEcho, useDatabaseErStore } from '../store';
 import type { DatabaseERDocument } from '../types';
 import '../styles/er.css';
 
@@ -100,16 +100,20 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
     if (nextDocument.protectionScope) {
       assertWorkspaceWritable(nextDocument.protectionScope, fileId);
     }
-    const result = (await commandAccess.execute('tab.syncState', {
-      fileId,
-      schema:
-        nextDocument.docId || nextDocument.tableDesignSource
-          ? serializeDesignDocument(nextDocument)
-          : (nextDocument as unknown as Record<string, unknown>),
-      isDirty: true,
-    })) as { synced?: boolean } | undefined;
-    if (result?.synced === false) {
-      throw new ErDisplayError(erMessage('ui.theDesignFileIsClosedTheGroupCannotBeSaved'));
+    const schema = workingDesignContent(nextDocument);
+    const rollbackEcho = rememberDatabaseDocumentEcho(fileId, schema, workingDesignContent(source));
+    try {
+      const result = (await commandAccess.execute('tab.syncState', {
+        fileId,
+        schema,
+        isDirty: true,
+      })) as { synced?: boolean } | undefined;
+      if (result?.synced === false) {
+        throw new ErDisplayError(erMessage('ui.theDesignFileIsClosedTheGroupCannotBeSaved'));
+      }
+    } catch (error) {
+      rollbackEcho();
+      throw error;
     }
     if (currentFileRef.current !== fileId) return false;
     if (useDatabaseErStore.getState().documentsByFileId[fileId] !== source) {
@@ -242,7 +246,7 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
               setSelectedGroup(fileId, ALL_DATABASE_GROUP_ID);
             }}
           >
-            <span>{erText('ui.all')}</span>
+            <span>{erText('ui.allTables')}</span>
           </button>
           {document.groups.map((group) => (
             <div

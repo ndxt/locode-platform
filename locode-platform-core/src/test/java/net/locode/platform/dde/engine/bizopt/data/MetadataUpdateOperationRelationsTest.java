@@ -155,6 +155,9 @@ class MetadataUpdateOperationRelationsTest extends DdeMysqlIntegrationTestBase {
             }
 
             @Override
+            public void evictDataServiceMetadata(String serviceId) { }
+
+            @Override
             public void evictAll() {
             }
         };

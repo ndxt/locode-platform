@@ -61,6 +61,59 @@ type ModuleTableDesignBodyForTest = Record<string, unknown> & {
 };
 
 describe('database resources adapters', () => {
+  it('reuses the verified draft from the same file-open read instead of fetching it twice', async () => {
+    const verifiedDraft = {
+      id: 'already-read-draft',
+      tableName: 'ORDERS',
+      position: { x: 0, y: 0 },
+      columns: [{ name: 'ID', type: 'BIGINT' }],
+    };
+    const request = vi.fn(async (url: string) => {
+      if (url === '/res/meta/database/reuse-db/ORDERS')
+        return { tableName: 'ORDERS', columns: [{ columnName: 'ID', columnType: 'BIGINT' }] };
+      if (url === '/res/meta/tables/reuse-db') return { objList: [] };
+      throw new Error(`unexpected request: ${url}`);
+    });
+    const table = await readLocodeDatabaseSingleTableSchema(
+      { request } as unknown as LocodeApiClient,
+      { serviceId: 'reuse-db', serviceName: 'Reusable draft DB' },
+      { tableName: 'ORDERS', verifiedDraft },
+    );
+    expect(table.draft).toBe(verifiedDraft);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls.map(([url]) => url)).toEqual([
+      '/res/meta/database/reuse-db/ORDERS',
+      '/res/meta/tables/reuse-db',
+    ]);
+  });
+
+  it('does not reuse a verified draft belonging to a different table', async () => {
+    const request = vi.fn(async (url: string) => {
+      if (url === '/res/meta/database/reuse-mismatch-db/ORDERS') return null;
+      if (url === '/res/meta/tables/reuse-mismatch-db') return { objList: [] };
+      if (url === '/res/table/list/reuse-mismatch-db') return { objList: [] };
+      throw new Error(`unexpected request: ${url}`);
+    });
+    const table = await readLocodeDatabaseSingleTableSchema(
+      { request } as unknown as LocodeApiClient,
+      { serviceId: 'reuse-mismatch-db', serviceName: 'Reusable draft DB' },
+      {
+        tableName: 'ORDERS',
+        verifiedDraft: {
+          id: 'other-draft',
+          tableName: 'DETAIL',
+          position: { x: 0, y: 0 },
+          columns: [],
+        },
+      },
+    );
+    expect(table.draft).toBeUndefined();
+    expect(request).toHaveBeenCalledWith('/res/table/list/reuse-mismatch-db', {
+      captureDatabaseGeneration: 'reuse-mismatch-db',
+      query: { tableName: 'ORDERS', pageNo: 1, pageSize: 10 },
+    });
+  });
+
   it('preserves draft money semantics and native PostgreSQL MONEY facts in the current DTO bundle', async () => {
     const request = vi.fn(async (url: string) => {
       const native = {
@@ -3965,7 +4018,9 @@ it('recognizes runtime-shaped design documents written back without docId', () =
   const parsed = parseLocodeDatabaseModuleTableDesignContent(runtimeShaped)!;
   expect(parsed.resourceId).toBe('svc-1');
   expect(parsed.byResource['svc-1']).toBeTruthy();
-  expect(parsed.metadata.tables.map((table) => table.tableName)).toEqual(['USERS']);
+  // Runtime hydration does not introduce sources absent from the persisted baseline.
+  expect(parsed.metadata.tables).toEqual([]);
+  expect(parsed.draft.tables).toEqual([]);
   expect(parsed.raw.type).toBe('database-er-module-table-design');
   // 无 tableDesignSource 的普通画布文档不应被误判为数据库设计文档。
   expect(

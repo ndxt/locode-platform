@@ -10,6 +10,8 @@ JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapsh
 
 当前 Gateway/Flow renderer 可通过 `registerWorkingDocumentHandlers({ get, replace })` 注册实时正文读取和可撤销的宿主替换。`get` 包含当前画布尚未提交的内存编辑；`replace` 进入 renderer 自身历史并同步宿主正文/dirty，不能隐式保存或发布。宿主 dispatch 带真实 fileId，切换或销毁时注销旧 handler。单文件版本导入/恢复使用该桥，撤销和重做同时同步 host-visible 正文，防止切换标签后丢失撤销。
 
+`CanvasRendererRenderContext.contentAcknowledgement` 随已确认保存的工作正文在同一次渲染中提供，包含实际持久化的 `content` 与保留后续编辑的 `workingContent`。渲染器仅在当前正文匹配 `workingContent` 时采用保存基线；普通外部替换不携带该回执，切换文件或正文变化后失效。`onDidSave` 继续负责确认历史与 dirty，不用于事后推断本次正文替换的来源。
+
 ## 这个包负责什么
 
 平台固定展示文案的 `label / title / category / description` 仍使用 `string` 协议。插件在贡献对象上声明原生 getter，并在 getter 内使用拥有该文案的 namespace/key 读取当前翻译；宿主按当前语言刷新展示，聚合时必须保留贡献对象及 getter，不能通过对象展开提前固定翻译值。语言切换不重建插件，不触发 activate/cleanup，也不重置编辑正文、dirty、历史或业务 store。

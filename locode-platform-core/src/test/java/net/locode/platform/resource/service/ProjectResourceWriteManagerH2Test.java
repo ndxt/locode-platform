@@ -10,6 +10,11 @@ import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.application.service.impl.ProjectWriteGateManagerImpl;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.resource.dao.DataServiceDao;
+import net.locode.platform.resource.dao.MetaTableDao;
+import net.locode.platform.resource.po.DataService;
+import net.locode.platform.resource.po.MetaTable;
+import net.locode.platform.resource.po.MetaRelation;
+import net.locode.platform.resource.service.impl.MetaDataCacheImpl;
 import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -25,6 +30,75 @@ import java.util.*;
 /** Actual App/service/table/association rows and one platform transaction, including shared Apps. */
 class ProjectResourceWriteManagerH2Test {
     @Test
+    void completedResourceWriteInvalidatesItsRealCacheAndPreservesOtherResources() {
+        Environment env = new Environment();
+        DataServiceDao services = Mockito.mock(DataServiceDao.class);
+        MetaTableDao tables = Mockito.mock(MetaTableDao.class);
+        for (String serviceId : List.of("service", "unrelated")) {
+            Mockito.when(services.getDataServiceById(serviceId)).thenAnswer(call -> {
+                DataService service = new DataService(); service.setServiceId(serviceId); return service;
+            });
+            Mockito.when(tables.getObjectById(serviceId + "-table")).thenAnswer(call -> {
+                MetaTable table = new MetaTable(); table.setTableId(serviceId + "-table");
+                table.setServiceId(serviceId); return table;
+            });
+        }
+        MetaDataCacheImpl actualCache = new MetaDataCacheImpl();
+        var relationVersion = new java.util.concurrent.atomic.AtomicInteger(1);
+        Mockito.doAnswer(call -> {
+            MetaTable table = call.getArgument(0);
+            MetaRelation relation = new MetaRelation();
+            relation.setRelationName("version-" + relationVersion.get());
+            if ("relations".equals(call.getArgument(1))) table.setRelations(List.of(relation));
+            if ("parents".equals(call.getArgument(1))) table.setParents(List.of(relation));
+            return table;
+        }).when(tables).fetchObjectReference(Mockito.any(MetaTable.class), Mockito.anyString());
+        ReflectionTestUtils.setField(actualCache, "dataServiceDao", services);
+        ReflectionTestUtils.setField(actualCache, "metaTableDao", tables);
+        ReflectionTestUtils.setField(env.writes, "cache", actualCache);
+        DataService affectedService = actualCache.getDataService("service");
+        MetaTable affectedTable = actualCache.getTableInfoAll("service-table");
+        DataService unrelatedService = actualCache.getDataService("unrelated");
+        MetaTable unrelatedTable = actualCache.getTableInfoAll("unrelated-table");
+        var target = env.target();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            env.tx.executeWithoutResult(status -> env.writes.execute(target, Map.of("B", "2", "C", "3"), env.user, () -> {
+                env.jdbc.update("update F_META_TABLE set TABLE_LABEL_NAME='new' where TABLE_ID='meta'");
+                relationVersion.set(2);
+                return null;
+            }));
+        }
+        Assertions.assertNotSame(affectedService, actualCache.getDataService("service"));
+        MetaTable refreshed = actualCache.getTableInfoAll("service-table");
+        Assertions.assertNotSame(affectedTable, refreshed);
+        Assertions.assertEquals("version-2", refreshed.getRelations().get(0).getRelationName());
+        Assertions.assertEquals("version-2", refreshed.getParents().get(0).getRelationName());
+        Assertions.assertSame(unrelatedService, actualCache.getDataService("unrelated"));
+        Assertions.assertSame(unrelatedTable, actualCache.getTableInfoAll("unrelated-table"));
+        Assertions.assertEquals("version-1", unrelatedTable.getRelations().get(0).getRelationName());
+        Mockito.verify(services, Mockito.times(1)).getDataServiceById("unrelated");
+        Mockito.verify(tables, Mockito.times(1)).getObjectById("unrelated-table");
+        env.counters("B", 8, 2); env.counters("C", 9, 3);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Assertions.assertThrows(IllegalStateException.class, () -> env.tx.executeWithoutResult(status -> {
+                env.writes.execute(target, Map.of("B", "2", "C", "3"), env.user, () -> {
+                    env.jdbc.update("update F_META_TABLE set TABLE_LABEL_NAME='rollback' where TABLE_ID='meta'");
+                    actualCache.evictDataServiceMetadata("service");
+                    relationVersion.set(3);
+                    actualCache.getTableInfoAll("service-table");
+                    return null;
+                });
+                throw new IllegalStateException("Rollback after an uncommitted cache load");
+            }));
+        }
+        Assertions.assertEquals("new", env.jdbc.queryForObject("select TABLE_LABEL_NAME from F_META_TABLE where TABLE_ID='meta'", String.class));
+        relationVersion.set(2);
+        Assertions.assertEquals("version-2", actualCache.getTableInfoAll("service-table").getRelations().get(0).getRelationName());
+        Assertions.assertSame(unrelatedTable, actualCache.getTableInfoAll("unrelated-table"));
+        env.counters("B", 8, 2); env.counters("C", 9, 3);
+    }
+
+    @Test
     void sharedMutationCountsEachActualProjectOnceAndPreservesRuntimeRows() {
         Environment env = new Environment();
         var target = env.target();
@@ -36,7 +110,8 @@ class ProjectResourceWriteManagerH2Test {
             }));
             env.counters("B", 8, 2); env.counters("C", 9, 3);
             Assertions.assertEquals("preserved", env.jdbc.queryForObject("select V from RUNTIME_SENTINEL", String.class));
-            Mockito.verify(env.cache).evictAll();
+            Mockito.verify(env.cache).evictDataServiceMetadata("service");
+            Mockito.verify(env.cache, Mockito.never()).evictAll();
         }
     }
 
@@ -55,7 +130,8 @@ class ProjectResourceWriteManagerH2Test {
             }));
             env.counters("B", 7, 2); env.counters("C", 8, 3);
             Assertions.assertEquals("{\"columns\":[]}", env.jdbc.queryForObject("select METADATA_JSON from F_TABLE_STRUCT where TABLE_ID='draft'", String.class));
-            Mockito.verify(env.cache).evictAll();
+            Mockito.verify(env.cache).evictDataServiceMetadata("service");
+            Mockito.verify(env.cache, Mockito.never()).evictAll();
         }
     }
 

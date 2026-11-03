@@ -54,6 +54,9 @@ public interface MetaDataCache {
      */
     void evictDataService(String serviceId);
 
+    /** 失效指定资源及其已缓存表的元数据，保留其他数据库资源的缓存。 */
+    void evictDataServiceMetadata(String serviceId);
+
     /**
      * 清空全部元数据缓存
      */

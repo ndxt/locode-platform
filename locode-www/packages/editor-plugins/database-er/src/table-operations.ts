@@ -52,6 +52,24 @@ export interface TableOperationResult {
 export const tableOperationKey = (name: string, resourceId?: string) =>
   resourceId ? tableIdentityKey(resourceId, name) : normalizeDatabaseIdentifier(name);
 
+export function defaultTableOperationSelection(
+  rows: TableOperationRow[],
+  operation: TableOperation,
+  explicitTableKey?: string,
+): string[] {
+  return rows
+    .filter(
+      (row) =>
+        row.eligible &&
+        (explicitTableKey
+          ? row.key === explicitTableKey
+          : operation !== 'sync' ||
+            row.structureStatus === 'db_meta_different' ||
+            row.structureStatus === 'metadata_missing'),
+    )
+    .map((row) => row.key);
+}
+
 // Callers freeze the database/view/selection scope before showing the review dialog.
 export function buildTableOperationRows(
   comparison: DatabaseCompareResult,
@@ -88,7 +106,7 @@ export function buildTableOperationRows(
     ...metadata.keys(),
     ...physical.keys(),
   ]);
-  return [...keys].map((key) => {
+  const rows = [...keys].map((key) => {
     const table = compared.get(key);
     const draft = drafts.get(key);
     const meta = metadata.get(key);
@@ -187,6 +205,9 @@ export function buildTableOperationRows(
       },
     };
   });
+  return operation === 'sync'
+    ? rows.filter((row) => row.structureStatus !== 'physical_only')
+    : rows;
 }
 
 export function normalizeTablePublishPreview(value: unknown): DatabaseTablePublishPreview {
@@ -205,7 +226,7 @@ export function normalizeTablePublishPreview(value: unknown): DatabaseTablePubli
 
 export interface TableOperationService {
   assertReady(): void;
-  read(): Promise<TableOperationRow[]>;
+  read(targets?: TableOperationRow[]): Promise<TableOperationRow[]>;
   readDatabase?(resourceId: string): Promise<TableOperationRow[]>;
   preview(row: TableOperationRow): Promise<DatabaseTablePublishPreview>;
   write(
@@ -278,7 +299,7 @@ export async function executeTableOperation(
         return erText('ui.verifyingServerResults');
       },
     });
-    const rows = bundle ? service.accept(bundle) : await service.read();
+    const rows = bundle ? service.accept(bundle) : await service.read([row]);
     if (!completed(rows, row))
       throw new ErDisplayError(erMessage('ui.theServerHasNotConfirmedOperationCompletion'));
     return {
@@ -339,7 +360,7 @@ export async function executeTableOperation(
       },
     });
     try {
-      const rows = await service.read();
+      const rows = await service.read([row]);
       if (completed(rows, row))
         return {
           phase: 'success',

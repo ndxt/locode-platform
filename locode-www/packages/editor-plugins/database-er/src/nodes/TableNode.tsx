@@ -223,8 +223,7 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
     canPublishTable(data.compareKind, data.publishStatus, structureStatus, data.hasDraftTable) &&
     Boolean(data.onPushTable);
   const publishActionLabel = getPublishActionLabel(data.publishStatus);
-  const canSyncMetadataAction =
-    canSyncMetadata(data.physicalDriftStatus, data.publishStatus) && Boolean(data.onSyncMetadata);
+  const canSyncMetadataAction = canSyncMetadata(data) && Boolean(data.onSyncMetadata);
   const tableTitle = buildTitleText([
     renderTooltipField(erText('ui.tableName'), data.tableName),
     renderTooltipField(erText('ui.displayName'), tableLabelName),

@@ -130,6 +130,13 @@ public class MetaDataCacheImpl implements MetaDataCache {
     }
 
     @Override
+    public void evictDataServiceMetadata(String serviceId) {
+        metaTableCache.evictMatchingCache((tableId, value) ->
+                java.util.Objects.equals(serviceId, value.getRight().getServiceId()));
+        evictDataService(serviceId);
+    }
+
+    @Override
     public void evictAll(){
         metaTableCache.evictCache();
         dataServiceCachedMap.evictCache();

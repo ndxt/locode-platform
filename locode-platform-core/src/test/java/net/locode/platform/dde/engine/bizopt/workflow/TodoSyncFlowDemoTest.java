@@ -37,11 +37,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
-import java.util.Locale;
-import java.util.UUID;
+import java.util.*;
 
 /** Real native node queries and DDE/SQL graphs against private H2 only. No configured application DB. */
 class TodoSyncFlowDemoTest {

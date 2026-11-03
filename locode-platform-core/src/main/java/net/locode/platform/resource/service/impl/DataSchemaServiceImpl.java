@@ -1,6 +1,7 @@
 package net.locode.platform.resource.service.impl;
 
 import com.centit.support.database.utils.*;
+import net.locode.platform.resource.dto.ColumnSchema;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaTable;
@@ -8,7 +9,6 @@ import net.locode.platform.resource.service.DataSchemaService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import net.locode.platform.resource.transaction.MetadataJdbcTransaction;
-import net.locode.platform.resource.dto.ColumnSchema;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

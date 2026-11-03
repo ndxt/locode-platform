@@ -1,10 +1,12 @@
 # 数据资源与ER合同
 
-所属领域：resource。当前契约，核对2026-10-24。
+所属领域：resource。当前契约，核对2026-11-03。
 
 ## 身份与来源
 
 设计文件用docId/路径与workspace版本定位；共享草稿用真实tableId及draftFingerprint定位；物理资源用授权resourceId/serviceId选择。当前数据库ER模型及文档转换真源是 [types](../../../locode-www/packages/editor-plugins/database-er/src/types.ts)、[document转换](../../../locode-www/packages/editor-plugins/database-er/src/document.ts)。以V2资源/来源/列合同和完整tableDesignSource保存，不再使用ModuleInfo.tableDesignJson或旧T-node/polyline模块格式作为新生成规范。
+
+关联数据库时自动创建空设计文件，名称采用数据库资源名并预置该资源；Files 单独新建表结构文件仅创建文件，不创建或关联数据库资源。两种创建均初始化真实的“默认分组”（文档内 ID `default`、order 10），界面首次打开默认选中它，表与关系均为空，不扫描全库、不创建共享草稿或元数据、不执行反向工程和 DDL。前端新文件与本地模板共用 Schema 的 `createEmptyTableDesignContent`。虚拟“全部表”（`__all__`）是本文件全部成员总览，不是物理全库或真实分组。恢复、打开已有文件不补造默认组，也不替换有效的分组选择。
 
 已存在共享草稿或元数据时保留原身份。三层都不存在的孤立文件引用只读；“移除当前文件引用”只改布局，“显式创建共享草稿”成功后采用回读的新真实身份，不能伪造草稿ID。
 

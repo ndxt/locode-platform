@@ -235,13 +235,22 @@ function createLocodeResourceDocument(document: DatabaseERDocument = createDocum
   };
 }
 
-function seedLocodeResourceStore(document: DatabaseERDocument) {
+function seedLocodeResourceStore(
+  document: DatabaseERDocument,
+  bundle?: ReturnType<typeof createPublishedBlankCertSchemaBundle>,
+) {
   useDatabaseErStore.setState({
     documentsByFileId: {
       'db-search-guard-file': document,
     },
     compareResultsByFileId: {
-      'db-search-guard-file': compareDatabaseSchemas(document, createMockRemoteSnapshot(document)),
+      'db-search-guard-file': bundle
+        ? compareDatabaseSchemas(document, bundle.metadata, {
+            draftSnapshot: bundle.draft,
+            physicalDrift: bundle.physicalDrift,
+            scannedAt: bundle.scannedAt,
+          })
+        : compareDatabaseSchemas(document, createMockRemoteSnapshot(document)),
     },
   });
 }
@@ -283,6 +292,7 @@ function createPublishedBlankCertSchemaBundle(
     draft: {
       id: 'draft-resource-1',
       name: 'draft-resource-1',
+      source: 'shared',
       tables: tables.map((table) => ({
         id: `draft-${table.id}`,
         tableName: table.data.tableName,
@@ -323,6 +333,7 @@ function createDraftOnlyBlankCertSchemaBundle(
     draft: {
       id: 'draft-resource-1',
       name: 'draft-resource-1',
+      source: 'shared',
       tables: tables.map((table) => ({
         id: `draft-${table.id}`,
         tableName: table.data.tableName,
@@ -892,9 +903,7 @@ describe('ER canvas search guard', () => {
     );
     const commands = {
       execute: vi.fn(async (command: string) => {
-        if (command === 'locode.database.enqueueDiffScan')
-          return { status: 'success', message: 'ok' };
-        if (command === 'locode.database.readCachedSchemaBundle') return bundle;
+        if (command === 'locode.database.refreshTables') return bundle;
         if (command === 'locode.database.listFieldTypeLabels') return {};
         return undefined;
       }),
@@ -935,6 +944,15 @@ describe('ER canvas search guard', () => {
     expect(
       commands.execute.mock.calls.some(([id]) => id === 'locode.database.syncSingleTableMetadata'),
     ).toBe(false);
+    expect(
+      commands.execute.mock.calls.some(([id]) =>
+        [
+          'locode.database.openResourceDraft',
+          'locode.database.refreshTables',
+          'locode.database.enqueueDiffScan',
+        ].includes(id),
+      ),
+    ).toBe(false);
   });
 
   it('renders a compact status legend and expands all color meanings', async () => {
@@ -964,6 +982,79 @@ describe('ER canvas search guard', () => {
       expect(within(item).getByText(label)).toBeTruthy();
       expect(within(item).getByText(description)).toBeTruthy();
     }
+  });
+
+  it.each([
+    ['BLANK_CERT', ['BLANK_CERT', 'BLANK_CERT_APPLICATION']],
+    ['NO_MATCH', []],
+  ])('limits Diff to the current search view %s', async (search, tableNames) => {
+    const document = createLocodeResourceDocument();
+    const bundle = createPublishedBlankCertSchemaBundle(
+      document,
+      document.nodes.map((node) => node.data.tableName),
+    );
+    seedLocodeResourceStore(document);
+    const commands = {
+      execute: vi.fn(async (command: string) =>
+        command === 'locode.database.refreshTables' ? bundle : undefined,
+      ),
+    };
+    renderCanvas({ document, commands });
+    initializeReactFlow();
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索表' }), {
+      target: { value: search },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+    await waitFor(() =>
+      expect(commands.execute).toHaveBeenCalledWith('locode.database.refreshTables', {
+        fileId: 'db-search-guard-file',
+        resourceIds: ['resource-1'],
+        targets: tableNames.map((tableName) => ({ resourceId: 'resource-1', tableName })),
+      }),
+    );
+    expect(
+      commands.execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.refreshTables',
+      ),
+    ).toHaveLength(1);
+    expect(
+      commands.execute.mock.calls.some(
+        ([command]) => command === 'locode.database.enqueueDiffScan',
+      ),
+    ).toBe(false);
+  });
+
+  it('keeps same-named Diff targets distinct across databases', async () => {
+    const base = createLocodeResourceDocument();
+    const document: DatabaseERDocument = {
+      ...base,
+      resources: [
+        { resourceId: 'db-a', resourceName: 'A' },
+        { resourceId: 'db-b', resourceName: 'B' },
+      ],
+      nodes: ['db-a', 'db-b'].map((resourceId, index) => ({
+        ...base.nodes[0]!,
+        id: resourceId,
+        position: { x: index * 400, y: 0 },
+        data: { ...base.nodes[0]!.data, resourceId, tableName: 'ORDERS' },
+      })),
+      edges: [],
+    };
+    seedLocodeResourceStore(document);
+    const commands = { execute: vi.fn(async () => undefined) };
+    renderCanvas({ document, commands });
+    initializeReactFlow();
+    fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+    await waitFor(() =>
+      expect(commands.execute).toHaveBeenCalledWith('locode.database.refreshTables', {
+        fileId: 'db-search-guard-file',
+        resourceIds: ['db-a', 'db-b'],
+        targets: [
+          { resourceId: 'db-a', tableName: 'ORDERS' },
+          { resourceId: 'db-b', tableName: 'ORDERS' },
+        ],
+      }),
+    );
   });
 
   it('emphasizes a clicked relation edge and highlights mapped fields on both tables', async () => {
@@ -1074,10 +1165,10 @@ describe('ER canvas search guard', () => {
     });
   });
 
-  it('refreshes a seeded Locode resource once on activation and preserves its graph', async () => {
+  it('reuses a seeded Locode resource on activation and preserves its graph without reading', async () => {
     const document = createLocodeResourceDocument();
-    seedLocodeResourceStore(document);
     const openResult = createResourceOpenResult(document);
+    seedLocodeResourceStore(document, openResult.schemaBundle);
     const commands = {
       execute: vi.fn(async (command: string) =>
         command === 'locode.database.openResourceDraft' ? openResult : undefined,
@@ -1088,17 +1179,16 @@ describe('ER canvas search guard', () => {
 
     await waitFor(() => {
       expect(reactFlowMockState.props?.nodes as unknown[]).toHaveLength(document.nodes.length);
-      expect(
-        useDatabaseErStore.getState().compareResultsByFileId['db-search-guard-file']?.scannedAt,
-      ).toBe(openResult.schemaBundle.scannedAt);
     });
 
     expect(
       commands.execute.mock.calls.filter(
         ([command]) => command === 'locode.database.openResourceDraft',
       ),
-    ).toHaveLength(1);
-    expect(useDatabaseErStore.getState().documentsByFileId['db-search-guard-file']).toBe(document);
+    ).toHaveLength(0);
+    expect(useDatabaseErStore.getState().documentsByFileId['db-search-guard-file']).toMatchObject(
+      document,
+    );
     expect(reactFlowMockState.props?.nodes).toMatchObject(
       document.nodes.map(({ id, position, data }) => ({
         id,
@@ -1111,8 +1201,8 @@ describe('ER canvas search guard', () => {
 
   it('keeps a seeded Locode ER document when the active tab content is hidden AI context', async () => {
     const document = createLocodeResourceDocument();
-    seedLocodeResourceStore(document);
     const openResult = createResourceOpenResult(document);
+    seedLocodeResourceStore(document, openResult.schemaBundle);
     const commands = {
       execute: vi.fn(async (command: string) =>
         command === 'locode.database.openResourceDraft' ? openResult : undefined,
@@ -1131,9 +1221,6 @@ describe('ER canvas search guard', () => {
 
     await waitFor(() => {
       expect(reactFlowMockState.props?.nodes as unknown[]).toHaveLength(document.nodes.length);
-      expect(
-        useDatabaseErStore.getState().compareResultsByFileId['db-search-guard-file']?.scannedAt,
-      ).toBe(openResult.schemaBundle.scannedAt);
     });
 
     expect(useDatabaseErStore.getState().documentsByFileId['db-search-guard-file']).toBe(document);
@@ -1141,7 +1228,7 @@ describe('ER canvas search guard', () => {
       commands.execute.mock.calls.filter(
         ([command]) => command === 'locode.database.openResourceDraft',
       ),
-    ).toHaveLength(1);
+    ).toHaveLength(0);
   });
 
   it('force scans the latest publish reveal after reusing a stale create hydration', async () => {
@@ -1155,14 +1242,7 @@ describe('ER canvas search guard', () => {
         if (command === 'locode.database.openResourceDraft') {
           return openDeferred.promise;
         }
-        if (command === 'locode.database.enqueueDiffScan') {
-          return Promise.resolve({
-            taskId: 'publish-refresh-task',
-            status: 'success',
-            message: 'ok',
-          });
-        }
-        if (command === 'locode.database.readCachedSchemaBundle') {
+        if (command === 'locode.database.refreshTables') {
           return Promise.resolve(publishedBundle);
         }
         if (command === 'locode.database.listFieldTypeLabels') {
@@ -1218,9 +1298,10 @@ describe('ER canvas search guard', () => {
     });
 
     expect(results).toEqual(['revealed', 'revealed']);
-    expect(commands.execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', {
+    expect(commands.execute).toHaveBeenCalledWith('locode.database.refreshTables', {
       fileId: 'db-search-guard-file',
-      force: true,
+      resourceIds: ['resource-1'],
+      targets: [{ resourceId: 'resource-1', tableName: 'BLANK_CERT' }],
     });
     const table = useDatabaseErStore
       .getState()
@@ -1255,14 +1336,7 @@ describe('ER canvas search guard', () => {
             schemaBundleSource: 'module',
           };
         }
-        if (command === 'locode.database.enqueueDiffScan') {
-          return {
-            taskId: 'edited-publish-refresh-task',
-            status: 'success',
-            message: 'ok',
-          };
-        }
-        if (command === 'locode.database.readCachedSchemaBundle') {
+        if (command === 'locode.database.refreshTables') {
           return publishedBundle;
         }
         if (command === 'locode.database.listFieldTypeLabels') {
@@ -1301,8 +1375,10 @@ describe('ER canvas search guard', () => {
       return value;
     });
     await waitFor(() => {
-      expect(commands.execute).toHaveBeenCalledWith('locode.database.readCachedSchemaBundle', {
+      expect(commands.execute).toHaveBeenCalledWith('locode.database.refreshTables', {
         fileId: 'db-search-guard-file',
+        resourceIds: ['resource-1'],
+        targets: [{ resourceId: 'resource-1', tableName: 'BLANK_CERT' }],
       });
     });
     for (let frame = 0; frame < 20 && !revealSettled; frame += 1) {
@@ -1317,9 +1393,10 @@ describe('ER canvas search guard', () => {
     });
 
     expect(result).toBe('revealed');
-    expect(commands.execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', {
+    expect(commands.execute).toHaveBeenCalledWith('locode.database.refreshTables', {
       fileId: 'db-search-guard-file',
-      force: true,
+      resourceIds: ['resource-1'],
+      targets: [{ resourceId: 'resource-1', tableName: 'BLANK_CERT' }],
     });
     const table = useDatabaseErStore
       .getState()
@@ -1345,14 +1422,7 @@ describe('ER canvas search guard', () => {
             schemaBundleSource: 'module',
           };
         }
-        if (command === 'locode.database.enqueueDiffScan') {
-          return {
-            taskId: 'draft-refresh-task',
-            status: 'success',
-            message: 'ok',
-          };
-        }
-        if (command === 'locode.database.readCachedSchemaBundle') {
+        if (command === 'locode.database.refreshTables') {
           return draftOnlyBundle;
         }
         if (command === 'locode.database.listFieldTypeLabels') {
@@ -1384,9 +1454,10 @@ describe('ER canvas search guard', () => {
     });
 
     expect(result).toBe('revealed');
-    expect(commands.execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', {
+    expect(commands.execute).toHaveBeenCalledWith('locode.database.refreshTables', {
       fileId: 'db-search-guard-file',
-      force: true,
+      resourceIds: ['resource-1'],
+      targets: [{ resourceId: 'resource-1', tableName: 'BLANK_CERT' }],
     });
     const table = useDatabaseErStore
       .getState()
@@ -1433,14 +1504,7 @@ describe('ER canvas search guard', () => {
             schemaBundleSource: 'module',
           };
         }
-        if (command === 'locode.database.enqueueDiffScan') {
-          return {
-            taskId: 'missing-target-refresh-task',
-            status: 'success',
-            message: 'ok',
-          };
-        }
-        if (command === 'locode.database.readCachedSchemaBundle') {
+        if (command === 'locode.database.refreshTables') {
           return publishedBundle;
         }
         if (command === 'locode.database.listFieldTypeLabels') {
@@ -1479,8 +1543,10 @@ describe('ER canvas search guard', () => {
       return value;
     });
     await waitFor(() => {
-      expect(commands.execute).toHaveBeenCalledWith('locode.database.readCachedSchemaBundle', {
+      expect(commands.execute).toHaveBeenCalledWith('locode.database.refreshTables', {
         fileId: 'db-search-guard-file',
+        resourceIds: ['resource-1'],
+        targets: [{ resourceId: 'resource-1', tableName: 'BLANK_CERT' }],
       });
     });
     for (let frame = 0; frame < 20 && !revealSettled; frame += 1) {
@@ -1527,7 +1593,6 @@ describe('ER canvas search guard', () => {
     const publishedBundle = createPublishedBlankCertSchemaBundle(document, tableNames);
     const firstScan = createDeferred<unknown>();
     let enqueueCount = 0;
-    let cachedReadCount = 0;
     const commands = {
       execute: vi.fn((command: string) => {
         if (command === 'locode.database.openResourceDraft') {
@@ -1539,19 +1604,9 @@ describe('ER canvas search guard', () => {
             schemaBundleSource: 'module',
           });
         }
-        if (command === 'locode.database.enqueueDiffScan') {
+        if (command === 'locode.database.refreshTables') {
           enqueueCount += 1;
-          return enqueueCount === 1
-            ? firstScan.promise
-            : Promise.resolve({
-                taskId: 'latest-refresh-task',
-                status: 'success',
-                message: 'ok',
-              });
-        }
-        if (command === 'locode.database.readCachedSchemaBundle') {
-          cachedReadCount += 1;
-          return Promise.resolve(cachedReadCount === 1 ? publishedBundle : staleBundle);
+          return enqueueCount === 1 ? firstScan.promise : Promise.resolve(publishedBundle);
         }
         if (command === 'locode.database.listFieldTypeLabels') {
           return Promise.resolve({});
@@ -1595,7 +1650,7 @@ describe('ER canvas search guard', () => {
 
     let firstResult: unknown;
     await act(async () => {
-      firstScan.resolve({ taskId: 'stale-refresh-task', status: 'success', message: 'ok' });
+      firstScan.resolve(staleBundle);
       firstResult = await firstReveal;
     });
 
@@ -2030,6 +2085,7 @@ describe('ER canvas search guard', () => {
       document,
       document.nodes.map((node) => node.data.tableName),
     );
+    seedLocodeResourceStore(document, initialBundle);
     let externalRefresh = false;
     const commands = {
       execute: vi.fn(async (command: string) => {
@@ -2061,7 +2117,7 @@ describe('ER canvas search guard', () => {
       commands.execute.mock.calls.filter(
         ([command]) => command === 'locode.database.openResourceDraft',
       ),
-    ).toHaveLength(1);
+    ).toHaveLength(0);
 
     externalRefresh = true;
     const externalContent = {
@@ -2089,7 +2145,7 @@ describe('ER canvas search guard', () => {
         commands.execute.mock.calls.filter(
           ([command]) => command === 'locode.database.openResourceDraft',
         ),
-      ).toHaveLength(2);
+      ).toHaveLength(1);
     });
     await waitFor(() => {
       const table = useDatabaseErStore
@@ -2136,6 +2192,7 @@ describe('ER canvas search guard', () => {
     };
     const initialOpenResult = createResourceOpenResult(initialDocument);
     const refreshedOpenResult = createResourceOpenResult(refreshedDocument);
+    seedLocodeResourceStore(initialDocument, initialOpenResult.schemaBundle);
     let externalRefresh = false;
     const commands = {
       execute: vi.fn(async (command: string) => {
@@ -2166,7 +2223,7 @@ describe('ER canvas search guard', () => {
       commands.execute.mock.calls.filter(
         ([command]) => command === 'locode.database.openResourceDraft',
       ),
-    ).toHaveLength(1);
+    ).toHaveLength(0);
     commands.execute.mockClear();
 
     externalRefresh = true;
@@ -3057,6 +3114,13 @@ describe('ER canvas table removal integration', () => {
       physical,
       physicalDrift: computePhysicalDrift(metadata, physical),
     });
+    useDatabaseErStore.getState().setCompareResult(
+      'db-search-guard-file',
+      compareDatabaseSchemas(document, bundle.metadata, {
+        draftSnapshot: bundle.draft,
+        physicalDrift: bundle.physicalDrift,
+      }),
+    );
     const commands = {
       execute: vi.fn(async (command: string, _payload?: unknown) => {
         if (command === 'locode.database.openResourceDraft')

@@ -1,16 +1,12 @@
 package net.locode.installation;
 
+import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.config.SystemBeanConfig;
 import net.locode.platform.resource.dao.DataCatalogDao;
 import net.locode.platform.resource.dao.DataDictionaryDao;
 import net.locode.platform.resource.dao.DataServiceDao;
-import net.locode.platform.application.dao.ApplicationInfoDao;
-import net.locode.platform.system.dao.TenantInfoDao;
-import net.locode.platform.system.dao.UnitInfoDao;
-import net.locode.platform.system.dao.UserInfoDao;
-import net.locode.platform.system.dao.UserUnitDao;
-import net.locode.platform.system.dao.WorkGroupDao;
+import net.locode.platform.system.dao.*;
 import net.locode.platform.system.service.impl.TenantManagerImpl;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
