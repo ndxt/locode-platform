@@ -710,7 +710,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         saveApproveConclusions(flowInst, nodeInst, currNode, verdict, flowVarTrans);
         sendApproveResultNotice(flowInst, nodeInst, currNode, verdict);
         if (verdict == ApproveVerdict.REJECT) {
-            if (ApproveRule.REJECT_ROUTE.equals(approveRule.rejectStrategy())) {
+            if (ApproveRule.REJECT_ROUTE.equals(approveRule.rejectStrategy())
+                    && !ApproveRule.REJECT_TO_START.equals(options.getRejectAction())) {
                 // A3-6 route：否决走出口分流（否决线/else 兜底线），流程继续运行不终止——
                 // _approveResult=reject 已写，通过线条件不命中自动落否决侧
                 FlowTransition rejectTran = flowRoutingService.selectApproveExitTransition(

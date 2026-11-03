@@ -33,22 +33,26 @@ Stage5 的 sourceManifest 是当前输入映射合同，本次审核全量 nodeL
 
 ## 2026-11-03 审批宏实际业务验收
 
-在专用测试项目 TestOnt01 中通过浏览器创建、发布并办理五个流程，UserA 保存并发起五张出库单，
-UserB/UserD/UserM 通过实际待办页操作。S 三人全部同意后完成；O 第一人同意后完成；W 两票同意后完成；
-L 按预设 B→D→M 逐层办理；F 由 B 指定 D、D 指定 M，最后留空下一人结束。中间审批保持出库单
-`pending`，最终五张单据均为 `approved`，并核对 O/W 剩余人员不再有待办。
+首次五流程、后续相邻合并/拒绝/退回/独立会话并发，以及已发现问题、修复和证据统一记录于
+[实际业务验收过程](../process/2026-11-03-approval-macro-ui-acceptance.md)。本轮 9 张出库单已通过真实 UI 办结并回查为
+7 张 approved、2 张 rejected，无 pending；三类宏内部连线经真实 UI 插入、保存、切换文件后重开核对保持一致。
+宏组装草稿未发布，与业务执行流程分开记录。自动测试不替代实际办理验收，当前规则见 [审批合同](approval.md)。
 
-初始验收额外复现 F 的 M→M 新待办，随后正常办结；未在该次验收修改审批语义。宏插入时内部连线丢失，
-通过手工补线完成原有能力验收。这些事实对应修复前版本，不能作为相邻合并、到达去重修复已通过的证据。
-原始浏览器记录位于本机 `target/ui-approval-acceptance/`；真实应用资源保留在 TestOnt01。
+定向验证入口与计数：
 
-用户确认的后续规则：L 合并相邻同人，A→A→B→B→A 按 A→B→A 办理，非相邻重复保留；每轮同意才
-进入下一轮，拒绝即停止后续名单。L 不应用跨环节历史或发起人自动去重。S/O/W/F 的历史去重在到达时
-自动完成并留审计；F 自转审拒绝。本轮同时修改宏连线持久化、三种宏入口和固定办理页生成器。
+- core：`FlowApproveServiceImplTest` 35 项、`FlowExecutionServiceImplTest` 34 项、
+  `PageBindingSupportApproveTest` 6 项，共 75 项通过；route/toStart 修复后同组复跑并 install 成功。
+  命令：`mvn -pl locode-platform-core -am install -DskipTests=false -Dtest=FlowApproveServiceImplTest,FlowExecutionServiceImplTest,PageBindingSupportApproveTest -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.jar.forceCreation=true -B`。
+- 后台隔离 H2：`OutboundApprovalMacroIntegrationTest` 21 项、`SerialApproveIntegrationTest` 初轮 14 项、
+  `ApproveConvergenceIntegrationTest` 13 项、`ApproveConcurrencyIntegrationTest` 1 项、
+  `ApproveNoticeUrgeIntegrationTest` 7 项、`SubmitOptIntegrationTest` 7 项，初轮共 63 项通过；
+  `ApprovalArrivalSafetyIntegrationTest` 另 6 项通过。route/toStart 新回归加入后，Serial 全类 15 项复跑通过，
+  不将旧 14 项与新 15 项累计。命令入口：`mvn -f locode-background-apis/pom.xml test -DskipTests=false -Dtest=受影响类 -B`。
+- 前端宏与办理页相关 80 项不同测试通过，覆盖宏插入/保存/重开、规则编辑、模板生成 UI、真实 inspector/provider 和 ActionChain；
+  workflow type-check、60 套双语资源配对检查通过。入口为 workflow 插件与 schema/engine 的对应测试；
+  workflow 包命令 `pnpm --filter @shenbi/editor-plugin-workflow test`、`pnpm --filter @shenbi/editor-plugin-workflow type-check`。
+- UserPicker 权限修复：`OptionsControllerTest` 22 项、`OptionQueryManagerImplTest` 7 项，共 29 项通过。
+  命令：`mvn -pl locode-platform-core -am test -DskipTests=false -Dtest=OptionsControllerTest,OptionQueryManagerImplTest -Dsurefire.failIfNoSpecifiedTests=false -B`。
 
-改进代码的定向验证：core 审批服务、执行服务与页面绑定共 75 项通过；后台六组审批集成共 63 项、
-到达与并发安全回归 6 项通过，均无失败或跳过。后台集成使用隔离 H2；打包时跳过测试不计入此结果。
-前端相关 79 项不同测试通过，包含宏插入/保存/重开、规则编辑、模板生成 UI 和真实 ActionChain
-执行；workflow type-check 和 60 套双语资源配对检查通过。现有 ESLint 配置忽略 TSX，不能视为
-TSX lint 已覆盖。
-修改后拒绝、退回与并发的真实浏览器验收另记，不以这些自动测试替代。
+上述选定测试均无失败或跳过，不是全仓库测试结论；重复执行不累计。后台隔离 H2 不替代实际业务办理或 MySQL 并发验证。
+跳过测试的打包不计入测试结果；现有 ESLint 配置忽略 TSX，不能宣称 TSX lint 已覆盖。

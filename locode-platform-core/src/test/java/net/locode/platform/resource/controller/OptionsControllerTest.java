@@ -16,6 +16,8 @@ import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -50,13 +52,14 @@ class OptionsControllerTest {
         ReflectionTestUtils.setField(controller, "applicationManager", applicationManager);
     }
 
-    @Test
-    void businessSessionCanReadDictionaryWithTenantMembershipWithoutDeveloperRole() {
+    @ParameterizedTest
+    @ValueSource(strings = {"dictionary", "user", "unit", "unitUser"})
+    void businessSessionCanReadOptionsWithTenantMembershipWithoutDeveloperRole(String source) {
         MockHttpServletRequest request = sessionRequest("business-user", "login-tenant");
         OptionQueryRequest query = query("app-a");
-        query.setSource("dictionary");
+        query.setSource(source);
         query.setCatalogCode("delivery");
-        when(applicationManager.getApplicationInfoById("app-a"))
+        when(applicationManager.getAppRunningInfoById("app-a"))
                 .thenReturn(application("app-a", "tenant-a"));
         try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
             controller.queryOptions(query, request);
@@ -66,12 +69,13 @@ class OptionsControllerTest {
         verify(optionQueryManager).queryOptions(eq("tenant-a"), anyString(), same(query));
     }
 
-    @Test
-    void dictionarySessionCannotReadAnotherTenant() {
+    @ParameterizedTest
+    @ValueSource(strings = {"dictionary", "user", "unit", "unitUser"})
+    void businessSessionCannotReadOptionsFromAnotherTenant(String source) {
         MockHttpServletRequest request = sessionRequest("outsider", "tenant-b");
         OptionQueryRequest query = query("app-a");
-        query.setSource("dictionary");
-        when(applicationManager.getApplicationInfoById("app-a"))
+        query.setSource(source);
+        when(applicationManager.getAppRunningInfoById("app-a"))
                 .thenReturn(application("app-a", "tenant-a"));
         try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
             security.when(() -> SecurityMetadata.assertTenantUser("tenant-a", "outsider"))
@@ -81,12 +85,13 @@ class OptionsControllerTest {
         verifyNoInteractions(optionQueryManager);
     }
 
-    @Test
-    void dictionaryPatStillRequiresDeveloperPermission() {
+    @ParameterizedTest
+    @ValueSource(strings = {"dictionary", "user", "unit", "unitUser"})
+    void patStillRequiresDeveloperPermission(String source) {
         MockHttpServletRequest request = patRequest("outsider");
         OptionQueryRequest query = query("app-a");
-        query.setSource("dictionary");
-        when(applicationManager.getApplicationInfoById("app-a"))
+        query.setSource(source);
+        when(applicationManager.getAppRunningInfoById("app-a"))
                 .thenReturn(application("app-a", "tenant-a"));
         doThrow(new ObjectException(403, "not a developer"))
                 .when(applicationManager).checkApplicationDeveloper(any(ApplicationInfo.class), eq("outsider"));
@@ -99,22 +104,7 @@ class OptionsControllerTest {
         MockHttpServletRequest request = patRequest("developer-1");
         OptionQueryRequest query = query(" app-a ");
         ApplicationInfo application = application("app-a", "tenant-a");
-        when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application);
-
-        controller.queryOptions(query, request);
-
-        verify(applicationManager).checkApplicationDeveloper(application, "developer-1");
-        verify(optionQueryManager).queryOptions(eq("tenant-a"), anyString(), same(query));
-        verifyNoInteractions(userUnitDao);
-    }
-
-    @Test
-    void sessionUsesAuthorizedApplicationTenantBeforeLoginTenant() {
-        MockHttpServletRequest request = sessionRequest("developer-1", "login-tenant");
-        OptionQueryRequest query = query("app-a");
-        query.setSource("unit");
-        ApplicationInfo application = application("app-a", "tenant-a");
-        when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application);
+        when(applicationManager.getAppRunningInfoById("app-a")).thenReturn(application);
 
         controller.queryOptions(query, request);
 
@@ -128,7 +118,7 @@ class OptionsControllerTest {
         MockHttpServletRequest request = patRequest("outsider");
         OptionQueryRequest query = query("app-a");
         ApplicationInfo application = application("app-a", "tenant-a");
-        when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application);
+        when(applicationManager.getAppRunningInfoById("app-a")).thenReturn(application);
         doThrow(new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "无应用权限"))
                 .when(applicationManager).checkApplicationDeveloper(application, "outsider");
 
@@ -143,7 +133,7 @@ class OptionsControllerTest {
         MockHttpServletRequest request = m2mRequest("app-a", "tenant-a");
         OptionQueryRequest query = query("app-a");
         ApplicationInfo application = application("app-a", "tenant-a");
-        when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application);
+        when(applicationManager.getAppRunningInfoById("app-a")).thenReturn(application);
 
         controller.queryOptions(query, request);
 
@@ -156,7 +146,7 @@ class OptionsControllerTest {
     void m2mRejectsApplicationOutsideSignedAudience() {
         MockHttpServletRequest request = m2mRequest("app-b", "tenant-a");
         OptionQueryRequest query = query("app-a");
-        when(applicationManager.getApplicationInfoById("app-a"))
+        when(applicationManager.getAppRunningInfoById("app-a"))
                 .thenReturn(application("app-a", "tenant-a"));
 
         assertThrows(ObjectException.class, () -> controller.queryOptions(query, request));
@@ -169,7 +159,7 @@ class OptionsControllerTest {
     void m2mRejectsApplicationFromDifferentTenant() {
         MockHttpServletRequest request = m2mRequest("app-a", "tenant-b");
         OptionQueryRequest query = query("app-a");
-        when(applicationManager.getApplicationInfoById("app-a"))
+        when(applicationManager.getAppRunningInfoById("app-a"))
                 .thenReturn(application("app-a", "tenant-a"));
 
         assertThrows(ObjectException.class, () -> controller.queryOptions(query, request));
@@ -189,6 +179,21 @@ class OptionsControllerTest {
                 any(ApplicationInfo.class), anyString());
         verify(optionQueryManager, never()).queryOptions(anyString(), anyString(), same(query));
         verifyNoInteractions(userUnitDao);
+    }
+
+    @Test
+    void businessSessionCannotReadOptionsForUnavailableApplication() {
+        MockHttpServletRequest request = sessionRequest("business-user", "tenant-a");
+        OptionQueryRequest query = query("disabled-app");
+        query.setSource("user");
+        // getAppRunningInfoById returns null for both missing and inactive applications.
+        when(applicationManager.getAppRunningInfoById("disabled-app")).thenReturn(null);
+
+        assertThrows(ObjectException.class, () -> controller.queryOptions(query, request));
+
+        verifyNoInteractions(optionQueryManager, userUnitDao);
+        verify(applicationManager, never()).checkApplicationDeveloper(
+                any(ApplicationInfo.class), anyString());
     }
 
     @Test
@@ -243,6 +248,7 @@ class OptionsControllerTest {
         ApplicationInfo application = new ApplicationInfo();
         application.setApplicationId(applicationId);
         application.setTopUnit(topUnit);
+        application.setAppStatus("T");
         return application;
     }
 

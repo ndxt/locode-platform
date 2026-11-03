@@ -62,8 +62,7 @@ public class OptionsController extends BaseController {
         String applicationId = queryRequest == null
                 ? null : StringUtils.trimToNull(queryRequest.getApplicationId());
         if (applicationId != null) {
-            return resolveApplicationTopUnit(request, currentUser, applicationId,
-                    "dictionary".equals(queryRequest.getSource()));
+            return resolveApplicationTopUnit(request, currentUser, applicationId);
         }
 
         ApiClientPrincipal apiClient = ApiClientAuthenticationContext.getPrincipal(request);
@@ -86,8 +85,8 @@ public class OptionsController extends BaseController {
     }
 
     private String resolveApplicationTopUnit(HttpServletRequest request, UserInfo currentUser,
-                                             String applicationId, boolean dictionaryQuery) {
-        ApplicationInfo application = applicationManager.getApplicationInfoById(applicationId);
+                                             String applicationId) {
+        ApplicationInfo application = applicationManager.getAppRunningInfoById(applicationId);
         if (application == null || StringUtils.isBlank(application.getTopUnit())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     getI18nMessage("error.604.application_not_available", request));
@@ -103,10 +102,9 @@ public class OptionsController extends BaseController {
             return application.getTopUnit();
         }
 
-        // Runtime dictionary selects have the same tenant-member read boundary as
-        // /res/dict/details. Developer-only tools and user/organization directories
-        // retain their existing authorization, including PAT requests.
-        if (dictionaryQuery && McpAccessTokenAuthenticationContext.getPrincipal(request) == null
+        // Runtime pickers read only tenant-scoped OptionItem projections. Keep
+        // developer authorization for PAT tools; directory management APIs are separate.
+        if (McpAccessTokenAuthenticationContext.getPrincipal(request) == null
                 && SessionDataUtils.getSessionLoginInfo(request) != null) {
             SecurityMetadata.assertTenantUser(application.getTopUnit(), currentUser.getUserCode());
         } else {

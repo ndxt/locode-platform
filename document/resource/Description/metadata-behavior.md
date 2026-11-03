@@ -121,6 +121,10 @@ dict("unitCode", unitCode)
 四类 Picker 统一调用 `POST /res/options/query`，`source` 只能是 `dictionary`、`unit`、
 `user`、`unitUser`。租户由 PAT 或登录会话的认证上下文确定；请求不接受可切换租户的字段。
 
+应用运行页会传入 `applicationId`，服务端先检查应用有效，再解析该应用的租户。普通登录会话
+须属于该租户，四类 Picker 均无需开发者身份；这只允许读取选项投影，不授予人员或机构管理权限。
+PAT 仍校验应用开发权限，M2M 仍校验签名中的应用与租户范围。业务接口的角色授权独立于选项查询。
+
 ```json
 {
   "source": "unitUser",

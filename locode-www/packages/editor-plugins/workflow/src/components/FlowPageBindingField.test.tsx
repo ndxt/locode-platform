@@ -4,10 +4,15 @@ import { App } from 'antd';
 import type { PluginContext, PluginFSTreeNode } from '@shenbi/editor-plugin-api';
 import { FlowPageBindingField } from './FlowPageBindingField';
 import { FlowBusinessOptionsProvider } from './FlowBusinessField';
+import { createFlowManagementPlugin } from '../plugin';
+import { clearFlowInspectorState, setFlowInspectorState } from '../flow-store';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  clearFlowInspectorState();
+});
 
-function fixture() {
+function fixture(useInspector = false) {
   const roots: PluginFSTreeNode[] = [
     {
       id: 'existing',
@@ -35,15 +40,42 @@ function fixture() {
       deleteFile: vi.fn(),
     },
   };
+  if (useInspector) {
+    setFlowInspectorState({
+      mode: 'definition',
+      fileId: 'approval-flow',
+      selectedNode: {
+        id: 'approval-node',
+        type: 'flowNode',
+        position: { x: 0, y: 0 },
+        data: {
+          nodeType: 'commonly',
+          label: 'Approval',
+          properties: {
+            optCode: 'existing-page',
+            optParam: JSON.stringify({ approve: { mode: 'F' } }),
+          },
+        },
+      },
+      onNodePropertiesChange: (_id, patch) => onOptCodeChange(patch.optCode),
+    });
+  }
+  const inspector = createFlowManagementPlugin().contributes?.inspectorTabs?.find(
+    (tab) => tab.id === 'flow.props',
+  );
   render(
     <App>
-      <FlowBusinessOptionsProvider pluginContext={context}>
-        <FlowPageBindingField
-          value={JSON.stringify({ approve: { mode: 'F' } })}
-          onChange={vi.fn()}
-          onOptCodeChange={onOptCodeChange}
-        />
-      </FlowBusinessOptionsProvider>
+      {useInspector ? (
+        inspector!.render({ selection: {}, editing: {}, environment: { pluginContext: context } })
+      ) : (
+        <FlowBusinessOptionsProvider pluginContext={context}>
+          <FlowPageBindingField
+            value={JSON.stringify({ approve: { mode: 'F' } })}
+            onChange={vi.fn()}
+            onOptCodeChange={onOptCodeChange}
+          />
+        </FlowBusinessOptionsProvider>
+      )}
     </App>,
   );
   return { roots, createFile, onOptCodeChange };
@@ -51,10 +83,21 @@ function fixture() {
 
 async function openDialog() {
   fireEvent.click(screen.getByRole('button', { name: '生成工作流办理页（脚手架）' }));
-  return within(await screen.findByRole('dialog'));
+  const title = await screen.findByText('生成工作流办理页');
+  return within(title.closest('[role="dialog"]')! as HTMLElement);
 }
 
 describe('task-page scaffold creation', () => {
+  it('receives filesystem and API options through the real inspector contribution', async () => {
+    const f = fixture(true);
+    const dialog = await openDialog();
+    fireEvent.change(dialog.getByRole('combobox', { name: /提交 API/ }), {
+      target: { value: 'published-submit-api' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: /创\s*建/ }));
+    await waitFor(() => expect(f.createFile).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(f.onOptCodeChange).toHaveBeenCalledWith('created-task-page'));
+  });
   it('selects an existing runtime API, creates a named page and binds its returned identity', async () => {
     const f = fixture();
     const dialog = await openDialog();

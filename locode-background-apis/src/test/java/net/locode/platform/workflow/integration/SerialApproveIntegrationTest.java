@@ -376,6 +376,60 @@ class SerialApproveIntegrationTest {
     }
 
     /**
+     * 显式退回发起人优先于 route 配置；补正后 L 从名单首人重新办理。
+     */
+    @Test
+    void rejectActionToStart_overridesRouteAndRestartsLayerFromFirstApprover() {
+        seedFlowDefine("L", "approverList", "route", null);
+        FlowInstance instance = createInstance(Map.of("approverList", "u1,u2,u1"));
+        String originalFirstId = firstNodeInstId(instance.getFlowInstId());
+        submitNode(originalFirstId, "creator", null, null, null);
+        NodeInstance firstApproval = approveNodeInst(instance.getFlowInstId());
+        submitApprover(firstApproval.getNodeInstId(), "u1", "agree", "首轮同意", null);
+        NodeInstance secondApproval = approveNodeInst(instance.getFlowInstId());
+
+        SubmitOptOptions options = SubmitOptOptions.create().nodeInst(secondApproval.getNodeInstId());
+        options.setUserCode("u2");
+        options.setUnitCode(UNIT_CODE);
+        options.setApprovalResult("reject");
+        options.setApprovalOpinion("退回发起人补正");
+        options.setRejectAction("toStart");
+        flowExecutionService.submitOpt(options, buildContext());
+
+        List<NodeInstance> all = listNodeInstances(instance.getFlowInstId());
+        NodeInstance reopenedFirst = all.stream()
+                .filter(ni -> NODE_P_ID.equals(ni.getNodeId())
+                        && NodeInstance.NODE_STATE_NORMAL.equals(ni.getNodeState()))
+                .findFirst().orElseThrow();
+        assertEquals("creator", reopenedFirst.getUserCode());
+        assertNotEquals(originalFirstId, reopenedFirst.getNodeInstId());
+        assertTrue(all.stream().noneMatch(ni -> NODE_N2_ID.equals(ni.getNodeId())),
+                "显式退回发起人不得创建 route 否决出口待办");
+        assertTrue(all.stream().noneMatch(ni -> NODE_C_ID.equals(ni.getNodeId())
+                && NodeInstance.NODE_STATE_NORMAL.equals(ni.getNodeState())),
+                "第二人退回后不得生成名单第三人待办");
+        assertEquals(FlowInstance.FLOW_STATE_NORMAL,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+        NodeInstance rejected = nodeInstanceDao.getObjectById(secondApproval.getNodeInstId());
+        assertEquals("reject", rejected.getNodeOptTag());
+        assertEquals("退回发起人补正", rejected.getNodeOptDesc());
+
+        submitNode(reopenedFirst.getNodeInstId(), "creator", null, null, null);
+        NodeInstance restartedFirst = approveNodeInst(instance.getFlowInstId());
+        assertEquals("u1", restartedFirst.getUserCode());
+        assertEquals(reopenedFirst.getNodeInstId(), restartedFirst.getPrevNodeInstId());
+        submitApprover(restartedFirst.getNodeInstId(), "u1", "agree", null, null);
+        NodeInstance restartedSecond = approveNodeInst(instance.getFlowInstId());
+        assertEquals("u2", restartedSecond.getUserCode());
+        submitApprover(restartedSecond.getNodeInstId(), "u2", "agree", null, null);
+        NodeInstance restartedThird = approveNodeInst(instance.getFlowInstId());
+        assertEquals("u1", restartedThird.getUserCode());
+        submitApprover(restartedThird.getNodeInstId(), "u1", "agree", null, null);
+        assertEquals(FlowInstance.FLOW_STATE_COMPLETE,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+    }
+
+    /**
      * A4-1 权限边界：非办理人提交驳回动作被拒（656 无权限），
      * 审批待办不被他人动过、流程不动。
      */
