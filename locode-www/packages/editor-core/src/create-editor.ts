@@ -2638,6 +2638,7 @@ function registerTabCommands(
       }
       const initialSession = sessions.getSession(fileId);
       const initialContent = structuredClone(initialSession?.workingContent);
+      const initialPersistedContent = structuredClone(initialSession?.persistedContent);
       const isDirty = () =>
         Boolean(
           tabManager.getTab(fileId)?.isDirty ||
@@ -2662,10 +2663,7 @@ function registerTabCommands(
       }
       const docType = node.docType ?? existingTab.docType ?? 'page';
       const versioned =
-        suppliedContent === undefined &&
-        isDirty() &&
-        docType === 'tableDesign' &&
-        vfs.readFileVersioned
+        suppliedContent === undefined && docType === 'tableDesign' && vfs.readFileVersioned
           ? await vfs.readFileVersioned(projectId, fileId)
           : undefined;
       const content =
@@ -2680,9 +2678,24 @@ function registerTabCommands(
       ) {
         return { reloaded: false, reason: 'session-changed' };
       }
+      // The VFS identifies a normalization only after validating its file and
+      // revision receipt. It must also belong to this session's saved baseline.
+      const contentAcknowledged =
+        !force &&
+        Boolean(
+          versioned?.acknowledgedNormalization &&
+          sameContent(
+            initialPersistedContent,
+            versioned.acknowledgedNormalization.submittedContent,
+          ) &&
+          sameContent(
+            initialSession?.persistedContent,
+            versioned.acknowledgedNormalization.submittedContent,
+          ),
+        );
       if (!force) {
         if (isDirty()) {
-          if (versioned?.acknowledgedNormalization)
+          if (contentAcknowledged && versioned?.acknowledgedNormalization)
             sessions.acknowledgeNormalizedContent(
               fileId,
               versioned.acknowledgedNormalization.submittedContent,
@@ -2714,6 +2727,12 @@ function registerTabCommands(
             externalConflict(fileId);
             return { reloaded: false, reason: 'external-conflict' };
           }
+          if (contentAcknowledged)
+            eventBus.emit('file:saved', {
+              fileId,
+              source: source ?? 'external',
+              contentAcknowledged: true,
+            });
           return { reloaded: false, reason: 'dirty' };
         }
         if (!sameContent(sessions.getSession(fileId)?.workingContent, initialContent))
@@ -2727,7 +2746,13 @@ function registerTabCommands(
 
       sessions.ensureSession({ fileId, docType, content });
       sessions.replacePersistedContent(fileId, content);
-      tabManager.clearHistorySnapshot(fileId);
+      if (contentAcknowledged)
+        eventBus.emit('file:saved', {
+          fileId,
+          source: source ?? 'external',
+          contentAcknowledged: true,
+        });
+      if (!contentAcknowledged) tabManager.clearHistorySnapshot(fileId);
       tabManager.updateTab(fileId, {
         filePath: node.path,
         docType,
@@ -2760,7 +2785,8 @@ function registerTabCommands(
           ? { generationUpdatedAt: reloadedTab.generationUpdatedAt }
           : {}),
       });
-      eventBus.emit('file:saved', { fileId, source: source ?? 'external' });
+      if (!contentAcknowledged)
+        eventBus.emit('file:saved', { fileId, source: source ?? 'external' });
       return { reloaded: true };
     },
   });
@@ -2989,7 +3015,7 @@ function registerTabCommands(
       }
     }
     eventBus.emit('tab:dirtyChanged', { fileId: tab.fileId, isDirty: remainsDirty });
-    eventBus.emit('file:saved', { fileId: tab.fileId, source });
+    eventBus.emit('file:saved', { fileId: tab.fileId, source, contentAcknowledged: true });
     return { saved: true, fileId: tab.fileId };
   };
 

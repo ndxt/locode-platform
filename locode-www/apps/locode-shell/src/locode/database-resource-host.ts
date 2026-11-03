@@ -85,7 +85,6 @@ import {
   type PhysicalTableSnapshot,
 } from '@shenbi/editor-plugin-database-er';
 import {
-  createLocodeDatabaseModuleTableDesignContent,
   createLocodeDatabaseAiContextContent,
   createLocodeDatabaseAiTableContextContents,
   parseLocodeDatabaseModuleTableDesignContent,
@@ -144,7 +143,7 @@ export interface LocodeDatabaseCommandContext {
     content: Record<string, unknown>,
     expectedLocalRevision: number,
     submittedContent?: Record<string, unknown>,
-  ) => Promise<number>;
+  ) => Promise<{ localRevision: number; content: Record<string, unknown> }>;
   acceptDesignFile?: (
     fileId: string,
     content: Record<string, unknown>,
@@ -3388,48 +3387,18 @@ export async function persistLocodeDatabaseResourceTableDesign(
   if (documentForFile && fileId && original) {
     const expectedLocalRevision = originalVersioned?.localRevision ?? documentForFile.localRevision;
     const document = { ...documentForFile, docId: documentForFile.docId ?? fileId };
-    const createRecord = () => {
-      const byResource = Object.fromEntries(
-        (document.resources ?? []).map((ref) => {
-          const resource = { serviceId: ref.resourceId, serviceName: ref.resourceName };
-          const bundle =
-            readCachedSchemaBundle(context, resource) ?? original.byResource[ref.resourceId];
-          if (!bundle)
-            throw shellError(() =>
-              shellText('messages.databaseParameterHasNoSnapshot', { value1: ref.resourceName }),
-            );
-          return [ref.resourceId, bundle];
-        }),
-      );
-      const bundle = aggregateResourceBundles(document.id, document.name, byResource);
-      const content = createLocodeDatabaseModuleTableDesignContent(
-        { serviceId: '', serviceName: document.name },
-        bundle,
-        document,
-      );
-      return content as unknown as Record<string, unknown>;
-    };
-    let record: Record<string, unknown> | undefined;
-    const migrationKey = `${requireApplicationId(context)}:${fileId}`;
-    if (isRecord(originalContent) && originalContent.version === 1) {
-      await context.persistence?.setJSON('database-design-migrations', migrationKey, {
-        status: 'prepared',
-        expectedLocalRevision,
-        before: originalContent,
-        targetVersion: 2,
-      });
-    }
+    // Saving the file preserves its working sources. A resource cache refresh must
+    // not turn unrelated layout edits into changes to every source snapshot.
+    const record = serializeDesignDocument(document) as unknown as Record<string, unknown>;
     assertDatabaseContextActive(context);
     let localRevision: number | undefined;
+    let savedContent = record;
     if (context.writeDesignFile) {
       if (expectedLocalRevision === undefined)
         throw shellError(() =>
           shellText('messages.theDesignFileVersionIsMissingReopenItBeforeSaving'),
         );
-      const submitted = serializeDesignDocument(documentForFile) as unknown as Record<
-        string,
-        unknown
-      >;
+      const submitted = record;
       const submittedBuffer = isRecord(originalVersioned?.editorWorkingContent)
         ? originalVersioned.editorWorkingContent
         : submitted;
@@ -3504,13 +3473,14 @@ export async function persistLocodeDatabaseResourceTableDesign(
             {},
           );
         try {
-          record ??= createRecord();
-          localRevision = await context.writeDesignFile(
+          const result = await context.writeDesignFile(
             fileId,
             record,
             current.localRevision,
             submittedBuffer,
           );
+          localRevision = result.localRevision;
+          savedContent = result.content;
           break;
         } catch (error) {
           if (!isFileSaveConflict(error) || !context.readDesignFile) throw error;
@@ -3518,17 +3488,9 @@ export async function persistLocodeDatabaseResourceTableDesign(
         }
       }
     } else {
-      record = createRecord();
       await filesystem!.writeFile(fileId, record);
     }
-    if (isRecord(originalContent) && originalContent.version === 1) {
-      await context.persistence?.setJSON('database-design-migrations', migrationKey, {
-        status: 'complete',
-        localRevision,
-        targetVersion: 2,
-      });
-    }
-    return { ...(localRevision !== undefined ? { localRevision } : {}), content: record };
+    return { ...(localRevision !== undefined ? { localRevision } : {}), content: savedContent };
   }
   if (documentForFile?.docId && input.fileId)
     throw shellError(() =>

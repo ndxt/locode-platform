@@ -2152,7 +2152,11 @@ function PreviewShellAppContent({
                 submittedContent as FileContent,
               );
               tabManager.markDirty(fileId, saved?.dirty ?? true);
-              fileEditor.eventBus?.emit('file:saved', { fileId, source: 'external' });
+              fileEditor.eventBus?.emit('file:saved', {
+                fileId,
+                source: 'external',
+                contentAcknowledged: options.acknowledgedSubmission,
+              });
             },
             ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
             ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
@@ -2217,9 +2221,16 @@ function PreviewShellAppContent({
                         submittedContent,
                       );
                       tabManager.markDirty(fileId, saved?.dirty ?? true);
-                      fileEditor.eventBus?.emit('file:saved', { fileId, source: 'external' });
+                      fileEditor.eventBus?.emit('file:saved', {
+                        fileId,
+                        source: 'external',
+                        contentAcknowledged: true,
+                      });
                     }
-                    return result.localRevision;
+                    return {
+                      localRevision: result.localRevision,
+                      content: result.content as Record<string, unknown>,
+                    };
                   },
                 }
               : {}),
@@ -3862,10 +3873,20 @@ function PreviewShellAppContent({
           [],
         )}
         onRendererSaveNotify={useCallback(
-          (dispatch: (fileId: string, content: FileContent, working: FileContent) => void) => {
-            return fileEditor.eventBus!.on('file:saved', ({ fileId }) => {
+          (
+            dispatch: (
+              fileId: string,
+              content: FileContent,
+              working: FileContent,
+              options?: { contentAcknowledged?: boolean },
+            ) => void,
+          ) => {
+            return fileEditor.eventBus!.on('file:saved', ({ fileId, contentAcknowledged }) => {
               const session = fileEditor.sessions?.getSession(fileId);
-              if (session) dispatch(fileId, session.persistedContent, session.workingContent);
+              if (session)
+                dispatch(fileId, session.persistedContent, session.workingContent, {
+                  contentAcknowledged: contentAcknowledged === true,
+                });
             });
           },
           [fileEditor.eventBus, fileEditor.sessions],

@@ -10,13 +10,13 @@ import {
 } from '@shenbi/editor-core';
 import {
   aggregateResourceBundles,
+  applyWrittenSchemaBundle,
   computePhysicalDrift,
   createDatabaseSchemaBundle,
   createEmptyDraftDatabaseSnapshot,
   createEmptyMetadataDatabaseSnapshot,
   normalizeDatabaseDocument,
   serializeDesignDocument,
-  syncDocumentWithSchemaBundle,
   tableIdentityKey,
   type ColumnDef,
   type DatabaseSchemaBundle,
@@ -861,7 +861,7 @@ function createSharedDesignScenario(applicationId: string) {
       if (revisions.get(fileId) !== expected) throw new Error('设计文件版本冲突');
       await filesystem.writeFile(fileId, content);
       revisions.set(fileId, expected + 1);
-      return expected + 1;
+      return { localRevision: expected + 1, content };
     }),
   };
   const single = (resourceId: string, tableName: string) => {
@@ -1216,6 +1216,83 @@ describe('shared design workflows through the database host', () => {
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
   });
 
+  it('saves groups and layout without merging newer database caches into unrelated file sources', async () => {
+    const { resources, state, filesystem, context, api } =
+      createSharedDesignScenario('layout-sources');
+    const opened = await openLocodeTableDesignDocumentDraft(context, api, {
+      docId: 'design-a',
+      openTab: false,
+    });
+    const document: DatabaseERDocument = {
+      ...opened!.document,
+      groups: [...opened!.document.groups, { id: 'empty', name: '空分组', order: 20 }],
+      nodes: opened!.document.nodes.map((node) => ({ ...node, position: { x: 700, y: 900 } })),
+    };
+    const working = serializeDesignDocument(document);
+    const untouched = structuredClone(await filesystem.readFile('design-b'));
+    for (const part of state.values()) {
+      for (const source of ['metadata', 'physical'] as const) {
+        part[source].tables = part[source].tables.map((table) => ({
+          ...table,
+          tableComment: 'cache is newer than the file snapshot',
+          columns: [...table.columns, { name: 'CACHE_ONLY', type: 'VARCHAR', length: 20 }],
+        }));
+      }
+    }
+    const refreshed = await refreshLocodeDatabaseTables(context, api, {
+      fileId: 'design-a',
+      targets: document.nodes.map((node) => ({
+        resourceId: node.data.resourceId!,
+        tableName: node.data.tableName,
+      })),
+    });
+    expect(refreshed.metadata.tables[0]!.columns.at(-1)?.name).toBe('CACHE_ONLY');
+    vi.mocked(api.readSingleTableSchema).mockClear();
+    vi.mocked(api.readDraftTableById!).mockClear();
+    vi.mocked(api.listResources).mockClear();
+
+    const saved = await persistLocodeDatabaseResourceTableDesign(context, api, {
+      fileId: 'design-a',
+      document,
+    });
+
+    expect(saved?.content).toEqual(working);
+    expect(await filesystem.readFile('design-a')).toEqual(working);
+    expect(await filesystem.readFile('design-b')).toEqual(untouched);
+    expect(api.readSingleTableSchema).not.toHaveBeenCalled();
+    expect(api.readDraftTableById).not.toHaveBeenCalled();
+    expect(api.listResources).not.toHaveBeenCalled();
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(api.publishTable).not.toHaveBeenCalled();
+    expect(api.syncTables).not.toHaveBeenCalled();
+    expect(resources).toHaveLength(2);
+  });
+
+  it('returns the actual atomic write receipt rather than the submitted table design', async () => {
+    const { context, api } = createSharedDesignScenario('saved-source-receipt');
+    const opened = await openLocodeTableDesignDocumentDraft(context, api, {
+      docId: 'design-a',
+      openTab: false,
+    });
+    const document = {
+      ...opened!.document,
+      groups: [{ id: 'receipt-group', name: '回执分组', order: 0 }],
+    };
+    const receipt = {
+      ...serializeDesignDocument(document),
+      receiptExtension: 'canonical native body',
+    };
+    context.writeDesignFile = vi.fn(async () => ({ localRevision: 20, content: receipt }));
+
+    const result = await persistLocodeDatabaseResourceTableDesign(context, api, {
+      fileId: 'design-a',
+      document,
+    });
+
+    expect(result).toEqual({ localRevision: 20, content: receipt });
+    expect(result?.content).toBe(receipt);
+  });
+
   it('saves an imported design after editing and publishing shared tables without conflicting with its own baseline', async () => {
     const { resources, filesystem, context, api } = createSharedDesignScenario('published-save');
     const fileId = 'design-a';
@@ -1278,7 +1355,9 @@ describe('shared design workflows through the database host', () => {
         fileId,
         resourceIds: document.resources!.map((resource) => resource.resourceId),
       });
-      document = syncDocumentWithSchemaBundle(document, bundle!);
+      document = applyWrittenSchemaBundle(document, bundle!, [
+        { resourceId: resources[0]!.serviceId, tableName: table.data.tableName },
+      ]);
       // Publication updates the displayed source snapshots, not this file's saved body.
       sessions.updateWorkingContent(fileId, serializeDesignDocument(document), false);
       expect(await filesystem.readFile(fileId)).toEqual(savedBefore);
@@ -2308,7 +2387,7 @@ describe('database resource host helpers', () => {
       async (fileId: string, content: Record<string, unknown>, revision: number) => {
         expect(revision).toBe(4);
         await filesystem.writeFile(fileId, content);
-        return 5;
+        return { localRevision: 5, content };
       },
     );
     const context = {
@@ -2391,7 +2470,7 @@ describe('database resource host helpers', () => {
               code: 'WORKSPACE_LOCAL_REVISION_CHANGED',
             });
           await filesystem.writeFile(fileId, content);
-          return 12;
+          return { localRevision: 12, content };
         },
       );
       const context = {
@@ -2456,7 +2535,10 @@ describe('database resource host helpers', () => {
         Object.assign(document, normalizeDatabaseDocument(imported));
       }
       filesystem.files.set('body-file', { name: '表设计.db.json', content: { ...latest } });
-      const writeDesignFile = vi.fn(async () => 5);
+      const writeDesignFile = vi.fn(async (_fileId: string, content: Record<string, unknown>) => ({
+        localRevision: 5,
+        content,
+      }));
       const acceptDesignFile = vi.fn();
       const onSaveConflict = vi.fn();
       const context = {
@@ -2581,7 +2663,7 @@ describe('database resource host helpers', () => {
       writeDesignFile: vi.fn(async (fileId, content, revision) => {
         expect(revision).toBe(localRevision);
         await filesystem.writeFile(fileId, content);
-        return ++localRevision;
+        return { localRevision: ++localRevision, content };
       }),
     };
     await enqueueLocodeDatabaseDiffScan(context, api, { resource, force: true });

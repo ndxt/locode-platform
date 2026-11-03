@@ -12,6 +12,7 @@ import {
   migrateTableDesign,
   normalizeDatabaseDocument,
   serializeDesignDocument,
+  serializeTableDesignSource,
   tableIdentityKey,
   normalizeDatabaseIdentifier,
   aggregateResourceBundles,
@@ -1583,62 +1584,6 @@ function createModuleTableDesignRelations<TTable extends { id: string; tableName
     .filter((relation): relation is LocodeDatabaseModuleTableDesignRelation => Boolean(relation));
 }
 
-function serializeTableDesignColumn<TColumn extends SchemaColumnSnapshot>(
-  column: TColumn,
-): TColumn {
-  return {
-    name: column.name,
-    type: column.type,
-    ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
-    ...(column.isForeignKey ? { isForeignKey: true } : {}),
-    ...(column.comment ? { comment: column.comment } : {}),
-    ...(column.label ? { label: column.label } : {}),
-    ...(column.length !== undefined ? { length: column.length } : {}),
-    ...(column.scale !== undefined ? { scale: column.scale } : {}),
-    ...(column.fieldType ? { fieldType: column.fieldType } : {}),
-    ...(column.propertyName ? { propertyName: column.propertyName } : {}),
-    ...(column.notNull ? { notNull: true } : {}),
-    ...(column.autoIncrement ? { autoIncrement: true } : {}),
-    ...(column.defaultValue !== undefined ? { defaultValue: column.defaultValue } : {}),
-    ...(column.raw ? { raw: cloneRawRecord(column.raw) } : {}),
-  } as TColumn;
-}
-
-function createPhysicalTableDesignContent(
-  table: PhysicalTableSnapshot,
-): LocodeDatabaseModulePhysicalTableContent {
-  const content = { ...table } as Partial<PhysicalTableSnapshot>;
-  delete content.position;
-  return {
-    ...(content as Omit<PhysicalTableSnapshot, 'position'>),
-    columns: table.columns.map((column) => serializeTableDesignColumn(column)),
-  };
-}
-
-function createMetadataTableDesignContent(
-  table: MetadataTableSnapshot,
-): LocodeDatabaseModuleMetadataTableContent {
-  const content = { ...table } as Partial<MetadataTableSnapshot>;
-  delete content.position;
-  delete content.groupIds;
-  return {
-    ...(content as Omit<MetadataTableSnapshot, 'position' | 'groupIds'>),
-    columns: table.columns.map((column) => serializeTableDesignColumn(column)),
-  };
-}
-
-function createDraftTableDesignContent(
-  table: DraftTableSnapshot,
-): LocodeDatabaseModuleDraftTableContent {
-  const content = { ...table } as Partial<DraftTableSnapshot>;
-  delete content.position;
-  delete content.groupIds;
-  return {
-    ...(content as Omit<DraftTableSnapshot, 'position' | 'groupIds'>),
-    columns: table.columns.map((column) => serializeTableDesignColumn(column)),
-  };
-}
-
 function isSyntheticDraftTableSnapshot(table: DraftTableSnapshot): boolean {
   return table.id.trim().toUpperCase().startsWith('TABLE:');
 }
@@ -1755,9 +1700,9 @@ function createUnifiedTableDesignTables(
       ...(tableLabelName ? { tableLabelName } : {}),
       ...(tableComment ? { tableComment } : {}),
       sources: {
-        ...(physicalTable ? { physical: createPhysicalTableDesignContent(physicalTable) } : {}),
-        ...(metadataTable ? { metadata: createMetadataTableDesignContent(metadataTable) } : {}),
-        ...(draftTable ? { draft: createDraftTableDesignContent(draftTable) } : {}),
+        ...(physicalTable ? { physical: serializeTableDesignSource(physicalTable) } : {}),
+        ...(metadataTable ? { metadata: serializeTableDesignSource(metadataTable) } : {}),
+        ...(draftTable ? { draft: serializeTableDesignSource(draftTable) } : {}),
       },
     };
   });

@@ -4018,7 +4018,9 @@ it('recognizes runtime-shaped design documents written back without docId', () =
   const parsed = parseLocodeDatabaseModuleTableDesignContent(runtimeShaped)!;
   expect(parsed.resourceId).toBe('svc-1');
   expect(parsed.byResource['svc-1']).toBeTruthy();
-  expect(parsed.metadata.tables.map((table) => table.tableName)).toEqual(['USERS']);
+  // Runtime hydration does not introduce sources absent from the persisted baseline.
+  expect(parsed.metadata.tables).toEqual([]);
+  expect(parsed.draft.tables).toEqual([]);
   expect(parsed.raw.type).toBe('database-er-module-table-design');
   // 无 tableDesignSource 的普通画布文档不应被误判为数据库设计文档。
   expect(

@@ -3066,6 +3066,82 @@ describe('createEditor', () => {
     expect(editor.state.getCurrentFileId()).toBe('demo');
   });
 
+  it.each([
+    ['acknowledged', false],
+    ['acknowledged', true],
+    ['external', false],
+    ['external', true],
+    ['unrelated-receipt', false],
+    ['unrelated-receipt', true],
+  ] as const)('distinguishes %s table design reloads while dirty=%s', async (origin, dirty) => {
+    const submitted = { tables: [], groups: [{ id: 'default', name: 'default' }] };
+    const vfs = createVersionedMemoryVFS(createSchema('unused'));
+    const node = await vfs.createFile('p', null, 'design', 'tableDesign', submitted);
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+    await editor.commands.execute('tab.open', { fileId: node.id, preview: false });
+    const working = dirty ? { ...submitted, localEdit: true } : submitted;
+    if (dirty)
+      await editor.commands.execute('tab.syncState', {
+        fileId: node.id,
+        schema: working,
+        isDirty: true,
+      });
+    const clearHistory = vi.spyOn(tabs, 'clearHistorySnapshot');
+    const saved = vi.fn();
+    const conflict = vi.fn();
+    editor.eventBus.on('file:saved', saved);
+    editor.eventBus.on('file:externalConflict', conflict);
+    const actual = { ...submitted, version: 'server-assigned' };
+    await vfs.writeFile('p', node.id, actual);
+    const read = vfs.readFileVersioned!.bind(vfs);
+    const versioned = vi.spyOn(vfs, 'readFileVersioned').mockImplementation(async (...args) => ({
+      ...(await read(...args)),
+      ...(origin === 'external'
+        ? {}
+        : {
+            acknowledgedNormalization: {
+              submittedContent: origin === 'acknowledged' ? submitted : { tables: [] },
+            },
+          }),
+    }));
+
+    await expect(
+      editor.commands.execute('tab.reloadFromVfs', { fileId: node.id, source: 'external' }),
+    ).resolves.toEqual(
+      dirty
+        ? {
+            reloaded: false,
+            reason: origin === 'acknowledged' ? 'dirty' : 'external-conflict',
+          }
+        : { reloaded: true },
+    );
+
+    expect(versioned).toHaveBeenCalledWith('p', node.id);
+    expect(editor.sessions.getSession(node.id)).toMatchObject({
+      persistedContent: !dirty || origin === 'acknowledged' ? actual : submitted,
+      workingContent: dirty ? working : actual,
+      dirty,
+    });
+    expect(tabs.getTab(node.id)?.isDirty).toBe(dirty);
+    if (origin === 'acknowledged') {
+      expect(saved).toHaveBeenCalledWith({
+        fileId: node.id,
+        source: 'external',
+        contentAcknowledged: true,
+      });
+      expect(clearHistory).not.toHaveBeenCalled();
+      expect(conflict).not.toHaveBeenCalled();
+    } else if (dirty) {
+      expect(saved).not.toHaveBeenCalled();
+      expect(clearHistory).not.toHaveBeenCalled();
+      expect(conflict).toHaveBeenCalledOnce();
+    } else {
+      expect(saved).toHaveBeenCalledWith({ fileId: node.id, source: 'external' });
+      expect(clearHistory).toHaveBeenCalledWith(node.id);
+    }
+  });
+
   it('tab.syncState accepts renderer-owned documents without page validation and keeps the page editor isolated', async () => {
     const vfs = createMemoryVFS(createGatewaySchema('gateway-a'));
     const tabManager = new TabManager();

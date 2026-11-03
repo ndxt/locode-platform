@@ -25,7 +25,11 @@ export interface EditorEventMap {
   'plugin:activated': { pluginId: string };
   'file:currentChanged': { fileId?: string };
   'file:opened': { fileId: string };
-  'file:saved': { fileId: string; source?: 'manual' | 'auto' | 'agent' | 'external' };
+  'file:saved': {
+    fileId: string;
+    source?: 'manual' | 'auto' | 'agent' | 'external';
+    contentAcknowledged?: boolean;
+  };
   /** Unsaved session content is based on a draft changed by another editor. */
   'file:externalConflict': { fileId: string; message: string; readonly displayMessage?: string };
   /** A requested save needs an explicit choice between competing document bodies. */

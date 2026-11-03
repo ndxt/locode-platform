@@ -4325,12 +4325,19 @@ describe('AppShell', () => {
   it('acknowledges the saved file without flushing the active renderer or losing newer content', () => {
     const flush = vi.fn();
     const acknowledged = vi.fn();
-    let receipt!: (fileId: string, content: object | string, working: object | string) => void;
+    const rendered = vi.fn();
+    let receipt!: (
+      fileId: string,
+      content: object | string,
+      working: object | string,
+      metadata?: { contentAcknowledged?: boolean },
+    ) => void;
     const subscribe = (callback: typeof receipt) => {
       receipt = callback;
       return () => {};
     };
     function Probe({ context }: { context: CanvasRendererRenderContext }) {
+      rendered(context.content, context.contentAcknowledgement);
       React.useEffect(() => context.document?.onSaveRequest(flush), [context.document]);
       React.useEffect(
         () => context.document?.onDidSave?.((content) => acknowledged(context.file.id, content)),
@@ -4375,18 +4382,49 @@ describe('AppShell', () => {
         Content
       </AppShell>,
     );
-    act(() => receipt('api-1', bodies['api-1']!, bodies['api-1']!));
+    act(() => receipt('api-1', bodies['api-1']!, bodies['api-1']!, { contentAcknowledged: true }));
     expect(acknowledged).not.toHaveBeenCalled();
     expect(screen.getByTestId('saved-renderer-body')).toHaveTextContent('second');
+    expect(rendered).toHaveBeenLastCalledWith(bodies['api-2'], undefined);
     const saved = { name: 'normalized second', version: 2 };
     bodies['api-2'] = saved;
-    act(() => receipt('api-2', saved, saved));
+    rendered.mockClear();
+    act(() => receipt('api-2', saved, saved, { contentAcknowledged: true }));
     expect(acknowledged).toHaveBeenLastCalledWith('api-2', saved);
     expect(screen.getByTestId('saved-renderer-body')).toHaveTextContent('normalized second');
+    // The first render of the saved body already identifies its origin, before
+    // the passive onDidSave hook can acknowledge renderer history.
+    expect(rendered.mock.calls.find(([body]) => body === saved)).toEqual([
+      saved,
+      { content: saved, workingContent: saved },
+    ]);
     const edited = { name: 'newer local edit', version: 2 };
     bodies['api-2'] = edited;
-    act(() => receipt('api-2', saved, edited));
+    act(() => receipt('api-2', saved, edited, { contentAcknowledged: true }));
     expect(screen.getByTestId('saved-renderer-body')).toHaveTextContent('newer local edit');
+    expect(rendered).toHaveBeenLastCalledWith(edited, {
+      content: saved,
+      workingContent: edited,
+    });
+    // An ordinary external notification cannot inherit an earlier save proof,
+    // even if it happens to carry the same working body.
+    act(() => receipt('api-2', saved, edited));
+    expect(rendered).toHaveBeenLastCalledWith(edited, undefined);
+    act(() => receipt('api-2', saved, edited, { contentAcknowledged: true }));
+    bodies['api-2'] = { name: 'external change' };
+    view.rerender(
+      <AppShell {...props} activeTabId="api-2" rendererContentVersion={1}>
+        Content
+      </AppShell>,
+    );
+    expect(rendered).toHaveBeenLastCalledWith(bodies['api-2'], undefined);
+    bodies['api-2'] = edited;
+    view.rerender(
+      <AppShell {...props} activeTabId="api-2" rendererContentVersion={2}>
+        Content
+      </AppShell>,
+    );
+    expect(rendered).toHaveBeenLastCalledWith(edited, undefined);
     expect(flush).not.toHaveBeenCalled();
   });
 

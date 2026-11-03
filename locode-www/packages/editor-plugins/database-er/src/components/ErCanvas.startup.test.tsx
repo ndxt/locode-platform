@@ -283,7 +283,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ER canvas startup feedback', () => {
-  it('retains a recovered design pan when hydrated source values do not round-trip through normalization', async () => {
+  it('retains a recovered design pan without persisting hydrated source values', async () => {
     const { initial: base } = seedNewTableDesign();
     const initial: DatabaseERDocument = {
       ...base,
@@ -334,10 +334,10 @@ describe('ER canvas startup feedback', () => {
     const echo = vi.mocked(renderContext.document!.replaceDocument!).mock.calls.at(-1)![0];
     const persisted = echo as ReturnType<typeof serializeDesignDocument>;
     expect(persisted.graph.viewport).toEqual(viewport);
-    expect((persisted.tables[0]!.sources.draft as { columns: unknown[] }).columns).toEqual(columns);
-    expect(JSON.stringify(serializeDesignDocument(normalizeDatabaseDocument(echo)))).not.toBe(
-      JSON.stringify(echo),
+    expect(persisted.tables[0]!.sources).toEqual(
+      serializeDesignDocument(initial).tables[0]!.sources,
     );
+    expect(normalizeDatabaseDocument(echo).nodes[0]!.data.columns).not.toEqual(columns);
     view.rerender(
       <ERCanvasRenderer
         context={{ ...renderContext, content: JSON.parse(JSON.stringify(echo)) }}
@@ -512,6 +512,9 @@ describe('ER canvas startup feedback', () => {
       expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBe(comparison);
       expect(screen.queryByText(/加载数据库结构/)).not.toBeInTheDocument();
       expect(setHistorySnapshot.mock.calls.at(-1)![0].current).toBe(JSON.stringify(latestContent));
+      expect(
+        (latestContent as ReturnType<typeof serializeDesignDocument>).tables[0]!.sources,
+      ).toEqual(serializeDesignDocument(initial).tables[0]!.sources);
     };
 
     fireEvent.click(screen.getByTitle('新增分组'));
@@ -560,9 +563,11 @@ describe('ER canvas startup feedback', () => {
       expect(useDatabaseErStore.getState().documentsByFileId.file!.groups).toHaveLength(2),
     );
     await assertLocalUpdate();
-    expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes[0]!.data.groupIds).toEqual([
-      'business',
-    ]);
+    expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes[0]!.data).toMatchObject({
+      draftFingerprint: 'latest-shared-fingerprint',
+      columns: originalNode.data.columns,
+      groupIds: ['business'],
+    });
     act(() => redo!());
     await waitFor(() =>
       expect(useDatabaseErStore.getState().documentsByFileId.file!.groups).toHaveLength(1),

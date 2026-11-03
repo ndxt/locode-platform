@@ -451,6 +451,10 @@ export interface CanvasRendererDocumentContext {
 export interface CanvasRendererRenderContext {
   file: FileContributionContext;
   content?: object | string | undefined;
+  /** A confirmed save, available with its working body in this render. */
+  contentAcknowledgement?:
+    | { content: object | string; workingContent: object | string }
+    | undefined;
   filesystem?: PluginFileSystemService | undefined;
   surface: CanvasRendererSurfaceContext;
   environment: PluginEnvironmentContext;

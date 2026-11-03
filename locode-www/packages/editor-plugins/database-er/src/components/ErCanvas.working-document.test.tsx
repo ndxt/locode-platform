@@ -1,13 +1,19 @@
 import { i18n } from '@shenbi/i18n';
 import { createFileSaveConflict } from '@shenbi/editor-core';
 import React from 'react';
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
+import type {
+  CanvasRendererRenderContext,
+  SidebarTabRenderContext,
+} from '@shenbi/editor-plugin-api';
 import { ERCanvasRenderer } from '../test/ErCanvasWithDesignPanel';
 import { normalizeDatabaseDocument } from '../document';
 import { serializeDesignDocument } from '../design-document-save';
 import { useDatabaseErStore } from '../store';
+import { DatabaseGroupPanel } from '../panels/DatabaseGroupPanel';
+import { createDatabaseSchemaBundle } from '../adapters';
+import { computePhysicalDrift } from '../compare';
 import type { DatabaseERDocument } from '../types';
 
 type DocumentContext = NonNullable<CanvasRendererRenderContext['document']>;
@@ -130,6 +136,125 @@ function host(document: DatabaseERDocument, snapshots = new Map<string, HistoryS
   };
 }
 
+function openedDesign(source: DatabaseERDocument, incomplete = false) {
+  const table = {
+    id: 'shared-users',
+    resourceId: 'resource',
+    tableName: 'USERS',
+    position: source.nodes[0]!.position,
+    columns: source.nodes[0]!.data.columns,
+  };
+  const quality = incomplete ? { tableReadStatus: { USERS: 'incomplete' as const } } : {};
+  const draft = {
+    id: 'resource',
+    name: source.name,
+    source: 'shared' as const,
+    tables: [table],
+    ...quality,
+  };
+  const metadata = {
+    id: 'resource',
+    name: source.name,
+    tables: [{ ...table, id: 'meta-users' }],
+    ...quality,
+  };
+  const physical = {
+    id: 'resource',
+    name: source.name,
+    tables: [{ ...table, id: 'resource:USERS' }],
+    ...quality,
+  };
+  return {
+    fileId: source.id,
+    resource: { serviceId: 'resource', serviceName: '测试数据库' },
+    document: source,
+    schemaBundle: createDatabaseSchemaBundle({
+      draft,
+      metadata,
+      physical,
+      physicalDrift: computePhysicalDrift(metadata, physical),
+    }),
+  };
+}
+
+function savingHost(options: { acknowledged?: boolean; incomplete?: boolean } = {}) {
+  const source = design();
+  useDatabaseErStore.getState().setDocument('file', source);
+  const bridge = host(source);
+  type Acknowledgement = { content: object; workingContent: object };
+  type HostContent = { content: object; contentAcknowledgement?: Acknowledgement };
+  let publish: (value: HostContent) => void = () => undefined;
+  const pending: Array<{
+    submitted: ReturnType<typeof serializeDesignDocument>;
+    content: ReturnType<typeof serializeDesignDocument>;
+    resolve: (result: { localRevision: number; content: object }) => void;
+  }> = [];
+  let openCount = 0;
+  bridge.execute.mockImplementation((command: string, payload?: unknown) => {
+    if (command === 'locode.database.openResourceDraft') {
+      openCount++;
+      return openedDesign(source, options.incomplete && openCount === 1);
+    }
+    if (command === 'tab.syncState') {
+      publish({ content: (payload as { schema: object }).schema });
+      return { synced: true };
+    }
+    if (command === 'locode.database.persistTableDesign') {
+      const submitted = serializeDesignDocument(
+        (payload as { document: DatabaseERDocument }).document,
+      );
+      const content = structuredClone(submitted);
+      const { columns, ...draft } = content.tables[0]!.sources.draft as { columns: object[] };
+      // The host returns the actual persisted source, including its new fingerprint.
+      content.tables[0]!.sources.draft = {
+        ...draft,
+        draftFingerprint: `saved-${pending.length + 1}`,
+        columns: columns.map((column) => ({ isForeignKey: false, label: '', ...column })),
+      };
+      publish({
+        content,
+        ...(options.acknowledged !== false
+          ? { contentAcknowledgement: { content, workingContent: content } }
+          : {}),
+      });
+      return new Promise((resolve) => pending.push({ submitted, content, resolve }));
+    }
+    return undefined;
+  });
+  vi.mocked(bridge.context.document!.replaceDocument!).mockImplementation((content) => {
+    publish({ content: content as object });
+  });
+  const sidebar: SidebarTabRenderContext = {
+    file: bridge.context.file,
+    selection: {},
+    commands: {},
+    environment: bridge.context.environment,
+  };
+  function Host() {
+    const [value, setValue] = React.useState<HostContent>({
+      content: serializeDesignDocument(source),
+    });
+    publish = setValue;
+    return (
+      <>
+        <DatabaseGroupPanel context={sidebar} />
+        <ERCanvasRenderer context={{ ...bridge.context, ...value }} />
+      </>
+    );
+  }
+  const view = render(<Host />);
+  return { bridge, pending, view };
+}
+
+async function createGroup(name: string) {
+  fireEvent.click(screen.getByTitle('新增分组'));
+  fireEvent.change(screen.getByRole('textbox', { name: '分组名称' }), {
+    target: { value: name },
+  });
+  fireEvent.click(screen.getByRole('button', { name: /确\s*定/ }));
+  await screen.findByRole('button', { name, exact: true });
+}
+
 beforeEach(() => {
   canvas.props = undefined;
   canvas.tools = undefined;
@@ -139,6 +264,210 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ER working document bridge', () => {
+  it('keeps group and repeated file saves local when raw acknowledgements arrive before completion', async () => {
+    const { bridge, pending } = savingHost();
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined(),
+    );
+    await createGroup('空业务组');
+    const comparison = useDatabaseErStore.getState().compareResultsByFileId.file!;
+    const statuses = comparison.tables.map((table) => table.structureStatus);
+
+    for (let index = 0; index < 2; index++) {
+      let saving: void | Promise<void>;
+      act(() => {
+        saving = bridge.save();
+      });
+      const acknowledgement = pending[index]!;
+      expect(acknowledgement.content.tables[0]!.sources).not.toEqual(
+        acknowledgement.submitted.tables[0]!.sources,
+      );
+      await waitFor(() =>
+        expect(useDatabaseErStore.getState().documentsByFileId.file!.tableDesignSource).toEqual(
+          acknowledgement.content,
+        ),
+      );
+      expect(
+        bridge.execute.mock.calls.filter(
+          ([command]) => command === 'locode.database.openResourceDraft',
+        ),
+      ).toHaveLength(1);
+      expect(screen.queryByText(/加载数据库结构/)).not.toBeInTheDocument();
+      await act(async () => {
+        acknowledgement.resolve({ localRevision: 8 + index, content: acknowledgement.content });
+        await saving;
+      });
+      expect(useDatabaseErStore.getState().documentsByFileId.file!.groups).toEqual([
+        expect.objectContaining({ name: '空业务组' }),
+      ]);
+      expect(
+        useDatabaseErStore
+          .getState()
+          .compareResultsByFileId.file!.tables.map((table) => table.structureStatus),
+      ).toEqual(statuses);
+      expect(bridge.context.document?.markDirty).toHaveBeenLastCalledWith(false);
+    }
+    expect(
+      bridge.execute.mock.calls.some(([command]) => command === 'locode.database.refreshTables'),
+    ).toBe(false);
+  });
+
+  it('adopts consecutive saved sources while the host keeps the same newer working body', async () => {
+    const source = design();
+    source.groups = [{ id: 'new', name: '未保存分组', order: 0 }];
+    source.nodes = source.nodes.map((node) => ({ ...node, position: { x: 300, y: 400 } }));
+    useDatabaseErStore.getState().setDocument('file', source);
+    const bridge = host(source);
+    const working = serializeDesignDocument(source);
+    bridge.context.content = working;
+    bridge.execute.mockImplementation((command: string) =>
+      command === 'locode.database.openResourceDraft' ? openedDesign(source) : undefined,
+    );
+    const view = render(<ERCanvasRenderer context={bridge.context} />);
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined(),
+    );
+    const liveNodes = useDatabaseErStore.getState().documentsByFileId.file!.nodes;
+    const comparison = useDatabaseErStore.getState().compareResultsByFileId.file;
+
+    for (const fingerprint of ['first-saved-source', 'second-saved-source']) {
+      const saved = serializeDesignDocument(design());
+      saved.tables[0]!.sources.draft = {
+        ...(saved.tables[0]!.sources.draft as object),
+        draftFingerprint: fingerprint,
+      };
+      view.rerender(
+        <ERCanvasRenderer
+          context={{
+            ...bridge.context,
+            contentAcknowledgement: { content: saved, workingContent: working },
+          }}
+        />,
+      );
+      await waitFor(() =>
+        expect(useDatabaseErStore.getState().documentsByFileId.file!.tableDesignSource).toEqual(
+          saved,
+        ),
+      );
+      const current = useDatabaseErStore.getState().documentsByFileId.file!;
+      expect(current.groups).toEqual(source.groups);
+      expect(current.nodes).toEqual(liveNodes);
+      expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBe(comparison);
+    }
+    expect(
+      bridge.execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.openResourceDraft',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('preserves a newer group edit when an earlier acknowledged save finishes', async () => {
+    const { bridge, pending } = savingHost();
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined(),
+    );
+    let saving: void | Promise<void>;
+    act(() => {
+      saving = bridge.save();
+    });
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().documentsByFileId.file!.tableDesignSource).toEqual(
+        pending[0]!.content,
+      ),
+    );
+    await createGroup('保存期间新建');
+    await act(async () => {
+      pending[0]!.resolve({ localRevision: 8, content: pending[0]!.content });
+      await saving;
+    });
+    expect(useDatabaseErStore.getState().documentsByFileId.file!.groups).toEqual([
+      expect.objectContaining({ name: '保存期间新建' }),
+    ]);
+    expect(normalizeDatabaseDocument(bridge.working.get()).groups).toEqual([
+      expect.objectContaining({ name: '保存期间新建' }),
+    ]);
+    expect(bridge.context.document?.markDirty).toHaveBeenLastCalledWith(true);
+    expect(
+      bridge.execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.openResourceDraft',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('still refreshes an unacknowledged external body while a save is pending', async () => {
+    const { bridge, pending } = savingHost({ acknowledged: false });
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined(),
+    );
+    let saving: void | Promise<void>;
+    act(() => {
+      saving = bridge.save();
+    });
+    await waitFor(() =>
+      expect(
+        bridge.execute.mock.calls.filter(
+          ([command]) => command === 'locode.database.openResourceDraft',
+        ),
+      ).toHaveLength(2),
+    );
+    await act(async () => {
+      pending[0]!.resolve({ localRevision: 8, content: pending[0]!.content });
+      await saving;
+    });
+  });
+
+  it('preserves an incomplete result during save and does not repeat a successful explicit retry', async () => {
+    const { bridge, pending } = savingHost({ incomplete: true });
+    await screen.findByRole('alert');
+    const before = useDatabaseErStore.getState().compareResultsByFileId.file!;
+    expect(before.tables[0]!.structureStatus).toBe('unverified');
+    let saving: void | Promise<void>;
+    act(() => {
+      saving = bridge.save();
+    });
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().documentsByFileId.file!.tableDesignSource).toEqual(
+        pending[0]!.content,
+      ),
+    );
+    expect(
+      useDatabaseErStore.getState().compareResultsByFileId.file!.tables[0]!.structureStatus,
+    ).toBe('unverified');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(
+      bridge.execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.openResourceDraft',
+      ),
+    ).toHaveLength(1);
+    await act(async () => {
+      pending[0]!.resolve({ localRevision: 8, content: pending[0]!.content });
+      await saving;
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(
+      useDatabaseErStore.getState().compareResultsByFileId.file!.tables[0]!.structureStatus,
+    ).toBe('synced');
+    act(() => {
+      saving = bridge.save();
+    });
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () => {
+      pending[1]!.resolve({ localRevision: 9, content: pending[1]!.content });
+      await saving;
+    });
+    expect(
+      bridge.execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.openResourceDraft',
+      ),
+    ).toHaveLength(2);
+    expect(
+      useDatabaseErStore.getState().compareResultsByFileId.file!.tables[0]!.structureStatus,
+    ).toBe('synced');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('adopts recovered server content despite a delayed canvas viewport callback', async () => {
     const source = design();
     useDatabaseErStore.getState().setDocument('file', source);
@@ -277,6 +606,72 @@ describe('ER working document bridge', () => {
       y: 160,
     });
     expect(bridge.context.document?.markDirty).toHaveBeenLastCalledWith(false);
+  });
+
+  it('accepts the saved raw source without replacing the live runtime projection', async () => {
+    const source = design();
+    useDatabaseErStore.getState().setDocument('file', source);
+    const bridge = host(source);
+    const acknowledged = serializeDesignDocument(source);
+    acknowledged.tables[0]!.sources.draft = {
+      ...(acknowledged.tables[0]!.sources.draft as object),
+      draftFingerprint: 'saved-fingerprint',
+      columns: [{ name: 'ID', type: 'string', label: '', comment: '', notNull: false }],
+    };
+    bridge.execute.mockImplementation((command: string) =>
+      command === 'locode.database.persistTableDesign'
+        ? { localRevision: 9, content: acknowledged }
+        : undefined,
+    );
+    render(<ERCanvasRenderer context={bridge.context} />);
+    await waitFor(() => expect(canvas.props?.nodes as unknown[]).toHaveLength(1));
+    await act(async () => {
+      await bridge.save();
+    });
+    const current = useDatabaseErStore.getState().documentsByFileId.file!;
+    expect(current).toMatchObject({
+      docId: source.docId,
+      localRevision: 9,
+      protectionScope: source.protectionScope,
+      tableDesignSource: acknowledged,
+    });
+    // A save receipt can describe an older source snapshot than the live read projection.
+    expect(current.nodes).toEqual(source.nodes);
+    expect(bridge.context.document?.markDirty).toHaveBeenLastCalledWith(false);
+  });
+
+  it('does not overwrite a different active file when an older save completes', async () => {
+    const source = design();
+    useDatabaseErStore.getState().setDocument('file', source);
+    const first = host(source);
+    let finishSave!: (result: { localRevision: number; content: object }) => void;
+    first.execute.mockImplementation((command: string) =>
+      command === 'locode.database.persistTableDesign'
+        ? new Promise((resolve) => {
+            finishSave = resolve;
+          })
+        : undefined,
+    );
+    const view = render(<ERCanvasRenderer context={first.context} />);
+    await waitFor(() => expect(canvas.props?.nodes as unknown[]).toHaveLength(1));
+    let saving: void | Promise<void>;
+    act(() => {
+      saving = first.save();
+    });
+    const other = design('other');
+    useDatabaseErStore.getState().setDocument('other', other);
+    const second = host(other);
+    view.rerender(<ERCanvasRenderer context={second.context} />);
+    await waitFor(() => expect(normalizeDatabaseDocument(second.working.get()).name).toBe('other'));
+    const secondBefore = second.working.get();
+    await act(async () => {
+      finishSave({ localRevision: 99, content: serializeDesignDocument(source) });
+      await saving;
+    });
+    expect(second.working.get()).toEqual(secondBefore);
+    expect(useDatabaseErStore.getState().documentsByFileId.other?.localRevision).toBe(7);
+    expect(second.context.document?.markDirty).not.toHaveBeenCalled();
+    expect(first.context.document?.markDirty).not.toHaveBeenCalledWith(false);
   });
 
   it('reads the fitted live viewport before the deferred move-end event without changing source fields', async () => {
