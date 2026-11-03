@@ -3761,15 +3761,44 @@ describe('useWorkspaceHost', () => {
       });
     });
 
-    it('creates db files via locode.database.openResourceEditor before other fallbacks', async () => {
+    it('creates an empty design in the requested directory without creating a database resource', async () => {
       const { result, executeMock } = renderDbHost({
         registryIds: ['locode.database.createTableDesignDocument'],
         appCommandIds: ['locode.database.openResourceEditor'],
-        execute: async (commandId: string) => {
-          if (commandId === 'locode.database.openResourceEditor') {
-            return { saved: true };
-          }
-          return undefined;
+      });
+
+      act(() => {
+        result.current.handleCreateFile('design-folder', '订单设计.db.json', 'tableDesign');
+      });
+
+      await waitFor(() => {
+        expect(executeMock).toHaveBeenCalledWith('locode.database.createTableDesignDocument', {
+          docName: '订单设计.db.json',
+          parentId: 'design-folder',
+        });
+      });
+      expect(executeMock).not.toHaveBeenCalledWith(
+        'locode.database.openResourceEditor',
+        expect.anything(),
+      );
+      expect(executeMock).not.toHaveBeenCalledWith(
+        'locode.database.createResource',
+        expect.anything(),
+      );
+      expect(executeMock).not.toHaveBeenCalledWith(
+        'locode.database.openResourceDraft',
+        expect.anything(),
+      );
+      expect(executeMock).not.toHaveBeenCalledWith('fs.createFile', expect.anything());
+      expect(executeMock).not.toHaveBeenCalledWith('tab.open', expect.anything());
+    });
+
+    it('routes empty design creation through the app-level command channel', async () => {
+      const hostExecute = vi.fn(async (): Promise<unknown> => ({ fileId: 'empty-design' }));
+      const { result, executeMock } = renderDbHost({
+        hostCommands: {
+          execute: hostExecute,
+          has: (commandId) => commandId === 'locode.database.createTableDesignDocument',
         },
       });
 
@@ -3778,63 +3807,61 @@ describe('useWorkspaceHost', () => {
       });
 
       await waitFor(() => {
-        expect(executeMock).toHaveBeenCalledWith('locode.database.openResourceEditor', {
-          mode: 'create',
-          initialName: '订单库',
+        expect(hostExecute).toHaveBeenCalledWith('locode.database.createTableDesignDocument', {
+          docName: '订单库',
+          parentId: null,
         });
       });
-      await waitFor(() => {
-        expect(executeMock).toHaveBeenCalledWith('fs.refreshTree');
+      expect(hostExecute).toHaveBeenCalledTimes(1);
+      expect(executeMock).not.toHaveBeenCalledWith('fs.createFile', expect.anything());
+    });
+
+    it('reports design creation errors without attempting a different creation flow', async () => {
+      const { result, executeMock, notifications } = renderDbHost({
+        registryIds: ['locode.database.createTableDesignDocument'],
+        execute: async (commandId) => {
+          if (commandId === 'locode.database.createTableDesignDocument') {
+            throw new Error('目录只读，不能创建文件');
+          }
+          return undefined;
+        },
       });
-      expect(executeMock).not.toHaveBeenCalledWith(
-        'locode.database.createTableDesignDocument',
-        expect.anything(),
+
+      act(() => result.current.handleCreateFile('protected-folder', '订单库', 'tableDesign'));
+      await waitFor(() =>
+        expect(notifications.error).toHaveBeenCalledWith('目录只读，不能创建文件'),
       );
       expect(executeMock).not.toHaveBeenCalledWith('fs.createFile', expect.anything());
+      expect(executeMock).not.toHaveBeenCalledWith(
+        'locode.database.openResourceEditor',
+        expect.anything(),
+      );
       expect(executeMock).not.toHaveBeenCalledWith('tab.open', expect.anything());
     });
 
-    it('falls back to createTableDesignDocument when openResourceEditor is absent', async () => {
-      const { result, executeMock } = renderDbHost({
-        registryIds: ['locode.database.createTableDesignDocument'],
-      });
-
-      act(() => {
-        result.current.handleCreateFile(null, '订单库', 'tableDesign');
-      });
-
-      await waitFor(() => {
-        expect(executeMock).toHaveBeenCalledWith('locode.database.createTableDesignDocument', {
-          docName: '订单库',
-        });
-      });
-      // openResourceEditor was attempted first and rejected with
-      // "Command not found", then the dedicated creation flow ran.
-      expect(executeMock).toHaveBeenCalledWith('locode.database.openResourceEditor', {
-        mode: 'create',
-        initialName: '订单库',
-      });
-      expect(executeMock).not.toHaveBeenCalledWith('fs.createFile', expect.anything());
-    });
-
-    it('falls back to fs.createFile for db files in local mode', async () => {
+    it('creates db files with the native file command in local mode and opens the new file', async () => {
       const { result, executeMock } = renderDbHost();
 
       act(() => {
-        result.current.handleCreateFile(null, '订单库', 'tableDesign');
+        result.current.handleCreateFile('local-folder', '订单库', 'tableDesign');
       });
 
       await waitFor(() => {
-        expect(executeMock).toHaveBeenCalledWith(
-          'fs.createFile',
-          expect.objectContaining({ name: '订单库', docType: 'tableDesign' }),
-        );
+        expect(executeMock).toHaveBeenCalledWith('fs.createFile', {
+          parentId: 'local-folder',
+          name: '订单库',
+          docType: 'tableDesign',
+        });
       });
       await waitFor(() => {
         expect(executeMock).toHaveBeenCalledWith('tab.open', { fileId: 'new-file' });
       });
       expect(executeMock).not.toHaveBeenCalledWith(
         'locode.database.createTableDesignDocument',
+        expect.anything(),
+      );
+      expect(executeMock).not.toHaveBeenCalledWith(
+        'locode.database.openResourceEditor',
         expect.anything(),
       );
     });

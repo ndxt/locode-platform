@@ -42,6 +42,7 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
 
     /** tableDesign 文档内容的 type 标识，与前端 database-er 画布写入格式一致 */
     private static final String TABLE_DESIGN_CONTENT_TYPE = "database-er-module-table-design";
+    private static final String DEFAULT_TABLE_DESIGN_GROUP_ID = "default";
 
     @Autowired
     private ApplicationResourcesDao applicationResourcesDao;
@@ -316,7 +317,10 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
         graph.put("tables", new JSONArray());
         graph.put("tableIds", new JSONArray());
         graph.put("relations", new JSONArray());
-        graph.put("groups", new JSONArray());
+        graph.put("groups", JSONArray.of(JSONObject.of(
+                "id", DEFAULT_TABLE_DESIGN_GROUP_ID,
+                "name", I18nSupport.getMessage("label.table_design.default_group"),
+                "order", 10)));
         content.put("graph", graph);
         return content.toJSONString();
     }

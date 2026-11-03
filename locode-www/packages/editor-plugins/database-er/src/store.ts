@@ -1,4 +1,5 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
+import { DEFAULT_TABLE_DESIGN_GROUP_ID } from '@shenbi/schema';
 import type { DatabaseCompareResult, DatabaseERDocument, SchemaStatus } from './types';
 import { ALL_DATABASE_GROUP_ID } from './document';
 
@@ -105,7 +106,11 @@ export const useDatabaseErStore: UseBoundStore<StoreApi<DatabaseErState>> =
             ? state.selectedGroupByFileId
             : {
                 ...state.selectedGroupByFileId,
-                [fileId]: ALL_DATABASE_GROUP_ID,
+                [fileId]: document.groups.some(
+                  (group) => group.id === DEFAULT_TABLE_DESIGN_GROUP_ID,
+                )
+                  ? DEFAULT_TABLE_DESIGN_GROUP_ID
+                  : ALL_DATABASE_GROUP_ID,
               },
         compareFiltersByFileId: state.compareFiltersByFileId[fileId]
           ? state.compareFiltersByFileId

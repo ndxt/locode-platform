@@ -84,10 +84,6 @@ function getErrorMessage(error: unknown): string {
     : i18n.t('workspaceHost.unknownError', { ns: 'editorUi' });
 }
 
-function isCommandNotFoundError(error: unknown): boolean {
-  return error instanceof Error && /command not found/i.test(error.message);
-}
-
 function getSharedFileTreeSyncModeLabel(mode: SharedFileTreeSyncMode): string {
   if (mode === 'pullManifest') {
     return i18n.t('workspaceHost.pullManifest', { ns: 'editorUi' });
@@ -2070,70 +2066,16 @@ export function useWorkspaceHost({
 
   const handleCreateFile = useCallback(
     (parentId: string | null, name: string, docType: string, content?: Record<string, unknown>) => {
-      if (docType === 'tableDesign') {
-        const createPlainDbFile = () => {
-          void fileEditor.commands
-            .execute('fs.createFile', {
-              parentId,
-              name,
-              docType,
-              ...(content ? { content } : {}),
-            })
-            .then((result: unknown) => {
-              if (isRecord(result) && typeof result.id === 'string') {
-                void fileEditor.commands.execute('tab.open', { fileId: result.id });
-              }
-            });
-        };
-        const createViaTableDesignDocument = () => {
-          // In locode mode the shell registers a dedicated database-design creation
-          // flow:
-          // it creates the table-design document itself, so skip fs.createFile and
-          // the automatic tab.open here.
-          if (!hasHostCommand('locode.database.createTableDesignDocument')) {
-            return false;
-          }
-          void executeHostCommand('locode.database.createTableDesignDocument', {
-            docName: name,
-          }).catch((error: unknown) => {
-            notificationsRef.current.error(getErrorMessage(error));
-          });
-          return true;
-        };
-        // Prefer the shell's global connection modal: it creates the database
-        // resource (or blank design doc), opens the bound canvas and refreshes
-        // the tree itself. NOTE: this command is contributed by the database-er
-        // plugin and dispatched app-wide by the app-level command channel, so it
-        // is NOT visible in the editor-core command registry — attempt it and
-        // treat "Command not found" as the fallback signal.
-        void executeHostCommand('locode.database.openResourceEditor', {
-          mode: 'create',
-          initialName: name,
-        })
-          .then((result: unknown) => {
-            if (!isRecord(result) || result.saved !== true) {
-              return;
-            }
-            // Defensive refresh (the modal flow already triggers one): pull
-            // remote workspace changes when supported, then refresh the tree.
-            void vfs.requestRemotePull?.(activeProjectId).catch(() => undefined);
-            if (fileEditor.commands.has?.('fs.refreshTree')) {
-              void fileEditor.commands.execute('fs.refreshTree').catch(() => undefined);
-            } else {
-              refreshFsTree();
-            }
-          })
-          .catch((error: unknown) => {
-            if (isCommandNotFoundError(error)) {
-              // Local mode (no shell plugin commands): dedicated creation flow,
-              // then plain db file (editor-core supplies the blank ER doc).
-              if (!createViaTableDesignDocument()) {
-                createPlainDbFile();
-              }
-              return;
-            }
-            notificationsRef.current.error(getErrorMessage(error));
-          });
+      if (
+        docType === 'tableDesign' &&
+        hasHostCommand('locode.database.createTableDesignDocument')
+      ) {
+        void executeHostCommand('locode.database.createTableDesignDocument', {
+          docName: name,
+          parentId,
+        }).catch((error: unknown) => {
+          notificationsRef.current.error(getErrorMessage(error));
+        });
         return;
       }
       void fileEditor.commands
@@ -2147,9 +2089,12 @@ export function useWorkspaceHost({
           if (isRecord(result) && typeof result.id === 'string') {
             void fileEditor.commands.execute('tab.open', { fileId: result.id });
           }
+        })
+        .catch((error: unknown) => {
+          notificationsRef.current.error(getErrorMessage(error));
         });
     },
-    [activeProjectId, fileEditor.commands, hasHostCommand, executeHostCommand, refreshFsTree, vfs],
+    [fileEditor.commands, hasHostCommand, executeHostCommand],
   );
 
   const handleCreateDirectory = useCallback(

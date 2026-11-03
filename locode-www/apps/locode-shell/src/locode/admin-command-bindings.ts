@@ -2920,7 +2920,7 @@ export function createLocodeAdminCommandBindings({
           'locode.database.createTableDesignDocument': (payload: unknown) =>
             createLocodeTableDesignDocumentEntry(
               locodeDatabaseCommandContext,
-              (payload ?? {}) as { docName: string },
+              (payload ?? {}) as { docName: string; parentId?: string | null },
             ),
           'locode.database.deleteTableDesignDocument': (payload: unknown) =>
             deleteLocodeTableDesignDocumentEntry(

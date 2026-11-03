@@ -112,7 +112,7 @@
     "tableAlreadyExists": "表「{{value1}}」已存在",
     "displayNameIsRequired": "中文名不能为空",
     "unnamedDatabase": "未命名数据库",
-    "all": "全部",
+    "allTables": "全部表",
     "ungrouped": "未分组",
     "noSharedTableDefinitionWasReturnedPleaseRetry": "共享表结构读取未返回结果，请重试",
     "failedToLoadTheDatabaseResource": "数据库资源读取失败",

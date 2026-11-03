@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript';
 import { create } from 'zustand';
+import { DEFAULT_TABLE_DESIGN_GROUP_ID } from '@shenbi/schema';
 import { describe, expect, it, vi } from 'vitest';
 import { ALL_DATABASE_GROUP_ID, createEmptyDatabaseDocument } from './document';
 
@@ -16,6 +17,7 @@ function loadStoreVersion(data: Record<string, unknown>) {
   new Function('require', 'exports', 'moduleMetadata', compiled)(
     (moduleId: string) => {
       if (moduleId === 'zustand') return { create };
+      if (moduleId === '@shenbi/schema') return { DEFAULT_TABLE_DESIGN_GROUP_ID };
       if (moduleId === './document') return { ALL_DATABASE_GROUP_ID };
       throw new Error(`Unexpected store dependency: ${moduleId}`);
     },
@@ -26,6 +28,42 @@ function loadStoreVersion(data: Record<string, unknown>) {
 }
 
 describe('database ER store hot updates', () => {
+  it('selects the real default group on first open while keeping an explicit overview selection', () => {
+    const store = loadStoreVersion({}).useDatabaseErStore;
+    const source = {
+      ...createEmptyDatabaseDocument('设计文件'),
+      groups: [{ id: DEFAULT_TABLE_DESIGN_GROUP_ID, name: '已改名的业务组', order: 10 }],
+    };
+    store.getState().setDocument('file', source);
+    expect(store.getState().selectedGroupByFileId.file).toBe(DEFAULT_TABLE_DESIGN_GROUP_ID);
+    expect(store.getState().documentsByFileId.file!.nodes).toEqual([]);
+
+    store.getState().setSelectedGroup('file', ALL_DATABASE_GROUP_ID);
+    store.getState().setDocument('file', { ...source });
+    expect(store.getState().selectedGroupByFileId.file).toBe(ALL_DATABASE_GROUP_ID);
+  });
+
+  it('preserves valid business selections and never creates a missing default group', () => {
+    const store = loadStoreVersion({}).useDatabaseErStore;
+    const source = {
+      ...createEmptyDatabaseDocument('设计文件'),
+      groups: [
+        { id: DEFAULT_TABLE_DESIGN_GROUP_ID, name: '默认分组', order: 10 },
+        { id: 'business', name: '业务组', order: 20 },
+      ],
+    };
+    store.getState().setDocument('file', source);
+    store.getState().setSelectedGroup('file', 'business');
+    store.getState().setDocument('file', { ...source });
+    expect(store.getState().selectedGroupByFileId.file).toBe('business');
+
+    store.getState().setDocument('file', { ...source, groups: source.groups.slice(0, 1) });
+    expect(store.getState().selectedGroupByFileId.file).toBe(DEFAULT_TABLE_DESIGN_GROUP_ID);
+    store.getState().setDocument('file', { ...source, groups: [] });
+    expect(store.getState().selectedGroupByFileId.file).toBe(ALL_DATABASE_GROUP_ID);
+    expect(store.getState().documentsByFileId.file!.groups).toEqual([]);
+  });
+
   it('shares selection and documents between differently timestamped module consumers', () => {
     const hotData = {};
     const sidebarStore = loadStoreVersion(hotData).useDatabaseErStore;

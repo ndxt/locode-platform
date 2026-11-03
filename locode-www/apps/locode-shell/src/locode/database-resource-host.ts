@@ -12,6 +12,7 @@ import { clearLocodeDatabaseReadCaches } from './database-resources';
 import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import { useBackgroundTaskStore } from '@shenbi/editor-ui';
 import {
+  createEmptyTableDesignContent,
   pickMetadataColumnBehaviorPersistenceFields,
   type ContextValueSchema,
   type ContractCommandEnumOption,
@@ -2151,7 +2152,7 @@ export async function listLocodeTableDesignDocumentList(
  */
 export async function createLocodeTableDesignDocumentEntry(
   context: LocodeDatabaseCommandContext,
-  input: { docName: string },
+  input: { docName: string; parentId?: string | null },
 ): Promise<DatabaseTableDesignDocumentItem> {
   const applicationId = requireApplicationId(context);
   const name = input.docName.trim();
@@ -2159,14 +2160,12 @@ export async function createLocodeTableDesignDocumentEntry(
   const fileId = await requireFilesystem(context).createFile(
     name.endsWith('.db.json') ? name : `${name}.db.json`,
     'tableDesign',
-    {
-      type: 'database-er-module-table-design',
-      version: 2,
-      format: 'unified',
-      resources: [],
-      tables: [],
-      graph: { id: crypto.randomUUID(), name, tableIds: [], tables: [], relations: [], groups: [] },
-    },
+    createEmptyTableDesignContent({
+      id: crypto.randomUUID(),
+      name,
+      defaultGroupName: shellText('messages.defaultTableDesignGroup'),
+    }),
+    input.parentId ?? undefined,
   );
   await context.openTab?.(fileId);
   return { docId: fileId, docName: name, moduleId: applicationId, draftFileId: fileId };
@@ -5068,8 +5067,7 @@ export async function testLocodeDatabaseResourceConnection(
 }
 
 /**
- * 新建数据库资源。后端创建成功后会自动创建应用级 tableDesign 设计文档，
- * 前端无需额外落草稿；此处仅失效绑定资源选项缓存。
+ * 只创建数据库连接资源。关联应用时才自动创建设计文件，与单独新建文件分开。
  */
 export async function createLocodeDatabaseResourceEntry(
   context: LocodeDatabaseCommandContext,

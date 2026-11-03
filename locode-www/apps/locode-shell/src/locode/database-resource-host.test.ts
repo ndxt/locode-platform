@@ -40,6 +40,7 @@ import {
   listLocodePhysicalTables,
   createLocodeDatabaseDraftTable,
   createLocodeDatabaseResourceEntry,
+  createLocodeTableDesignDocumentEntry,
   openLocodeDatabaseResourceDraft,
   openLocodeTableDesignDocumentDraft,
   openLocodeTableDesignNode,
@@ -2661,6 +2662,40 @@ describe('database resource host helpers', () => {
     expect(JSON.stringify(filesystem.files.get('other-design-file'))).toBe(untouched);
     expect(api.publishTable).not.toHaveBeenCalled();
   });
+
+  it.each(['新建表结构', '新建表结构.db.json'])(
+    'creates an empty design file %s in the selected directory without selecting a database',
+    async (docName) => {
+      const filesystem = createMemoryFilesystem();
+      const openTab = vi.fn();
+      const result = await createLocodeTableDesignDocumentEntry(
+        { applicationId: 'app-new-design', filesystem, openTab },
+        { docName, parentId: 'design-folder' },
+      );
+      expect(filesystem.createFile).toHaveBeenCalledExactlyOnceWith(
+        '新建表结构.db.json',
+        'tableDesign',
+        expect.objectContaining({
+          resources: [],
+          tables: [],
+          graph: expect.objectContaining({
+            name: docName,
+            tables: [],
+            tableIds: [],
+            relations: [],
+            groups: [{ id: 'default', name: '默认分组', order: 10 }],
+          }),
+        }),
+        'design-folder',
+      );
+      expect(openTab).toHaveBeenCalledExactlyOnceWith(result.docId);
+      const content = filesystem.files.get(result.docId)!.content;
+      const document = normalizeDatabaseDocument(content);
+      expect(document.resources).toEqual([]);
+      expect(document.nodes).toEqual([]);
+      expect(document.groups).toEqual([{ id: 'default', name: '默认分组', order: 10 }]);
+    },
+  );
 
   it('opens an empty document without pretending its docId is a database ID', async () => {
     const filesystem = createMemoryFilesystem();

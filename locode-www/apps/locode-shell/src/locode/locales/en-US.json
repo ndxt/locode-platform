@@ -1,5 +1,6 @@
 {
   "messages": {
+    "defaultTableDesignGroup": "Default group",
     "tableDeletionDesignUnsynced": "Save and sync this design file before deleting shared table definitions.",
     "committedContentMismatch": "The saved table-design content returned by the server does not match this file. Local content and the original sync request were preserved. Check the synchronization result.",
     "generationRecoveryRemoteChanged": "The remote project changed during backup. Local content was preserved. Review it again before recovery.",

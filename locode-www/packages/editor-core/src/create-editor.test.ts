@@ -2473,11 +2473,11 @@ describe('createEditor', () => {
         tables: [],
         tableIds: [],
         relations: [],
-        groups: [],
+        groups: [{ id: 'default', name: '默认分组', order: 10 }],
         viewport: { x: 0, y: 0, zoom: 1 },
       },
     });
-    expect(String((content as { graph: { id: string } }).graph.id)).toMatch(/^db-\d+$/);
+    expect((content as { graph: { id: string } }).graph.id).toEqual(expect.any(String));
     expect((content as { component?: unknown }).component).toBeUndefined();
   });
 

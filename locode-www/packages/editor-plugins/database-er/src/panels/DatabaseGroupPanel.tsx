@@ -246,7 +246,7 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
               setSelectedGroup(fileId, ALL_DATABASE_GROUP_ID);
             }}
           >
-            <span>{erText('ui.all')}</span>
+            <span>{erText('ui.allTables')}</span>
           </button>
           {document.groups.map((group) => (
             <div

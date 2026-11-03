@@ -1254,7 +1254,7 @@ export function ERCanvasRenderer({
   const selectedGroupName = useMemo(
     () =>
       selectedGroupId === ALL_DATABASE_GROUP_ID
-        ? erText('ui.all')
+        ? erText('ui.allTables')
         : (document.groups.find((group) => group.id === selectedGroupId)?.name ??
           erText('ui.ungrouped')),
     [locale, document.groups, selectedGroupId],

@@ -112,7 +112,7 @@
     "tableAlreadyExists": "Table \"{{value1}}\" already exists",
     "displayNameIsRequired": "Display name is required",
     "unnamedDatabase": "Unnamed database",
-    "all": "All",
+    "allTables": "All tables",
     "ungrouped": "Ungrouped",
     "noSharedTableDefinitionWasReturnedPleaseRetry": "No shared table definition was returned. Please retry.",
     "failedToLoadTheDatabaseResource": "Failed to load the database resource",

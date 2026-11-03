@@ -1779,8 +1779,8 @@ describe('ER canvas startup feedback', () => {
     expect(screen.getByTestId('canvas-nodes')).not.toHaveTextContent('other-table');
     expect(useDatabaseErStore.getState().selectedGroupByFileId[fileId]).toBe('business');
     expect(useDatabaseErStore.getState().selectedGroupByFileId[doc.docId]).toBeUndefined();
-    fireEvent.click(screen.getByRole('button', { name: '全部', exact: true }));
-    expect(screen.getByText('当前分组：全部')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '全部表', exact: true }));
+    expect(screen.getByText('当前分组：全部表')).toBeInTheDocument();
     expect(screen.getByTestId('canvas-nodes')).toHaveTextContent('other-table');
   });
   it('refreshes an unverified activated draft once and preserves it on window focus', async () => {

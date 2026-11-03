@@ -1,5 +1,7 @@
 # `@shenbi/schema`
 
+表结构新文件的空正文由 `types/table-design-document.ts` 的 `createEmptyTableDesignContent` 统一生成。`DEFAULT_TABLE_DESIGN_GROUP_ID` 定义文档内默认组身份；调用方提供本地化组名。新文件有一个真实空分组，不含表成员；Schema 不选择数据库、不执行资源创建或结构读取。编辑器本地模板与 Locode 文件创建共用该初始化。
+
 `@shenbi/schema` 是整个仓库的类型与组件契约源头。后续新增功能时，凡是涉及页面 Schema、动作、组件契约、表达式上下文的类型定义，都应先看这个包。
 
 审批宏的唯一构造入口为 `buildWorkflowApprovalFragment`（`types/workflow-approval.ts`）。

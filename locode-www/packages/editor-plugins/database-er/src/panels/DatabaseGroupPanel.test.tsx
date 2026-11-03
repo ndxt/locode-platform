@@ -2,6 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
+import { createEmptyTableDesignContent, DEFAULT_TABLE_DESIGN_GROUP_ID } from '@shenbi/schema';
 import {
   ALL_DATABASE_GROUP_ID,
   createEmptyDatabaseDocument,
@@ -92,6 +93,29 @@ afterEach(() => {
 });
 
 describe('DatabaseGroupPanel', () => {
+  it('opens an empty new design on its real default group without loading structures', () => {
+    const source = normalizeDatabaseDocument(
+      createEmptyTableDesignContent({
+        id: 'empty-design',
+        name: '空设计',
+        defaultGroupName: '默认分组',
+      }),
+    );
+    useDatabaseErStore.getState().setDocument('empty-file', source);
+    render(<DatabaseGroupPanel context={createContext('empty-file')} />);
+
+    const group = screen.getByRole('button', { name: '默认分组', exact: true });
+    expect(group.closest('.database-group-panel__group-item')).toHaveClass(
+      'database-group-panel__group-item--active',
+    );
+    expect(screen.getByRole('button', { name: '全部表', exact: true })).toBeInTheDocument();
+    expect(useDatabaseErStore.getState().selectedGroupByFileId['empty-file']).toBe(
+      DEFAULT_TABLE_DESIGN_GROUP_ID,
+    );
+    expect(source.nodes).toEqual([]);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it('shows labelled icon actions for every real group and keeps all as an overview without actions', () => {
     render(<DatabaseGroupPanel context={createContext()} />);
     for (const name of ['业务 A', '业务 B']) {
@@ -105,7 +129,7 @@ describe('DatabaseGroupPanel', () => {
         within(row as HTMLElement).getByRole('button', { name: `删除分组「${name}」` }),
       ).toHaveAttribute('title', '删除分组');
     }
-    const overview = screen.getByRole('button', { name: '全部', exact: true });
+    const overview = screen.getByRole('button', { name: '全部表', exact: true });
     expect(overview).toHaveAttribute(
       'title',
       '显示设计文件中的所有表和连线（包含其他分组及未分组的表）',

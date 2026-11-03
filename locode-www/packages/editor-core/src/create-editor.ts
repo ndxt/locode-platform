@@ -4,7 +4,13 @@ import {
   getEditorCoreDisplayMessage,
   withEditorCoreDisplayMessage,
 } from './i18n';
-import { createRootContainerPageSchema, type PageSchema, type SchemaNode } from '@shenbi/schema';
+import {
+  createEmptyTableDesignContent,
+  createRootContainerPageSchema,
+  type PageSchema,
+  type SchemaNode,
+} from '@shenbi/schema';
+import { i18n } from '@shenbi/i18n/core';
 import { CommandManager } from './command';
 import { DocumentSessionManager } from './document-session';
 import {
@@ -1356,22 +1362,11 @@ function createDefaultMarkdownContent(name: string, docType?: string | undefined
  * Persisted tableDesign document. No database is selected until the user adds one.
  */
 function createDefaultDbContent(name: string): Record<string, unknown> {
-  return {
-    type: 'database-er-module-table-design',
-    format: 'unified',
-    version: 2,
-    resources: [],
-    tables: [],
-    graph: {
-      id: `db-${Date.now()}`,
-      name,
-      tables: [],
-      tableIds: [],
-      relations: [],
-      groups: [],
-      viewport: { x: 0, y: 0, zoom: 1 },
-    },
-  };
+  return createEmptyTableDesignContent({
+    id: crypto.randomUUID(),
+    name,
+    defaultGroupName: i18n.t('db.defaultGroup', { ns: 'editorCore' }),
+  });
 }
 
 function createDefaultReactPageContent(name: string): string {
