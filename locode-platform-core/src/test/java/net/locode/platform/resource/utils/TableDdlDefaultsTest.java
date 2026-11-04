@@ -3,6 +3,7 @@ package net.locode.platform.resource.utils;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.ddl.GeneralDDLOperations;
+import com.centit.support.database.ddl.TableDdlDefaults;
 import com.centit.support.database.ddl.TableFieldEquivalence;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.FieldType;

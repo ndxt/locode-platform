@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
+import com.centit.support.database.ddl.TableDdlDefaults;
 import com.centit.support.database.ddl.TableFieldEquivalence;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.utils.DBType;

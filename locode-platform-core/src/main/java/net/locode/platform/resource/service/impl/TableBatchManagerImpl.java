@@ -6,6 +6,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.ddl.DDLOperations;
 import com.centit.support.database.ddl.GeneralDDLOperations;
+import com.centit.support.database.ddl.TableDdlDefaults;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.DDLUtils;
 import net.locode.platform.application.service.ApplicationResourcesManager;
