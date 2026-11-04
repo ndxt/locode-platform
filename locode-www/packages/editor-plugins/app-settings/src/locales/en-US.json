@@ -177,6 +177,7 @@
     "developmentSnapshot": "Project development snapshot",
     "remoteSyncEnabled": "Remote synchronization enabled",
     "local": "Local Git",
+    "statusUnknown": "Git status not yet verified",
     "fullSnapshotHelp": "Each Git save includes the complete project content.",
     "saveMessage": "Description of this save",
     "previewAndSave": "Preview and save to Git",

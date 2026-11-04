@@ -177,6 +177,7 @@
     "developmentSnapshot": "项目开发快照",
     "remoteSyncEnabled": "已启用远端同步",
     "local": "本地 Git",
+    "statusUnknown": "Git 状态尚未确认",
     "fullSnapshotHelp": "Git 每次保存完整项目内容。",
     "saveMessage": "本次保存说明",
     "previewAndSave": "预览并保存到 Git",

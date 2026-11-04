@@ -355,6 +355,69 @@ describe('project version workbench', () => {
     expect(screen.getByText(/本地 Git 始终可保存和发布 tag/)).toBeInTheDocument();
   });
 
+  it('shows the confirmed remote status independently while history is pending or fails', async () => {
+    let rejectHistory!: (reason: Error) => void;
+    const history = new Promise<unknown>((_resolve, reject) => {
+      rejectHistory = reject;
+    });
+    const execute = vi.fn(async (command: string) => {
+      if (command === IDS.pending) return null;
+      if (command === IDS.status) return { enabled: true, branch: 'development' };
+      if (command === IDS.history) return history;
+      throw new Error(command);
+    });
+    render(
+      <VersionWorkbenchView
+        pluginContext={
+          { backend: { applicationId: 'app' }, commands: { execute } } as unknown as PluginContext
+        }
+      />,
+    );
+
+    await screen.findByText('已启用远端同步');
+    expect(screen.getByText('development')).toBeInTheDocument();
+    expect(screen.queryByText('本地 Git', { exact: true })).not.toBeInTheDocument();
+    await act(async () => rejectHistory(new Error('历史读取失败，请检查仓库')));
+
+    expect(await screen.findByText('历史读取失败，请检查仓库')).toBeInTheDocument();
+    expect(screen.getByText('已启用远端同步')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '手动同步' })).toBeEnabled();
+    expect(screen.queryByText('本地 Git', { exact: true })).not.toBeInTheDocument();
+  });
+
+  it('shows unknown status until verified and keeps history when a later status refresh fails', async () => {
+    let statusReads = 0;
+    const execute = vi.fn(async (command: string) => {
+      if (command === IDS.pending) return null;
+      if (command === IDS.status) {
+        if (++statusReads === 1) return { enabled: false };
+        throw new Error('Git 状态读取失败');
+      }
+      if (command === IDS.history)
+        return [{ commitId: 'a'.repeat(40), message: '已加载的开发提交' }];
+      throw new Error(command);
+    });
+    render(
+      <VersionWorkbenchView
+        pluginContext={
+          { backend: { applicationId: 'app' }, commands: { execute } } as unknown as PluginContext
+        }
+      />,
+    );
+
+    expect(screen.getByText('Git 状态尚未确认')).toBeInTheDocument();
+    expect(screen.queryByText('本地 Git', { exact: true })).not.toBeInTheDocument();
+    await screen.findByText('本地 Git', { exact: true });
+    await waitFor(() => expect(screen.getByRole('button', { name: '刷新' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: '刷新' }));
+
+    expect(await screen.findByText('Git 状态读取失败')).toBeInTheDocument();
+    expect(screen.getByText('Git 状态尚未确认')).toBeInTheDocument();
+    expect(screen.getByText('已加载的开发提交')).toBeInTheDocument();
+    expect(screen.queryByText('本地 Git', { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '手动同步' })).not.toBeInTheDocument();
+  });
+
   it('ends inaccessible local tracking explicitly and reloads the clean workspace only on a separate action', async () => {
     const execute = vi.fn(async (command: string) => {
       if (command === IDS.pending)

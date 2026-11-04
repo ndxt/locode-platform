@@ -324,7 +324,7 @@ describe('single object version panel', () => {
     await act(async () => changeLanguage('en-US'));
 
     expect(bottomTab.label).toBe('Version management');
-    expect(workbenchView.label).toBe('Versions and releases');
+    expect(workbenchView.label).toBe('Save to Git');
     expect(workbenchView.render).toBe(renderView);
     expect(screen.getByRole('button', { name: 'Replace working copy' })).toBeEnabled();
     expect(screen.getByText('Replace the current object: 需求.md')).toBeInTheDocument();
@@ -1028,7 +1028,10 @@ describe('single object version panel', () => {
     await waitFor(() =>
       expect(
         view.container.querySelector('.react-flow__edge[data-id="start-review"] .flow-edge__path'),
-      ).toHaveAttribute('d', 'M 64,116 L 120,116 L 120,113 L 160,113'),
+      ).toHaveAttribute(
+        'd',
+        'M 64,116 L 118.5,116 Q 120,116 120,114.5 L 120,114.5 Q 120,113 121.5,113 L 160,113',
+      ),
     );
     expect(view.container.querySelector('svg[aria-label="历史版本节点与连线"]')).toBeNull();
     expect(view.container.querySelector('.react-flow__node[data-id="review"]')).not.toHaveClass(

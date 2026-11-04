@@ -471,17 +471,31 @@ export function VersionWorkbenchView({
   };
   const refresh = () =>
     working(async (isCurrent) => {
+      if (tab === 'git') setStatus(undefined);
       const pending = await invoke(COMMANDS.pending);
       if (!isCurrent()) return;
       if (pending) setOperation(versionRecord(pending));
       if (tab === 'git') {
-        const [state, commits] = await Promise.all([
-          invoke(COMMANDS.status),
-          invoke(COMMANDS.history),
+        const results = await Promise.allSettled([
+          invoke(COMMANDS.status).then((value) => {
+            if (isCurrent()) setStatus(versionRecord(value));
+          }),
+          invoke(COMMANDS.history).then((value) => {
+            if (isCurrent()) setHistory(versionRows(value));
+          }),
         ]);
         if (!isCurrent()) return;
-        setStatus(versionRecord(state));
-        setHistory(versionRows(commits));
+        const failures = results.filter((result) => result.status === 'rejected');
+        if (failures.length)
+          throw new Error(
+            failures
+              .map(({ reason }) =>
+                reason instanceof Error
+                  ? reason.message
+                  : i18n.t('feedback.operationFailed', { ns: 'pluginAppSettings' }),
+              )
+              .join('\n'),
+          );
       } else if (tab === 'releases') await loadReleases(isCurrent);
     });
   const reloadWorkspace = () =>
@@ -1055,7 +1069,9 @@ export function VersionWorkbenchView({
               <Tag>
                 {status?.enabled === true
                   ? i18n.t('git.remoteSyncEnabled', { ns: 'pluginAppSettings' })
-                  : i18n.t('git.local', { ns: 'pluginAppSettings' })}
+                  : status?.enabled === false
+                    ? i18n.t('git.local', { ns: 'pluginAppSettings' })
+                    : i18n.t('git.statusUnknown', { ns: 'pluginAppSettings' })}
               </Tag>
               <span>{versionString(status?.branch)}</span>
               <span className="version-help">

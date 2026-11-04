@@ -9,6 +9,8 @@
 | 版本与内容交换整改 | [代价评估、差异与整改计划](version-exchange-remediation-plan.md) |
 | 导入阻塞处理 | [65 项完整评审与决定](import-blockers-review.md) |
 | 版本验证 | [各次测试、部署及验收](version-validation-records.md) |
+| Git 保存、发布与恢复 | [2026-11-04 新基线保存、Tag 恢复及原草稿恢复验收](git-version-acceptance-2026-11-04.md) |
+| Git 破坏后恢复 | [2026-11-04 修改、删除、新增后的开发提交与正式 Tag 恢复验收](git-destructive-restore-2026-11-04.md) |
 | 工作台独立页签 | [自动检查及浏览器验收边界](version-workbench-pages-validation.md) |
 | 工作台页签纠正 | [单击临时、双击固定及界面验证](version-workbench-preview-tabs-validation.md) |
 | 工作台与两次模块导入 | [2026-10-29 浏览器验收及目标绑定对比](version-workbench-import-ui-acceptance-2026-10-29.md) |
