@@ -27,6 +27,21 @@ CURRENT交换与Git开发采集的页面/API主体只取草稿，流程只取0�
 
 包根包含 `manifest.json`、IDE 对应的业务文件及目录，以及 `.locode/` 系统文件；不增加固定 `workspace/` 根目录。正文路径按真实 parentId/name/docType 计算，非 JSON 名称追加原生 JSON 后缀，manifest 的 files 与 locations 直接使用这些根目录相对路径。`.locode` 和 `manifest.json` 是工作区保留根名称。不按类型重排；必要祖先保留结构而不带未选兄弟正文。空目录保留，React 模块源码保留在原生字段中。无节点对象放固定补充位置并报告，不能据此新增在线“未分类”目录。
 
+`.locode/config/` 中每个配置对象单独保存原生 JSON，文件名直接使用该对象的原生主键，不使用对象哈希或状态/版本哈希后缀。这些配置均为 CURRENT 定义；复合主键按所属对象与子键分目录，不能只取一个局部代码而覆盖其他所属对象的同名配置。
+
+| 配置类型 | 相对 `.locode/config/` 的路径 |
+| --- | --- |
+| 模块 | `module/<moduleId>.json` |
+| 数据权限范围 | `data-scope/<optScopeCode>.json` |
+| 角色定义 / 角色授权 | `role/<roleCode>.json` / `role-power/<roleCode>/<optApiId>.json` |
+| 流程角色、组织 | `flow-role/<moduleId>/<roleCode>.json`、`flow-organize/<moduleId>/<roleCode>.json` |
+| 流程阶段、变量 | `flow-stage/<moduleId>/<stageCode>.json`、`flow-variable/<moduleId>/<varName>.json` |
+| 国际化、资源绑定 | `i18n/<applicationId>/<msgKey>.json`、`resource-binding/<applicationId>/<resourceId>.json` |
+
+角色授权的对象类型仍为 `role`、原生主键仍为 `roleCode + optApiId`；`role-power` 只区分存储目录，避免角色定义文件与其他合法角色 ID 对应的授权目录冲突。
+
+普通 ID、中文与正常点号原样保留；仅对路径分隔符、Windows 非法文件名字符、百分号及保留名称作必要的百分号转义。例如 `TestOnt01:H2` 写为 `TestOnt01%3AH2`，原 ID 中的 `%` 写为 `%25`。文件路径只负责定位，原生主键仍完整保存在 BODY 和 `manifest.objects[].sourceKey`；读取、恢复和导入均依据 manifest 的 locations，不从文件名反推身份。所有配置文件必须由对象 BODY 声明，不保留聚合配置文件的无归属特许，也不增加旧文件名查找或转换分支。
+
 机器格式见 [manifest schema](../../../locode-platform-core/src/main/resources/project-version/manifest-v2.schema.json)。`formatVersion` 固定 2，不设 format 1 自动兼容。Git 层检查清单结构、原生 JSON 形状与身份、文件路径、限额、bytes/SHA 和摘要，按原字节保存/取得正文。跨项目导入另核对声明引用、真实归属及选择，并执行主键替换。
 
 workspace 在线请求与采集目录只使用 `docType`。数据库存量由独立的一次性工具处理，不在归档读取、恢复或导入时自动转换旧字段。

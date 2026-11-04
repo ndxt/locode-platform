@@ -163,9 +163,8 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/modules.json",
-              "role": "BODY",
-              "pointer": "/0"
+              "path": ".locode/config/module/business.json",
+              "role": "BODY"
             }
           ]
         }
@@ -494,10 +493,10 @@
       "sha256": "18b86f5e0e00fb2cc805dc9e912d2718569ddee40c19ed97801f51668ccab6b6"
     },
     {
-      "path": ".locode/config/modules.json",
-      "bytes": 129,
+      "path": ".locode/config/module/business.json",
+      "bytes": 113,
       "mediaType": "JSON",
-      "sha256": "1889343a692401457415647fd1c46c24beee383b3422ae68c598707151152304"
+      "sha256": "6c01021f8d3350cd8a83813f26cc03ac22a53e63a5db4f076878ae8f0c110627"
     },
     {
       "path": ".locode/design/published/page/page-main.json",
@@ -688,5 +687,5 @@
       }
     ]
   },
-  "contentDigest": "d77e310269b91ebb88a390320132b7de23db8d03c3c6c242c1cce8e0ff9b9f9b"
+  "contentDigest": "b494b1b3d48dd676a64c95bc8081ca11f95432d3ba0b5dc04f9d60436b5fd398"
 }

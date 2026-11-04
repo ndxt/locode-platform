@@ -40,9 +40,7 @@ public final class ProjectArchiveIO {
         }
     }
     private static final Set<String> RESOURCE_KINDS = Set.of("service", "catalog", "rule", "formula");
-    private static final Set<String> CONTEXT_FILES = Set.of(WORKSPACE_PATH, ".locode/application.json", ".locode/workspace-nodes.json",
-        ".locode/config/modules.json", ".locode/config/roles.json", ".locode/config/permissions.json", ".locode/config/data-scopes.json",
-        ".locode/config/flow-role.json", ".locode/config/flow-organize.json", ".locode/config/flow-stage.json", ".locode/config/flow-variable.json", ".locode/config/i18n.json");
+    private static final Set<String> CONTEXT_FILES = Set.of(WORKSPACE_PATH, ".locode/application.json", ".locode/workspace-nodes.json");
     private static final Map<String, Set<String>> SOURCE_FIELDS = Map.ofEntries(
         Map.entry("application", Set.of("applicationId")), Map.entry("module", Set.of("moduleId")),
         Map.entry("page", Set.of("pageId")), Map.entry("api", Set.of("optApiId")),

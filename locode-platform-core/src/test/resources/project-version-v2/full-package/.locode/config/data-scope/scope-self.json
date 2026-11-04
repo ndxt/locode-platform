@@ -1,0 +1,5 @@
+{
+  "optScopeCode": "scope-self",
+  "optApiId": "api-query",
+  "scopeFilter": "CURRENT_USER"
+}

@@ -141,9 +141,8 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/data-scopes.json",
-              "role": "BODY",
-              "pointer": "/0"
+              "path": ".locode/config/data-scope/scope-self.json",
+              "role": "BODY"
             }
           ]
         }
@@ -264,9 +263,8 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/flow-organize.json",
-              "role": "BODY",
-              "pointer": "/0"
+              "path": ".locode/config/flow-organize/business/applicant.json",
+              "role": "BODY"
             }
           ]
         }
@@ -288,9 +286,8 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/flow-role.json",
-              "role": "BODY",
-              "pointer": "/0"
+              "path": ".locode/config/flow-role/business/applicant.json",
+              "role": "BODY"
             }
           ]
         }
@@ -312,9 +309,8 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/flow-stage.json",
-              "role": "BODY",
-              "pointer": "/0"
+              "path": ".locode/config/flow-stage/business/applicant.json",
+              "role": "BODY"
             }
           ]
         }
@@ -336,9 +332,8 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/flow-variable.json",
-              "role": "BODY",
-              "pointer": "/0"
+              "path": ".locode/config/flow-variable/business/vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv.json",
+              "role": "BODY"
             }
           ]
         }
@@ -382,9 +377,8 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/i18n.json",
-              "role": "BODY",
-              "pointer": "/0"
+              "path": ".locode/config/i18n/SourceA/oa.leave.title.json",
+              "role": "BODY"
             }
           ]
         }
@@ -405,9 +399,8 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/modules.json",
-              "role": "BODY",
-              "pointer": "/1"
+              "path": ".locode/config/module/SourceA_common.json",
+              "role": "BODY"
             }
           ]
         }
@@ -428,9 +421,8 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/modules.json",
-              "role": "BODY",
-              "pointer": "/0"
+              "path": ".locode/config/module/business.json",
+              "role": "BODY"
             }
           ]
         }
@@ -571,9 +563,54 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/roles.json",
-              "role": "BODY",
-              "pointer": "/0"
+              "path": ".locode/config/role/role-main.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "role",
+        "portableKey": "sha256:08dabd6863e439ff7db555cf12ee0613348bf960c9ce1e782618345ca635dee0"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "roleCode": "role-main",
+        "optApiId": "api-query"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/config/role-power/role-main/api-query.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "role",
+        "portableKey": "sha256:c6fb960d77819631e6817aeec9ae43b71816ad51c5f65fe715f3c65cc49fc070"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "roleCode": "role-main",
+        "optApiId": "business"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/config/role-power/role-main/business.json",
+              "role": "BODY"
             }
           ]
         }
@@ -1020,39 +1057,39 @@
     {
       "fromObjectKey": {
         "kind": "role",
-        "portableKey": "role-main"
+        "portableKey": "sha256:08dabd6863e439ff7db555cf12ee0613348bf960c9ce1e782618345ca635dee0"
       },
       "toObjectKey": {
         "kind": "api",
         "portableKey": "api-query"
       },
-      "referencePath": "/permissions/0/optApiId",
+      "referencePath": "$.optApiId",
       "dependencyType": "PROJECT",
       "required": true
     },
     {
       "fromObjectKey": {
         "kind": "role",
-        "portableKey": "role-main"
+        "portableKey": "sha256:08dabd6863e439ff7db555cf12ee0613348bf960c9ce1e782618345ca635dee0"
       },
       "toObjectKey": {
         "kind": "data-scope",
         "portableKey": "scope-self"
       },
-      "referencePath": "/permissions/0/optScopeCodes/0",
+      "referencePath": "$.optScopeCodes",
       "dependencyType": "PROJECT",
       "required": true
     },
     {
       "fromObjectKey": {
         "kind": "role",
-        "portableKey": "role-main"
+        "portableKey": "sha256:c6fb960d77819631e6817aeec9ae43b71816ad51c5f65fe715f3c65cc49fc070"
       },
       "toObjectKey": {
         "kind": "module",
         "portableKey": "business"
       },
-      "referencePath": "/permissions/1/optApiId",
+      "referencePath": "$.optApiId",
       "dependencyType": "PROJECT",
       "required": true
     },
@@ -1068,6 +1105,32 @@
       "referencePath": "/serviceId",
       "dependencyType": "RESOURCE",
       "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "role",
+        "portableKey": "sha256:08dabd6863e439ff7db555cf12ee0613348bf960c9ce1e782618345ca635dee0"
+      },
+      "toObjectKey": {
+        "kind": "role",
+        "portableKey": "role-main"
+      },
+      "referencePath": "$.roleCode",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "role",
+        "portableKey": "sha256:c6fb960d77819631e6817aeec9ae43b71816ad51c5f65fe715f3c65cc49fc070"
+      },
+      "toObjectKey": {
+        "kind": "role",
+        "portableKey": "role-main"
+      },
+      "referencePath": "$.roleCode",
+      "dependencyType": "PROJECT",
+      "required": true
     }
   ],
   "files": [
@@ -1078,58 +1141,70 @@
       "sha256": "b88990b0e54d3cdac412eea689fe87a5d407921d3c3d70481e21eaef1b8638b5"
     },
     {
-      "path": ".locode/config/data-scopes.json",
-      "bytes": 109,
+      "path": ".locode/config/data-scope/scope-self.json",
+      "bytes": 95,
       "mediaType": "JSON",
-      "sha256": "c88d97417c82e7781d68dd740c83df9afd12d4e0ce2b5dfdaeb0d983499a1fe5"
+      "sha256": "988252a7f6bbbf049fbff71ae8094616ee9b51622a87d159355f3b4215e22f11"
     },
     {
-      "path": ".locode/config/flow-organize.json",
+      "path": ".locode/config/flow-organize/business/applicant.json",
+      "bytes": 102,
+      "mediaType": "JSON",
+      "sha256": "7bed40beeb7280b0f43062ca79b2c043fe9cde180aeaf0081cc98ae41df417ea"
+    },
+    {
+      "path": ".locode/config/flow-role/business/applicant.json",
       "bytes": 116,
       "mediaType": "JSON",
-      "sha256": "42c5557436f4bb809c0616596093a29eed55fed5e07af5f4ba1d65da74693af4"
+      "sha256": "de3ed4a62ece04c1539ff0364269df68fe6d1f967ba7fc9870568ad6d30f921c"
     },
     {
-      "path": ".locode/config/flow-role.json",
-      "bytes": 132,
+      "path": ".locode/config/flow-stage/business/applicant.json",
+      "bytes": 104,
       "mediaType": "JSON",
-      "sha256": "aa985fea803af3fc5f6a0d585f66cfe9531996cfafc88c32a2417fb0ba454920"
+      "sha256": "b09737e33eeedf3540a0907a8bb0587b7ef0e083ebaa5d2e230fbbfacadcf1fd"
     },
     {
-      "path": ".locode/config/flow-stage.json",
-      "bytes": 118,
+      "path": ".locode/config/flow-variable/business/vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv.json",
+      "bytes": 194,
       "mediaType": "JSON",
-      "sha256": "4d17e0b6e6e93843e4b0373d4392c5b05d3062ecd84f52beca279c74bba81a01"
+      "sha256": "4e49586d3d7b67df08c71d646d73785540ba142ed0b9e41db5d1aea73f690968"
     },
     {
-      "path": ".locode/config/flow-variable.json",
-      "bytes": 208,
+      "path": ".locode/config/i18n/SourceA/oa.leave.title.json",
+      "bytes": 101,
       "mediaType": "JSON",
-      "sha256": "3bf2a50f0a7adf2315b2c0a5a1ffd39eef29b31409e085457df0ad6716b010dd"
+      "sha256": "b9df5fa1438453e57d15ef9cbe45c4f7cec7d60cfe83e2ff33417cead531bf6a"
     },
     {
-      "path": ".locode/config/i18n.json",
-      "bytes": 117,
+      "path": ".locode/config/module/SourceA_common.json",
+      "bytes": 149,
       "mediaType": "JSON",
-      "sha256": "6183a8b613c91175704759da67a049d542e7f401ef06092205a5475ac086b5f0"
+      "sha256": "fa5d08e62567c86303d703aa16ebb9a2ff12806495f7b1d18aea30800e71739c"
     },
     {
-      "path": ".locode/config/modules.json",
-      "bytes": 293,
+      "path": ".locode/config/module/business.json",
+      "bytes": 113,
       "mediaType": "JSON",
-      "sha256": "3a60da25fb55c1b8a2b02a211209b36022a9537214fd7f5c6b19881341e85ee0"
+      "sha256": "6c01021f8d3350cd8a83813f26cc03ac22a53e63a5db4f076878ae8f0c110627"
     },
     {
-      "path": ".locode/config/permissions.json",
-      "bytes": 213,
+      "path": ".locode/config/role-power/role-main/api-query.json",
+      "bytes": 114,
       "mediaType": "JSON",
-      "sha256": "c69bd02d7e48ad15d22541846d930ede79a55501e7c9a47f1098c18ee6ca9cd0"
+      "sha256": "89923c503c497611f48260826b0404bd978c5675b6a695beaa111dda21591b88"
     },
     {
-      "path": ".locode/config/roles.json",
-      "bytes": 93,
+      "path": ".locode/config/role-power/role-main/business.json",
+      "bytes": 76,
       "mediaType": "JSON",
-      "sha256": "f5b4c8803d7145e9327e750093d787d340a20db76f2bdaf69586e0fcdee450a2"
+      "sha256": "2fc157e1f97fc17b56e906af6a8f6b422fd6d0dda42a7601ccf9d486863848f7"
+    },
+    {
+      "path": ".locode/config/role/role-main.json",
+      "bytes": 79,
+      "mediaType": "JSON",
+      "sha256": "3301fda323953cda9537bbf4d8f8374ff916d34373eebb0e9698a36ecfcd6b50"
     },
     {
       "path": ".locode/design/published/flow/flow-main-1.json",
@@ -1357,6 +1432,14 @@
         "portableKey": "role-main"
       },
       {
+        "kind": "role",
+        "portableKey": "sha256:08dabd6863e439ff7db555cf12ee0613348bf960c9ce1e782618345ca635dee0"
+      },
+      {
+        "kind": "role",
+        "portableKey": "sha256:c6fb960d77819631e6817aeec9ae43b71816ad51c5f65fe715f3c65cc49fc070"
+      },
+      {
         "kind": "rule",
         "portableKey": "rule-main"
       },
@@ -1382,5 +1465,5 @@
       }
     ]
   },
-  "contentDigest": "7772d4b2873e17878f9e24b4077d648b282fc673583a122d0ba9938651fd9fb5"
+  "contentDigest": "16b6899a9ce3c2c96386086431858e88da4ded1a5ccf0e187a68949de15d35bc"
 }

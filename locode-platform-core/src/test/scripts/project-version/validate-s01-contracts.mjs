@@ -102,6 +102,7 @@ function checkArchive(manifest, files) {
   const objects = new Map();
   const listed = new Set();
   const folded = new Set();
+  const owned = new Set();
   for (const entry of manifest.files) {
     const segments = entry.path.split('/');
     if (entry.path.startsWith('/') || entry.path.includes('\\') || entry.path.includes(':')
@@ -128,6 +129,7 @@ function checkArchive(manifest, files) {
       definitions.add(identity);
       for (const location of definition.locations) {
         if (!listed.has(location.path)) failures.add('UNLISTED_LOCATION');
+        owned.add(location.path);
         if (location.pointer != null && files.has(location.path)) {
           try {
             let located = JSON.parse(files.get(location.path).toString('utf8'));
@@ -142,6 +144,10 @@ function checkArchive(manifest, files) {
         }
       }
     }
+  }
+  for (const filename of listed) {
+    if (!['.locode/workspace.json', '.locode/application.json', '.locode/workspace-nodes.json']
+      .includes(filename) && !owned.has(filename)) failures.add('UNOWNED_FILE');
   }
   for (const ref of manifest.dependencies) {
     if (!objects.has(objectKey(ref.fromObjectKey))) failures.add('DANGLING_SOURCE');
@@ -204,12 +210,29 @@ pass('PARTIAL includes precisely the closed objects', canonical(partial.manifest
   .map((item) => objectKey(item.objectKey)).sort()) === canonical([...closure].sort()));
 pass('Reverse callers and unrelated configuration remain excluded', expected.mustNotSelect
   .every((key) => !closure.has(objectKey(key))));
-const permissions = JSON.parse(full.files.get('.locode/config/permissions.json').toString('utf8'));
-pass('RolePower A and M are separate typed targets', permissions[0].optType === 'A'
-  && permissions[1].optType === 'M'
-  && full.manifest.dependencies.some((ref) => ref.referencePath === '/permissions/0/optApiId'
+const permissions = ['api-query', 'business'].map((id) => JSON.parse(
+  full.files.get(`.locode/config/role-power/role-main/${id}.json`).toString('utf8')));
+const rolePower = (id) => full.manifest.objects.find((item) => item.objectKey.kind === 'role'
+  && item.sourceKey.roleCode === 'role-main' && item.sourceKey.optApiId === id);
+pass('Config files use native IDs and separate composite key directories', [
+  '.locode/config/module/business.json', '.locode/config/module/SourceA_common.json',
+  '.locode/config/data-scope/scope-self.json', '.locode/config/role/role-main.json',
+  '.locode/config/role-power/role-main/api-query.json', '.locode/config/role-power/role-main/business.json',
+  '.locode/config/flow-role/business/applicant.json',
+  '.locode/config/flow-organize/business/applicant.json',
+  '.locode/config/flow-stage/business/applicant.json',
+  `.locode/config/flow-variable/business/${'v'.repeat(100)}.json`,
+  '.locode/config/i18n/SourceA/oa.leave.title.json',
+].every((filename) => full.files.has(filename))
+  && [...full.files].filter(([filename]) => filename.startsWith('.locode/config/'))
+    .every(([, bytes]) => !Array.isArray(JSON.parse(bytes.toString('utf8')))));
+pass('RolePower A and M are separate owned native objects and typed targets', permissions[0].powerType === 'A'
+  && permissions[1].powerType === 'M'
+  && full.manifest.dependencies.some((ref) => ref.referencePath === '$.optApiId'
+    && objectKey(ref.fromObjectKey) === objectKey(rolePower('api-query').objectKey)
     && ref.toObjectKey.kind === 'api')
-  && full.manifest.dependencies.some((ref) => ref.referencePath === '/permissions/1/optApiId'
+  && full.manifest.dependencies.some((ref) => ref.referencePath === '$.optApiId'
+    && objectKey(ref.fromObjectKey) === objectKey(rolePower('business').objectKey)
     && ref.toObjectKey.kind === 'module'));
 pass('Special scope constant all is not a mapped object', permissions[0].optScopeCodes.endsWith(',all')
   && !full.manifest.objects.some((item) => item.objectKey.kind === 'data-scope'
@@ -350,6 +373,12 @@ failArchive('Case-colliding path rejected', (m) => {
 }, 'DUPLICATE_PATH');
 failArchive('Changed body rejected', (m, files) => { files.set(m.files[0].path, Buffer.from('changed')); }, 'FILE_DIGEST');
 failArchive('Extra unlisted file rejected', (m, files) => { files.set('extra.json', Buffer.from('{}')); }, 'EXTRA_FILE');
+failArchive('Unowned config aggregate has no context-file exemption', (m, files) => {
+  const filename = '.locode/config/permissions.json';
+  const bytes = Buffer.from('[]\n');
+  files.set(filename, bytes);
+  m.files.push({ path: filename, bytes: bytes.length, mediaType: 'JSON', sha256: sha(bytes) });
+}, 'UNOWNED_FILE');
 failArchive('Missing declared location rejected', (m) => {
   m.objects[0].definitions[0].locations[0].path = '.locode/missing.json';
 }, 'UNLISTED_LOCATION');

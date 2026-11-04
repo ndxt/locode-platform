@@ -416,9 +416,44 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
             case "rule" -> ".locode/resources/rules/"; case "formula" -> ".locode/resources/formulas/";
             case "table" -> ".locode/design/tables/" + ("DRAFT".equals(definition.state()) ? "draft/" : "metadata/");
             case "relation" -> ".locode/design/relations/"; case "ontology" -> ".locode/ontology/published/";
-            case "document" -> ".locode/documents/"; default -> ".locode/config/" + definition.kind() + "/";
+            case "document" -> ".locode/documents/"; default -> null;
         };
+        if (prefix == null) return configPath(definition);
         return prefix + safeKey(definition.token()) + "-" + safeKey(definition.state() + ":" + definition.version()) + ".json";
+    }
+    private static String configPath(SnapshotDefinition definition) {
+        List<String> fields = switch (definition.kind()) {
+            case "module" -> List.of("moduleId");
+            case "data-scope" -> List.of("optScopeCode");
+            case "role" -> definition.sourceKey().containsKey("optApiId") ? List.of("roleCode", "optApiId") : List.of("roleCode");
+            case "flow-role", "flow-organize" -> List.of("moduleId", "roleCode");
+            case "flow-stage" -> List.of("moduleId", "stageCode");
+            case "flow-variable" -> List.of("moduleId", "varName");
+            case "i18n" -> List.of("applicationId", "msgKey");
+            case "resource-binding" -> List.of("applicationId", "resourceId");
+            default -> throw invalid("invalid_selection");
+        };
+        StringJoiner path = new StringJoiner("/");
+        for (String field : fields) path.add(configId(definition.sourceKey().getString(field)));
+        String directory = "role".equals(definition.kind()) && fields.size() == 2 ? "role-power" : definition.kind();
+        return ".locode/config/" + directory + "/" + path + ".json";
+    }
+    /** Keep native IDs readable; escape only characters that cannot be used as portable path segments. */
+    private static String configId(String id) {
+        if (StringUtils.isEmpty(id)) throw invalid("invalid_selection");
+        boolean reserved = ".".equals(id) || "..".equals(id) || ".git".equalsIgnoreCase(id)
+                || id.matches("(?is)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\\..*)?");
+        StringBuilder name = new StringBuilder();
+        String hex = "0123456789ABCDEF";
+        for (int index = 0; index < id.length(); index++) {
+            char character = id.charAt(index);
+            if (character < 32 || character == 127 || "%<>:\"/\\|?*".indexOf(character) >= 0
+                    || reserved && index == 0
+                    || index == id.length() - 1 && (character == '.' || character == ' ')) {
+                name.append('%').append(hex.charAt(character >> 4)).append(hex.charAt(character & 15));
+            } else name.append(character);
+        }
+        return name.toString();
     }
     private static void putJson(Map<String, byte[]> files, Map<String, String> media, String path, Object value) {
         put(files, media, path, JSON.toJSONString(value, JSONWriter.Feature.WriteMapNullValue, JSONWriter.Feature.PrettyFormat).getBytes(StandardCharsets.UTF_8), "JSON");
