@@ -103,7 +103,7 @@ interaction node:
 | Field              | Values / type                                    | Meaning                                                                                                                                                                                                                                                                          |
 | ------------------ | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `mode`             | `S` / `O` / `W` / `L` / `F` (required)           | S/O/W are parallel convergence rules; L is ordered approval and F is dynamic/free approval, see table below |
-| `param`            | string                                           | `W`: vote threshold — decimal number that is `> 0` and an integer when `>= 1` (`1.0`, `.5`, `2` all pass); `L`: name of the ordered approver-list flow variable **or a literal comma-separated user list** (`"u1,u2,u3"`, ordered); `F`: first approver (user code / expression) |
+| `param`            | string                                           | `W`: vote threshold — decimal number that is `> 0` and an integer when `>= 1` (`1.0`, `.5`, `2` all pass); `L`: name of the ordered approver-list flow variable **or a literal comma-separated user list** (`"u1,u2,u3"`, ordered); `F`: first approver (variable / supported personnel formula / user code); when omitted, confirmed normal node assignment supplies the first approver |
 | `reject`           | `end` (default) / `toStart` / `toPrev` / `route` | Reject strategy: terminate flow / send back to initiator node / roll back to previous approval node / follow the reject exit edge                                                                                                                                                |
 | `maxChainLength`   | positive integer, optional                       | `L`/`F` chain-length guard against accidental circular countersigning; unlimited when omitted                                                                                                                                                                                    |
 | `urge.dailyLimit`  | positive integer, optional                       | Daily urge limit for this node (system timeout warnings and manual urges count together); unlimited when omitted                                                                                                                                                                 |
@@ -188,7 +188,20 @@ The approval handling page submits through the workflow submit entry with:
 - `nextApprover`: `F` mode only — target of the countersign; with `agree` it reopens the
   node to that person, omitted it ends the chain; ignored when `reject`
 - `rejectAction`: `toStart` — explicit one-shot override "veto back to initiator" that
-  beats the node's configured `reject` strategy for this submit only
+  beats the node's configured `reject` strategy, including `route`, when this submit
+  produces the group's rejection verdict
+
+The override does not change S/O/W convergence: an O/W reject vote that still leaves the
+group pending does not immediately return the flow. Do not promise a separate unconditional
+return operation through this parameter.
+
+Return reopens the existing first business node with a new task instance and its original
+handler; it does not create an applicant correction page or assignment. Configure that first
+node as the real applicant/correction step, and include its ordinary task in todo queries.
+After correction, L starts its ordered list again while preserving old audit rounds. A prior
+persisted reject result may remain while the flow is running; combine actual flow state and
+result for business writeback, as described in
+`skill://locode-api/references/recipes/workflow-business-integration.md`.
 
 Submit validation on approve nodes (interactive submits): a missing conclusion is rejected
 (unless `approve.allowBlankSubmit: true`; in `F` mode a blank result with `nextApprover`
@@ -210,6 +223,14 @@ The scaffold validates before submitting, prevents duplicate clicks, and resets 
 on failure. Optional FlowInstanceView supplies progress and node history without an
 unbound approval-record query. Workspace creation saves locally and synchronizes the
 page draft/file tree asynchronously; it does not publish the page.
+
+For Agent-authored handling pages, use the same submission contract. The structural example
+`skill://locode-flow/references/examples/approval-task.page.json` is generated from the F
+scaffold: replace its API identity with the real runtime API. S/O/W/L pages omit the
+next-approver field and payload; ordinary applicant/correction pages use a separate remark
+form that sends `nodeOptDesc`. Keep the Gateway call inside `validate.onSuccess`, read its
+`values`, use `message.content`, and reset submitting state on validation or request failure.
+`FlowInstanceView` uses the actual `params.flowInstId` for native progress/history.
 
 ## Built-in Approve Variables
 
@@ -275,7 +296,10 @@ Do not use `roleType: "NO"` unless the user explicitly asks for no role assignme
 
 ## Multi-Step Approval
 
-Use multiple `commonly` nodes when the user names several approval levels. Add `branch`, `parallel`, `instance`, `converge`, or `youli` only when the business process actually needs conditional, parallel, multi-instance, convergence, or flexible routing behavior.
+Use one L approval node for an ordered list sharing the same operation/page. Use separate
+`commonly` nodes when levels have distinct business actions, pages or routing rules. Add
+`branch`, `parallel`, `instance`, `converge`, or `youli` only when the business process actually
+needs conditional, parallel, multi-instance, convergence, or flexible routing behavior.
 
 ## Custom Workflow APIs
 

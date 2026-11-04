@@ -18,6 +18,7 @@ Use the matching guide when needed; current contracts or a sufficient recipe do 
 | Page methods, lifecycle, watchers, datasource callbacks, query/submit/delete actions | `references/action-workflow.md`                                                              |
 | Approval/business workflow `.flow.json`, definition changes                          | `references/definition-workflow.md`                                                          |
 | Shared editor/Agent approval macro fragment (S/O/W/L/F)                              | `references/approval-flow-patterns.md`                                                       |
+| Approval handling page fields, return and dynamic next-approver submission          | `references/approval-flow-patterns.md` and `references/examples/approval-task.page.json`     |
 | Native module context, inherited definitions, BJ participant or organization roles   | [Module resources and assignments](skill://locode-flow/references/approval-flow-patterns.md) |
 | Instance list, runtime graph, progress, logs or node operations                      | `references/instance-workflow.md`                                                            |
 | Reviewed actual approval and business terminal state acceptance                      | `references/semantic-acceptance.md`                                                          |

@@ -6,6 +6,12 @@ Read `skill://locode-flow/references/flow-document-schema.md` and, for approval,
 Its module/page/participant-role placeholders are not live identities. Replace them from current
 native context, supply the confirmed approver variables and run the normal layout/save workflow;
 passing structural validation does not prove that its users can handle the workflow.
+The example combines an applicant/correction step with S, L and F to show their different
+topologies; it is not a requirement to combine modes in every workflow. Default S/O/W/F dedup
+can automatically complete an approver who already agreed earlier in the same flow, so do not
+assume every example step produces a new manual todo. Its companion
+`skill://locode-flow/references/examples/approval-task.page.json` demonstrates the F handling
+form; replace its API placeholder and use the handling-page guidance in `approval-flow-patterns.md`.
 
 - Allocate new document IDs through `skill://locode/references/artifact-identity.md`; preserve existing backend flowCode and graph-local IDs. Do not infer document ID length from examples.
 - Read the current application's business modules, select the owning module from the confirmed task scope, and set its real ID in `attrs.moduleId` before writing a new flow. Preserve the saved `attrs.moduleId` on update. Directories do not determine module ownership; a root `moduleId` or artifact-stage argument does not populate this field. If the owner is ambiguous, clarify only that dependent item rather than inventing or moving it to another module.

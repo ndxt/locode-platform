@@ -74,6 +74,44 @@ the actual node dataset and its real fields.
 
 ## Verify the behavior
 
+### Approval submission and business writeback
+
+For a C node marked with `optParam.approve`, map the handling page's fields explicitly to
+`submit-flow`. The editor's task-page scaffold selects an existing API; it does not build that
+API's business writeback or publish the generated page.
+
+| Page input | Submission mapping |
+| --- | --- |
+| `nodeInstId` | The actual pending node instance; never substitute the flow definition or instance ID |
+| `approvalResult` | `agree`, `agree2` or `reject`; a UI “return to applicant” choice sends `reject` |
+| `approvalOpinion` | Approval text; do not read a different `opinion` request field unless the page explicitly maps it |
+| `rejectAction` | Send `toStart` for return to applicant; when the approval group reaches rejection, it overrides the node's strategy, including `route` |
+| `nextApprover` | For F, send the selected user only on agreement; empty ends the chain, rejection does not transfer |
+| `nodeOptDesc` | Ordinary non-approval handling remarks, such as an applicant's correction/resubmission |
+
+Resolve the handler from the authenticated runtime context as described above. Return-to-applicant
+requires a real first handling/correction node with an applicant assignment and a bound page.
+Pending-task queries must include that node as well as approval nodes; filtering only on an
+approval node code hides the returned task. Rejection and return are different business outcomes.
+For O/W, one reject vote may leave the group pending; `toStart` is not an immediate group-return
+command before a reject verdict. Do not promise that behavior from the generic return option.
+
+After successful creation or submission, read the actual flow state and the persistent
+`_approveResult_<nodeCode>` for the relevant approval node before updating the business record.
+A successful submission, an empty `nextNodeInstIds`, or one person's agreement does not prove
+that the flow has finished. S/O/W may still await other votes; L/F may have another round;
+arrival-time deduplication can also finish a flow during creation or submission.
+After return, the flow is still running even if the previous round's persistent result is `reject`.
+Keep that record in its confirmed correction/pending business state until the new round finishes.
+Map native completion/termination and approval conclusions to the application's actual states;
+do not unconditionally write “approved” after submit or “pending” after create.
+
+Native approval execution already serializes competing submissions and rechecks task state.
+Use the page's submitting guard for accidental double clicks; do not add a separate lock table
+or retry a rejected/uncertain submission to obtain another vote. Refresh the current task state.
+
+### Projection checks
+
 Check an activity unchanged outside the incremental window remains visible, explicit completion
 updates its projection, an empty incremental result preserves active tasks, full reconciliation
 closes true orphans, and parallel branches/repeated synchronization do not duplicate rows. Verify

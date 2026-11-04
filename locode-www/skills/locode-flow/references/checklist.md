@@ -39,13 +39,19 @@ Use this checklist before finalizing workflow JSON.
 - Simple approval uses `start -> commonly -> end`.
 - Approval steps use the declarative `optParam.approve` rule (mode S/O/W/L/F, `reject`,
   `maxChainLength`, `urge.dailyLimit`) on `commonly`; ordinary non-approval interactions need no approve rule.
-- `approve.mode` W/L/F carry the required `param` (vote threshold / approver-list variable /
-  first approver); `W` `param` is a decimal number that is `> 0` and an integer when `>= 1`
-  (`1.0`, `.5`, `2` all pass). Parallel modes S/O/W sit behind an `instance` node with
-  `multiInstType: "U"`; serial modes L/F use C without the parallel wrapper. These are authored
+- `approve.mode` W/L carry `param` (vote threshold / ordered list variable or literal users).
+  F specifies its first approver through `param` or confirmed normal node assignment.
+  `W` `param` is a decimal number that is `> 0` and an integer when `>= 1`
+  (`1.0`, `.5`, `2` all pass). Simultaneous multi-person S/O/W uses an `instance` node with
+  `multiInstType: "U"`; a single resolved approver can use C directly. Serial modes L/F use C
+  without the parallel wrapper. These are authored
   semantics to inspect, not a claim that the shared report executes every runtime check.
+- L merges adjacent same-person entries only; preserve non-adjacent repeats and initiator
+  rounds. S/O/W/F `dedup` controls arrival-time automatic agreement; F cannot transfer to itself.
+- Return-to-applicant behavior has a real first applicant/correction node and handling page;
+  its pending task remains visible in the application's todo query after return.
 - Ordinary nodes have at most one outgoing edge; start has no incoming edge and end has no outgoing edge. Multiple exits belong to routing nodes only.
-- Approval C connects once to the result branch. The branch owns pass/reject paths using persisted `_approveResult_<nodeCode>`; never use transient `_approveResult` or `_approvals` downstream. Branch ELSE is optional and unique; all other conditions are non-empty.
+- Approval macros connect C once to their result branch. For a hand-authored single-step flow, a branch is needed when outcomes route differently. The branch owns pass/reject paths using persisted `_approveResult_<nodeCode>`; never use transient `_approveResult` or `_approvals` downstream. Branch ELSE is optional and unique; all other conditions are non-empty.
 - Approve nodes must set `properties.nodeCode`; exit conditions must reference the node's
   current nodeCode (`_approveResult_<nodeCode>`), not a stale pre-rename one.
 - Result notification is opt-in via `noticeType: "R"` on the approve node.
@@ -53,6 +59,17 @@ Use this checklist before finalizing workflow JSON.
 - Approval `commonly` node has `optType`, `roleType`, and the required `roleCode` or `powerExp`.
 - Resolve assignment from actual instance participants or organization data; clarify only missing/ambiguous mappings. Native categories are GW/XZ/BJ/RO/EN/SF; NO is an explicit no-assignment choice.
 - Set the actual owner in `attrs.moduleId`; a folder or displayed roles list does not configure native module resources.
+
+## Approval Handling Page
+
+- Bind the actual submission API and current task identity. Map `approvalOpinion`,
+  `approvalResult`, and optional `rejectAction`; ordinary tasks submit `nodeOptDesc` instead.
+- A return decision sends `approvalResult: "reject"` plus `rejectAction: "toStart"`.
+  Only F agreement sends `nextApprover`; rejection/return must not forward a selected next person.
+- Use `validate.onSuccess` for the submit chain, with submitting-state cleanup on failure.
+  FlowInstanceView can display native progress/history without a made-up history API.
+- Check the selected API's actual business writeback contract; a successful submit or a
+  persisted prior approval result alone does not mean the whole workflow has ended.
 
 ## Workflow Instance List
 

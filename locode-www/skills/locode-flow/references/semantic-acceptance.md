@@ -13,6 +13,24 @@ Use `definition-workflow.md` for editing/persistence and `instance-workflow.md` 
 Keep runtime progress out of the definition. Unavailable runtime operations leave their checks
 explicitly unverified; a simulated event or static test is separate from an actual approval loop.
 
+For the requested approval modes, inspect the relevant business behavior rather than testing
+every mode by default:
+
+- S/O/W: actual assignees and convergence threshold; early completion closes remaining todos.
+- L: adjacent duplicates merge, non-adjacent repeats remain separate human reviews, and a
+  rejection prevents later rounds. Return/correction restarts the list from its first entry.
+- F: selecting the current approver fails without consuming the todo; agreement can add a
+  next person or end the chain. With dedup enabled, a previous approver's automatic completion
+  has an audit reason/source and produces no new actionable todo.
+- Return: at group rejection, `rejectAction: "toStart"` overrides the node's reject strategy,
+  including `route`; an O/W reject vote that leaves the group pending does not return it yet.
+  Verify the applicant's new correction task, its page, resubmission and eventual business
+  terminal state. An old persisted reject result during correction is not a final rejection.
+- When concurrent submission is in scope, use separate authenticated contexts and confirm
+  actual user codes/task IDs before submitting. Distinct-user overlapping requests test
+  convergence; duplicate requests for one task test repeat-submit protection. Do not count
+  the latter as two voters, or a disabled button as backend concurrency evidence.
+
 Use `mcp__locode_flow__verify_approval` with the saved flow `fileId`, actual `flowInstId` and
 `nodeInstId`, and the reviewed `expected` contract: `flowCode`, `flowVersion`, `nodeCode`,
 `approvalResult` (`agree`/`reject`), `reviewerUserCode`/`applicantUserCode`, `recordKey`, and

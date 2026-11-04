@@ -8,6 +8,8 @@ Source: `packages/schema/contracts/gateway`
 - category: `gateway-workflow`
 - description: 提交流程实例
 
+Before generating with this contract, read [Usage rules](skill://locode-api/references/usage/gateway-workflow/submit-flow.md).
+
 ## Config Props
 
 - `nodeInstId`: string; required; expression; default==; setter=expression - 待提交的流程节点，必填

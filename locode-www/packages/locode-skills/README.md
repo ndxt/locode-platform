@@ -123,6 +123,12 @@ environment 的虚拟清单缓存失效，不向当前页面传播 HMR。已打�
 Mobile 组件生成器维护本地示例索引链接；网络示例采集器只更新示例资料，不再改写生成的
 组件契约。新增/删除示例后重新生成组件参考，无需为日常内容检查访问网络。
 
+审批流程与办理页示例由 `scripts/generate-approval-skill-examples.mts` 维护，复用 Schema 的
+审批片段、共享布局与编辑器 `createTaskPageTemplate`，不另写一套模板逻辑。在 `locode-www`
+运行 `node vendor/claude-lib/node_modules/tsx/dist/cli.mjs scripts/generate-approval-skill-examples.mts`
+更新示例，加 `--check` 只检查漂移。分发仅包含生成的 JSON；维护脚本不进入 Skill 包。
+示例中的模块、页面、API 和人员占位必须由真实应用上下文替换，结构检查不证明业务验收。
+
 ## Live MCP 工作流
 
 Skills提供按需领域指导，不要求读取打卡、固定工件集合或逐文件的validate/diff/stage/commit链。

@@ -33,6 +33,26 @@ test('the authored approval example follows native categories, owner and persist
     readSkillFile('locode-flow', 'references/examples/approval-flow.flow.json'),
   );
   assert.deepEqual(validateDocument({ kind: 'flow', content: example }), []);
+  const firstStep = example.edges.find((edge) => edge.startNodeId === 'node-start');
+  const apply = example.nodes.find((node) => node.id === firstStep.endNodeId);
+  assert.equal(apply.properties.nodeCode, 'APPLY');
+  assert.equal(apply.properties.powerExp, 'U(C)');
+  assert.equal(JSON.parse(apply.properties.optParam).approve, undefined);
+  const approvalNodes = example.nodes.filter(
+    (node) => node.type === 'commonly' && JSON.parse(node.properties.optParam).approve,
+  );
+  assert.deepEqual(
+    approvalNodes.map((node) => JSON.parse(node.properties.optParam).approve.mode),
+    ['S', 'L', 'F'],
+  );
+  for (const node of approvalNodes) {
+    const outgoing = example.edges.filter((edge) => edge.startNodeId === node.id);
+    assert.equal(outgoing.length, 1);
+    assert.equal(
+      example.nodes.find((target) => target.id === outgoing[0].endNodeId).type,
+      'branch',
+    );
+  }
 
   const bad = structuredClone(example);
   delete bad.attrs.moduleId;
@@ -47,4 +67,13 @@ test('the authored approval example follows native categories, owner and persist
   assert.ok(issues.some((issue) => issue.target.path === '/attrs/moduleId'));
   assert.ok(issues.some((issue) => issue.code === 'FLOW_ROLE_TYPE'));
   assert.ok(issues.some((issue) => issue.code === 'FLOW_APPROVAL_TRANSIENT'));
+});
+
+test('the bundled approval task page validates with the current page action contracts', () => {
+  const example = JSON.parse(
+    readSkillFile('locode-flow', 'references/examples/approval-task.page.json'),
+  );
+  assert.deepEqual(validateDocument({ kind: 'page', content: example }), []);
+  assert.equal(example.docType, 'page');
+  assert.equal(example.surface, 'page');
 });

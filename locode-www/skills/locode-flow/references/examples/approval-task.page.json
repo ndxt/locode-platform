@@ -1,0 +1,236 @@
+{
+  "name": "动态审批办理页示例",
+  "description": "结构示例：替换真实提交 API 的运行 ID，并配置其字段映射与业务终态回写。S/O/W/L 不使用下一审批人字段；普通 APPLY 需独立普通办理页。",
+  "viewport": {
+    "mode": "content",
+    "widthMode": "fill"
+  },
+  "params": {
+    "nodeInstId": "",
+    "flowInstId": "",
+    "userCode": "",
+    "grantor": ""
+  },
+  "paramsSchema": {
+    "nodeInstId": {
+      "kind": "string",
+      "required": true,
+      "description": "当前待办节点实例 ID"
+    },
+    "flowInstId": {
+      "kind": "string",
+      "required": true,
+      "description": "流程实例 ID"
+    },
+    "userCode": {
+      "kind": "string",
+      "required": true,
+      "description": "当前实际办理人代码"
+    },
+    "grantor": {
+      "kind": "string",
+      "description": "委托人代码（委托办理时）"
+    }
+  },
+  "state": {
+    "submitting": {
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "methods": {
+    "submitTask": {
+      "params": [],
+      "body": [
+        {
+          "type": "condition",
+          "if": "{{ !state.submitting }}",
+          "then": [
+            {
+              "type": "setState",
+              "key": "submitting",
+              "value": true
+            },
+            {
+              "type": "validate",
+              "formRef": "task-form",
+              "onSuccess": [
+                {
+                  "type": "callGateway",
+                  "method": "POST",
+                  "gatewayFileId": "<actual-submit-api-runtime-id>",
+                  "data": {
+                    "nodeInstId": "{{ params.nodeInstId }}",
+                    "flowInstId": "{{ params.flowInstId }}",
+                    "userCode": "{{ params.userCode }}",
+                    "grantorUser": "{{ params.grantor || undefined }}",
+                    "form": "{{ values }}",
+                    "approvalResult": "{{ values.approvalResult === 'toStart' ? 'reject' : values.approvalResult }}",
+                    "approvalOpinion": "{{ values.approvalOpinion }}",
+                    "rejectAction": "{{ values.approvalResult === 'toStart' ? 'toStart' : undefined }}",
+                    "nextApprover": "{{ values.approvalResult === 'agree' ? (values.nextApprover || undefined) : undefined }}"
+                  },
+                  "onSuccess": [
+                    {
+                      "type": "message",
+                      "level": "success",
+                      "content": "提交成功"
+                    },
+                    {
+                      "type": "navigate",
+                      "back": true
+                    }
+                  ],
+                  "onError": [
+                    {
+                      "type": "message",
+                      "level": "error",
+                      "content": "{{ error.message || \"提交失败，请重试\" }}"
+                    }
+                  ],
+                  "onFinally": [
+                    {
+                      "type": "setState",
+                      "key": "submitting",
+                      "value": false
+                    }
+                  ]
+                }
+              ],
+              "onError": [
+                {
+                  "type": "setState",
+                  "key": "submitting",
+                  "value": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "body": [
+    {
+      "id": "root-container",
+      "component": "Container",
+      "props": {
+        "style": {
+          "minHeight": "100%",
+          "padding": 16
+        }
+      },
+      "children": [
+        {
+          "id": "task-flow-instance",
+          "component": "FlowInstanceView",
+          "props": {
+            "flowInstId": "{{ params.flowInstId }}",
+            "height": 420
+          }
+        },
+        {
+          "id": "task-form",
+          "component": "Form",
+          "props": {
+            "labelCol": {
+              "span": 4
+            },
+            "wrapperCol": {
+              "span": 16
+            }
+          },
+          "children": [
+            {
+              "id": "form-item-opinion",
+              "component": "Form.Item",
+              "props": {
+                "label": "审批意见",
+                "name": "approvalOpinion"
+              },
+              "children": [
+                {
+                  "id": "input-opinion",
+                  "component": "Input.TextArea",
+                  "props": {
+                    "rows": 3
+                  }
+                }
+              ]
+            },
+            {
+              "id": "form-item-result",
+              "component": "Form.Item",
+              "props": {
+                "label": "审批结果",
+                "name": "approvalResult",
+                "required": true,
+                "extra": "不同意按节点拒绝策略处理；退回发起人会返回首个办理环节，流程应配置发起人补正环节。"
+              },
+              "children": [
+                {
+                  "id": "select-result",
+                  "component": "Select",
+                  "props": {
+                    "options": [
+                      {
+                        "value": "agree",
+                        "label": "同意"
+                      },
+                      {
+                        "value": "reject",
+                        "label": "不同意（按节点策略）"
+                      },
+                      {
+                        "value": "toStart",
+                        "label": "退回发起人"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "form-item-next-approver",
+              "component": "Form.Item",
+              "props": {
+                "label": "下一审批人",
+                "name": "nextApprover",
+                "extra": "同意时可指定下一审批人；留空表示完成本次动态审批。不同意或退回时不转审。"
+              },
+              "children": [
+                {
+                  "id": "input-next-approver",
+                  "component": "UserPicker",
+                  "props": {}
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "submit-button",
+          "component": "Button",
+          "props": {
+            "type": "primary",
+            "loading": "{{ state.submitting }}",
+            "disabled": "{{ state.submitting }}"
+          },
+          "children": "提交办理",
+          "events": {
+            "onClick": [
+              {
+                "type": "callMethod",
+                "name": "submitTask",
+                "params": {}
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "id": "approval-task-example",
+  "docType": "page",
+  "surface": "page"
+}

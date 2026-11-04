@@ -38,14 +38,20 @@ Use this reference after selecting base workflow nodes for `.flow.json`.
   - `optParam` is a JSON string; an `approve` key inside it turns this node into an
     approval step: `{"mode":"form","approve":{"mode":"S","reject":"route"}}`.
   - `approve.mode`: `S` unanimous / `O` or-sign / `W` vote (requires `param`) /
-    `L` layered (requires `param` = approver-list variable) / `F` free chain
-    (requires `param` = first approver).
+    `L` layered (requires `param` = ordered list variable or literal comma-separated users) /
+    `F` free chain (`param` selects the first approver; when omitted, the node's normal
+    assignment must resolve that person).
   - Optional `approve` fields: `reject` (`end` default / `toStart` / `toPrev` / `route`),
-    `maxChainLength` (L/F), `urge.dailyLimit` (positive integer).
+    `dedup` (defaults true for S/O/W/F), `allowBlankSubmit`, `opinionRequired`,
+    `maxChainLength` (L/F), `urge.dailyLimit` (positive integer). L merges adjacent duplicate
+    users but retains non-adjacent review rounds and stops the remaining list on rejection.
   - `noticeType: "R"` adds result notification on pass/veto convergence
     (initiator + all approvers so far).
-  - Exits are conditional edges: pass `"_approveResult == 'agree'"`, reject `"else"`;
-    reject edge required when `approve.reject` is `route`.
+  - The C node has at most one outgoing edge. For outcome routing, connect it
+    unconditionally to a `branch`; branch exits use
+    `"_approveResult_<nodeCode> == 'agree'"` and `"else"` (or an explicit reject condition).
+    Both paths are required for `approve.reject: "route"`; bare `_approveResult` is not
+    available to that downstream branch. See `../approval-flow-patterns.md` for macro topology.
 
 ## `auto`
 
