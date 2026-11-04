@@ -9,6 +9,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.ddl.TableFieldEquivalence;
 import com.centit.support.database.metadata.JdbcMetadata;
+import com.centit.support.database.metadata.JdbcTableVerification;
 import com.centit.support.database.metadata.SimpleTableField;
 import com.centit.support.database.metadata.SimpleTableInfo;
 import com.centit.support.database.metadata.TableField;
@@ -26,7 +27,7 @@ import net.locode.platform.resource.service.DictionaryManager;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
-import net.locode.platform.resource.utils.JdbcTableVerification;
+import net.locode.platform.resource.utils.NativeTableReader;
 import net.locode.platform.resource.utils.TableBaselineReader;
 import net.locode.platform.resource.utils.TableStructureState;
 import org.apache.commons.lang3.StringUtils;
@@ -186,7 +187,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     @Override
     public JSONObject verifyRealTable(String databaseCode, String tableName) {
         try {
-            return JdbcTableVerification.read(metaDataCache.getDataService(databaseCode), tableName);
+            return NativeTableReader.read(metaDataCache.getDataService(databaseCode), tableName);
         } catch (SQLException e) {
             logger.warn("Physical table verification failed for {}.{}", databaseCode, tableName, e);
             throw new ObjectException(ObjectException.DATABASE_OPERATE_EXCEPTION,

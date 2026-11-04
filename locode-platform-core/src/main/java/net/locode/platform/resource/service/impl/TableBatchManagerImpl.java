@@ -7,6 +7,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.database.ddl.DDLOperations;
 import com.centit.support.database.ddl.GeneralDDLOperations;
 import com.centit.support.database.ddl.TableDdlDefaults;
+import com.centit.support.database.metadata.JdbcTableVerification;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.DDLUtils;
 import net.locode.platform.application.service.ApplicationResourcesManager;
@@ -275,7 +276,7 @@ public class TableBatchManagerImpl implements TableBatchManager {
     /** 物理索引证据：与发布回读同一严格 JDBC 读取。 */
     private JSONObject verifyIndexEvidence(String resourceId, String tableName) {
         try {
-            return JdbcTableVerification.read(metaDataCache.getDataService(resourceId), tableName);
+            return NativeTableReader.read(metaDataCache.getDataService(resourceId), tableName);
         } catch (SQLException e) {
             throw new ObjectException(ObjectException.DATABASE_OPERATE_EXCEPTION,
                     I18nSupport.getMessage("error.500.table_verification_failed", tableName), e);

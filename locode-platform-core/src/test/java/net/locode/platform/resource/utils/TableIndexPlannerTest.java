@@ -3,6 +3,7 @@ package net.locode.platform.resource.utils;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
+import com.centit.support.database.metadata.JdbcTableVerification;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.FieldType;
 import net.locode.platform.resource.po.TableStruct;

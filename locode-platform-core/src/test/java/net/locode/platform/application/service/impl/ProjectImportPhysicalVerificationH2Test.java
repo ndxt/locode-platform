@@ -8,7 +8,7 @@ import com.centit.support.database.utils.FieldType;
 import net.locode.platform.application.utils.ProjectMetadataDraftProjection;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.po.TableStruct;
-import net.locode.platform.resource.utils.JdbcTableVerification;
+import com.centit.support.database.metadata.JdbcTableVerification;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

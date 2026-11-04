@@ -14,7 +14,7 @@ import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
-import net.locode.platform.resource.utils.JdbcTableVerification;
+import com.centit.support.database.metadata.JdbcTableVerification;
 import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;

@@ -1,6 +1,7 @@
 package net.locode.platform.resource.utils;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.database.metadata.JdbcTableVerification;
 import org.h2.api.Trigger;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
