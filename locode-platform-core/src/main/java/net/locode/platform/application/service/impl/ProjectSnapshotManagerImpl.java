@@ -13,6 +13,7 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ProjectSnapshotManager;
 import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.utils.ProjectArchiveIO;
+import net.locode.platform.application.utils.ProjectArchiveLayout;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.application.utils.WorkspaceFilePaths;
 import net.locode.platform.framework.certification.SecurityMetadata;
@@ -296,6 +297,25 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         }
         if (request.mode() == ProjectSnapshotRequest.SelectionMode.SELECTED) diagnostics = partialDiagnostics(diagnostics, included);
         putJson(files, mediaTypes, ".locode/application.json", applicationContext);
+        Map<String, List<SnapshotDefinition>> lists = new TreeMap<>();
+        Set<String> roleCodes = new TreeSet<>();
+        for (String token : included) for (SnapshotDefinition definition : objects.get(token)) {
+            String listPath = ProjectArchiveLayout.listPath(definition.kind(), definition.sourceKey());
+            if (listPath != null) lists.computeIfAbsent(listPath, unused -> new ArrayList<>()).add(definition);
+            if ("role".equals(definition.kind())) roleCodes.add(definition.sourceKey().getString("roleCode"));
+        }
+        Map<SnapshotDefinition, JSONObject> listLocations = new IdentityHashMap<>();
+        for (Map.Entry<String, List<SnapshotDefinition>> entry : lists.entrySet()) {
+            entry.getValue().sort(Comparator.comparing((SnapshotDefinition value) ->
+                    new String(ProjectArchiveSupport.canonicalBytes(value.sourceKey()), StandardCharsets.UTF_8))
+                    .thenComparing(SnapshotDefinition::state).thenComparing(value -> StringUtils.defaultString(value.version())));
+            JSONArray bodies = new JSONArray();
+            for (SnapshotDefinition definition : entry.getValue()) {
+                listLocations.put(definition, JSONObject.of("path", entry.getKey(), "pointer", "/" + bodies.size(), "role", "BODY"));
+                bodies.add(definition.body());
+            }
+            putJson(files, mediaTypes, entry.getKey(), bodies);
+        }
         JSONArray manifestObjects = new JSONArray();
         for (String token : included) {
             List<SnapshotDefinition> definitions = objects.get(token);
@@ -314,13 +334,15 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                     // workspace 的 docContent 已在归档边界转换为嵌入 JSON，保留完整外层业务内容。
                     putJson(files, mediaTypes, ".locode/workspace.json", definition.body());
                     locations.add(JSONObject.of("path", ".locode/workspace.json", "role", "BODY"));
+                } else if (listLocations.containsKey(definition)) {
+                    locations.add(listLocations.get(definition));
                 } else {
                     String nodeId = artifactNode.get(token);
                     boolean designArtifact = Set.of("page", "api", "flow", "document").contains(kind);
                     String path = designArtifact && definition == primary && nodeId != null ? nativeWorkspacePath(sourcePaths.get(nodeId))
-                            : designArtifact && definition == primary ? ".locode/orphans/" + kind + "/" + safeKey(token) + "/definition.json"
-                            : designArtifact ? ".locode/design/published/" + kind + "/" + safeKey(token) + "-" + safeKey(definition.state() + ":" + definition.version()) + ".json"
-                            : systemPath(definition);
+                            : designArtifact && definition == primary ? ProjectArchiveLayout.orphanPath(kind, definition.sourceKey())
+                            : designArtifact ? ProjectArchiveLayout.publishedPath(kind, definition.sourceKey(), definition.state(), definition.version())
+                            : ProjectArchiveLayout.systemPath(kind, definition.sourceKey(), definition.state(), definition.version());
                     if (designArtifact && nodeId == null && definition == primary) {
                         JSONObject subjectKey = JSON.parseObject(JSON.toJSONString(definition.sourceKey(), JSONWriter.Feature.WriteMapNullValue));
                         if ("document".equals(kind) && definition.docType() != null) subjectKey.put("docType", definition.docType());
@@ -332,6 +354,11 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                 versions.add(JSONObject.of("state", definition.state(), "version", definition.version(), "locations", locations));
             }
             manifestObjects.add(JSONObject.of("objectKey", identity.objectKey(), "scope", identity.scope(), "sourceKey", identity.sourceKey(), "definitions", versions));
+        }
+        for (String roleCode : roleCodes) {
+            String infoPath = ProjectArchiveLayout.roleInfoPath(roleCode), powerPath = ProjectArchiveLayout.rolePowerPath(roleCode);
+            if (!files.containsKey(infoPath)) putJson(files, mediaTypes, infoPath, null);
+            if (!files.containsKey(powerPath)) putJson(files, mediaTypes, powerPath, new JSONArray());
         }
         JSONArray fileIndex = new JSONArray();
         for (String path : new TreeSet<>(files.keySet())) fileIndex.add(JSONObject.of("path", path, "bytes", files.get(path).length,
@@ -408,53 +435,6 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         return key.getString("kind") + ":" + key.getString("portableKey");
     }
     private static int nodeIndex(JSONArray nodes, String id) { for (int i = 0; i < nodes.size(); i++) if (id.equals(nodes.getJSONObject(i).getString("id"))) return i; throw invalid("workspace_invalid"); }
-    private static String safeKey(String token) { return ProjectArchiveSupport.sha256(token.getBytes(StandardCharsets.UTF_8)); }
-    private static String systemPath(SnapshotDefinition definition) {
-        if ("application".equals(definition.kind())) return ".locode/application.json";
-        String prefix = switch (definition.kind()) {
-            case "service" -> ".locode/resources/services/"; case "catalog" -> ".locode/resources/dictionaries/";
-            case "rule" -> ".locode/resources/rules/"; case "formula" -> ".locode/resources/formulas/";
-            case "table" -> ".locode/design/tables/" + ("DRAFT".equals(definition.state()) ? "draft/" : "metadata/");
-            case "relation" -> ".locode/design/relations/"; case "ontology" -> ".locode/ontology/published/";
-            case "document" -> ".locode/documents/"; default -> null;
-        };
-        if (prefix == null) return configPath(definition);
-        return prefix + safeKey(definition.token()) + "-" + safeKey(definition.state() + ":" + definition.version()) + ".json";
-    }
-    private static String configPath(SnapshotDefinition definition) {
-        List<String> fields = switch (definition.kind()) {
-            case "module" -> List.of("moduleId");
-            case "data-scope" -> List.of("optScopeCode");
-            case "role" -> definition.sourceKey().containsKey("optApiId") ? List.of("roleCode", "optApiId") : List.of("roleCode");
-            case "flow-role", "flow-organize" -> List.of("moduleId", "roleCode");
-            case "flow-stage" -> List.of("moduleId", "stageCode");
-            case "flow-variable" -> List.of("moduleId", "varName");
-            case "i18n" -> List.of("applicationId", "msgKey");
-            case "resource-binding" -> List.of("applicationId", "resourceId");
-            default -> throw invalid("invalid_selection");
-        };
-        StringJoiner path = new StringJoiner("/");
-        for (String field : fields) path.add(configId(definition.sourceKey().getString(field)));
-        String directory = "role".equals(definition.kind()) && fields.size() == 2 ? "role-power" : definition.kind();
-        return ".locode/config/" + directory + "/" + path + ".json";
-    }
-    /** Keep native IDs readable; escape only characters that cannot be used as portable path segments. */
-    private static String configId(String id) {
-        if (StringUtils.isEmpty(id)) throw invalid("invalid_selection");
-        boolean reserved = ".".equals(id) || "..".equals(id) || ".git".equalsIgnoreCase(id)
-                || id.matches("(?is)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\\..*)?");
-        StringBuilder name = new StringBuilder();
-        String hex = "0123456789ABCDEF";
-        for (int index = 0; index < id.length(); index++) {
-            char character = id.charAt(index);
-            if (character < 32 || character == 127 || "%<>:\"/\\|?*".indexOf(character) >= 0
-                    || reserved && index == 0
-                    || index == id.length() - 1 && (character == '.' || character == ' ')) {
-                name.append('%').append(hex.charAt(character >> 4)).append(hex.charAt(character & 15));
-            } else name.append(character);
-        }
-        return name.toString();
-    }
     private static void putJson(Map<String, byte[]> files, Map<String, String> media, String path, Object value) {
         put(files, media, path, JSON.toJSONString(value, JSONWriter.Feature.WriteMapNullValue, JSONWriter.Feature.PrettyFormat).getBytes(StandardCharsets.UTF_8), "JSON");
     }

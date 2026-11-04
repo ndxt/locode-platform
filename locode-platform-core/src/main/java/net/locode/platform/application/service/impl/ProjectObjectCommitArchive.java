@@ -8,6 +8,7 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.utils.ProjectArchiveIO;
+import net.locode.platform.application.utils.ProjectArchiveLayout;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.application.utils.WorkspaceFilePaths;
 import net.locode.platform.framework.common.I18nSupport;
@@ -62,8 +63,8 @@ final class ProjectObjectCommitArchive {
                 for (Object item : retained.getJSONArray("locations")) {
                     JSONObject retainedLocation = (JSONObject) item;
                     if (!path.equals(retainedLocation.getString("path"))) continue;
-                    String sidePath = ".locode/design/published/" + kind + "/" + ProjectArchiveSupport.sha256(identity.getBytes(StandardCharsets.UTF_8))
-                            + "-" + ProjectArchiveSupport.sha256((definition.getString("state") + ":" + definition.getString("version")).getBytes(StandardCharsets.UTF_8)) + ".json";
+                    String sidePath = ProjectArchiveLayout.publishedPath(kind, source.getJSONObject("sourceKey"),
+                            definition.getString("state"), definition.getString("version"));
                     if (files.containsKey(sidePath)) throw error("object_path_conflict");
                     files.put(sidePath, files.get(path)); files.remove(path); retainedLocation.put("path", sidePath);
                 }

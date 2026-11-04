@@ -61,12 +61,26 @@ const normalized = (value) => {
 };
 const canonical = (value) => JSON.stringify(normalized(value));
 const objectKey = (value) => canonical(value);
+const idPath = (id) => {
+  const reserved = /^(?:\.|\.\.|\.git|(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.[\s\S]*)?)$/i.test(id);
+  return [...id].map((character, index, all) => character.charCodeAt(0) < 32
+    || character.charCodeAt(0) === 127 || '%<>:"/\\|?*'.includes(character)
+    || reserved && index === 0 || index === all.length - 1 && ['.', ' '].includes(character)
+    ? `%${character.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}` : character).join('');
+};
+const rolePath = (roleCode, name) => `.locode/config/role/${idPath(roleCode)}/${name}.json`;
 const businessDigest = (manifest) => sha(Buffer.from(canonical(Object.fromEntries(
   Object.entries(manifest).filter(([key]) => ![
     'contentDigest', 'createdAt', 'createdBy', 'captureRevision',
   ].includes(key)),
 )), 'utf8'));
 const clone = (value) => structuredClone(value);
+const replaceJsonFile = (manifest, files, filename, body) => {
+  const bytes = Buffer.from(`${JSON.stringify(body, null, 2)}\n`, 'utf8');
+  files.set(filename, bytes);
+  const entry = manifest.files.find((item) => item.path === filename);
+  Object.assign(entry, { bytes: bytes.length, sha256: sha(bytes) });
+};
 const validRevision = (value) => typeof value === 'string'
   && /^(0|[1-9][0-9]*)$/.test(value) && BigInt(value) <= 9223372036854775807n;
 const checkCommand = ({ requestSchema, endpoint, body }) => endpointRoutes[requestSchema] === endpoint
@@ -102,7 +116,7 @@ function checkArchive(manifest, files) {
   const objects = new Map();
   const listed = new Set();
   const folded = new Set();
-  const owned = new Set();
+  const owners = new Map();
   for (const entry of manifest.files) {
     const segments = entry.path.split('/');
     if (entry.path.startsWith('/') || entry.path.includes('\\') || entry.path.includes(':')
@@ -129,7 +143,8 @@ function checkArchive(manifest, files) {
       definitions.add(identity);
       for (const location of definition.locations) {
         if (!listed.has(location.path)) failures.add('UNLISTED_LOCATION');
-        owned.add(location.path);
+        if (!owners.has(location.path)) owners.set(location.path, []);
+        owners.get(location.path).push({ object: item, location });
         if (location.pointer != null && files.has(location.path)) {
           try {
             let located = JSON.parse(files.get(location.path).toString('utf8'));
@@ -146,8 +161,36 @@ function checkArchive(manifest, files) {
     }
   }
   for (const filename of listed) {
-    if (!['.locode/workspace.json', '.locode/application.json', '.locode/workspace-nodes.json']
-      .includes(filename) && !owned.has(filename)) failures.add('UNOWNED_FILE');
+    if (['.locode/workspace.json', '.locode/application.json', '.locode/workspace-nodes.json']
+      .includes(filename)) continue;
+    let body;
+    try { body = JSON.parse(files.get(filename).toString('utf8')); }
+    catch { failures.add('INVALID_JSON'); continue; }
+    const records = owners.get(filename) ?? [];
+    const emptyRolePowers = Array.isArray(body) && body.length === 0
+      && manifest.objects.some((item) => item.objectKey.kind === 'role'
+        && !Object.hasOwn(item.sourceKey, 'optApiId')
+        && filename === rolePath(item.sourceKey.roleCode, 'rolepower')
+        && item.definitions.some((definition) => definition.locations.some((location) =>
+          location.path === rolePath(item.sourceKey.roleCode, 'roleinfo') && location.pointer == null)));
+    const missingRoleInfo = body === null && manifest.objects.some((item) =>
+      item.objectKey.kind === 'role' && Object.hasOwn(item.sourceKey, 'optApiId')
+      && filename === rolePath(item.sourceKey.roleCode, 'roleinfo')
+      && item.definitions.some((definition) => definition.locations.some((location) =>
+        location.path === rolePath(item.sourceKey.roleCode, 'rolepower') && /^\/(0|[1-9][0-9]*)$/.test(location.pointer))));
+    if (!records.length && !emptyRolePowers && !missingRoleInfo) failures.add('UNOWNED_FILE');
+    if (Array.isArray(body) && body.length) {
+      const counts = new Array(body.length).fill(0);
+      for (const { location } of records) {
+        if (!/^\/(0|[1-9][0-9]*)$/.test(location.pointer)) failures.add('ARRAY_OWNERSHIP');
+        else {
+          const index = Number(location.pointer.slice(1));
+          if (index >= body.length) failures.add('ARRAY_OWNERSHIP');
+          else counts[index]++;
+        }
+      }
+      if (counts.some((count) => count !== 1)) failures.add('ARRAY_OWNERSHIP');
+    }
   }
   for (const ref of manifest.dependencies) {
     if (!objects.has(objectKey(ref.fromObjectKey))) failures.add('DANGLING_SOURCE');
@@ -210,22 +253,31 @@ pass('PARTIAL includes precisely the closed objects', canonical(partial.manifest
   .map((item) => objectKey(item.objectKey)).sort()) === canonical([...closure].sort()));
 pass('Reverse callers and unrelated configuration remain excluded', expected.mustNotSelect
   .every((key) => !closure.has(objectKey(key))));
-const permissions = ['api-query', 'business'].map((id) => JSON.parse(
-  full.files.get(`.locode/config/role-power/role-main/${id}.json`).toString('utf8')));
+const permissions = JSON.parse(full.files.get('.locode/config/role/role-main/rolepower.json').toString('utf8'));
 const rolePower = (id) => full.manifest.objects.find((item) => item.objectKey.kind === 'role'
   && item.sourceKey.roleCode === 'role-main' && item.sourceKey.optApiId === id);
-pass('Config files use native IDs and separate composite key directories', [
-  '.locode/config/module/business.json', '.locode/config/module/SourceA_common.json',
-  '.locode/config/data-scope/scope-self.json', '.locode/config/role/role-main.json',
-  '.locode/config/role-power/role-main/api-query.json', '.locode/config/role-power/role-main/business.json',
-  '.locode/config/flow-role/business/applicant.json',
-  '.locode/config/flow-organize/business/applicant.json',
-  '.locode/config/flow-stage/business/applicant.json',
-  `.locode/config/flow-variable/business/${'v'.repeat(100)}.json`,
-  '.locode/config/i18n/SourceA/oa.leave.title.json',
+pass('Configuration and resources use compact owned lists with two files per role', [
+  '.locode/config/modules.json', '.locode/config/data-scope.json',
+  '.locode/config/role/role-main/roleinfo.json', '.locode/config/role/role-main/rolepower.json',
+  '.locode/config/flow-role/business.json', '.locode/config/flow-organize/business.json',
+  '.locode/config/flow-stage/business.json', '.locode/config/flow-variable/business.json',
+  '.locode/config/i18n.json', '.locode/resources/services.json',
+  '.locode/resources/dictionaries/status.json', '.locode/resources/rules.json', '.locode/resources/formulas.json',
+  '.locode/design/relations.json', '.locode/design/tables/draft/table-category.json',
+  '.locode/design/tables/metadata/table-category.json', '.locode/ontology/ontology-project/PUBLISHED/1.json',
 ].every((filename) => full.files.has(filename))
   && [...full.files].filter(([filename]) => filename.startsWith('.locode/config/'))
-    .every(([, bytes]) => !Array.isArray(JSON.parse(bytes.toString('utf8')))));
+    .every(([filename, bytes]) => filename.endsWith('/roleinfo.json')
+      || Array.isArray(JSON.parse(bytes.toString('utf8')))));
+pass('Partial selection rewrites aggregate pointers and excludes unselected module rows',
+  JSON.parse(partial.files.get('.locode/config/modules.json').toString('utf8')).length === 1
+  && JSON.parse(partial.files.get('.locode/config/modules.json').toString('utf8'))[0].moduleId === 'business'
+  && partial.manifest.objects.find((item) => item.objectKey.kind === 'module')
+    .definitions[0].locations[0].pointer === '/0');
+pass('A dictionary with its embedded item collection remains a separate native object file',
+  !Array.isArray(JSON.parse(full.files.get('.locode/resources/dictionaries/status.json').toString('utf8')))
+  && full.manifest.objects.find((item) => item.objectKey.kind === 'catalog')
+    .definitions[0].locations[0].pointer == null);
 pass('RolePower A and M are separate owned native objects and typed targets', permissions[0].powerType === 'A'
   && permissions[1].powerType === 'M'
   && full.manifest.dependencies.some((ref) => ref.referencePath === '$.optApiId'
@@ -237,6 +289,19 @@ pass('RolePower A and M are separate owned native objects and typed targets', pe
 pass('Special scope constant all is not a mapped object', permissions[0].optScopeCodes.endsWith(',all')
   && !full.manifest.objects.some((item) => item.objectKey.kind === 'data-scope'
     && item.objectKey.portableKey === 'all'));
+for (const emptyPowers of [true, false]) {
+  const packet = { manifest: clone(full.manifest), files: new Map(full.files) };
+  const removed = new Set(packet.manifest.objects.filter((item) => item.objectKey.kind === 'role'
+    && Object.hasOwn(item.sourceKey, 'optApiId') === emptyPowers).map((item) => objectKey(item.objectKey)));
+  packet.manifest.objects = packet.manifest.objects.filter((item) => !removed.has(objectKey(item.objectKey)));
+  packet.manifest.coverage.included = packet.manifest.coverage.included.filter((key) => !removed.has(objectKey(key)));
+  packet.manifest.dependencies = packet.manifest.dependencies.filter((item) => !removed.has(objectKey(item.fromObjectKey)));
+  replaceJsonFile(packet.manifest, packet.files,
+    rolePath('role-main', emptyPowers ? 'rolepower' : 'roleinfo'), emptyPowers ? [] : null);
+  packet.manifest.contentDigest = businessDigest(packet.manifest);
+  pass(emptyPowers ? 'A real role owns its empty permission list' : 'Real permissions allow a missing role-info null marker',
+    checkArchive(packet.manifest, packet.files).size === 0);
+}
 const page = JSON.parse(full.files.get('请假类别/类别.page.json').toString('utf8'));
 pass('Plain text and local component IDs contain source tokens unchanged', page.pageDefinition.text
   === expected.preservedText[0] && page.pageDefinition.componentId === expected.preservedText[1]);
@@ -376,6 +441,31 @@ failArchive('Extra unlisted file rejected', (m, files) => { files.set('extra.jso
 failArchive('Unowned config aggregate has no context-file exemption', (m, files) => {
   const filename = '.locode/config/permissions.json';
   const bytes = Buffer.from('[]\n');
+  files.set(filename, bytes);
+  m.files.push({ path: filename, bytes: bytes.length, mediaType: 'JSON', sha256: sha(bytes) });
+}, 'UNOWNED_FILE');
+failArchive('Unlisted row inside an owned aggregate is rejected', (m, files) => {
+  const filename = '.locode/config/modules.json';
+  const values = JSON.parse(files.get(filename).toString('utf8'));
+  values.push({ moduleId: 'undeclared' });
+  replaceJsonFile(m, files, filename, values);
+}, 'ARRAY_OWNERSHIP');
+failArchive('Two definitions cannot claim one aggregate row', (m) => {
+  const modules = m.objects.filter((item) => item.objectKey.kind === 'module');
+  modules[1].definitions[0].locations[0].pointer = modules[0].definitions[0].locations[0].pointer;
+}, 'ARRAY_OWNERSHIP');
+failArchive('An aggregate BODY must locate a complete row', (m) => {
+  m.objects.find((item) => item.objectKey.kind === 'module').definitions[0].locations[0].pointer = '/0/moduleId';
+}, 'ARRAY_OWNERSHIP');
+failArchive('An empty role-power list needs its actual role-info owner', (m, files) => {
+  const filename = rolePath('unowned-role', 'rolepower');
+  const bytes = Buffer.from('[]\n');
+  files.set(filename, bytes);
+  m.files.push({ path: filename, bytes: bytes.length, mediaType: 'JSON', sha256: sha(bytes) });
+}, 'UNOWNED_FILE');
+failArchive('A null role-info marker needs its actual permission owner', (m, files) => {
+  const filename = rolePath('unowned-role', 'roleinfo');
+  const bytes = Buffer.from('null\n');
   files.set(filename, bytes);
   m.files.push({ path: filename, bytes: bytes.length, mediaType: 'JSON', sha256: sha(bytes) });
 }, 'UNOWNED_FILE');

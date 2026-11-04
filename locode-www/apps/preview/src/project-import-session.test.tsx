@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createEditor, TabManager, type VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import { VersionImportSkipActions } from '../../../packages/editor-plugins/app-settings/src/VersionImportSkipActions';
 import { VersionImportSessionPanel } from '../../../packages/editor-plugins/app-settings/src/VersionImportSessionPanel';
 import { PROJECT_VERSION_COMMANDS as IDS } from '../../../packages/editor-plugins/app-settings/src/version-commands';
@@ -127,9 +128,11 @@ function host(
     if (command === IDS.importSession) return session;
     if (command === IDS.resumeTracking) return session.operation;
     if (command === IDS.targetOptions) return targets;
-    if (command === 'file.openSchema' || command === 'workbench.openView') return undefined;
+    if (command === 'tab.open' || command === 'workbench.openView') return undefined;
     if (command === IDS.saveImportDecisions) {
       const contentDecisions = { ...(payload as Record<string, unknown>) };
+      if (contentDecisions.expectedSessionRevision !== session.sessionRevision)
+        throw new Error('stale session revision');
       delete contentDecisions.sessionId;
       delete contentDecisions.expectedSessionRevision;
       session = {
@@ -169,7 +172,8 @@ function host(
       session = { ...session, state: 'METADATA_VERIFIED', sessionRevision: '3' };
       return session;
     }
-    if (command === IDS.importPlan)
+    if (command === IDS.importPlan) {
+      session = { ...session, sessionRevision: String(Number(session.sessionRevision) + 1) };
       return {
         sessionId: 'session-1',
         planId: 'import-1',
@@ -179,6 +183,7 @@ function host(
         actions: [],
         ...(payload as object),
       };
+    }
     if (command === IDS.abandonImportSession) {
       session = { ...session, state: 'ABANDONED', abandonmentVerified: true };
       return session;
@@ -233,23 +238,52 @@ describe('durable module import', () => {
   };
 
   it('opens the prepared ER document through standard navigation and retains the import session', async () => {
+    const tabs = new TabManager();
+    const document = { tables: [{ id: 'prepared-table', name: 'ORDERS' }] };
+    const vfs = {
+      getNode: vi.fn().mockResolvedValue({
+        id: plannedDocument.targetNodeId,
+        name: plannedDocument.docName,
+        path: '/prepared.db.json',
+        type: 'file',
+        docType: 'tableDesign',
+      }),
+      readFile: vi.fn().mockResolvedValue(document),
+    } as unknown as VirtualFileSystemAdapter;
+    const editor = createEditor({ tabManager: tabs, vfs, projectId: 'target-project' });
     const { invoke } = host({
       ...baseSession,
       state: 'WAITING_PUBLICATION',
       designs: [plannedDesign],
       designDocuments: [plannedDocument],
     });
+    const original = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command, payload) =>
+      command.startsWith('tab.') || command.startsWith('file.')
+        ? editor.commands.execute(command, payload)
+        : original(command, payload),
+    );
     await resume();
     fireEvent.click(await screen.findByRole('button', { name: '打开表结构文件' }));
     await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith('file.openSchema', { fileId: 'new-design-node' }),
+      expect(tabs.getActiveTab()).toMatchObject({
+        fileId: plannedDocument.targetNodeId,
+        kind: 'file',
+        docType: 'tableDesign',
+        loadState: 'ready',
+      }),
     );
+    expect(editor.sessions.getSession(plannedDocument.targetNodeId)?.workingContent).toEqual(
+      document,
+    );
+    expect(vfs.readFile).toHaveBeenCalledWith('target-project', plannedDocument.targetNodeId);
     expect(screen.getByRole('button', { name: '核验物理表和元数据' })).toBeVisible();
     expect(
       invoke.mock.calls.some(
         ([command]) => command === IDS.importDesign || command.includes('pin'),
       ),
     ).toBe(false);
+    editor.destroy();
   });
 
   it('refreshes database candidates without discarding selections and opens the resource repair page', async () => {
@@ -329,6 +363,54 @@ describe('durable module import', () => {
       expect.objectContaining({ confirmedUpdateKeys }),
     );
     expect(onPlan.mock.calls[0]![0]).toMatchObject({ confirmedUpdateKeys });
+  });
+
+  it('reads back the revision of a blocked content plan before confirming its updates', async () => {
+    const { invoke, onPlan } = host(verifiedSession);
+    const normal = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command, payload) => {
+      const value = await normal(command, payload);
+      if (command !== IDS.importPlan) return value;
+      const confirmed = (payload as { confirmedUpdateKeys: unknown[] }).confirmedUpdateKeys;
+      return {
+        ...(value as object),
+        canExecute: confirmed.length > 0,
+        diagnostics: confirmed.length
+          ? []
+          : [
+              {
+                code: 'update_confirmation_required',
+                severity: 'ERROR',
+                sourceKey: { kind: 'page', sourceKey: { pageId: 'page-a' } },
+              },
+            ],
+      };
+    });
+    await resume();
+    const preview = screen.getByRole('button', { name: '预览导入草稿' });
+    await waitFor(() => expect(preview).toBeEnabled());
+    fireEvent.click(preview);
+    await waitFor(() => expect(onPlan).toHaveBeenCalled());
+    const plan = onPlan.mock.calls[0]![0];
+    expect(plan).toMatchObject({ data: { canExecute: false }, updateKeys: [pageKey] });
+    await act(async () => {
+      expect(await plan.replan([pageKey], [])).toMatchObject({ canExecute: true });
+    });
+    await act(async () => {
+      expect(await plan.replan([pageKey], [])).toMatchObject({ canExecute: true });
+    });
+    expect(
+      invoke.mock.calls
+        .filter(([command]) => command === IDS.saveImportDecisions)
+        .map(([, payload]) => (payload as Record<string, unknown>).expectedSessionRevision),
+    ).toEqual(['1', '3', '5']);
+    expect(invoke.mock.calls.filter(([command]) => command === IDS.importPlan)).toHaveLength(3);
+    expect(invoke).toHaveBeenLastCalledWith(IDS.importSession, { sessionId: 'session-1' });
+    expect(invoke).toHaveBeenCalledWith(
+      IDS.importPlan,
+      expect.objectContaining({ expectedGeneration: '3', expectedRevision: '7' }),
+    );
+    expect(invoke.mock.calls.some(([command]) => command === IDS.import)).toBe(false);
   });
 
   it('shows publication failures with per-object reasons and retries only through the session command', async () => {
@@ -1166,13 +1248,13 @@ describe('durable module import', () => {
     const { invoke, onPlan } = host({ ...baseSession, state: 'METADATA_VERIFIED' });
     await resume();
     const original = invoke.getMockImplementation()!;
-    let finishVerification!: (value: unknown) => void;
+    let finishVerification!: () => Promise<void>;
     let expired = true;
     invoke.mockImplementation(async (command, payload) => {
       if (command === IDS.importPlan && expired) throw new Error('metadata_changed');
       if (command === IDS.verifyImportSchema)
         return new Promise((resolve) => {
-          finishVerification = resolve;
+          finishVerification = async () => resolve(await original(command, payload));
         });
       return original(command, payload);
     });
@@ -1192,7 +1274,7 @@ describe('durable module import', () => {
       idempotencyKey: expect.any(String),
     });
     expired = false;
-    finishVerification({ ...baseSession, state: 'METADATA_VERIFIED', sessionRevision: '4' });
+    await act(finishVerification);
     await waitFor(() => expect(verify).toBeEnabled());
     expect(screen.queryByText('metadata_changed')).not.toBeInTheDocument();
     expect(onPlan).not.toHaveBeenCalled();

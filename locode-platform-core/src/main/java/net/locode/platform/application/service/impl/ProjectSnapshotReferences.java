@@ -124,11 +124,13 @@ final class ProjectSnapshotReferences {
                 if (ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(body.getString("docType"))) {
                     JSONObject design = object(body.get("docContent"));
                     tableDesign(design, collector);
+                } else if (ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(body.getString("docType"))) {
+                    ontologySources(object(body.get("docContent")), collector);
                 }
             }
             default -> { }
         }
-        // Ontology JSON is auxiliary design input, not executable application dependencies.
+        // Ontology drafts declare only their typed source bindings; arbitrary notes and attachments stay auxiliary.
         if (!"ontology".equals(definition.kind()) && !("document".equals(definition.kind())
                 && ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(body.getString("docType")))) externalFiles(body, "$", collector);
         return references;
@@ -138,6 +140,8 @@ final class ProjectSnapshotReferences {
     static String requiredServiceType(SnapshotDefinition definition, SnapshotReference reference) {
         if (!"service".equals(reference.kind())) return null;
         if ("table".equals(definition.kind()) && "$.serviceId".equals(reference.path())) return "D";
+        if ("document".equals(definition.kind()) && ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(definition.body().getString("docType"))
+                && reference.path().startsWith("$.docContent.")) return "D";
         if (!"api".equals(definition.kind())) return null;
         String path = reference.path(); int config = path.indexOf(".config.");
         if (config < 0) config = path.indexOf(".callParams.");
@@ -399,6 +403,9 @@ final class ProjectSnapshotReferences {
             this.applicationRootPaths = applicationRootPaths(definition.kind(), definition.body());
         }
         private void add(String kind, Object value, String path) {
+            add(kind, value, path, true);
+        }
+        private void add(String kind, Object value, String path, boolean required) {
             if ("module".equals(kind) && applicationRootPaths.contains(path)) return;
             if (value == null || value instanceof String text && text.isBlank()) return;
             if ("api".equals(definition.kind()) && (path.startsWith("$.dataOptDescJson.nodes[")
@@ -406,7 +413,7 @@ final class ProjectSnapshotReferences {
             if (!OptNodeParamUtil.isStaticReference(value)) { unresolved(path); return; }
             String id = (String) value;
             String type = "external-file".equals(kind) ? "EXTERNAL_FILE" : Set.of("service", "catalog", "rule", "formula").contains(kind) ? "RESOURCE" : "PROJECT";
-            SnapshotReference reference = new SnapshotReference(kind, JSONObject.of(PRIMARY_FIELDS.get(kind), id), path, type, true);
+            SnapshotReference reference = new SnapshotReference(kind, JSONObject.of(PRIMARY_FIELDS.get(kind), id), path, type, required);
             // Self calls still need a declared rewrite path, even though closure traversal already has this object.
             if (!references.contains(reference)) references.add(reference);
         }
@@ -428,6 +435,58 @@ final class ProjectSnapshotReferences {
                     "objectKey", definition.objectKey(), "referencePath", version.path()));
         }
     }
+    /** The ontology sourceBinding contract has four locations; prose, examples and formal history are not traversed. */
+    private static void ontologySources(JSONObject content, RefCollector collector) {
+        if (content == null) return;
+        JSONArray objects = array(content.get("objects"), "$.docContent.objects", collector);
+        for (int i = 0; objects != null && i < objects.size(); i++) {
+            String path = "$.docContent.objects[" + i + "]";
+            JSONObject object = object(objects.get(i), path, collector);
+            if (object == null) continue;
+            JSONObject key = object(object.get("key"), path + ".key", collector);
+            if (key != null) ontologySource(key.get("source"), path + ".key.source", collector);
+            JSONArray properties = array(object.get("properties"), path + ".properties", collector);
+            for (int p = 0; properties != null && p < properties.size(); p++) {
+                String propertyPath = path + ".properties[" + p + "]";
+                JSONObject property = object(properties.get(p), propertyPath, collector);
+                if (property != null) ontologySource(property.get("source"), propertyPath + ".source", collector);
+            }
+        }
+        for (String collection : List.of("links", "lifecycles")) {
+            String path = "$.docContent." + collection;
+            JSONArray rows = array(content.get(collection), path, collector);
+            for (int i = 0; rows != null && i < rows.size(); i++) {
+                JSONObject row = object(rows.get(i), path + "[" + i + "]", collector);
+                if (row != null) ontologySource(row.get("source"), path + "[" + i + "].source", collector);
+            }
+        }
+    }
+
+    private static void ontologySource(Object value, String path, RefCollector collector) {
+        JSONObject source = object(value, path, collector);
+        if (source == null) return;
+        switch (StringUtils.defaultString(source.getString("kind"))) {
+            case "table", "column" -> {
+                collector.add("service", source.get("serviceId"), path + ".serviceId", false);
+                collector.add("table", source.get("tableId"), path + ".tableId", false);
+                if ("column".equals(source.getString("kind"))) {
+                    collector.add("rule", source.get("checkRuleId"), path + ".checkRuleId", false);
+                    if ("1".equals(source.getString("referenceType")))
+                        collector.add("catalog", source.get("dictionaryCode"), path + ".dictionaryCode", false);
+                }
+            }
+            case "relation" -> {
+                collector.add("service", source.get("serviceId"), path + ".serviceId", false);
+                collector.add("relation", source.get("relationId"), path + ".relationId", false);
+            }
+            case "dde-api" -> collector.add("api", source.get("optApiId"), path + ".optApiId", false);
+            case "workflow" -> collector.add("flow", source.get("flowCode"), path + ".flowCode", false);
+            case "page" -> collector.add("page", source.get("pageId"), path + ".pageId", false);
+            case "manual" -> { }
+            default -> collector.unresolved(path + ".kind");
+        }
+    }
+
     private static void tableDesign(JSONObject design, RefCollector collector) {
         if (design == null) return;
         JSONArray tables = array(design.get("tables"), "$.docContent.tables", collector);

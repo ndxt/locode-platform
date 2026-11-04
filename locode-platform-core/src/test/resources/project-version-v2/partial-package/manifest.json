@@ -141,8 +141,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/resources/formulas/formula-main.json",
-              "role": "BODY"
+              "path": ".locode/resources/formulas.json",
+              "role": "BODY",
+              "pointer": "/0"
             }
           ]
         }
@@ -163,8 +164,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/module/business.json",
-              "role": "BODY"
+              "path": ".locode/config/modules.json",
+              "role": "BODY",
+              "pointer": "/0"
             }
           ]
         }
@@ -185,7 +187,7 @@
           "version": "1",
           "locations": [
             {
-              "path": ".locode/ontology/published/ontology-project/1.json",
+              "path": ".locode/ontology/ontology-project/PUBLISHED/1.json",
               "role": "BODY"
             }
           ]
@@ -239,8 +241,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/resources/rules/rule-main.json",
-              "role": "BODY"
+              "path": ".locode/resources/rules.json",
+              "role": "BODY",
+              "pointer": "/0"
             }
           ]
         }
@@ -261,8 +264,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/resources/services/service-main.json",
-              "role": "BODY"
+              "path": ".locode/resources/services.json",
+              "role": "BODY",
+              "pointer": "/0"
             }
           ]
         }
@@ -489,86 +493,86 @@
     {
       "path": ".locode/application.json",
       "bytes": 110,
-      "mediaType": "JSON",
-      "sha256": "18b86f5e0e00fb2cc805dc9e912d2718569ddee40c19ed97801f51668ccab6b6"
+      "sha256": "18b86f5e0e00fb2cc805dc9e912d2718569ddee40c19ed97801f51668ccab6b6",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/config/module/business.json",
-      "bytes": 113,
-      "mediaType": "JSON",
-      "sha256": "6c01021f8d3350cd8a83813f26cc03ac22a53e63a5db4f076878ae8f0c110627"
+      "path": ".locode/config/modules.json",
+      "bytes": 129,
+      "sha256": "1889343a692401457415647fd1c46c24beee383b3422ae68c598707151152304",
+      "mediaType": "JSON"
     },
     {
       "path": ".locode/design/published/page/page-main.json",
       "bytes": 135,
-      "mediaType": "JSON",
-      "sha256": "303b01645d3018fb6e11b7346459c0c693e0221655df2e51f7889a51c1327a1c"
+      "sha256": "303b01645d3018fb6e11b7346459c0c693e0221655df2e51f7889a51c1327a1c",
+      "mediaType": "JSON"
     },
     {
       "path": ".locode/design/tables/draft/table-category.json",
       "bytes": 160,
-      "mediaType": "JSON",
-      "sha256": "a6081d74dcf59ec6c05ebea2c9fbdfb298cd9714f41c2a2156401a36b87afba9"
+      "sha256": "a6081d74dcf59ec6c05ebea2c9fbdfb298cd9714f41c2a2156401a36b87afba9",
+      "mediaType": "JSON"
     },
     {
       "path": ".locode/design/tables/metadata/table-category.json",
       "bytes": 162,
-      "mediaType": "JSON",
-      "sha256": "c057eceaa84a30c7e03c87075a381842f551737187ff146288c8b3a95dce62d2"
+      "sha256": "c057eceaa84a30c7e03c87075a381842f551737187ff146288c8b3a95dce62d2",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/ontology/published/ontology-project/1.json",
+      "path": ".locode/ontology/ontology-project/PUBLISHED/1.json",
       "bytes": 184,
-      "mediaType": "JSON",
-      "sha256": "c83622d17938582382b83ee4960ad54b51fd0aa68410943834afc45adfb32b6e"
+      "sha256": "c83622d17938582382b83ee4960ad54b51fd0aa68410943834afc45adfb32b6e",
+      "mediaType": "JSON"
     },
     {
       "path": ".locode/resources/dictionaries/status.json",
       "bytes": 187,
-      "mediaType": "JSON",
-      "sha256": "9ee297b0616a4935dbbe2129cb6b7ad9a68031eba3d8caffdc91863161b0b414"
+      "sha256": "9ee297b0616a4935dbbe2129cb6b7ad9a68031eba3d8caffdc91863161b0b414",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/resources/formulas/formula-main.json",
-      "bytes": 78,
-      "mediaType": "JSON",
-      "sha256": "5393a5b76533dca727e3df4e4742b6871e076f07fb04007dd44e37e0bef9da62"
+      "path": ".locode/resources/formulas.json",
+      "bytes": 90,
+      "sha256": "eae29520aa83af3f5a3288c87470a73772dd9c27292397c49091c1e0943c611b",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/resources/rules/rule-main.json",
-      "bytes": 64,
-      "mediaType": "JSON",
-      "sha256": "dc3ecb1094aee9f4f402f5a690f4f71f9e5034e07ecb377a35de78c853eaac25"
+      "path": ".locode/resources/rules.json",
+      "bytes": 76,
+      "sha256": "5d1d2334694c1efac63c80033466402636618951da64225eef3db47b90548017",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/resources/services/service-main.json",
-      "bytes": 114,
-      "mediaType": "JSON",
-      "sha256": "12cedae5cbf199de3fda464462f5a6714e294c199e2504326bf6c55cc48ab9ec"
+      "path": ".locode/resources/services.json",
+      "bytes": 128,
+      "sha256": "60b1dfa25ec83be75eab5bf654eca068521c03a35773bb7d1d57947bda894967",
+      "mediaType": "JSON"
     },
     {
       "path": ".locode/workspace-nodes.json",
       "bytes": 680,
-      "mediaType": "JSON",
-      "sha256": "0ff22a45967903127f7ac2c51985424f8917b55060cb7172914e2d0708e874a4"
+      "sha256": "0ff22a45967903127f7ac2c51985424f8917b55060cb7172914e2d0708e874a4",
+      "mediaType": "JSON"
     },
     {
       "path": "公共/循环.api.json",
       "bytes": 178,
-      "mediaType": "JSON",
-      "sha256": "802a7f8ee6fc69f51892e45ff5ac24770db82536920d2dd9ba7f5702ebd6efbe"
+      "sha256": "802a7f8ee6fc69f51892e45ff5ac24770db82536920d2dd9ba7f5702ebd6efbe",
+      "mediaType": "JSON"
     },
     {
       "path": "公共/查询.api.json",
       "bytes": 256,
-      "mediaType": "JSON",
-      "sha256": "ce920e76ba8b8042be5f3170723b7ffab4cb95ef73f861d4335fd06232d9f630"
+      "sha256": "ce920e76ba8b8042be5f3170723b7ffab4cb95ef73f861d4335fd06232d9f630",
+      "mediaType": "JSON"
     },
     {
       "path": "请假类别/类别.page.json",
       "bytes": 438,
-      "mediaType": "JSON",
-      "sha256": "4225a1b1746009a21ba222bc5d5bf5dc8d3871f90570a11a392069d1a93af0b1"
+      "sha256": "4225a1b1746009a21ba222bc5d5bf5dc8d3871f90570a11a392069d1a93af0b1",
+      "mediaType": "JSON"
     }
   ],
   "coverage": {
@@ -687,5 +691,5 @@
       }
     ]
   },
-  "contentDigest": "b494b1b3d48dd676a64c95bc8081ca11f95432d3ba0b5dc04f9d60436b5fd398"
+  "contentDigest": "ef605a0d8df692e4889562cfffc2db0b231bf4d6d061dfb57746731d74807842"
 }

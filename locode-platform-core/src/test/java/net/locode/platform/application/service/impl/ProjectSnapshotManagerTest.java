@@ -126,50 +126,77 @@ class ProjectSnapshotManagerTest {
     }
 
     @Test
-    void configFilesUseNativeIdsAndCompleteCompositeKeysInDraftAndReleaseArchives() throws Exception {
-        Set<String> expected = Set.of(
-                ".locode/config/module/app_common.json", ".locode/config/module/business.json",
-                ".locode/config/data-scope/self.json", ".locode/config/role/applicant.json",
-                ".locode/config/role-power/applicant/api-cycle-a.json",
-                ".locode/config/flow-role/business/approver.json", ".locode/config/flow-organize/business/dept.json",
-                ".locode/config/flow-stage/business/review.json", ".locode/config/flow-variable/business/leaveDays.json",
-                ".locode/config/i18n/app/" + "message".repeat(24) + ".json",
-                ".locode/config/resource-binding/app/service.json", ".locode/config/resource-binding/app/catalog.json",
-                ".locode/config/resource-binding/app/rule.json", ".locode/config/resource-binding/app/formula.json");
+    void compactSystemLayoutRoundTripsDraftAndReleaseBodiesThroughManifestPointers() throws Exception {
+        Set<String> expectedConfig = Set.of(
+                ".locode/config/modules.json", ".locode/config/data-scope.json",
+                ".locode/config/role/applicant/roleinfo.json", ".locode/config/role/applicant/rolepower.json",
+                ".locode/config/flow-role/business.json", ".locode/config/flow-organize/business.json",
+                ".locode/config/flow-stage/business.json", ".locode/config/flow-variable/business.json",
+                ".locode/config/i18n.json", ".locode/config/resource-binding.json");
         for (ProjectSnapshotRequest.SnapshotType type : List.of(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SnapshotType.RELEASE)) {
             ProjectArchivePackage archive = manager.assemble(mixed(), all(type), "developer");
-            Assertions.assertEquals(expected, configPaths(archive));
+            Assertions.assertEquals(expectedConfig, configPaths(archive));
+            for (String path : List.of("services", "rules", "formulas"))
+                Assertions.assertEquals(1, arrayFile(archive, ".locode/resources/" + path + ".json").size());
+            Assertions.assertEquals("catalog", jsonFile(archive, ".locode/resources/dictionaries/catalog.json").getString("catalogCode"));
+            Assertions.assertEquals(2, arrayFile(archive, ".locode/config/modules.json").size());
+            Assertions.assertEquals(4, arrayFile(archive, ".locode/config/resource-binding.json").size());
+            Assertions.assertEquals(1, arrayFile(archive, ".locode/design/relations.json").size());
+            Assertions.assertTrue(archive.files().containsKey(".locode/design/tables/metadata/table-formal.json"));
+            Assertions.assertEquals(type == ProjectSnapshotRequest.SnapshotType.DRAFT,
+                    archive.files().containsKey(".locode/design/tables/draft/table-draft.json"));
+            Assertions.assertTrue(archive.files().containsKey(".locode/orphans/document/plan.json"));
+            Assertions.assertEquals("ontology", jsonFile(archive, ".locode/ontology/ontology/PUBLISHED/1.json").getString("ontologyId"));
             ProjectArchivePackage restored = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(archive));
-            Assertions.assertEquals(expected, configPaths(restored));
             Assertions.assertEquals(archive.manifest(), restored.manifest());
-            for (String path : expected) Assertions.assertArrayEquals(archive.files().get(path), restored.files().get(path));
-            Assertions.assertEquals("self", jsonFile(restored, ".locode/config/data-scope/self.json").getString("optScopeCode"));
-            Assertions.assertEquals("applicant", jsonFile(restored, ".locode/config/role/applicant.json").getString("roleCode"));
-            Assertions.assertEquals("api-cycle-a", jsonFile(restored, ".locode/config/role-power/applicant/api-cycle-a.json").getString("optApiId"));
+            for (String path : archive.files().keySet()) Assertions.assertArrayEquals(archive.files().get(path), restored.files().get(path));
+            List<ProjectArchiveIO.DecodedDefinition> decoded = ProjectArchiveIO.decodeDefinitions(restored);
+            Assertions.assertEquals("self", decoded(decoded, "data-scope", "optScopeCode", "self", "CURRENT", null).body().getString("optScopeCode"));
+            Assertions.assertEquals("applicant", jsonFile(restored, ".locode/config/role/applicant/roleinfo.json").getString("roleCode"));
+            Assertions.assertEquals("api-cycle-a", arrayFile(restored, ".locode/config/role/applicant/rolepower.json").getJSONObject(0).getString("optApiId"));
+            Assertions.assertEquals("/0", object(restored, "data-scope", "optScopeCode", "self").getJSONArray("definitions")
+                    .getJSONObject(0).getJSONArray("locations").getJSONObject(0).getString("pointer"));
+            for (ProjectArchiveIO.DecodedDefinition definition : decoded)
+                for (String field : definition.sourceKey().keySet()) Assertions.assertEquals(definition.sourceKey().get(field), definition.body().get(field));
         }
     }
 
     @Test
-    void configCompositeKeysStayDistinctAndEditingNamesOrBodiesKeepsTheirPaths() {
+    void roleDirectoriesContainTwoFilesForMultipleEmptyAndMissingRoleDefinitions() throws Exception {
+        LoadedProject loaded = mixed();
+        loaded.definitions().add(current("role", JSONObject.of("roleCode", "applicant", "optApiId", "api-cycle-b"),
+                JSONObject.of("roleCode", "applicant", "optApiId", "api-cycle-b", "powerType", "A")));
+        for (String roleCode : List.of("empty", "r", "r.json")) loaded.definitions().add(current("role", JSONObject.of("roleCode", roleCode),
+                JSONObject.of("roleCode", roleCode, "applicationId", "app", "roleType", "S")));
+        loaded.definitions().add(current("role", JSONObject.of("roleCode", "missing-info", "optApiId", "api-cycle-b"),
+                JSONObject.of("roleCode", "missing-info", "optApiId", "api-cycle-b", "powerType", "A")));
+        ProjectArchivePackage archive = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(
+                manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer")));
+        for (String roleCode : List.of("applicant", "empty", "r", "r.json", "missing-info")) {
+            String prefix = ".locode/config/role/" + roleCode + "/";
+            Assertions.assertEquals(Set.of(prefix + "roleinfo.json", prefix + "rolepower.json"), archive.files().keySet().stream()
+                    .filter(path -> path.startsWith(prefix)).collect(java.util.stream.Collectors.toSet()));
+        }
+        Assertions.assertEquals(Set.of("api-cycle-a", "api-cycle-b"), values(arrayFile(archive, ".locode/config/role/applicant/rolepower.json"), "optApiId"));
+        Assertions.assertTrue(arrayFile(archive, ".locode/config/role/empty/rolepower.json").isEmpty());
+        Assertions.assertNull(JSON.parse(text(archive, ".locode/config/role/missing-info/roleinfo.json")));
+        Assertions.assertFalse(has(archive, "role", "roleCode", "missing-info"));
+        Assertions.assertEquals(1, arrayFile(archive, ".locode/config/role/missing-info/rolepower.json").size());
+        Assertions.assertEquals(3, ProjectArchiveIO.decodeDefinitions(archive).stream()
+                .filter(value -> "role".equals(value.objectKey().getString("kind")) && value.sourceKey().containsKey("optApiId")).count());
+    }
+
+    @Test
+    void moduleScopedListsStayDistinctAndBodyChangesKeepTheirPaths() {
         LoadedProject loaded = mixed();
         loaded.definitions().add(current("module", JSONObject.of("moduleId", "other"),
                 JSONObject.of("moduleId", "other", "applicationId", "app", "moduleName", "Other")));
         loaded.definitions().add(current("flow-role", JSONObject.of("moduleId", "other", "roleCode", "approver"),
                 JSONObject.of("moduleId", "other", "roleCode", "approver")));
-        for (String roleCode : List.of("r", "r.json")) {
-            loaded.definitions().add(current("role", JSONObject.of("roleCode", roleCode),
-                    JSONObject.of("roleCode", roleCode, "applicationId", "app", "roleType", "S")));
-            loaded.definitions().add(current("role", JSONObject.of("roleCode", roleCode, "optApiId", "api-cycle-a"),
-                    JSONObject.of("roleCode", roleCode, "optApiId", "api-cycle-a", "powerType", "A")));
-        }
         ProjectArchivePackage before = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer");
         ProjectArchiveIO.validate(before);
-        Assertions.assertEquals("business", jsonFile(before, ".locode/config/flow-role/business/approver.json").getString("moduleId"));
-        Assertions.assertEquals("other", jsonFile(before, ".locode/config/flow-role/other/approver.json").getString("moduleId"));
-        for (String roleCode : List.of("r", "r.json")) {
-            Assertions.assertEquals(roleCode, jsonFile(before, ".locode/config/role/" + roleCode + ".json").getString("roleCode"));
-            Assertions.assertEquals(roleCode, jsonFile(before, ".locode/config/role-power/" + roleCode + "/api-cycle-a.json").getString("roleCode"));
-        }
+        Assertions.assertEquals(Set.of("business"), values(arrayFile(before, ".locode/config/flow-role/business.json"), "moduleId"));
+        Assertions.assertEquals(Set.of("other"), values(arrayFile(before, ".locode/config/flow-role/other.json"), "moduleId"));
         for (SnapshotDefinition definition : loaded.definitions()) {
             if ("module".equals(definition.kind())) definition.body().put("moduleName", "Renamed module");
             if ("data-scope".equals(definition.kind())) definition.body().put("filterCondition", "status = 'changed'");
@@ -177,44 +204,103 @@ class ProjectSnapshotManagerTest {
         ProjectArchivePackage after = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer");
         ProjectArchiveIO.validate(after);
         Assertions.assertEquals(configPaths(before), configPaths(after));
-        Assertions.assertEquals("Renamed module", jsonFile(after, ".locode/config/module/business.json").getString("moduleName"));
-        Assertions.assertNotEquals(text(before, ".locode/config/data-scope/self.json"), text(after, ".locode/config/data-scope/self.json"));
+        Assertions.assertEquals(Set.of("Renamed module"), values(arrayFile(after, ".locode/config/modules.json"), "moduleName"));
+        Assertions.assertNotEquals(text(before, ".locode/config/data-scope.json"), text(after, ".locode/config/data-scope.json"));
     }
 
     @Test
-    void configIdEscapingPreservesNativeIdentityWithoutCollidingWithLiteralEscapes() throws Exception {
+    void selectedExportsRebuildSharedListsWithoutUnselectedRowsOrStalePointers() throws Exception {
         LoadedProject loaded = mixed();
-        Map<String, String> fileNames = Map.of(
-                "TestOnt01:H2", "TestOnt01%3AH2.json",
-                "path/segment", "path%2Fsegment.json",
-                "path%2Fsegment", "path%252Fsegment.json",
-                "中文.配置", "中文.配置.json");
-        List<String> ids = new ArrayList<>(fileNames.keySet());
+        loaded.definitions().add(current("module", JSONObject.of("moduleId", "unselected"), JSONObject.of("moduleId", "unselected", "applicationId", "app")));
+        loaded.definitions().add(current("flow-role", JSONObject.of("moduleId", "business", "roleCode", "unselected"), JSONObject.of("moduleId", "business", "roleCode", "unselected")));
+        loaded.definitions().add(current("role", JSONObject.of("roleCode", "applicant", "optApiId", "unselected"), JSONObject.of("roleCode", "applicant", "optApiId", "unselected", "powerType", "M")));
+        loaded.definitions().add(def("service", JSONObject.of("serviceId", "unselected"), "CURRENT", null, null, "TENANT", JSONObject.of("serviceId", "unselected", "topUnit", "tenant", "serviceType", "S")));
+        loaded.definitions().add(current("resource-binding", JSONObject.of("applicationId", "app", "resourceId", "unselected"), JSONObject.of("applicationId", "app", "resourceId", "unselected", "resourceType", "1")));
+        ProjectSnapshotRequest selection = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                ProjectSnapshotRequest.SelectionMode.SELECTED, List.of(), List.of(
+                ProjectArchiveSupport.objectKey("role", JSONObject.of("roleCode", "applicant", "optApiId", "api-cycle-a")),
+                ProjectArchiveSupport.objectKey("flow-role", JSONObject.of("moduleId", "business", "roleCode", "approver")),
+                key("service", "serviceId", "service")));
+        ProjectArchivePackage full = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer");
+        for (ProjectArchivePackage partial : List.of(manager.assemble(loaded, selection, "developer"), manager.selectArchive(full, selection, "importer"))) {
+            ProjectArchivePackage restored = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(partial));
+            Assertions.assertEquals("PARTIAL", restored.manifest().getString("packageScope"));
+            Assertions.assertEquals(Set.of("business"), values(arrayFile(restored, ".locode/config/modules.json"), "moduleId"));
+            Assertions.assertEquals(Set.of("approver"), values(arrayFile(restored, ".locode/config/flow-role/business.json"), "roleCode"));
+            Assertions.assertEquals(Set.of("api-cycle-a"), values(arrayFile(restored, ".locode/config/role/applicant/rolepower.json"), "optApiId"));
+            Assertions.assertEquals(Set.of("service"), values(arrayFile(restored, ".locode/resources/services.json"), "serviceId"));
+            Assertions.assertFalse(values(arrayFile(restored, ".locode/config/resource-binding.json"), "resourceId").contains("unselected"));
+            Assertions.assertTrue(ProjectArchiveIO.decodeDefinitions(restored).stream().noneMatch(value -> value.sourceKey().containsValue("unselected")));
+            Assertions.assertEquals(1, arrayFile(restored, ".locode/config/role/applicant/rolepower.json").size());
+        }
+    }
+
+    @Test
+    void reorderedSourceRowsProduceIdenticalSystemFilesAndPreserveNestedBusinessArrayOrder() {
+        LoadedProject loaded = mixed();
+        SnapshotDefinition catalog = loaded.definitions().stream().filter(value -> "catalog".equals(value.kind())).findFirst().orElseThrow();
+        catalog.body().put("dataDictionaries", JSONArray.of(JSONObject.of("dataCode", "z"), JSONObject.of("dataCode", "a")));
+        ProjectArchivePackage before = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer");
+        Collections.reverse(loaded.definitions());
+        ProjectArchivePackage after = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer");
+        Assertions.assertEquals(before.files().keySet(), after.files().keySet());
+        for (String path : before.files().keySet()) Assertions.assertArrayEquals(before.files().get(path), after.files().get(path), path);
+        Assertions.assertEquals(before.manifest().getString("contentDigest"), after.manifest().getString("contentDigest"));
+        JSONArray dictionaries = jsonFile(after, ".locode/resources/dictionaries/catalog.json").getJSONArray("dataDictionaries");
+        Assertions.assertEquals("z", dictionaries.getJSONObject(0).getString("dataCode"));
+        Assertions.assertEquals("a", dictionaries.getJSONObject(1).getString("dataCode"));
+    }
+
+    @Test
+    void tableDraftAndMetadataWithSameNativeIdRemainSeparate() throws Exception {
+        LoadedProject loaded = mixed();
+        loaded.definitions().add(def("table", JSONObject.of("tableId", "table-formal"), "DRAFT", "0", null, "PROJECT",
+                JSONObject.of("tableId", "table-formal", "serviceId", "service", "metadataJson", JSONObject.of("draftOnly", true))));
+        ProjectArchivePackage archive = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(manager.assemble(loaded,
+                all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer")));
+        Assertions.assertTrue(jsonFile(archive, ".locode/design/tables/draft/table-formal.json").getJSONObject("metadataJson").getBooleanValue("draftOnly"));
+        Assertions.assertNotNull(jsonFile(archive, ".locode/design/tables/metadata/table-formal.json").getJSONArray("columns"));
+        Assertions.assertEquals(2, object(archive, "table", "tableId", "table-formal").getJSONArray("definitions").size());
+        List<ProjectArchiveIO.DecodedDefinition> definitions = ProjectArchiveIO.decodeDefinitions(archive);
+        Assertions.assertNotNull(decoded(definitions, "table", "tableId", "table-formal", "DRAFT", "0"));
+        Assertions.assertNotNull(decoded(definitions, "table", "tableId", "table-formal", "FORMAL_BASELINE", null));
+    }
+
+    @Test
+    void nativeIdEscapingKeepsRoleDirectoriesAndTableFilesSafeWithoutChangingIdentity() throws Exception {
+        LoadedProject loaded = mixed();
+        Map<String, String> names = Map.of(
+                "TestOnt01:H2", "TestOnt01%3AH2", "path/segment", "path%2Fsegment",
+                "path%2Fsegment", "path%252Fsegment", "中文.配置", "中文.配置");
+        List<String> ids = new ArrayList<>(names.keySet());
         ids.addAll(List.of(".", "..", ".git", "CON", "NUL.txt", "CON.\n", "NUL.\r"));
-        for (String id : ids) loaded.definitions().add(current("module", JSONObject.of("moduleId", id),
-                JSONObject.of("moduleId", id, "applicationId", "app", "moduleName", id)));
-        ProjectArchivePackage archive = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer");
-        ProjectArchivePackage restored = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(archive));
-        List<ProjectArchiveIO.DecodedDefinition> decoded = ProjectArchiveIO.decodeDefinitions(restored);
-        for (Map.Entry<String, String> entry : fileNames.entrySet()) {
-            Assertions.assertEquals(entry.getKey(), jsonFile(restored, ".locode/config/module/" + entry.getValue()).getString("moduleId"));
-        }
         for (String id : ids) {
-            JSONObject definition = object(restored, "module", "moduleId", id).getJSONArray("definitions").getJSONObject(0);
-            String path = definition.getJSONArray("locations").getJSONObject(0).getString("path");
-            Assertions.assertTrue(path.startsWith(".locode/config/module/"));
-            Assertions.assertEquals(4, path.split("/").length);
-            Assertions.assertEquals(id, decoded(decoded, "module", "moduleId", id, "CURRENT", null).body().getString("moduleId"));
+            loaded.definitions().add(current("role", JSONObject.of("roleCode", id), JSONObject.of("roleCode", id, "applicationId", "app", "roleType", "S")));
+            loaded.definitions().add(def("table", JSONObject.of("tableId", id), "DRAFT", "0", null, "PROJECT",
+                    JSONObject.of("tableId", id, "serviceId", "service", "metadataJson", new JSONObject())));
         }
-        Assertions.assertFalse(restored.files().containsKey(".locode/config/module/CON.json"));
-        Assertions.assertFalse(restored.files().containsKey(".locode/config/module/NUL.txt.json"));
+        ProjectArchivePackage restored = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(manager.assemble(loaded,
+                all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer")));
+        for (Map.Entry<String, String> entry : names.entrySet()) {
+            Assertions.assertEquals(entry.getKey(), jsonFile(restored, ".locode/config/role/" + entry.getValue() + "/roleinfo.json").getString("roleCode"));
+            Assertions.assertEquals(entry.getKey(), jsonFile(restored, ".locode/design/tables/draft/" + entry.getValue() + ".json").getString("tableId"));
+        }
+        List<ProjectArchiveIO.DecodedDefinition> definitions = ProjectArchiveIO.decodeDefinitions(restored);
+        for (String id : ids) {
+            JSONObject location = object(restored, "role", "roleCode", id).getJSONArray("definitions").getJSONObject(0).getJSONArray("locations").getJSONObject(0);
+            Assertions.assertEquals(5, location.getString("path").split("/").length);
+            Assertions.assertEquals(id, decoded(definitions, "role", "roleCode", id, "CURRENT", null).body().getString("roleCode"));
+            Assertions.assertEquals(id, decoded(definitions, "table", "tableId", id, "DRAFT", "0").body().getString("tableId"));
+        }
+        Assertions.assertFalse(restored.files().containsKey(".locode/config/role/CON/roleinfo.json"));
+        Assertions.assertFalse(restored.files().containsKey(".locode/design/tables/draft/NUL.txt.json"));
     }
 
     @Test
-    void configIdPathsStillRejectCaseInsensitiveFileCollisions() {
+    void nativeIdPathsStillRejectCaseInsensitiveRoleDirectoryCollisions() {
         LoadedProject loaded = mixed();
-        for (String id : List.of("ScopeId", "scopeid")) loaded.definitions().add(current("data-scope",
-                JSONObject.of("optScopeCode", id), JSONObject.of("optScopeCode", id, "moduleId", "business")));
+        for (String id : List.of("RoleId", "roleid")) loaded.definitions().add(current("role",
+                JSONObject.of("roleCode", id), JSONObject.of("roleCode", id, "applicationId", "app", "roleType", "S")));
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.validate(
                 manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer")));
     }
@@ -497,7 +583,7 @@ class ProjectSnapshotManagerTest {
     }
 
     @Test
-    void ontologyNotesKeepNativeReceiptTextWithoutCreatingApplicationDependencies() {
+    void ontologyDraftDeclaresOptionalTypedSourcesWithoutChangingReceiptText() {
         LoadedProject loaded = mixed();
         String tableReceipt = "0123456789abcdef0123456789abcdef";
         String apiReceipt = "1700000000123";
@@ -511,9 +597,13 @@ class ProjectSnapshotManagerTest {
         ProjectArchiveIO.validate(archive);
         Assertions.assertFalse(hasDiagnostic(archive, "snapshot.dependency_version_missing", "ERROR"));
         JSONArray dependencies = archive.manifest().getJSONArray("dependencies");
-        Assertions.assertTrue(dependencies.stream().map(value -> (JSONObject) value)
+        List<JSONObject> sourceDependencies = dependencies.stream().map(value -> (JSONObject) value)
                 .filter(value -> "ontology-draft".equals(value.getJSONObject("fromObjectKey").getString("portableKey")))
-                .allMatch(value -> "$.moduleId".equals(value.getString("referencePath"))));
+                .filter(value -> !"$.moduleId".equals(value.getString("referencePath"))).toList();
+        Assertions.assertEquals(Set.of("$.docContent.objects[0].key.source.tableId", "$.docContent.objects[0].properties[0].source.tableId"),
+                sourceDependencies.stream().map(value -> value.getString("referencePath")).collect(java.util.stream.Collectors.toSet()));
+        Assertions.assertTrue(sourceDependencies.stream().allMatch(value -> !value.getBooleanValue("required")
+                && "table".equals(value.getJSONObject("toObjectKey").getString("kind"))));
         JSONObject decoded = JSON.parseObject(decoded(ProjectArchiveIO.decodeDefinitions(archive), "document", "docId", "ontology-draft", "CURRENT", null).body().getString("docContent"));
         Assertions.assertEquals(tableReceipt, decoded.getJSONArray("objects").getJSONObject(0).getJSONObject("key").getJSONObject("source").getString("version"));
         Assertions.assertEquals(columnReceipt, decoded.getJSONArray("objects").getJSONObject(0).getJSONArray("properties").getJSONObject(0).getJSONObject("source").getString("version"));
@@ -743,6 +833,8 @@ class ProjectSnapshotManagerTest {
     private static ProjectSnapshotRequest selectedNodes(String... nodes) { return new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.SELECTED, List.of(nodes), List.of()); }
     private static ProjectSnapshotRequest selectedObject(JSONObject key) { return new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.SELECTED, List.of(), List.of(key)); }
     private static JSONObject jsonFile(ProjectArchivePackage archive, String path) { return JSON.parseObject(archive.files().get(path)); }
+    private static JSONArray arrayFile(ProjectArchivePackage archive, String path) { return JSON.parseArray(text(archive, path)); }
+    private static Set<String> values(JSONArray rows, String field) { Set<String> result = new HashSet<>(); for (Object row : rows) result.add(((JSONObject) row).getString(field)); return result; }
     private static Set<String> configPaths(ProjectArchivePackage archive) { Set<String> result = new HashSet<>(); for (String path : archive.files().keySet()) if (path.startsWith(".locode/config/")) result.add(path); return result; }
     private static String text(ProjectArchivePackage archive, String path) { return new String(archive.files().get(path), StandardCharsets.UTF_8); }
     private static Set<String> kinds(ProjectArchivePackage archive) { Set<String> result = new HashSet<>(); for (Object value : archive.manifest().getJSONArray("objects")) result.add(((JSONObject) value).getJSONObject("objectKey").getString("kind")); return result; }

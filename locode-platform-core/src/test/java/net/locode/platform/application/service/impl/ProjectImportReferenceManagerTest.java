@@ -12,6 +12,7 @@ import net.locode.platform.application.dto.ProjectImportDefinition;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ProjectImportBindingVerifier;
 import net.locode.platform.application.service.ProjectImportBindingVerifier.BindingProof;
+import net.locode.platform.application.service.ProjectImportReferenceManager.Diagnostic;
 import net.locode.platform.application.service.ProjectImportReferenceManager.Preflight;
 import net.locode.platform.ontology.utils.OntologyIdentity;
 import net.locode.platform.resource.dao.DataCatalogDao;
@@ -26,6 +27,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** Narrow native-definition conversion fixtures, not runnable OA or production target-authorization evidence. */
@@ -505,6 +507,68 @@ class ProjectImportReferenceManagerTest {
         Assertions.assertTrue(preserved.canExecute());
         Assertions.assertEquals("same", preserved.definitions().get(0).body().getJSONArray("nodeList").getJSONObject(0).getString("roleCode"));
         Assertions.assertTrue(preserved.diagnostics().stream().anyMatch(value -> "WARN".equals(value.severity()) && value.referencePath().endsWith(".roleCode")));
+    }
+
+    @Test
+    void ontologyDraftMapsDeclaredSourceBindingsFromTheBodyAndPreservesAuxiliaryContent() {
+        JSONObject column = JSONObject.of("kind", "column", "serviceId", "source-db", "tableId", "source-table", "column", "ID",
+                "checkRuleId", "source-rule", "referenceType", "1", "dictionaryCode", "source-dictionary", "version", "source-version");
+        JSONObject content = JSONObject.of("scope", JSONObject.of("applicationId", "A"), "description", "source-db source-table are literal notes",
+                "objects", JSONArray.of(JSONObject.of("key", JSONObject.of("source", JSONObject.of("kind", "table", "serviceId", "source-db", "tableId", "source-table")),
+                        "properties", JSONArray.of(JSONObject.of("source", column),
+                                JSONObject.of("source", JSONObject.of("kind", "dde-api", "optApiId", "source-api")),
+                                JSONObject.of("source", JSONObject.of("kind", "page", "pageId", "source-page"))))),
+                "links", JSONArray.of(JSONObject.of("source", JSONObject.of("kind", "relation", "serviceId", "source-db", "relationId", "source-relation"))),
+                "lifecycles", JSONArray.of(JSONObject.of("source", JSONObject.of("kind", "workflow", "flowCode", "source-flow", "version", "2"))),
+                "examples", JSONObject.of("source", column.clone()));
+        JSONObject body = JSONObject.of("docId", "draft", "docType", "ontology", "docContent", content.toJSONString());
+        ProjectImportDefinition definition = def("document", "docId", "draft", body);
+        SnapshotDefinition snapshot = new SnapshotDefinition("document", definition.sourceKey().key(), "DRAFT", "0", "ontology", "PROJECT", body);
+        JSONArray diagnostics = new JSONArray();
+        List<SnapshotReference> sourceReferences = ProjectSnapshotReferences.extract(snapshot);
+        Assertions.assertEquals(sourceReferences, ProjectSnapshotReferences.extractForImport(snapshot, diagnostics), "Import re-extracts the BODY without relying on archived dependency declarations");
+        Assertions.assertEquals(11, sourceReferences.size());
+        Assertions.assertTrue(sourceReferences.stream().noneMatch(SnapshotReference::required), "Auxiliary sources do not become completeness gates");
+        Assertions.assertTrue(diagnostics.isEmpty());
+        Preflight result = convert(List.of(definition), List.of(newBinding("document", "docId", "draft", "target-draft"),
+                resource("service", "serviceId", "source-db", "target-db"), existing("table", "tableId", "source-table", "target-table"),
+                resource("rule", "ruleId", "source-rule", "target-rule"), resource("catalog", "catalogCode", "source-dictionary", "target-dictionary"),
+                existing("relation", "relationId", "source-relation", "target-relation"), newBinding("api", "optApiId", "source-api", "target-api"),
+                newBinding("page", "pageId", "source-page", "target-page"), newBinding("flow", "flowCode", "source-flow", "target-flow")));
+        Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
+        JSONObject output = JSON.parseObject(result.definitions().get(0).body().getString("docContent"));
+        JSONObject object = output.getJSONArray("objects").getJSONObject(0);
+        Assertions.assertEquals("target-db", object.getJSONObject("key").getJSONObject("source").getString("serviceId"));
+        Assertions.assertEquals("target-table", object.getJSONObject("key").getJSONObject("source").getString("tableId"));
+        JSONObject mappedColumn = object.getJSONArray("properties").getJSONObject(0).getJSONObject("source");
+        Assertions.assertEquals("target-db", mappedColumn.getString("serviceId"));
+        Assertions.assertEquals("target-table", mappedColumn.getString("tableId"));
+        Assertions.assertEquals("target-rule", mappedColumn.getString("checkRuleId"));
+        Assertions.assertEquals("target-dictionary", mappedColumn.getString("dictionaryCode"));
+        Assertions.assertEquals("ID", mappedColumn.getString("column"));
+        Assertions.assertEquals("source-version", mappedColumn.getString("version"));
+        Assertions.assertEquals("target-api", object.getJSONArray("properties").getJSONObject(1).getJSONObject("source").getString("optApiId"));
+        Assertions.assertEquals("target-page", object.getJSONArray("properties").getJSONObject(2).getJSONObject("source").getString("pageId"));
+        Assertions.assertEquals("target-relation", output.getJSONArray("links").getJSONObject(0).getJSONObject("source").getString("relationId"));
+        Assertions.assertEquals("target-flow", output.getJSONArray("lifecycles").getJSONObject(0).getJSONObject("source").getString("flowCode"));
+        Assertions.assertEquals("2", output.getJSONArray("lifecycles").getJSONObject(0).getJSONObject("source").getString("version"));
+        for (String field : List.of("scope", "description", "examples")) Assertions.assertEquals(content.get(field), output.get(field));
+        Assertions.assertEquals(content.toJSONString(), body.getString("docContent"), "Source archive BODY remains unchanged");
+    }
+
+    @Test
+    void unboundOntologySourcesStayEditableAndReportTheExactUnmappedLeaves() {
+        JSONObject source = JSONObject.of("kind", "column", "serviceId", "unbound-db", "tableId", "unbound-table", "column", "ID");
+        String original = "\n" + JSONObject.of("objects", JSONArray.of(JSONObject.of("properties", JSONArray.of(JSONObject.of("source", source))))).toJSONString() + "\n";
+        JSONObject body = JSONObject.of("docId", "notes", "docType", "ontology", "docContent", original);
+        ProjectImportDefinition definition = def("document", "docId", "notes", body);
+        Preflight result = convert(List.of(definition), List.of(newBinding("document", "docId", "notes", "target-notes")));
+        Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
+        Assertions.assertEquals(original, result.definitions().get(0).body().getString("docContent"));
+        Assertions.assertEquals(Set.of("$.docContent.objects[0].properties[0].source.serviceId", "$.docContent.objects[0].properties[0].source.tableId"),
+                result.diagnostics().stream().filter(item -> "WARN".equals(item.severity()) && item.code().endsWith("dependency_unbound"))
+                        .map(Diagnostic::referencePath).collect(java.util.stream.Collectors.toSet()));
+        Assertions.assertTrue(ProjectImportReferenceManagerImpl.deferredRuntimeReference(definition, "$.docContent.objects[0].properties[0].source.tableId"));
     }
 
     @Test

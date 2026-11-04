@@ -1,0 +1,15 @@
+[
+  {
+    "moduleId": "SourceA_common",
+    "applicationId": "SourceA",
+    "moduleType": "COMMON",
+    "moduleName": "Common",
+    "sourceId": "SourceA_common"
+  },
+  {
+    "moduleId": "business",
+    "applicationId": "SourceA",
+    "moduleName": "Business",
+    "sourceId": "business"
+  }
+]

@@ -1,0 +1,11 @@
+[
+  {
+    "relationId": "relation-category-request",
+    "parentTableId": "table-category",
+    "childTableId": "table-request",
+    "normalizedColumnPair": [
+      "category_id",
+      "category_id"
+    ]
+  }
+]

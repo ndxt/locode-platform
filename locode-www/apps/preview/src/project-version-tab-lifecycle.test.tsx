@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
@@ -36,6 +36,10 @@ afterEach(() => {
 });
 
 it('preserves the real import session across a table file switch even when plugin contributions are rebuilt', async () => {
+  let completeDesign!: (value: unknown) => void;
+  const designResult = new Promise((resolve) => {
+    completeDesign = resolve;
+  });
   const session = {
     sessionId: 'active-import-session',
     state: 'WAITING_PUBLICATION',
@@ -62,6 +66,9 @@ it('preserves the real import session across a table file switch even when plugi
     if (command === IDS.importSessions) return [session];
     if (command === IDS.importSession) return session;
     if (command === IDS.targetOptions) return { resources: [], directories: [] };
+    if (command === IDS.importDesignPlan)
+      return { planId: 'design-plan', canExecute: true, designs: [], diagnostics: [] };
+    if (command === IDS.importDesign) return designResult;
     throw new Error(command);
   });
   const tabs: TabState[] = [
@@ -156,4 +163,34 @@ it('preserves the real import session across a table file switch even when plugi
       ),
     ),
   ).toBe(true);
+
+  const previewDesigns = screen.getByRole('button', { name: '预检数据库与表设计' });
+  await waitFor(() => expect(previewDesigns).toBeEnabled());
+  fireEvent.click(previewDesigns);
+  await waitFor(() =>
+    expect(execute).toHaveBeenCalledWith(IDS.importDesignPlan, expect.anything()),
+  );
+  const cancelledDialog = await screen.findByRole('dialog');
+  fireEvent.click(within(cancelledDialog).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  fireEvent.click(previewDesigns);
+  const confirmedDialog = await screen.findByRole('dialog');
+  fireEvent.click(within(confirmedDialog).getByRole('button', { name: '确认生成表设计' }));
+  await waitFor(() =>
+    expect(execute).toHaveBeenCalledWith(IDS.importDesign, { plan: expect.anything() }),
+  );
+  // Project replacement closes clean file tabs before returning the operation receipt.
+  rerender(
+    <AppShell
+      {...props}
+      plugins={[createProjectVersionPlugin(), props.plugins[1]!]}
+      tabs={[tabs[0]!]}
+      activeTabId={tabs[0]!.fileId}
+    />,
+  );
+  await act(async () => completeDesign({ operationId: 'design-operation', state: 'SUCCEEDED' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(await screen.findByText('design-operation')).toBeVisible();
+  expect(execute.mock.calls.filter(([command]) => command === IDS.importDesign)).toHaveLength(1);
 });

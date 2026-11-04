@@ -63,9 +63,9 @@ F_ONTOLOGY_DEPENDENCY 保存 object/property/link/action/lifecycle/projection �
 
 ## 5. 版本仓库文件布局
 
-模型路径完全来自 workspace，扩展名为 .ontology.json；与页面、API、流程共用内容交换及 Git 文件身份机制；本体 JSON 整体保留，不从中抽取业务依赖闭包或重写语义引用。application.json、workspace 等应用配置仍位于应用根目录。
+模型路径完全来自 workspace，扩展名为 .ontology.json；与页面、API、流程共用内容交换及 Git 文件身份机制；本体 JSON 整体保存，不以业务完整性决定交换范围。应用与工作区上下文位于 `.locode/`。
 
-不再使用 modules/{moduleId}/documents 旧目录，也不按文件名恢复模型身份。跨应用导入仅处理原生文件、应用和模块身份，正文中的 scope、版本、角色及辅助关联原值保留；正文语义分组与目录分离。
+不按文件名恢复模型身份。跨应用导入处理原生文件、应用和模块身份，并对当前本体草稿真实 `source` 结构中的资源和工件引用（数据库、表等）应用已经验证的目标映射；不能在目标已明确绑定时仍留下来源库 ID。缺失或未绑定的辅助引用保留供后续编辑，不升级为业务完整性门禁。普通说明、示例、scope、版本、角色、历史和辅助评审不作字符串替换；正文语义分组与目录分离。
 
 ## 6. 运行能力边界
 

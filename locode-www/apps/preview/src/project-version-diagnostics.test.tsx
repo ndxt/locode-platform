@@ -49,7 +49,11 @@ const source = {
       objectKey: { kind: 'role', portableKey: 'role-power-portable-hash' },
       sourceKey: { roleCode: 'public', optApiId: 'source-api' },
       definitions: [
-        { locations: [{ role: 'BODY', path: '.locode/config/role/some-hash.config.json' }] },
+        {
+          locations: [
+            { role: 'BODY', path: '.locode/config/role/public/rolepower.json', pointer: '/0' },
+          ],
+        },
       ],
     },
     {

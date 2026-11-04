@@ -3,16 +3,65 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.application.dto.ProjectArchivePackage;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.service.ProjectImportMappingManager;
+import net.locode.platform.application.service.WorkspaceSyncManager;
+import net.locode.platform.application.utils.ProjectArchiveIO;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.application.utils.ProjectMetadataDraftProjection;
+import net.locode.platform.application.utils.WorkspaceFilePaths;
 import net.locode.platform.resource.po.TableStruct;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 class ProjectImportErPreparationManagerTest {
+    @Test
+    void supplementalErNamesEscapeDatabaseIdsWithoutChangingTheResourceBindings() throws Exception {
+        ProjectImportErPreparationManager manager = new ProjectImportErPreparationManager();
+        ProjectImportMappingManager mappings = Mockito.mock(ProjectImportMappingManager.class);
+        WorkspaceSyncManager workspace = Mockito.mock(WorkspaceSyncManager.class);
+        ReflectionTestUtils.setField(manager, "mappings", mappings);
+        ReflectionTestUtils.setField(manager, "workspace", workspace);
+        ReflectionTestUtils.setField(manager, "targets", Mockito.mock(ProjectImportNativeTargetLoader.class));
+        Mockito.when(workspace.getSnapshot("target-app")).thenReturn(JSONObject.of("fileTree", JSONObject.of("nodes", new JSONArray())));
+        Mockito.doAnswer(call -> {
+            WorkspaceFilePaths.paths(new JSONArray(call.<List<JSONObject>>getArgument(1)));
+            return null;
+        }).when(workspace).validateImportNodes(Mockito.eq("target-app"), Mockito.anyList());
+        ApplicationInfo application = new ApplicationInfo(); application.setApplicationId("target-app"); application.setProjectIdentity("target-project");
+        Path fixture = Path.of(getClass().getResource("/project-version-v2/partial-package/manifest.json").toURI()).getParent();
+        ProjectArchivePackage archive = ProjectArchiveIO.readDirectory(fixture);
+        JSONArray plans = new JSONArray();
+        for (String service : List.of("TestOnt02:H2", "TestOnt02%3AH2")) {
+            TableStruct draft = ProjectMetadataDraftProjection.draftForImport(JSONObject.of("tableId", service, "serviceId", "source", "tableName", "TASK", "tableType", "T",
+                    "columns", JSONArray.of(JSONObject.of("columnName", "ID", "fieldType", "string", "columnLength", 32))), service, service + "-draft", service);
+            JSONObject table = plan(service, draft); table.put("targetServiceId", service); table.put("targetDraftId", draft.getTableId()); plans.add(table);
+        }
+        JSONObject result = manager.plan(application, archive, plans, Map.of(), new JSONArray(), null);
+        Assertions.assertTrue(result.getJSONArray("diagnostics").isEmpty());
+        Assertions.assertEquals(2, result.getJSONArray("documents").size());
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (Object value : result.getJSONArray("documents")) {
+            JSONObject document = (JSONObject) value, content = document.getJSONObject("content");
+            Assertions.assertNull(document.get("sourceDocId"));
+            String service = content.getJSONArray("resources").getJSONObject(0).getString("resourceId");
+            Assertions.assertTrue(Set.of("TestOnt02:H2", "TestOnt02%3AH2").contains(service));
+            Assertions.assertEquals(service, content.getJSONArray("tables").getJSONObject(0).getString("resourceId"));
+            Assertions.assertDoesNotThrow(() -> WorkspaceFilePaths.validateName(document.getString("docName")));
+            names.add(document.getString("docName"));
+        }
+        Assertions.assertEquals(Set.of("TestOnt02%3AH2", "TestOnt02%253AH2"), names);
+        Mockito.verify(workspace).validateImportNodes(Mockito.eq("target-app"), Mockito.anyList());
+    }
+
     @Test
     void explicitWinnerSuppliesTheOnlySharedStructureWhileBothSourceFilesKeepTheirOwnLayout() {
         TableStruct chosen = draft("second", "WINNER");

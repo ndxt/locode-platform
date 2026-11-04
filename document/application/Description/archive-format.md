@@ -27,20 +27,35 @@ CURRENT交换与Git开发采集的页面/API主体只取草稿，流程只取0�
 
 包根包含 `manifest.json`、IDE 对应的业务文件及目录，以及 `.locode/` 系统文件；不增加固定 `workspace/` 根目录。正文路径按真实 parentId/name/docType 计算，非 JSON 名称追加原生 JSON 后缀，manifest 的 files 与 locations 直接使用这些根目录相对路径。`.locode` 和 `manifest.json` 是工作区保留根名称。不按类型重排；必要祖先保留结构而不带未选兄弟正文。空目录保留，React 模块源码保留在原生字段中。无节点对象放固定补充位置并报告，不能据此新增在线“未分类”目录。
 
-`.locode/config/` 中每个配置对象单独保存原生 JSON，文件名直接使用该对象的原生主键，不使用对象哈希或状态/版本哈希后缀。这些配置均为 CURRENT 定义；复合主键按所属对象与子键分目录，不能只取一个局部代码而覆盖其他所属对象的同名配置。
+`.locode/` 按配置的阅读和维护单位组织。列表型配置合并原生对象数组，角色按角色 ID 聚合，表设计以表 ID 命名；不再为每条权限、绑定或流程配置生成独立文件，也不使用对象哈希或状态/版本哈希作为文件名。
 
-| 配置类型 | 相对 `.locode/config/` 的路径 |
+| 内容 | `.locode/` 下的路径与正文 |
 | --- | --- |
-| 模块 | `module/<moduleId>.json` |
-| 数据权限范围 | `data-scope/<optScopeCode>.json` |
-| 角色定义 / 角色授权 | `role/<roleCode>.json` / `role-power/<roleCode>/<optApiId>.json` |
-| 流程角色、组织 | `flow-role/<moduleId>/<roleCode>.json`、`flow-organize/<moduleId>/<roleCode>.json` |
-| 流程阶段、变量 | `flow-stage/<moduleId>/<stageCode>.json`、`flow-variable/<moduleId>/<varName>.json` |
-| 国际化、资源绑定 | `i18n/<applicationId>/<msgKey>.json`、`resource-binding/<applicationId>/<resourceId>.json` |
+| 应用与工作区上下文 | `application.json`、`workspace.json`、`workspace-nodes.json`，保留各自原生形状 |
+| 模块、数据权限、国际化、资源绑定 | `config/modules.json`、`config/data-scope.json`、`config/i18n.json`、`config/resource-binding.json`，每个文件一个原生对象数组 |
+| 角色 | `config/role/<roleCode>/roleinfo.json` 为基本信息对象；同目录 `rolepower.json` 为该角色的权限数组 |
+| 流程角色、组织、阶段、变量 | `config/flow-role/<moduleId>.json`、`config/flow-organize/<moduleId>.json`、`config/flow-stage/<moduleId>.json`、`config/flow-variable/<moduleId>.json`，每模块一个列表文件 |
+| 简短资源描述 | `resources/services.json`、`resources/rules.json`、`resources/formulas.json`，每类一个原生对象数组 |
+| 字典及其条目集合 | `resources/dictionaries/<catalogCode>.json`，每字典一个原生对象，包含原生 `dataDictionaries` 子表数组 |
+| 表设计与正式结构 | `design/tables/draft/<tableId>.json`、`design/tables/metadata/<tableId>.json`，每表一个原生对象；保留状态目录避免同表草稿与正式结构覆盖 |
+| 表关系 | `design/relations.json`，原生关系数组 |
+| 本体定义 | `ontology/<ontologyId>/<state>/<version>.json`；无版本时为 `ontology/<ontologyId>/<state>.json` |
+| 无工作区节点的业务正文 | `orphans/<kind>/<id>.json`，不新增在线目录节点 |
+| 业务对象的备用定义 | `design/published/<kind>/<id>/<state>/<version>.json`；无版本时为 `design/published/<kind>/<id>/<state>.json` |
 
-角色授权的对象类型仍为 `role`、原生主键仍为 `roleCode + optApiId`；`role-power` 只区分存储目录，避免角色定义文件与其他合法角色 ID 对应的授权目录冲突。
+业务工作区中的页面、API、流程及文档仍按原目录和名称保存。角色授权的对象类型仍为 `role`，主键仍为 `roleCode + optApiId`；聚合文件不增加对象类型，不改变原生正文、业务字段或引用。资源描述仍只包含原合同允许导出的字段，不因合并而导出数据库连接凭据。
 
-普通 ID、中文与正常点号原样保留；仅对路径分隔符、Windows 非法文件名字符、百分号及保留名称作必要的百分号转义。例如 `TestOnt01:H2` 写为 `TestOnt01%3AH2`，原 ID 中的 `%` 写为 `%25`。文件路径只负责定位，原生主键仍完整保存在 BODY 和 `manifest.objects[].sourceKey`；读取、恢复和导入均依据 manifest 的 locations，不从文件名反推身份。所有配置文件必须由对象 BODY 声明，不保留聚合配置文件的无归属特许，也不增加旧文件名查找或转换分支。
+分类依据是后台实际字段和归档结构，按对象类型固定，不根据某次内容长度临时切换路径。模块、权限、国际化和流程配置主要是短字段，适合列表；页面、接口、流程、本体、表结构及元数据包含大正文或嵌套结构，按对象独立保存。字典虽然基本信息较短，但归档 BODY 包含完整 `dataDictionaries` 子表集合，因此每字典独立文件。数据服务的数据库实体包含 `extProps` 大字段，但采集器只归档明确的非敏感描述白名单，不包括该字段，故仍可合并 `services.json`。规则、公式和关系的当前归档字段为有界短字符串，保留列表。分类证据为[原生采集器](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectSnapshotDatabaseLoader.java)、[字典实体](../../../locode-platform-core/src/main/java/net/locode/platform/resource/po/DataCatalog.java)与[平台建表定义](../../../locode-background-apis/src/main/resources/db/bootstrap/createTables.sql)。
+
+角色目录固定包含两个文件：没有权限时 `rolepower.json` 为 `[]`；只采到权限而未取得原生角色定义时，`roleinfo.json` 为 `null`，不伪造角色对象或补造基本信息。空权限列表必须由同目录的真实角色基本信息 BODY 证明；空基本信息标记必须由同目录真实权限 BODY 证明。其他类型没有记录时不生成空列表文件。
+
+每条原生记录仍在 `manifest.objects` 中拥有独立身份和 definition。聚合数组用 `locations.path` 加 JSON Pointer（例如 `/0`、`/1`）定位该条完整对象，每行必须且只能由一条 BODY 声明；拒绝未声明行、重复行归属及指向行内字段的 BODY。系统上下文仍有独立的当前契约，不把所有配置文件当作免归属侧文件。数组中的配置对象按完整原生 `sourceKey`、state/version 稳定排序；对象内部的业务数组保留原顺序。
+
+CURRENT 采集、选择性导出及 RELEASE 裁剪共用同一目录与组包规则：先按对象选择，再重新组合所选行和 JSON Pointer，不能直接复制共享列表而带入未选记录。导入、Git 历史读取与恢复使用同一 manifest 定位逻辑解码每条原生记录；不从文件名反推身份，不增加旧路径别名、旧结构转换或历史格式回退。
+
+普通 ID、中文与正常点号原样保留；仅对路径分隔符、Windows 非法文件名字符、百分号及保留名称作必要的百分号转义。例如 `TestOnt01:H2` 写为 `TestOnt01%3AH2`，原 ID 中的 `%` 写为 `%25`。原生主键仍完整保存在 BODY 和 `manifest.objects[].sourceKey`；编码仅用于组成路径。
+
+模块导入为没有来源 ER 文件的表补充设计文件时，自动文件名同样对目标数据库 ID 作上述路径转义；ER 正文中的 `resourceId` 保留原值，已有来源 ER 文件的名称不变。
 
 机器格式见 [manifest schema](../../../locode-platform-core/src/main/resources/project-version/manifest-v2.schema.json)。`formatVersion` 固定 2，不设 format 1 自动兼容。Git 层检查清单结构、原生 JSON 形状与身份、文件路径、限额、bytes/SHA 和摘要，按原字节保存/取得正文。跨项目导入另核对声明引用、真实归属及选择，并执行主键替换。
 
@@ -55,7 +70,7 @@ workspace 在线请求与采集目录只使用 `docType`。数据库存量由独
 | captureRevision | 一致性读的项目修订号，非负十进制字符串；与已有 workspace revision/baseRevision 字符串独立 |
 | files | 每文件 path、bytes、mediaType、sha256；manifest 本身不进入文件 SHA 循环 |
 | objects | 每个稳定 typed objectKey 仅一项，附 scope、sourceKey 和 definitions |
-| definitions | 同对象可有 DRAFT/PUBLISHED/CURRENT/FORMAL_BASELINE，以及必要精确 version；locations 仅定位单个原生 JSON BODY，聚合节点数组允许可选 pointer，不拆出独立 metadata 或源码文件 |
+| definitions | 同对象可有 DRAFT/PUBLISHED/CURRENT/FORMAL_BASELINE，以及必要精确 version；locations 仅定位单个原生 JSON BODY，聚合节点及配置/资源数组通过 pointer 逐行定位，不拆出独立 metadata 或源码文件 |
 | dependencies | fromObjectKey、toObjectKey、referencePath、dependencyType、required；只表达对象身份依赖，不带版本要求，也不扩充来源定义。启动流程仅提取真实flowCode身份引用，原生optParams.flowVersion原样保留，不生成精确版本依赖或目标绑定要求。definitions[].version继续标识实际归档定义的原生版本，与依赖分开 |
 | coverage | included/excluded/diagnostics；遗漏必须有原因。PARTIAL 排除是范围事实，不是目标删除指令 |
 | contentDigest | 规范化业务封套 SHA256；不覆盖 createdAt/createdBy/captureRevision/contentDigest，自身不自引用 |
@@ -68,7 +83,7 @@ workspace 在线请求与采集目录只使用 `docType`。数据库存量由独
 
 sourceId 不进入 manifest sourceKey 或 HTTP 命令的新封套，objectKey/portableKey 及文件完整性仍按真实主键/原生 BODY 计算。导入项目对象先核 typed 映射，再在实际目标租户/项目内按同 sourceId 唯一匹配复用 ID；普通字典按目标租户内 SOURCE_ID 定位。无匹配时原 ID 全库未占用则保留，已占用则新分配，写入仍保留来源 sourceId。该决定冻结并在锁内重核完整归属/tuple/摘要和 CAS；同 lineage 多来源映射须有真实 sourceId 证据，内容差异仍明确确认更新。没有原生字段的对象不造 sourceId，FULL Git/Restore 原键及共享资源 REUSE 保护不变。
 
-按对象 kind/portableKey、文件路径、定义 state/version 和引用键排序；业务数组顺序保持。归档产生的原生对象正文和 manifest.json 统一使用 `JSON.toJSONString(..., JSONWriter.Feature.PrettyFormat, JSONWriter.Feature.WriteMapNullValue)`，UTF-8 多行文本便于逐行比较，保留普通 null 与原字符串内容。源码、Markdown 等保留在原生字段中，字段内 CRLF 不归一化。Git/ZIP 层对已经形成的 BODY byte[] 原样保存与读取，不再次解析或格式化。此次捕获时间/操作者只进入清单封套，来源已有审计列仍按原生属性保留。摘要封套继续采用紧凑规范 JSON（UTF-8、键排序），`canonicalBytes` 只用于摘要/键/指纹，不作为归档对象文件的格式；实际文件 SHA 与 bytes 取 PrettyFormat 后保存字节，换行或缩进变化属于内容变化。FULL 与 PARTIAL 的范围/selection 纳入摘要，不复用原全包摘要。
+按对象 kind/portableKey、文件路径、定义 state/version 和引用键排序；系统聚合列表按完整 sourceKey 排序，对象内部的业务数组顺序保持。归档产生的原生对象正文和 manifest.json 统一使用 `JSON.toJSONString(..., JSONWriter.Feature.PrettyFormat, JSONWriter.Feature.WriteMapNullValue)`，UTF-8 多行文本便于逐行比较，保留普通 null 与原字符串内容。源码、Markdown 等保留在原生字段中，字段内 CRLF 不归一化。Git/ZIP 层对已经形成的 BODY byte[] 原样保存与读取，不再次解析或格式化。此次捕获时间/操作者只进入清单封套，来源已有审计列仍按原生属性保留。摘要封套继续采用紧凑规范 JSON（UTF-8、键排序），`canonicalBytes` 只用于摘要/键/指纹，不作为归档对象文件的格式；实际文件 SHA 与 bytes 取 PrettyFormat 后保存字节，换行或缩进变化属于内容变化。FULL 与 PARTIAL 的范围/selection 纳入摘要，不复用原全包摘要。
 
 页面的 `pageDefinition`、`appPageDefinition`、`dataStructure` 在 `PageDraft` 和 `PageDefine` 中统一使用 Fastjson2 `JSONObject`，与接口和流程定义一致。HTTP 草稿创建/更新及新采集的页面正文使用 JSON 对象或 null，以现有 PrettyFormat 生成可逐行比较的文件，不为页面添加另一套归档转换。数据库表和列保持原有 JSON 文本存储，DAO 负责对象与文本转换，页面写入显式使用 `WriteMapNullValue` 保留嵌套 null。除上文 SOURCE_ID 初始化外，读取/导出不回写已有正文；后续保存/导入/恢复保持 JSON 数据语义、业务数组顺序及源码字符串中的 CRLF，但不保证原 JSON 外层空白、缩进或属性顺序的字节形式。已有固定 Git 提交、冻结包与下载字节仍保持不变，不重写历史提交。
 
@@ -81,6 +96,8 @@ Git 保存、历史读取、同项目恢复、版本标记和 ZIP 文件交换�
 `create-flow` 的 `optParams.flowVersion` 原样保存，包括 plain/list-as-map 中的显式值及表达式。省略或 null 时运行引擎使用最新正式版本，显式正数则使用指定版本；导入导出不查询或核对这个精确运行版本，不提供精确版本映射绑定，缺版本仅可给出非阻断 warning。目标 `flowCode` 的真实身份、归属及授权仍需核对，不能用版本提示替代身份或权限证明。
 
 本体及其辅助文档可在业务内容未完成时交换。保留来源原生JSON，不引入 `sourceDraftId`、shadow 副本或清洗/裁剪流程来通过业务校验，也不补造发布态。普通原生身份、真实归属/授权、JSON完整性、路径及文件/包摘要继续严格校验；业务完整性提示不升级为交换门禁。
+
+跨项目导入当前本体草稿时，真实 `source` 结构中的资源和工件引用复用已验证的目标映射；普通说明和历史文本不作子串替换。没有目标映射的辅助引用仍按本体合同保留供后续编辑，不因模型未完成阻断交换。
 
 同项目 FULL DRAFT Git 恢复使用统一归档合同：固定 SHA、来源租户/应用/项目身份、正文原键、JSON/工作区结构、路径及文件摘要仍需有效，不执行接口字段值、引用完整性或配置类型校验。源版本、当前保护快照和 DB 已应用检查点都按版本存储冻结，允许含尚未完成的接口和历史扩展设置。appSetUp 完整替换为源 JSONObject，其他非 Markdown docContent 经明确 codec 序列化回数据库字符串；不改业务引用值、不执行跨项目绑定转换。原键占用与归属、授权、HEAD/revision/generation/configRevision CAS、共享表及运行引用保护继续有效；恢复仅更新研发态，不覆盖正式数据与运行凭据。
 

@@ -115,6 +115,8 @@ public final class ProjectArchiveIO {
         validateNativeContext(manifest, json);
         Map<String, JSONObject> objects = new LinkedHashMap<>();
         Map<String, List<JSONObject>> locationOwners = new HashMap<>();
+        Map<String, Set<String>> arrayRows = new HashMap<>();
+        Set<String> roleCompanions = new HashSet<>();
         for (Object value : manifest.getJSONArray("objects")) {
             JSONObject object = (JSONObject) value;
             String kind = object.getJSONObject("objectKey").getString("kind");
@@ -144,6 +146,19 @@ public final class ProjectArchiveIO {
                 Object nativeBody = pointer(json.get(path), location.getString("pointer"), path);
                 if (!(nativeBody instanceof JSONObject body)) throw invalid("json", path);
                 for (String field : sourceKey.keySet()) if (!sourceKey.get(field).equals(body.get(field))) throw invalid("source_key", kind);
+                // Aggregate payloads contain exactly the declared native rows; partial exports cannot hide siblings.
+                if (json.get(path) instanceof JSONArray && !CONTEXT_FILES.contains(path)) {
+                    String pointer = location.getString("pointer");
+                    if (pointer == null || !pointer.matches("/(0|[1-9][0-9]*)")
+                            || !arrayRows.computeIfAbsent(path, ignored -> new HashSet<>()).add(pointer)) throw invalid("pointer", path);
+                }
+                if ("role".equals(kind)) {
+                    String roleCode = sourceKey.getString("roleCode");
+                    if (sourceKey.size() == 1 && ProjectArchiveLayout.roleInfoPath(roleCode).equals(path)
+                            && location.get("pointer") == null) roleCompanions.add(ProjectArchiveLayout.rolePowerPath(roleCode));
+                    if (sourceKey.size() == 2 && ProjectArchiveLayout.rolePowerPath(roleCode).equals(path)
+                            && json.get(path) instanceof JSONArray) roleCompanions.add(ProjectArchiveLayout.roleInfoPath(roleCode));
+                }
                 if ("RELEASE".equals(manifest.getString("snapshotType")) && "DRAFT".equals(definition.getString("state"))
                         && !("flow".equals(kind) && "0".equals(definition.getString("version"))
                         && body.get("flowVersion") instanceof Number && "0".equals(body.getString("flowVersion"))
@@ -153,7 +168,16 @@ public final class ProjectArchiveIO {
                 }
             }
         }
-        for (String path : listed.keySet()) if (!CONTEXT_FILES.contains(path) && !locationOwners.containsKey(path)) throw invalid("extra_entry", path);
+        for (String path : roleCompanions) if (!listed.containsKey(path)) throw invalid("file_missing", path);
+        for (String path : listed.keySet()) {
+            if (CONTEXT_FILES.contains(path)) continue;
+            Object body = json.get(path);
+            boolean companion = roleCompanions.contains(path) && (body == null && path.endsWith("/roleinfo.json")
+                    || body instanceof JSONArray rows && rows.isEmpty() && path.endsWith("/rolepower.json"));
+            if (!locationOwners.containsKey(path) && !companion) throw invalid("extra_entry", path);
+            if (body instanceof JSONArray rows && arrayRows.getOrDefault(path, Set.of()).size() != rows.size())
+                throw invalid("extra_entry", path);
+        }
         validateInventory(manifest, objects);
         if (!ProjectArchiveSupport.contentDigest(manifest).equals(manifest.getString("contentDigest"))) throw invalid("content_digest", "");
         long entries = (long) files.size() + 1 + directories(files.keySet()).size();
@@ -407,7 +431,12 @@ public final class ProjectArchiveIO {
             else if (value == '}' || value == ']') depth--;
         }
         ProjectArchiveSchema.validateJsonText(text, path);
-        try { Object value = JSON.parse(text); if (!(value instanceof JSONObject) && !(value instanceof JSONArray)) throw invalid("json", path); return value; }
+        try {
+            Object value = JSON.parse(text);
+            if (value == null && "null".equals(text.trim()) && path.matches("\\.locode/config/role/[^/]+/roleinfo\\.json")) return null;
+            if (!(value instanceof JSONObject) && !(value instanceof JSONArray)) throw invalid("json", path);
+            return value;
+        }
         catch (RuntimeException error) { throw invalid("json", path); }
     }
 

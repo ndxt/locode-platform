@@ -123,6 +123,104 @@ class ProjectArchiveIOTest {
     }
 
     @Test
+    void aggregateListsRejectUnownedRowsNestedPointersAndDuplicateBodyOwnership() throws Exception {
+        ProjectArchivePackage source = fixture("full-package");
+        String modulesPath = ".locode/config/modules.json";
+        JSONArray modules = JSONArray.parseArray(new String(source.files().get(modulesPath), StandardCharsets.UTF_8));
+        Assertions.assertEquals(2, modules.size());
+        Map<String, byte[]> extraRows = new LinkedHashMap<>(source.files());
+        modules.add(JSONObject.of("moduleId", "unlisted-module"));
+        extraRows.put(modulesPath, ProjectArchiveSupport.canonicalBytes(modules));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), extraRows)));
+
+        JSONObject nestedManifest = source.manifest();
+        JSONObject module = nativeObject(nestedManifest, "module", "moduleId", "business", false);
+        JSONObject moduleLocation = module.getJSONArray("definitions").getJSONObject(0).getJSONArray("locations").getJSONObject(0);
+        JSONArray nestedRows = JSONArray.parseArray(new String(source.files().get(modulesPath), StandardCharsets.UTF_8));
+        int moduleIndex = Integer.parseInt(moduleLocation.getString("pointer").substring(1));
+        nestedRows.set(moduleIndex, JSONObject.of("body", nestedRows.get(moduleIndex)));
+        moduleLocation.put("pointer", "/" + moduleIndex + "/body");
+        Map<String, byte[]> nestedFiles = new LinkedHashMap<>(source.files());
+        nestedFiles.put(modulesPath, ProjectArchiveSupport.canonicalBytes(nestedRows));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(nestedManifest, nestedFiles)));
+
+        JSONObject duplicateManifest = source.manifest();
+        JSONObject role = nativeObject(duplicateManifest, "role", "roleCode", "role-main", false);
+        JSONObject power = nativeObject(duplicateManifest, "role", "roleCode", "role-main", true);
+        role.getJSONArray("definitions").getJSONObject(0).put("locations",
+                power.getJSONArray("definitions").getJSONObject(0).getJSONArray("locations"));
+        Map<String, byte[]> duplicateFiles = new LinkedHashMap<>(source.files());
+        duplicateFiles.put(ProjectArchiveLayout.roleInfoPath("role-main"), "null".getBytes(StandardCharsets.UTF_8));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(duplicateManifest, duplicateFiles)));
+    }
+
+    @Test
+    void fixedRoleCompanionsRepresentEmptyPermissionsAndMissingRoleWithoutInventingBodies() throws Exception {
+        ProjectArchivePackage source = fixture("full-package");
+        ProjectArchivePackage noPowers = removeRoleDefinitions(source, true);
+        ProjectArchivePackage read = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(noPowers));
+        Assertions.assertEquals("[]", new String(read.files().get(ProjectArchiveLayout.rolePowerPath("role-main")), StandardCharsets.UTF_8));
+        Assertions.assertEquals(1, ProjectArchiveIO.decodeDefinitions(read).stream()
+                .filter(row -> "role".equals(row.objectKey().getString("kind"))).count());
+
+        ProjectArchivePackage missingRole = removeRoleDefinitions(source, false);
+        ProjectArchivePackage missingRead = ProjectArchiveIO.readTree(ProjectArchiveIO.treeFiles(missingRole));
+        Assertions.assertEquals("null", new String(missingRead.files().get(ProjectArchiveLayout.roleInfoPath("role-main")), StandardCharsets.UTF_8));
+        Assertions.assertEquals(2, ProjectArchiveIO.decodeDefinitions(missingRead).stream()
+                .filter(row -> "role".equals(row.objectKey().getString("kind")) && row.sourceKey().containsKey("optApiId")).count());
+        Assertions.assertFalse(ProjectArchiveIO.decodeDefinitions(missingRead).stream()
+                .anyMatch(row -> "role".equals(row.objectKey().getString("kind")) && row.sourceKey().size() == 1));
+        Map<String, byte[]> emptyRole = new LinkedHashMap<>(missingRole.files());
+        emptyRole.put(ProjectArchiveLayout.roleInfoPath("role-main"), "[]".getBytes(StandardCharsets.UTF_8));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(missingRole.manifest(), emptyRole)));
+    }
+
+    @Test
+    void rolePlaceholdersRequireAnOwnedCounterpartInTheExactNativeRoleDirectory() throws Exception {
+        ProjectArchivePackage noPowers = removeRoleDefinitions(fixture("full-package"), true);
+        Map<String, byte[]> nullFiles = new LinkedHashMap<>(noPowers.files());
+        nullFiles.put(ProjectArchiveLayout.roleInfoPath("role-main"), "null".getBytes(StandardCharsets.UTF_8));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(noPowers.manifest(), nullFiles)));
+
+        for (String extra : java.util.List.of(".locode/config/role/other/rolepower.json", ".locode/config/role/other/roleinfo.json", ".locode/config/resource-binding.json")) {
+            Map<String, byte[]> files = new LinkedHashMap<>(noPowers.files());
+            JSONObject manifest = noPowers.manifest();
+            files.put(extra, (extra.endsWith("/roleinfo.json") ? "null" : "[]").getBytes(StandardCharsets.UTF_8));
+            manifest.getJSONArray("files").add(JSONObject.of("path", extra, "bytes", 2, "sha256", "0".repeat(64), "mediaType", "JSON"));
+            Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files)));
+        }
+
+        String companion = ProjectArchiveLayout.rolePowerPath("role-main");
+        Map<String, byte[]> incomplete = new LinkedHashMap<>(noPowers.files()); incomplete.remove(companion);
+        JSONObject manifest = noPowers.manifest();
+        manifest.getJSONArray("files").removeIf(value -> companion.equals(((JSONObject) value).getString("path")));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, incomplete)));
+    }
+
+    private static JSONObject nativeObject(JSONObject manifest, String kind, String field, String value, boolean rolePower) {
+        return manifest.getJSONArray("objects").stream().map(item -> (JSONObject) item)
+                .filter(item -> kind.equals(item.getJSONObject("objectKey").getString("kind"))
+                        && value.equals(item.getJSONObject("sourceKey").getString(field))
+                        && item.getJSONObject("sourceKey").containsKey("optApiId") == rolePower).findFirst().orElseThrow();
+    }
+
+    private static ProjectArchivePackage removeRoleDefinitions(ProjectArchivePackage source, boolean powers) {
+        JSONObject manifest = source.manifest(); Map<String, byte[]> files = new LinkedHashMap<>(source.files());
+        java.util.Set<JSONObject> removed = new java.util.HashSet<>();
+        manifest.getJSONArray("objects").removeIf(value -> {
+            JSONObject object = (JSONObject) value;
+            boolean remove = "role".equals(object.getJSONObject("objectKey").getString("kind"))
+                    && object.getJSONObject("sourceKey").containsKey("optApiId") == powers;
+            if (remove) removed.add(object.getJSONObject("objectKey")); return remove;
+        });
+        manifest.getJSONArray("dependencies").removeIf(value -> removed.contains(((JSONObject) value).getJSONObject("fromObjectKey")));
+        manifest.getJSONObject("coverage").getJSONArray("included").removeIf(removed::contains);
+        files.put(powers ? ProjectArchiveLayout.rolePowerPath("role-main") : ProjectArchiveLayout.roleInfoPath("role-main"),
+                (powers ? "[]" : "null").getBytes(StandardCharsets.UTF_8));
+        return ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
+    }
+
+    @Test
     void gitTreeUsesBoundedManifestByteValidationAndNeverRepairsBrokenInput() throws Exception {
         ProjectArchivePackage archive = fixture("full-package"); Map<String, byte[]> tree = allEntries(archive);
         Assertions.assertEquals(archive.manifest(), ProjectArchiveIO.readTree(tree).manifest());

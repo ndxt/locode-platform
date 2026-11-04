@@ -141,8 +141,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/data-scope/scope-self.json",
-              "role": "BODY"
+              "path": ".locode/config/data-scope.json",
+              "role": "BODY",
+              "pointer": "/0"
             }
           ]
         }
@@ -263,8 +264,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/flow-organize/business/applicant.json",
-              "role": "BODY"
+              "path": ".locode/config/flow-organize/business.json",
+              "role": "BODY",
+              "pointer": "/0"
             }
           ]
         }
@@ -286,8 +288,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/flow-role/business/applicant.json",
-              "role": "BODY"
+              "path": ".locode/config/flow-role/business.json",
+              "role": "BODY",
+              "pointer": "/0"
             }
           ]
         }
@@ -309,8 +312,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/flow-stage/business/applicant.json",
-              "role": "BODY"
+              "path": ".locode/config/flow-stage/business.json",
+              "role": "BODY",
+              "pointer": "/0"
             }
           ]
         }
@@ -332,8 +336,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/flow-variable/business/vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv.json",
-              "role": "BODY"
+              "path": ".locode/config/flow-variable/business.json",
+              "role": "BODY",
+              "pointer": "/0"
             }
           ]
         }
@@ -354,8 +359,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/resources/formulas/formula-main.json",
-              "role": "BODY"
+              "path": ".locode/resources/formulas.json",
+              "role": "BODY",
+              "pointer": "/0"
             }
           ]
         }
@@ -377,8 +383,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/i18n/SourceA/oa.leave.title.json",
-              "role": "BODY"
+              "path": ".locode/config/i18n.json",
+              "role": "BODY",
+              "pointer": "/0"
             }
           ]
         }
@@ -399,8 +406,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/module/SourceA_common.json",
-              "role": "BODY"
+              "path": ".locode/config/modules.json",
+              "role": "BODY",
+              "pointer": "/0"
             }
           ]
         }
@@ -421,8 +429,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/module/business.json",
-              "role": "BODY"
+              "path": ".locode/config/modules.json",
+              "role": "BODY",
+              "pointer": "/1"
             }
           ]
         }
@@ -443,7 +452,7 @@
           "version": "1",
           "locations": [
             {
-              "path": ".locode/ontology/published/ontology-project/1.json",
+              "path": ".locode/ontology/ontology-project/PUBLISHED/1.json",
               "role": "BODY"
             }
           ]
@@ -541,8 +550,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/design/relations/relation-category-request.json",
-              "role": "BODY"
+              "path": ".locode/design/relations.json",
+              "role": "BODY",
+              "pointer": "/0"
             }
           ]
         }
@@ -563,7 +573,7 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/role/role-main.json",
+              "path": ".locode/config/role/role-main/roleinfo.json",
               "role": "BODY"
             }
           ]
@@ -586,8 +596,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/role-power/role-main/api-query.json",
-              "role": "BODY"
+              "path": ".locode/config/role/role-main/rolepower.json",
+              "role": "BODY",
+              "pointer": "/0"
             }
           ]
         }
@@ -609,8 +620,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/config/role-power/role-main/business.json",
-              "role": "BODY"
+              "path": ".locode/config/role/role-main/rolepower.json",
+              "role": "BODY",
+              "pointer": "/1"
             }
           ]
         }
@@ -631,8 +643,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/resources/rules/rule-main.json",
-              "role": "BODY"
+              "path": ".locode/resources/rules.json",
+              "role": "BODY",
+              "pointer": "/0"
             }
           ]
         }
@@ -653,8 +666,9 @@
           "version": null,
           "locations": [
             {
-              "path": ".locode/resources/services/service-main.json",
-              "role": "BODY"
+              "path": ".locode/resources/services.json",
+              "role": "BODY",
+              "pointer": "/0"
             }
           ]
         }
@@ -1137,200 +1151,188 @@
     {
       "path": ".locode/application.json",
       "bytes": 107,
-      "mediaType": "JSON",
-      "sha256": "b88990b0e54d3cdac412eea689fe87a5d407921d3c3d70481e21eaef1b8638b5"
+      "sha256": "b88990b0e54d3cdac412eea689fe87a5d407921d3c3d70481e21eaef1b8638b5",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/config/data-scope/scope-self.json",
-      "bytes": 95,
-      "mediaType": "JSON",
-      "sha256": "988252a7f6bbbf049fbff71ae8094616ee9b51622a87d159355f3b4215e22f11"
+      "path": ".locode/config/data-scope.json",
+      "bytes": 109,
+      "sha256": "c88d97417c82e7781d68dd740c83df9afd12d4e0ce2b5dfdaeb0d983499a1fe5",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/config/flow-organize/business/applicant.json",
-      "bytes": 102,
-      "mediaType": "JSON",
-      "sha256": "7bed40beeb7280b0f43062ca79b2c043fe9cde180aeaf0081cc98ae41df417ea"
-    },
-    {
-      "path": ".locode/config/flow-role/business/applicant.json",
+      "path": ".locode/config/flow-organize/business.json",
       "bytes": 116,
-      "mediaType": "JSON",
-      "sha256": "de3ed4a62ece04c1539ff0364269df68fe6d1f967ba7fc9870568ad6d30f921c"
+      "sha256": "42c5557436f4bb809c0616596093a29eed55fed5e07af5f4ba1d65da74693af4",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/config/flow-stage/business/applicant.json",
-      "bytes": 104,
-      "mediaType": "JSON",
-      "sha256": "b09737e33eeedf3540a0907a8bb0587b7ef0e083ebaa5d2e230fbbfacadcf1fd"
+      "path": ".locode/config/flow-role/business.json",
+      "bytes": 132,
+      "sha256": "aa985fea803af3fc5f6a0d585f66cfe9531996cfafc88c32a2417fb0ba454920",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/config/flow-variable/business/vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv.json",
-      "bytes": 194,
-      "mediaType": "JSON",
-      "sha256": "4e49586d3d7b67df08c71d646d73785540ba142ed0b9e41db5d1aea73f690968"
+      "path": ".locode/config/flow-stage/business.json",
+      "bytes": 118,
+      "sha256": "4d17e0b6e6e93843e4b0373d4392c5b05d3062ecd84f52beca279c74bba81a01",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/config/i18n/SourceA/oa.leave.title.json",
-      "bytes": 101,
-      "mediaType": "JSON",
-      "sha256": "b9df5fa1438453e57d15ef9cbe45c4f7cec7d60cfe83e2ff33417cead531bf6a"
+      "path": ".locode/config/flow-variable/business.json",
+      "bytes": 208,
+      "sha256": "3bf2a50f0a7adf2315b2c0a5a1ffd39eef29b31409e085457df0ad6716b010dd",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/config/module/SourceA_common.json",
-      "bytes": 149,
-      "mediaType": "JSON",
-      "sha256": "fa5d08e62567c86303d703aa16ebb9a2ff12806495f7b1d18aea30800e71739c"
+      "path": ".locode/config/i18n.json",
+      "bytes": 117,
+      "sha256": "6183a8b613c91175704759da67a049d542e7f401ef06092205a5475ac086b5f0",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/config/module/business.json",
-      "bytes": 113,
-      "mediaType": "JSON",
-      "sha256": "6c01021f8d3350cd8a83813f26cc03ac22a53e63a5db4f076878ae8f0c110627"
+      "path": ".locode/config/modules.json",
+      "bytes": 293,
+      "sha256": "4cd2eb9a39b9a707f070c3b0363aabfa5d2646f5cbc49eed09d6f04d4038e554",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/config/role-power/role-main/api-query.json",
-      "bytes": 114,
-      "mediaType": "JSON",
-      "sha256": "89923c503c497611f48260826b0404bd978c5675b6a695beaa111dda21591b88"
-    },
-    {
-      "path": ".locode/config/role-power/role-main/business.json",
-      "bytes": 76,
-      "mediaType": "JSON",
-      "sha256": "2fc157e1f97fc17b56e906af6a8f6b422fd6d0dda42a7601ccf9d486863848f7"
-    },
-    {
-      "path": ".locode/config/role/role-main.json",
+      "path": ".locode/config/role/role-main/roleinfo.json",
       "bytes": 79,
-      "mediaType": "JSON",
-      "sha256": "3301fda323953cda9537bbf4d8f8374ff916d34373eebb0e9698a36ecfcd6b50"
+      "sha256": "3301fda323953cda9537bbf4d8f8374ff916d34373eebb0e9698a36ecfcd6b50",
+      "mediaType": "JSON"
+    },
+    {
+      "path": ".locode/config/role/role-main/rolepower.json",
+      "bytes": 217,
+      "sha256": "bd8a2cdede2d28ac4730d77e9db0dc19d726bec2f68c83a8e15a5d38934eb4a9",
+      "mediaType": "JSON"
     },
     {
       "path": ".locode/design/published/flow/flow-main-1.json",
       "bytes": 138,
-      "mediaType": "JSON",
-      "sha256": "9650c8126939ed5942e863ec39faea3c17e178686a2b701e0999a7ca55f148dc"
+      "sha256": "9650c8126939ed5942e863ec39faea3c17e178686a2b701e0999a7ca55f148dc",
+      "mediaType": "JSON"
     },
     {
       "path": ".locode/design/published/page/page-formal-only.json",
       "bytes": 159,
-      "mediaType": "JSON",
-      "sha256": "5083a179a7c5a04e7284f46b346ee2f21eb956cba2b9071674322cb7e4f50e84"
+      "sha256": "5083a179a7c5a04e7284f46b346ee2f21eb956cba2b9071674322cb7e4f50e84",
+      "mediaType": "JSON"
     },
     {
       "path": ".locode/design/published/page/page-main.json",
       "bytes": 135,
-      "mediaType": "JSON",
-      "sha256": "303b01645d3018fb6e11b7346459c0c693e0221655df2e51f7889a51c1327a1c"
+      "sha256": "303b01645d3018fb6e11b7346459c0c693e0221655df2e51f7889a51c1327a1c",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/design/relations/relation-category-request.json",
-      "bytes": 190,
-      "mediaType": "JSON",
-      "sha256": "fa9bf38031d1db4541ddef0748d271b5fb5d8f83bc1bd2f94f21553dac7ce312"
+      "path": ".locode/design/relations.json",
+      "bytes": 212,
+      "sha256": "84a3d85a5eef1ff0d385e9a594626a08df6fdb3b112df391248183f061f71063",
+      "mediaType": "JSON"
     },
     {
       "path": ".locode/design/tables/draft/table-category.json",
       "bytes": 160,
-      "mediaType": "JSON",
-      "sha256": "a6081d74dcf59ec6c05ebea2c9fbdfb298cd9714f41c2a2156401a36b87afba9"
+      "sha256": "a6081d74dcf59ec6c05ebea2c9fbdfb298cd9714f41c2a2156401a36b87afba9",
+      "mediaType": "JSON"
     },
     {
       "path": ".locode/design/tables/draft/table-request.json",
       "bytes": 330,
-      "mediaType": "JSON",
-      "sha256": "1f0d33f7329c291c09d810b382566a8ceac3631da8b0b1e34bd595aa916db23d"
+      "sha256": "1f0d33f7329c291c09d810b382566a8ceac3631da8b0b1e34bd595aa916db23d",
+      "mediaType": "JSON"
     },
     {
       "path": ".locode/design/tables/metadata/table-category.json",
       "bytes": 162,
-      "mediaType": "JSON",
-      "sha256": "c057eceaa84a30c7e03c87075a381842f551737187ff146288c8b3a95dce62d2"
+      "sha256": "c057eceaa84a30c7e03c87075a381842f551737187ff146288c8b3a95dce62d2",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/ontology/published/ontology-project/1.json",
+      "path": ".locode/ontology/ontology-project/PUBLISHED/1.json",
       "bytes": 184,
-      "mediaType": "JSON",
-      "sha256": "c83622d17938582382b83ee4960ad54b51fd0aa68410943834afc45adfb32b6e"
+      "sha256": "c83622d17938582382b83ee4960ad54b51fd0aa68410943834afc45adfb32b6e",
+      "mediaType": "JSON"
     },
     {
       "path": ".locode/orphans/api/api-orphan/definition.json",
       "bytes": 110,
-      "mediaType": "JSON",
-      "sha256": "91b04b7ee576bd48f6e727f3e5f05b2c3f4fd5946226bbfe859561aee11847d5"
+      "sha256": "91b04b7ee576bd48f6e727f3e5f05b2c3f4fd5946226bbfe859561aee11847d5",
+      "mediaType": "JSON"
     },
     {
       "path": ".locode/resources/dictionaries/status.json",
       "bytes": 187,
-      "mediaType": "JSON",
-      "sha256": "9ee297b0616a4935dbbe2129cb6b7ad9a68031eba3d8caffdc91863161b0b414"
+      "sha256": "9ee297b0616a4935dbbe2129cb6b7ad9a68031eba3d8caffdc91863161b0b414",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/resources/formulas/formula-main.json",
-      "bytes": 78,
-      "mediaType": "JSON",
-      "sha256": "5393a5b76533dca727e3df4e4742b6871e076f07fb04007dd44e37e0bef9da62"
+      "path": ".locode/resources/formulas.json",
+      "bytes": 90,
+      "sha256": "eae29520aa83af3f5a3288c87470a73772dd9c27292397c49091c1e0943c611b",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/resources/rules/rule-main.json",
-      "bytes": 64,
-      "mediaType": "JSON",
-      "sha256": "dc3ecb1094aee9f4f402f5a690f4f71f9e5034e07ecb377a35de78c853eaac25"
+      "path": ".locode/resources/rules.json",
+      "bytes": 76,
+      "sha256": "5d1d2334694c1efac63c80033466402636618951da64225eef3db47b90548017",
+      "mediaType": "JSON"
     },
     {
-      "path": ".locode/resources/services/service-main.json",
-      "bytes": 114,
-      "mediaType": "JSON",
-      "sha256": "12cedae5cbf199de3fda464462f5a6714e294c199e2504326bf6c55cc48ab9ec"
+      "path": ".locode/resources/services.json",
+      "bytes": 128,
+      "sha256": "60b1dfa25ec83be75eab5bf654eca068521c03a35773bb7d1d57947bda894967",
+      "mediaType": "JSON"
     },
     {
       "path": ".locode/workspace-nodes.json",
       "bytes": 1802,
-      "mediaType": "JSON",
-      "sha256": "cf754dc000615a7b6fc0938251bc32b4f97e090f1d3e619f582ef8f45f72a9fd"
+      "sha256": "cf754dc000615a7b6fc0938251bc32b4f97e090f1d3e619f582ef8f45f72a9fd",
+      "mediaType": "JSON"
     },
     {
       "path": ".locode/workspace.json",
       "bytes": 2886,
-      "mediaType": "JSON",
-      "sha256": "c3d50ba495606c2a797c7f66c7b14990d935340e1db34179031d11fbe182fc60"
+      "sha256": "c3d50ba495606c2a797c7f66c7b14990d935340e1db34179031d11fbe182fc60",
+      "mediaType": "JSON"
     },
     {
       "path": "React/sample.page.tsx.json",
       "bytes": 565,
-      "mediaType": "JSON",
-      "sha256": "f607f475f463ae3b40f45f522b7dc0df0db7f4b210085d6f083c4c73812a16df"
+      "sha256": "f607f475f463ae3b40f45f522b7dc0df0db7f4b210085d6f083c4c73812a16df",
+      "mediaType": "JSON"
     },
     {
       "path": "公共/循环.api.json",
       "bytes": 178,
-      "mediaType": "JSON",
-      "sha256": "802a7f8ee6fc69f51892e45ff5ac24770db82536920d2dd9ba7f5702ebd6efbe"
+      "sha256": "802a7f8ee6fc69f51892e45ff5ac24770db82536920d2dd9ba7f5702ebd6efbe",
+      "mediaType": "JSON"
     },
     {
       "path": "公共/查询.api.json",
       "bytes": 256,
-      "mediaType": "JSON",
-      "sha256": "ce920e76ba8b8042be5f3170723b7ffab4cb95ef73f861d4335fd06232d9f630"
+      "sha256": "ce920e76ba8b8042be5f3170723b7ffab4cb95ef73f861d4335fd06232d9f630",
+      "mediaType": "JSON"
     },
     {
       "path": "申请审批/一步.flow.json",
       "bytes": 314,
-      "mediaType": "JSON",
-      "sha256": "514a255025c106232a953cb9ee6293d391980c84abfa0fe4e060908fe6c4deb7"
+      "sha256": "514a255025c106232a953cb9ee6293d391980c84abfa0fe4e060908fe6c4deb7",
+      "mediaType": "JSON"
     },
     {
       "path": "请假类别/类别.page.json",
       "bytes": 438,
-      "mediaType": "JSON",
-      "sha256": "4225a1b1746009a21ba222bc5d5bf5dc8d3871f90570a11a392069d1a93af0b1"
+      "sha256": "4225a1b1746009a21ba222bc5d5bf5dc8d3871f90570a11a392069d1a93af0b1",
+      "mediaType": "JSON"
     },
     {
       "path": "资料/计划.md.json",
       "bytes": 181,
-      "mediaType": "JSON",
-      "sha256": "e4ab0436e22c500b5dce56eaf31c22fbe7254677ad68a4ee75e96e6092111bf9"
+      "sha256": "e4ab0436e22c500b5dce56eaf31c22fbe7254677ad68a4ee75e96e6092111bf9",
+      "mediaType": "JSON"
     }
   ],
   "coverage": {
@@ -1465,5 +1467,5 @@
       }
     ]
   },
-  "contentDigest": "16b6899a9ce3c2c96386086431858e88da4ded1a5ccf0e187a68949de15d35bc"
+  "contentDigest": "24fddfeb4d252f61077517c8389aa01e18976004c432438fbf57641dfd47808b"
 }

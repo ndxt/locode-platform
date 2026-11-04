@@ -1,0 +1,7 @@
+[
+  {
+    "serviceId": "service-main",
+    "serviceType": "DATABASE",
+    "serviceName": "Non-sensitive service snapshot"
+  }
+]

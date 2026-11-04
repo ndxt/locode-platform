@@ -1,0 +1,8 @@
+[
+  {
+    "moduleId": "business",
+    "roleCode": "applicant",
+    "roleName": "Applicant",
+    "formulaCode": "formula-main"
+  }
+]

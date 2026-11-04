@@ -20,6 +20,7 @@ import net.locode.platform.application.service.ProjectImportMappingManager.Resol
 import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.application.utils.ProjectArchiveIO;
+import net.locode.platform.application.utils.ProjectArchiveLayout;
 import net.locode.platform.application.utils.ProjectMetadataDraftProjection;
 import net.locode.platform.application.utils.WorkspaceFilePaths;
 import net.locode.platform.framework.common.I18nSupport;
@@ -131,7 +132,7 @@ public class ProjectImportErPreparationManager {
         Map<String, JSONObject> supplemental = new TreeMap<>();
         for (Object value : tables) { JSONObject table = (JSONObject) value; if (represented.contains(table.getString("sourceTableId"))) continue;
             JSONObject document = supplemental.computeIfAbsent(table.getString("targetServiceId"), service -> JSONObject.of("sourceDocId", null,
-                    "docId", UuidOpt.getUuidAsString22(), "moduleId", null, "docName", service, "parentId", targetDirectory,
+                    "docId", UuidOpt.getUuidAsString22(), "moduleId", null, "docName", ProjectArchiveLayout.idPath(service), "parentId", targetDirectory,
                     "content", emptyContent(), "nodeId", null));
             document.put("nodeId", document.getString("docId")); JSONObject content = document.getJSONObject("content");
             String memberId = table.getString("targetDraftId");

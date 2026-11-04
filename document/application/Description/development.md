@@ -4,7 +4,13 @@ workspace修改先读WorkspaceSyncManagerImpl、WorkspaceConsistency/References/
 
 归档机器Schema真源为 [manifest-v2](../../../locode-platform-core/src/main/resources/project-version/manifest-v2.schema.json)。Schema 检查、脚本及领域夹具均在代码测试目录，测试禁止从仓库Markdown读取凭据。
 
+`.locode/` 的当前布局见[归档格式](archive-format.md)：按后台实际字段和原生嵌套结构固定区分小记录列表与大对象文件。配置/资源列表每行保留独立对象身份和 BODY pointer；选取后重新组列表，不能拷贝整份共享文件作为局部导出。路径生成共用 `ProjectArchiveLayout`，读取、导入与恢复共用 `ProjectArchiveIO` 的逐条解码；新增对象类型或调整分组时同步更新采集、选择、夹具与测试，不建立历史路径回退。
+
 引用转换只处理声明的类型化引用和真实来源，不对正文/脚本做UUID字符串替换。COMMON模块绑定使用当前应用实际唯一C模块，不按名称或客户侧公式猜测。恢复/导入实际更新必须核验预检起点与授权，不能用后读版本改贴旧队列。
+
+本体草稿的类型化 `source` 引用由 `ProjectSnapshotReferences` 与其他工件共用提取/转换链；已有目标绑定必须生效，未绑定的辅助引用继续保留并提示。模块导入中的“打开表结构文件”使用当前工作区 `tab.open`，不能使用只替换单个 schema 的 `file.openSchema`。
+
+导入内容重新预检 `importPlan` 即使返回阻塞结果也会更新 `sessionRevision`。前端须在预检完成后重新读取会话，再保存用户的确认更新等决策；不能沿用预检前的 CAS 修订号，也不能放宽工作区 generation/revision 校验。
 
 页面PO三个定义字段为JSONObject，读出/快照/导入保留对象/null语义，发布深拷贝；不保证原数据库JSON文本空白/键序逐字节不变，已冻结Git/ZIP文件字节不重写。
 

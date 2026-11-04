@@ -442,9 +442,11 @@ export function VersionImportSessionPanel({
     ) => {
       await saveDecisions(bindings, skippedObjectKeys, confirmedUpdateKeys);
       setGrantSkips(skippedObjectKeys);
-      return versionRecord(
+      const planned = versionRecord(
         await invoke(COMMANDS.importPlan, { ...command, confirmedUpdateKeys, skippedObjectKeys }),
       );
+      await read(sessionId);
+      return planned;
     };
     const confirmedUpdateKeys = versionRows(
       versionRecord(session.contentDecisions ?? {}).confirmedUpdateKeys ?? [],
@@ -1059,7 +1061,7 @@ export function VersionImportSessionPanel({
                 disabled={busy}
                 onOpen={(fileId) =>
                   void work(async () => {
-                    await invoke('file.openSchema', { fileId });
+                    await invoke('tab.open', { fileId });
                   })
                 }
               />
