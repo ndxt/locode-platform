@@ -282,7 +282,7 @@ public class TableStruct {
                             column.setColumnType(definition.getColumnType());
                             column.setColumnLength(definition.getMaxLength()); column.setScale(definition.getScale());
                         } else column.setColumnType(databaseType);
-                        String physicalType = TableStructureState.databaseFieldType(column.getColumnType(), dt);
+                        String physicalType = FieldType.mapToFieldType(column.getColumnType(), dt);
                         if (FieldType.STRING.equals(physicalType) && column.getMaxLength() <= 0) column.setColumnLength(64);
                         if (FieldType.NUMBER.equals(physicalType) && column.getMaxLength() <= 0) column.setColumnLength(24);
                         if (colMap.containsKey("index")) column.setColumnOrder(NumberBaseOpt.castObjectToInteger(colMap.get("index"), 0));

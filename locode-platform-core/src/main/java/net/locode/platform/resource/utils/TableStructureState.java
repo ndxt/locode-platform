@@ -33,30 +33,9 @@ public final class TableStructureState {
 
     public static String viewSql(String sql) { return sql == null ? "" : sql.trim().replaceFirst(";\\s*$", ""); }
 
-    /** 方言 DDL 与 JDBC 标准类型名归一到相同字段类型，供发布投影与物理回读共用。 */
-    public static String databaseFieldType(String columnType, DBType dbType) {
-        if (columnType == null) return null;
-        String type = key(columnType).replaceFirst("\\(.*\\)", "").trim();
-        if (dbType == DBType.PostgreSql) type = switch (type) {
-            case "INT2" -> "SMALLINT";
-            case "INT4" -> "INTEGER";
-            case "INT8" -> "BIGINT";
-            case "FLOAT4" -> "REAL";
-            case "FLOAT8" -> "DOUBLE PRECISION";
-            case "BOOL" -> "BOOLEAN";
-            case "BPCHAR" -> "CHAR";
-            default -> type;
-        };
-        if (type.startsWith("BIGINT ")) type = "BIGINT";
-        if (dbType == DBType.H2 && "FLOAT".equals(type)) return FieldType.DOUBLE;
-        if (Set.of("CHARACTER LARGE OBJECT", "LONGTEXT", "MEDIUMTEXT", "TINYTEXT", "NCLOB").contains(type)) return FieldType.TEXT;
-        if (Set.of("BINARY LARGE OBJECT", "BINARY VARYING", "BINARY").contains(type)) return FieldType.BYTE_ARRAY;
-        return FieldType.normalizeFieldType(type);
-    }
-
     private static String physicalFieldType(TableField column, DBType dbType) {
         return FieldType.IDENTITY.equals(column.getFieldType()) ? FieldType.IDENTITY
-                : databaseFieldType(column.getColumnType(), dbType);
+                : FieldType.mapToFieldType(column.getColumnType(), dbType);
     }
 
     /** DDL 只比较物理定义；正式 metadata 的 fieldType 仍是用户选择的通用类型。 */
@@ -232,7 +211,7 @@ public final class TableStructureState {
             String defaultValue = column.getDefaultValue();
             if (defaultValue != null) {
                 String normalized = TableDdlDefaults.normalizeDefaultValue(defaultValue,
-                        databaseFieldType(column.getColumnType(), dbType), dbType, physicalDefaults);
+                        FieldType.mapToFieldType(column.getColumnType(), dbType), dbType, physicalDefaults);
                 if (normalized.isEmpty()) item.remove("defaultValue");
                 else item.put("defaultValue", normalized);
             }
