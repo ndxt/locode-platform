@@ -7,6 +7,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.database.ddl.DDLOperations;
 import com.centit.support.database.ddl.GeneralDDLOperations;
 import com.centit.support.database.ddl.TableDdlDefaults;
+import com.centit.support.database.metadata.JdbcBaselineReader;
 import com.centit.support.database.metadata.JdbcTableVerification;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.DDLUtils;
@@ -127,7 +128,7 @@ public class TableBatchManagerImpl implements TableBatchManager {
             for (MetaTable table : missing) {
                 if (JdbcTableVerification.tableExists(connection, schema, table.getTableName()))
                     throw new SQLException("Table exists: " + table.getTableName());
-                TableBaselineReader.assertTableAbsent(connection, schema, table.getTableName());
+                JdbcBaselineReader.assertTableAbsent(connection, schema, table.getTableName());
             }
         } catch (SQLException error) {
             throw new ObjectException(I18nSupport.getMessage("error.metadata.baseline_capture", error.getMessage()));
