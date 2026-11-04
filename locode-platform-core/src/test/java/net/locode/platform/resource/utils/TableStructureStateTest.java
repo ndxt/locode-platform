@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.ddl.GeneralDDLOperations;
+import com.centit.support.database.ddl.TableFieldEquivalence;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.DDLUtils;
 import com.centit.support.database.utils.FieldType;
@@ -29,7 +30,7 @@ class TableStructureStateTest {
         MetaColumn intended = new MetaColumn(); intended.setColumnType("BIGINT"); intended.setFieldType("long");
         intended.setColumnLength(18); MetaColumn actual = new MetaColumn(); actual.setColumnType("int8");
         actual.setFieldType("long"); actual.setColumnLength(19);
-        Assertions.assertTrue(TableStructureState.sameDatabaseType(intended, actual, DBType.PostgreSql));
+        Assertions.assertTrue(TableFieldEquivalence.sameDatabaseType(intended, actual, DBType.PostgreSql));
     }
     private MetaTable decimal(int length, int scale) {
         MetaColumn column = new MetaColumn();
@@ -49,7 +50,7 @@ class TableStructureStateTest {
         Assertions.assertEquals(TableStructureState.canonical(source, null, DBType.H2, false),
                 TableStructureState.canonical(target, null, DBType.H2, true));
         Assertions.assertEquals(TableStructureState.physical(source, DBType.H2), TableStructureState.physical(target, DBType.H2));
-        Assertions.assertTrue(TableStructureState.sameDatabaseType(source.getColumns().get(0), target.getColumns().get(0), DBType.H2));
+        Assertions.assertTrue(TableFieldEquivalence.sameDatabaseType(source.getColumns().get(0), target.getColumns().get(0), DBType.H2));
         Assertions.assertEquals(0, source.getColumns().get(0).getMaxLength());
         Assertions.assertEquals(-127, source.getColumns().get(0).getScale());
     }
@@ -59,7 +60,7 @@ class TableStructureStateTest {
         Assertions.assertEquals(-2, TableStructureState.ddlProjection(negative, DBType.Oracle).getColumns().get(0).getScale());
         Assertions.assertNotEquals(TableStructureState.canonical(negative, null, DBType.Oracle, false),
                 TableStructureState.canonical(zero, null, DBType.Oracle, true));
-        Assertions.assertFalse(TableStructureState.sameDatabaseType(negative.getColumns().get(0), zero.getColumns().get(0), DBType.Oracle));
+        Assertions.assertFalse(TableFieldEquivalence.sameDatabaseType(negative.getColumns().get(0), zero.getColumns().get(0), DBType.Oracle));
         Assertions.assertNotEquals(TableStructureState.canonical(positive, null, DBType.H2, false),
                 TableStructureState.canonical(zero, null, DBType.H2, true));
     }

@@ -7,6 +7,7 @@ import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
+import com.centit.support.database.ddl.TableFieldEquivalence;
 import com.centit.support.database.metadata.JdbcMetadata;
 import com.centit.support.database.metadata.SimpleTableField;
 import com.centit.support.database.metadata.SimpleTableInfo;
@@ -530,7 +531,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
                     oldColumn.setColumnOrder(++colOrder);
                     SimpleTableField newColumn = columnPair.getRight();
                     String logicalType = oldColumn.getFieldType();
-                    boolean samePhysicalType = TableStructureState.sameDatabaseType(oldColumn, newColumn, dbType);
+                    boolean samePhysicalType = TableFieldEquivalence.sameDatabaseType(oldColumn, newColumn, dbType);
                     oldColumn.convertFromTableField(newColumn);
                     if (samePhysicalType) oldColumn.setFieldType(logicalType);
                     metaColumnDao.updateObject(oldColumn);

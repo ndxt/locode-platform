@@ -32,6 +32,28 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 import java.util.List;
 
+/**
+ * 统一安全选项查询：运行时 Picker（字典、机构、用户、机构用户）的只读查询唯一入口。
+ *
+ * <p>为什么不复用 {@link DictionaryController}、OrganizeController、UserManagerController
+ * 等管理接口，而要单独收口到这里（详见 document/resource/Description/metadata-behavior.md §5）：
+ *
+ * <p>1. 租户上下文来源不同。管理接口的 topUnit 由请求参数传入（{@code @CertificateFilter}
+ *    做结果过滤），适合管理员跨租户操作；本接口面向最终用户页面和 Agent，topUnit 由
+ *    服务端从认证上下文推导（应用归属 → API Client → 登录会话 → 唯一租户），请求体
+ *    不接受任何可切换租户的字段，无法推导时 fail-close 拒绝。
+ * 2. 暴露面不同。管理接口返回 DataCatalog、UserInfo、UnitInfo 等完整领域对象；本接口
+ *    只返回 OptionItem（value、label、group、selected、disabled）最小投影，不向租户
+ *    最终用户泄露用户、机构编制细节和权限计算内部对象。
+ * 3. 调用方模型不同。本接口按调用方差异化鉴权：登录会话只需是应用租户用户（无需开发者
+ *    身份）、MCP PAT 须为应用开发者、M2M API Client 须应用与租户完全匹配。给最终用户
+ *    开放管理接口读权限属于过度授权，管理接口也不应叠加运行时语义。
+ * 4. 选项语义不同。keyword 归一搜索、分页（默认 50、上限 200）、机构子树展开
+ *    （includeSubUnits）、RoleFormula 人员权限表达式交集过滤、unitUser 级联视图，这些
+ *    在管理接口中要么没有，要么需要前端拼装多个请求自行计算。
+ *
+ * <p>管理域的增删改、导入导出、邀请审批仍由原管理 Controller 承担，两者互补而非替代。
+ */
 @Tag(name = "统一安全选项查询")
 @Controller
 @RequestMapping("/res/options")

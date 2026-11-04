@@ -1,6 +1,7 @@
 package net.locode.platform.resource.utils;
 
 import com.centit.support.database.ddl.DDLOperations;
+import com.centit.support.database.ddl.TableFieldEquivalence;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.metadata.TableInfo;
 import com.centit.support.database.utils.DBType;
@@ -45,7 +46,7 @@ public final class TableDdlDefaults {
         for (TableField pendingColumn : pendingTable.getColumns()) {
             TableField metaColumn = metaTable.findFieldByColumn(pendingColumn.getColumnName());
             if (metaColumn == null || !isDefaultValueChanged(metaColumn, pendingColumn, dbType)
-                    && TableStructureState.sameDatabaseType(metaColumn, pendingColumn, dbType)
+                    && TableFieldEquivalence.sameDatabaseType(metaColumn, pendingColumn, dbType)
                     || hasColumnDefinitionSql(sqlList, pendingColumn.getColumnName())) {
                 continue;
             }
@@ -226,7 +227,7 @@ public final class TableDdlDefaults {
         }
 
         private String preserveUnboundedNumber(String sql, TableField column) {
-            if (!TableStructureState.postgresUnboundedNumber(column, dbType)) return sql;
+            if (!TableFieldEquivalence.postgresUnboundedNumber(column, dbType)) return sql;
             // Replace this column's type only; never replace defaults, literals or other columns.
             String identifier = "(?:\"?" + Pattern.quote(column.getColumnName()) + "\"?)";
             return sql.replaceFirst("(?i)(" + identifier + "\\s+(?:(?:type|set data type)\\s+)?)(?:decimal|numeric)\\s*\\([^)]*\\)", "$1numeric");
@@ -270,7 +271,7 @@ public final class TableDdlDefaults {
         @Override
         public List<String> makeModifyColumnSqls(String tableName, TableField oldColumn, TableField newColumn) {
             // 方言按原始类型、精度和默认值比较；只在旧定义副本中对齐等价物理定义，不改元数据或新 SQL。
-            boolean sameType = TableStructureState.sameDatabaseType(oldColumn, newColumn, dbType);
+            boolean sameType = TableFieldEquivalence.sameDatabaseType(oldColumn, newColumn, dbType);
             boolean sameDefault = !isDefaultValueChanged(oldColumn, newColumn, dbType);
             if (sameType || sameDefault && !StringUtils.equals(oldColumn.getDefaultValue(), newColumn.getDefaultValue())) {
                 MetaColumn normalizedOld = new MetaColumn();

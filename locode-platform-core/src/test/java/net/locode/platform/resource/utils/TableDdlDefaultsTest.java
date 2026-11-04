@@ -3,6 +3,7 @@ package net.locode.platform.resource.utils;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.ddl.GeneralDDLOperations;
+import com.centit.support.database.ddl.TableFieldEquivalence;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.FieldType;
 import net.locode.platform.resource.po.MetaColumn;
@@ -25,17 +26,17 @@ class TableDdlDefaultsTest {
         Assertions.assertFalse(create.toLowerCase().contains("decimal(24)"), create);
         MetaColumn physical = new MetaColumn(); physical.setColumnName("AMOUNT"); physical.setFieldType("decimal");
         physical.setColumnType("numeric"); physical.setColumnLength(131089); physical.setScale(0);
-        Assertions.assertTrue(TableStructureState.sameDatabaseType(source, physical, DBType.PostgreSql));
+        Assertions.assertTrue(TableFieldEquivalence.sameDatabaseType(source, physical, DBType.PostgreSql));
         Assertions.assertTrue(ddl.makeModifyColumnSqls("UNBOUNDED_TEST", physical, source).isEmpty());
         physical.setColumnLength(24);
-        Assertions.assertFalse(TableStructureState.sameDatabaseType(source, physical, DBType.PostgreSql));
+        Assertions.assertFalse(TableFieldEquivalence.sameDatabaseType(source, physical, DBType.PostgreSql));
         var alter = ddl.makeModifyColumnSqls("UNBOUNDED_TEST", physical, source);
         Assertions.assertFalse(alter.isEmpty());
         Assertions.assertTrue(alter.stream().allMatch(sql -> !sql.toLowerCase().contains("decimal(24)")), alter.toString());
         source.setScale(-2);
-        Assertions.assertFalse(TableStructureState.sameDatabaseType(source, physical, DBType.PostgreSql));
+        Assertions.assertFalse(TableFieldEquivalence.sameDatabaseType(source, physical, DBType.PostgreSql));
         source.setScale(-127);
-        Assertions.assertFalse(TableStructureState.sameDatabaseType(source, physical, DBType.MySql));
+        Assertions.assertFalse(TableFieldEquivalence.sameDatabaseType(source, physical, DBType.MySql));
         Assertions.assertEquals(-127, source.getScale());
     }
     @Test

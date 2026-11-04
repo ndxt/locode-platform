@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
+import com.centit.support.database.ddl.TableFieldEquivalence;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.FieldType;
@@ -33,49 +34,17 @@ public final class TableStructureState {
 
     public static String viewSql(String sql) { return sql == null ? "" : sql.trim().replaceFirst(";\\s*$", ""); }
 
-    private static String physicalFieldType(TableField column, DBType dbType) {
-        return FieldType.IDENTITY.equals(column.getFieldType()) ? FieldType.IDENTITY
-                : FieldType.mapToFieldType(column.getColumnType(), dbType);
-    }
-
     /** DDL 只比较物理定义；正式 metadata 的 fieldType 仍是用户选择的通用类型。 */
     public static MetaTable ddlProjection(MetaTable source, DBType dbType) {
         if (source == null) return null;
         MetaTable projected = snapshot(source).toJavaObject(MetaTable.class);
         for (var column : projected.getColumns()) {
-            column.setFieldType(physicalFieldType(column, dbType));
-            boolean unbounded = postgresUnboundedNumber(column, dbType);
-            column.setColumnLength(targetLength(column, dbType));
-            column.setScale(unbounded ? -127 : targetScale(column, dbType));
+            column.setFieldType(TableFieldEquivalence.physicalFieldType(column, dbType));
+            boolean unbounded = TableFieldEquivalence.postgresUnboundedNumber(column, dbType);
+            column.setColumnLength(TableFieldEquivalence.targetLength(column, dbType));
+            column.setScale(unbounded ? -127 : TableFieldEquivalence.targetScale(column, dbType));
         }
         return projected;
-    }
-
-    // H2 DDL emits DECIMAL(p) for nonpositive source scales. Its actual scale is zero;
-    // Oracle/JDBC sentinels must not survive as target precision. Other dialects retain
-    // negative scales, which can carry real rounding semantics (e.g. Oracle/PostgreSQL).
-    private static boolean h2Decimal(TableField column, DBType dbType) {
-        return dbType == DBType.H2 && FieldType.NUMBER.equals(physicalFieldType(column, dbType));
-    }
-
-    /** Oracle JDBC NUMBER sentinel and PostgreSQL JDBC unconstrained NUMERIC readback. */
-    static boolean postgresUnboundedNumber(TableField column, DBType dbType) {
-        if (dbType != DBType.PostgreSql || !FieldType.NUMBER.equals(physicalFieldType(column, dbType))) return false;
-        int length = column.getMaxLength() == null ? 0 : column.getMaxLength();
-        int scale = column.getScale() == null ? 0 : column.getScale();
-        return scale == -127 || scale == 0 && (length == 0 || length == 131089);
-    }
-
-    private static int targetLength(TableField column, DBType dbType) {
-        if (postgresUnboundedNumber(column, dbType)) return 0;
-        int length = column.getMaxLength() == null ? 0 : column.getMaxLength();
-        return h2Decimal(column, dbType) && length <= 0 ? 24 : length;
-    }
-
-    private static int targetScale(TableField column, DBType dbType) {
-        if (postgresUnboundedNumber(column, dbType)) return 0;
-        int scale = column.getScale() == null ? 0 : column.getScale();
-        return h2Decimal(column, dbType) && scale < 0 ? 0 : scale;
     }
 
     /** Attach real KEY_SEQ without interpreting display order as a primary-key change. */
@@ -113,23 +82,6 @@ public final class TableStructureState {
     private static ObjectException primaryKeyOrderUnavailable(MetaTable table) {
         return new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.metadata.primary_key_order_unverified", table.getTableName()));
-    }
-
-    public static boolean sameDatabaseType(TableField left, TableField right, DBType dbType) {
-        String type = physicalFieldType(left, dbType);
-        if (!Objects.equals(type, physicalFieldType(right, dbType))) return false;
-        boolean boundedBinary = boundedBinary(left, dbType);
-        if (boundedBinary != boundedBinary(right, dbType)) return false;
-        return !(FieldType.precisionMatters(type) || boundedBinary) || targetLength(left, dbType) == targetLength(right, dbType)
-                && targetScale(left, dbType) == targetScale(right, dbType);
-    }
-
-    private static boolean boundedBinary(TableField field, DBType dbType) {
-        String type = key(field.getColumnType());
-        if (type.matches(".*\\(\\s*MAX\\s*\\).*")) return false;
-        if (dbType == DBType.SqlServer && Objects.equals(field.getMaxLength(), Integer.MAX_VALUE)) return false;
-        return Set.of("BINARY", "VARBINARY", "BINARY VARYING")
-                .contains(type.replaceFirst("\\(.*\\)", "").trim());
     }
 
     public static String hash(Object object) {
@@ -221,9 +173,9 @@ public final class TableStructureState {
             if (fieldType == null) item.remove("fieldType"); else item.put("fieldType", fieldType);
             // 定长类型的长度与标度不参与结构对比（与 DDLUtils 的差异判据保持同一规则）：
             // 驱动报告的 COLUMN_SIZE 与设计侧缺省长度不一致，会让发布状态永远无法收敛。
-            if (FieldType.precisionMatters(column.getFieldType()) || boundedBinary(column, dbType)) {
-                item.put("columnLength", targetLength(column, dbType));
-                item.put("scale", targetScale(column, dbType));
+            if (FieldType.precisionMatters(column.getFieldType()) || TableFieldEquivalence.boundedBinary(column, dbType)) {
+                item.put("columnLength", TableFieldEquivalence.targetLength(column, dbType));
+                item.put("scale", TableFieldEquivalence.targetScale(column, dbType));
             } else {
                 item.remove("columnLength");
                 item.remove("scale");
@@ -263,14 +215,14 @@ public final class TableStructureState {
         result.put("tableName", key(table.getTableName())); result.put("tableType", key(table.getTableType()));
         JSONArray columns = new JSONArray();
         if (table.getColumns() != null) for (var field : table.getColumns()) {
-            String type = physicalFieldType(field, dbType);
+            String type = TableFieldEquivalence.physicalFieldType(field, dbType);
             JSONObject column = JSONObject.of("name", key(field.getColumnName()),
                     "type", type,
                     "mandatory", field.isMandatory(), "primaryKey", field.isPrimaryKey(),
                     "default", TableDdlDefaults.normalizeDefaultValue(field.getDefaultValue(), type, dbType, true));
-            if (FieldType.precisionMatters(type) || boundedBinary(field, dbType)) {
-                column.put("length", targetLength(field, dbType));
-                column.put("scale", targetScale(field, dbType));
+            if (FieldType.precisionMatters(type) || TableFieldEquivalence.boundedBinary(field, dbType)) {
+                column.put("length", TableFieldEquivalence.targetLength(field, dbType));
+                column.put("scale", TableFieldEquivalence.targetScale(field, dbType));
             }
             columns.add(column);
         }
