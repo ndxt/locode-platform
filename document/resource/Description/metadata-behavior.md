@@ -118,8 +118,35 @@ dict("unitCode", unitCode)
 
 ## 5. 统一选项查询
 
-四类 Picker 统一调用 `POST /res/options/query`，`source` 只能是 `dictionary`、`unit`、
-`user`、`unitUser`。租户由 PAT 或登录会话的认证上下文确定；请求不接受可切换租户的字段。
+四类 Picker 统一调用 `POST /res/options/query`（`OptionsController`），`source` 只能是
+`dictionary`、`unit`、`user`、`unitUser`。租户由 PAT 或登录会话的认证上下文确定；
+请求不接受可切换租户的字段。
+
+### 5.1 为什么不复用管理接口
+
+`DictionaryController`（`/res/dict`）、`OrganizeController`（`/sys/org`）、
+`UserManagerController`（`/sys/user`）是管理域接口，继续承担字典与组织用户的维护
+（增删改、导入导出、邀请审批），返回完整领域对象；运行时选项查询不复用它们，原因有四：
+
+1. **租户上下文来源**。管理接口的 `topUnit` 由请求参数传入（`@CertificateFilter` 做
+   结果过滤），适合管理员跨租户操作；运行时页面的使用者是租户普通业务用户，租户必须
+   由服务端从认证上下文推导，请求不接受可切换租户的字段，无法推导时 fail-close。旧
+   字典查询还无法区分"合法空目录"与"不存在或越权目录"，存在性校验也因此改走本接口。
+2. **最小暴露**。管理接口返回 `DataCatalog`、`UserInfo`、`UnitInfo` 完整对象；选项
+   查询只投影 `OptionItem`，不向最终用户页面泄露用户、机构编制细节与权限计算内部对象。
+3. **调用方分层鉴权**。登录会话只需是应用租户用户（无需开发者身份）、MCP PAT 须为
+   应用开发者、M2M 须签名应用与租户完全匹配。让 Picker 直调管理接口等于给最终用户开
+   管理读权限，属过度授权；管理接口也不应叠加运行时语义。
+4. **选项语义**。keyword 归一搜索、分页（默认 50、上限 200）、机构子树展开
+   `includeSubUnits`、RoleFormula 权限表达式交集过滤、`unitUser` 级联视图，管理接口
+   没有对应能力；收口后四类 Picker 共用一个前端客户端（`LocodeOptionsClient`）与
+   schema 契约（`packages/schema/contracts/page/data-entry/system-pickers.ts`），
+   编辑器侧原先各自维护的目录分发逻辑已随之删除。
+
+两者是职责分离而非替代：管理接口回答"把这张表的数据给我"（管理员视角），选项查询
+回答"以我当前身份，这个租户里我能选哪些选项"（最终用户与 Agent 视角）。
+
+### 5.2 请求与响应契约
 
 应用运行页会传入 `applicationId`，服务端先检查应用有效，再解析该应用的租户。普通登录会话
 须属于该租户，四类 Picker 均无需开发者身份；这只允许读取选项投影，不授予人员或机构管理权限。
