@@ -1,6 +1,6 @@
 # 页面、动作与上下文合同
 
-所属领域：page。状态：当前合同。更新日期与代码核验：2026-10-29。
+所属领域：page。状态：当前合同。更新日期与代码核验：2026-11-04。
 代码真源：[page.ts](../../../locode-www/packages/schema/types/page.ts)、[node.ts](../../../locode-www/packages/schema/types/node.ts)、[action.ts](../../../locode-www/packages/schema/types/action.ts)、[context.ts](../../../locode-www/packages/schema/types/context.ts)、[contract.ts](../../../locode-www/packages/schema/types/contract.ts)。
 
 ## 页面与组件
@@ -37,6 +37,12 @@ ContextValueSchema.kind为string/number/boolean/object/array/any/void，可有pr
 默认值推导、显式schema合并、路径解析和类型兼容工具统一在schema。ContextTypeRef引用元数据表、Gateway输入输出、组件state、页面state/param、method输入输出等，registry/resolver提供跨文件类型解析。诊断计算与UI是否显示分开。
 
 Gateway使用同一值类型语言：默认参数在文档params并进入extProps.params；编辑参数类型在contextSchema.params及schemaProps.gatewayEditorDocument；节点输出由配置/表元数据/引用推导，不另存人为填写的节点返回字段。具体接口合同归 [dde](../../dde/README.md)。
+
+### 工作流页面入参
+
+办理页、查看页在 `paramsSchema` 声明实际消费的入参及类型、说明和必填性，`params` 只保存真实默认值。自动传入的流程上下文仍属于页面入参合同，但节点配置不逐项重复展示或建议同名映射；需要其他业务参数名时可映射原生字段。
+
+待办保留完整 `optParamsJson`，动态上下文位于任务记录；页面选择、参数来源及 `NO` 的含义见 [工作流业务接入](../../workflow/Description/business-integration.md)。通用办理页脚手架及 Agent 生成页默认在 `mode=view` 时只读并阻止提交方法写入，用户明确指定的自定义行为仍由页面实现，业务权限由服务端判断。PageSchema 使用 `params`，React 页面使用注入的 `locode.params` 消费入参。
 
 ## ActionChain与事件
 

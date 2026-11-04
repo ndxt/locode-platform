@@ -572,7 +572,7 @@ export function FlowEditor({
       let nextEdges = edgesRef.current;
       // 审批模式切换图结构联动（M4）：approve.mode 跨语义族（{S,O,W}↔{L,F}）时
       // 增删包裹 C 的 instance(U) 节点，与属性变更同批持久化（撤销重做原子）
-      if (typeof patch.optParam === 'string' && targetNode?.data.nodeType === 'commonly') {
+      if (Object.hasOwn(patch, 'optParam') && targetNode?.data.nodeType === 'commonly') {
         const previousMode = parseWorkflowApprovalMode(targetNode.data.properties.optParam);
         const nextMode = parseWorkflowApprovalMode(patch.optParam);
         if (

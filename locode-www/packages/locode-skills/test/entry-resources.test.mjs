@@ -235,10 +235,12 @@ test('bundled ontology editing and review routes match the supported tools and a
     'utf8',
   );
   const batch = definitions.slice(definitions.indexOf('function artifactBatchInputSchema()'));
-  const types = [...batch.match(/enum:\s*\[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map(
-    (item) => item[1],
-  );
-  assert.ok(types.includes('db') && types.includes('md'));
+  const docTypeEnum = batch.match(/docType:\s*\{\s*type:\s*'string',\s*enum:\s*\[([^\]]+)\]/);
+  assert.ok(docTypeEnum, 'artifact batch inputs must declare the supported docType values');
+  const types = [...docTypeEnum[1].matchAll(/'([^']+)'/g)].map((item) => item[1]);
+  for (const type of ['tableDesign', 'requirement', 'plan', 'ontoCandidate']) {
+    assert.ok(types.includes(type), `artifact batch inputs must support ${type}`);
+  }
   assert.ok(!types.includes('ontology'), 'guidance must not invent a generic ontology stage route');
   const labels = JSON.parse(
     readFileSync(

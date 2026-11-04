@@ -1,6 +1,8 @@
 package net.locode.platform.workflow.service.utils;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONWriter;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.workflow.dto.ApproveRule;
 import net.locode.platform.workflow.po.NodeInfo;
@@ -46,19 +48,19 @@ public final class PageBindingSupport {
      * @param node 节点定义（optCode=办理页 pageId，optParam=PageBinding 对象）
      * @return {pageId, viewPageId, mode, params:[{name, from, expr}], applicationId,
      *         moduleId, flowCode}——params 为映射数组（from 供前端桥接器按来源求值），
-     *         pageId 为空时返回 null（节点未绑定页面）
+     *         完整保留原配置；没有指定业务页面时仍返回参数和节点身份。
      */
     public static JSONObject buildBindingOutput(NodeInfo node) {
-        if (node == null || StringUtils.isBlank(node.getOptCode())) {
+        if (node == null) {
             return null;
         }
         JSONObject binding = node.getOptParam();
-        JSONObject output = new JSONObject();
+        JSONObject output = binding == null ? new JSONObject()
+                : JSON.parseObject(JSON.toJSONString(binding, JSONWriter.Feature.WriteNulls));
+        if (!output.containsKey("params")) {
+            output.put("params", new JSONArray());
+        }
         output.put("pageId", node.getOptCode());
-        output.put("viewPageId", binding == null ? null : binding.getString("viewPageId"));
-        output.put("mode", binding == null ? null : binding.getString("mode"));
-        output.put("params", binding == null ? new JSONArray() : normalizeParams(binding.getJSONArray("params")));
-        output.put("approve", binding == null ? null : binding.getJSONObject("approve"));
         output.put("applicationId", node.getApplicationId());
         output.put("moduleId", node.getModuleId());
         output.put("flowCode", node.getFlowCode());
@@ -77,7 +79,7 @@ public final class PageBindingSupport {
             return null;
         }
         JSONObject approve = optParam.getJSONObject("approve");
-        if (approve == null || approve.isEmpty()) {
+        if (approve == null || StringUtils.isBlank(approve.getString("mode"))) {
             return null;
         }
         ApproveRule rule = new ApproveRule();
@@ -101,25 +103,4 @@ public final class PageBindingSupport {
         return rule;
     }
 
-    /**
-     * 归一化 params 映射数组：过滤无名项，from 缺省视为 const（常量透传）。
-     */
-    private static JSONArray normalizeParams(JSONArray mappings) {
-        JSONArray normalized = new JSONArray();
-        if (mappings == null) {
-            return normalized;
-        }
-        for (int i = 0; i < mappings.size(); i++) {
-            JSONObject mapping = mappings.getJSONObject(i);
-            if (mapping == null || StringUtils.isBlank(mapping.getString("name"))) {
-                continue;
-            }
-            JSONObject item = new JSONObject();
-            item.put("name", mapping.getString("name"));
-            item.put("from", StringUtils.defaultIfBlank(mapping.getString("from"), "const"));
-            item.put("expr", mapping.getString("expr"));
-            normalized.add(item);
-        }
-        return normalized;
-    }
 }

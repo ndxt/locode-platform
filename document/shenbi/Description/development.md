@@ -37,6 +37,8 @@
 
 仓库 Skills 真源是 `locode-www/skills`。外部安装目录由 `@locode2/skills` 管理；浏览器 `skill://` 与 stdio `locode://skills/` 读取同一 bundle。添加 MCP 配置或运行 serve 不等于安装原生 Skills，未安装时通过资源/skill_read 取后备内容。不要把本机安装副本、dist 或发布镜像当提交源。
 
+流程业务接入变更需联动 `locode-flow` 的交互节点与审批引用、`locode-api` 的接入配方，以及 `locode-page` / `locode-react-page` 的页面入参指引；页面技能按需链接流程合同，不重复维护整套规则。办理页示例通过 `scripts/generate-approval-skill-examples.mts` 从脚手架生成，并用 `--check` 检查漂移。开发服务的技能正文可实时读取 canonical；Vite 清单更新不强制刷新正在运行的 Agent，已打开页面需在任务结束后安全刷新才能取得新清单，详见 [技能包说明](../../../locode-www/packages/locode-skills/README.md)。
+
 本机受管理的11个Skill目录更新前，先完整备份并列出用户自定义差异，再用现有sync替换目录；不要手工覆盖未管理目录，也不新增清理模式。安装更新按公开包正式流程验证 doctor/目标客户端；本机源码构建、服务已部署、npm已分发是三个事实。2026-10-14增量未重发npm。文档治理 DRI、各Skill/工具域Owner与定期巡检机制尚需团队落实；当前没有凭本文代行发布或额外审批的规则。
 
 ## MD 计划指导与持续开发的维护

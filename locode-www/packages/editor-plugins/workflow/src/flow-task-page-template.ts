@@ -114,7 +114,14 @@ export function createTaskPageTemplate(
     name: workflowText('taskPageTemplate.name'),
     description: workflowText('taskPageTemplate.description'),
     viewport: { mode: 'content', widthMode: 'fill' },
-    params: { nodeInstId: '', flowInstId: '', userCode: '', grantor: '' },
+    params: {
+      nodeInstId: '',
+      flowInstId: '',
+      flowOptId: '',
+      userCode: '',
+      grantor: '',
+      mode: 'form',
+    },
     paramsSchema: {
       nodeInstId: {
         kind: 'string',
@@ -132,6 +139,12 @@ export function createTaskPageTemplate(
         description: workflowText('taskPageTemplate.userCode'),
       },
       grantor: { kind: 'string', description: workflowText('taskPageTemplate.grantor') },
+      flowOptId: { kind: 'string', description: workflowText('taskPageTemplate.flowOptId') },
+      mode: {
+        kind: 'string',
+        enum: ['form', 'view'],
+        description: workflowText('taskPageTemplate.openMode'),
+      },
     },
     state: { submitting: { type: 'boolean', default: false } },
     methods: {
@@ -140,7 +153,7 @@ export function createTaskPageTemplate(
         body: [
           {
             type: 'condition',
-            if: '{{ !state.submitting }}',
+            if: "{{ params.mode !== 'view' && !state.submitting }}",
             then: [
               { type: 'setState', key: 'submitting', value: true },
               {
@@ -172,7 +185,11 @@ export function createTaskPageTemplate(
           {
             id: 'task-form',
             component: 'Form',
-            props: { labelCol: { span: 4 }, wrapperCol: { span: 16 } },
+            props: {
+              labelCol: { span: 4 },
+              wrapperCol: { span: 16 },
+              disabled: "{{ params.mode === 'view' }}",
+            },
             children: formChildren,
           },
           {
@@ -181,7 +198,7 @@ export function createTaskPageTemplate(
             props: {
               type: 'primary',
               loading: '{{ state.submitting }}',
-              disabled: '{{ state.submitting }}',
+              disabled: "{{ params.mode === 'view' || state.submitting }}",
             },
             children: workflowText('taskPageTemplate.submit'),
             events: { onClick: [{ type: 'callMethod', name: 'submitTask', params: {} }] },

@@ -29,7 +29,8 @@ The explicit return option sends `approvalResult=reject` and `rejectAction=toSta
 initiator correction task at the start of the workflow. Ordinary task pages have no approval controls.
 Submission runs inside `validate.onSuccess`, disables repeat clicks while pending, displays errors
 without leaving the page, and navigates back only after API success. Generated parameter contracts
-use `paramsSchema.kind`. No empty API placeholders or speculative approval-record requests are
+use `paramsSchema.kind` and include `mode` and `flowOptId`. View mode disables the generated form
+and its submit method; application APIs still enforce authorization. No empty API placeholders or speculative approval-record requests are
 created. The optional native `FlowInstanceView` (enabled by default) loads progress and node handling
 records by `flowInstId`; applications can add their own record table against a known API contract.
 
@@ -82,6 +83,30 @@ Interactive-node page selectors use “不指定” for the existing unspecified
 read-only page uses the same label. Node page configuration is passed to the task list as parameters;
 the task list decides which page to open and can use its category or its own logic when no page is
 specified. These labels do not change task routing or the stored option value.
+
+Business settings place approval first, then the operation selector, mode, optional view page and
+parameters. A small switch beside the approval title enables or removes approval; removal deletes
+only `approve`, and the approval mode selector has no selectable empty option. The operation title
+has a scaffold icon with the tooltip “生成并绑定办理页（脚手架）”. The parameters title has add and
+Advanced JSON icons with descriptive tooltips. These actions no longer occupy separate rows.
+Parameter declarations come from the
+selected pages' native `paramsSchema`, including descriptions, types, required flags and enums.
+The declaration list and target-name suggestions show business parameters that need configuration;
+automatically supplied native parameters receive one short hint instead of individual entries.
+Existing configured rows remain intact, and `task` / `flow` sources still support mapping native
+fields to other business parameter names. Declarations are suggestions, not save gates.
+The panel preserves custom parameters, unfinished
+rows, empty constants and unknown JSON fields when changing another field or switching pages.
+Advanced JSON edits the same `optParam` object; invalid modal input stays available to correct
+without changing the working flow or blocking its ordinary save.
+
+Native task and node records expose `optParamsJson`, including configuration when no operation
+is selected. The standard opener reads that object and passes available `nodeInstId`, `flowInstId`,
+`flowOptId`, `userCode`, `grantor`, `taskId` and effective `mode`, protected from mapping overrides.
+Constants retain their exact text or JSON value. Instance fields already on the row are reused;
+only missing flow-source mappings require a flow-instance read. View mode prefers a valid view
+page and otherwise uses the operation page. Unknown mapping sources are retained but not executed.
+The application task list is free to choose another handling behavior.
 
 Definition JSON download/import is available only in the console version panel. Runtime instance
 JSON snapshots are downloaded from the instance page; they are separate from definition versions.

@@ -5,6 +5,21 @@ import { ApproveRuleField } from './ApproveRuleField';
 afterEach(cleanup);
 
 describe('approval repeat-review controls', () => {
+  it('keeps authored parameter values and rule extensions when changing only the mode', () => {
+    const onChange = vi.fn();
+    const original = {
+      mode: 'W',
+      param: ' 2 ',
+      urge: { dailyLimit: '3', channel: 'custom' },
+      custom: [1],
+    };
+    render(<ApproveRuleField value={original} onChange={onChange} />);
+    expect(screen.getByRole('switch', { name: '审批规则' })).toBeChecked();
+    fireEvent.change(screen.getByRole('combobox', { name: /审批方式/ }), {
+      target: { value: 'L' },
+    });
+    expect(onChange).toHaveBeenLastCalledWith({ ...original, mode: 'L' });
+  });
   it('explains strict list handling for L without offering dedup or changing authored values', () => {
     const onChange = vi.fn();
     render(

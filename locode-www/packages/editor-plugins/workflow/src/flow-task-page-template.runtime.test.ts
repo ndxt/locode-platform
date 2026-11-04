@@ -5,7 +5,11 @@ import { createTaskPageTemplate } from './flow-task-page-template';
 
 type ApprovalMode = 'S' | 'O' | 'W' | 'L' | 'F';
 
-function createHarness(values: Record<string, unknown>, approvalMode?: ApprovalMode) {
+function createHarness(
+  values: Record<string, unknown>,
+  approvalMode?: ApprovalMode,
+  mode = 'form',
+) {
   const template = createTaskPageTemplate({
     submitGatewayId: 'submit-api',
     ...(approvalMode ? { approvalMode } : {}),
@@ -18,7 +22,7 @@ function createHarness(values: Record<string, unknown>, approvalMode?: ApprovalM
   );
   const ctx: ExpressionContext = {
     state,
-    params: { nodeInstId: 'task-1', flowInstId: 'flow-1', userCode: 'reviewer-1' },
+    params: { nodeInstId: 'task-1', flowInstId: 'flow-1', userCode: 'reviewer-1', mode },
     computed: {},
     ds: {},
     utils: {},
@@ -54,6 +58,16 @@ function createHarness(values: Record<string, unknown>, approvalMode?: ApprovalM
 }
 
 describe('generated task page actions in the real action executor', () => {
+  it('does not validate, submit or navigate when opened for viewing', async () => {
+    const h = createHarness({ approvalResult: 'agree' }, 'S', 'view');
+
+    await h.submit();
+
+    expect(h.validateFields).not.toHaveBeenCalled();
+    expect(h.gatewayExecutor).not.toHaveBeenCalled();
+    expect(h.router.back).not.toHaveBeenCalled();
+    expect(h.state.submitting).toBe(false);
+  });
   it.each(['S', 'O', 'W', 'L'] as const)(
     'submits validated %s approval values once and returns only after success',
     async (mode) => {

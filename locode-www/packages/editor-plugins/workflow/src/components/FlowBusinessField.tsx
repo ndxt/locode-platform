@@ -120,6 +120,7 @@ export function FlowBusinessOptionsProvider({
 
 export function FlowBusinessField({
   label = workflowText('flowBusinessField.FlowBusinessField.businessOperation'),
+  labelAction,
   source,
   value,
   disabled,
@@ -138,6 +139,7 @@ export function FlowBusinessField({
     <>
       <SelectField
         label={label}
+        labelAction={labelAction}
         value={value}
         disabled={disabled}
         options={businessOptions}

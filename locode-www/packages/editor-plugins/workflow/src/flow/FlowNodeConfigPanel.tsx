@@ -1075,29 +1075,14 @@ export function FlowNodeConfigPanel({
           <Section
             title={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.title.businessSettings')}
           >
-            <FlowBusinessField
-              source="page"
-              value={properties.optCode}
-              error={fieldError('optCode')}
-              onChange={(value) => patchNode({ optCode: value })}
+            <FlowPageBindingField
+              value={properties.optParam}
+              optCode={typeof properties.optCode === 'string' ? properties.optCode : undefined}
+              businessError={fieldError('optCode')}
+              disabled={readOnly}
+              onChange={(value) => patchNode({ optParam: value })}
+              onOptCodeChange={(pageId) => patchNode({ optCode: pageId })}
             />
-            {hasBusinessOperation(properties.optCode) ? (
-              <FlowPageBindingField
-                value={properties.optParam}
-                optCode={typeof properties.optCode === 'string' ? properties.optCode : undefined}
-                disabled={readOnly}
-                onChange={(value) => patchNode({ optParam: value })}
-                onOptCodeChange={(pageId) => patchNode({ optCode: pageId })}
-              />
-            ) : null}
-            {!hasBusinessOperation(properties.optCode) ? (
-              <FlowPageBindingField
-                value={properties.optParam}
-                disabled={readOnly}
-                onChange={(value) => patchNode({ optParam: value })}
-                onOptCodeChange={(pageId) => patchNode({ optCode: pageId })}
-              />
-            ) : null}
             <UnitSuggestField
               label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.organization')}
               value={properties.unitExp}

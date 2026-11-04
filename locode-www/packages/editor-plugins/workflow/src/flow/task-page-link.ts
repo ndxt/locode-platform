@@ -2,42 +2,22 @@ import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugi
 import type { FlowInstanceNodeRecord } from '../types';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 
-/**
- * 工作流任务 → 业务页面的前端桥接器。
- *
- * <p>职责：从节点/待办记录中解析页面绑定（后端 optParamsJson 统一出参，
- * 或待办行 optApiId 兼容），按 PageBinding.params 的 from 来源求值
- * （const 常量 / task 任务上下文 / flow 流程实例字段；var 流程变量留待 Phase 3），
- * 组装任务上下文 query，经宿主命令 `workspace.openRuntimeResource` 打开
- * 运行时页面——URL query 会自动成为目标页 `params.*`（页面引擎现成机制）。</p>
- *
- * <p>标准任务上下文参数（保留名，绑定参数不得占用）：nodeInstId / flowInstId /
- * userCode（节点属主）/ grantor（代办委托人）。</p>
- */
-
-/** 节点记录上的页面绑定统一出参结构（PageBindingSupport.buildBindingOutput） */
-export interface NodePageBinding {
+/** 工作流任务的默认页面打开方式；业务待办也可以自行消费 optParamsJson。 */
+export interface NodePageBinding extends Record<string, unknown> {
   pageId?: string | undefined;
   viewPageId?: string | undefined;
   mode?: string | undefined;
-  /** 映射数组（P2-3）；Phase 1 旧出参曾是 {name: expr} map，做两态兼容 */
-  params?:
-    | Array<{ name: string; from?: string; expr?: string }>
-    | Record<string, unknown>
-    | undefined;
+  params?: Array<{ name: string; from?: string; expr?: unknown }> | undefined;
 }
 
-/** PageBinding 参数映射的规范形态 */
 export interface PageBindingMapping {
   name: string;
   from: string;
-  expr: string;
+  expr: unknown;
 }
 
-/** from=task 可引用的任务上下文字段（标准保留名全集） */
 const TASK_CONTEXT_FIELDS = new Set(['nodeInstId', 'flowInstId', 'userCode', 'grantor', 'taskId']);
-
-/** from=flow 可引用的流程实例字段（REST 返回的驼峰字段名） */
+const RESERVED_CONTEXT_FIELDS = new Set([...TASK_CONTEXT_FIELDS, 'flowOptId', 'mode']);
 const FLOW_INSTANCE_FIELDS = new Set([
   'flowInstId',
   'flowCode',
@@ -50,54 +30,50 @@ const FLOW_INSTANCE_FIELDS = new Set([
   'moduleId',
   'applicationId',
 ]);
+// userCode/unitCode/instState 在待办行表示节点上下文，不能用作同名流程实例字段。
+const FLOW_FIELDS_ON_TASK = new Set([
+  'flowInstId',
+  'flowCode',
+  'flowOptId',
+  'flowOptName',
+  'flowOptTag',
+  'applicationId',
+]);
 
-/** 归一化 params 出参（P2-3 数组 / P1 map 两态）为映射数组 */
 function normalizeMappings(params: NodePageBinding['params']): PageBindingMapping[] {
-  if (Array.isArray(params)) {
-    return params
-      .filter(
-        (item): item is { name: string; from?: string; expr?: string } =>
-          Boolean(item) && typeof item.name === 'string' && item.name.trim() !== '',
-      )
-      .map((item) => ({
-        name: item.name.trim(),
-        from: (item.from ?? 'const').trim() || 'const',
-        expr: typeof item.expr === 'string' ? item.expr.trim() : '',
-      }));
-  }
-  // Phase 1 旧出参 map（{name: expr}）：一律视为 const
-  if (params && typeof params === 'object') {
-    return Object.entries(params as Record<string, unknown>)
-      .filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '')
-      .map(([name, value]) => ({ name, from: 'const', expr: String(value).trim() }));
-  }
-  return [];
+  if (!Array.isArray(params)) return [];
+  return params
+    .filter((item) => item && typeof item.name === 'string' && item.name.trim())
+    .map((item) => ({
+      name: item.name.trim(),
+      from:
+        item.from === undefined ? 'const' : typeof item.from === 'string' ? item.from.trim() : '',
+      expr: item.expr,
+    }));
 }
 
-/** 从节点/待办记录解析页面绑定；无绑定时返回 null */
-export function extractNodePageBinding(record: FlowInstanceNodeRecord): {
+function pageIdentity(value: unknown): string {
+  const id = typeof value === 'string' ? value.trim() : '';
+  return id === 'NO' ? '' : id;
+}
+
+/** 只解释当前 optParamsJson 合同；未指定目标时留给业务待办自行处理。 */
+export function extractNodePageBinding(
+  record: FlowInstanceNodeRecord,
+  options?: { viewMode?: boolean },
+): {
   binding: NodePageBinding;
   mappings: PageBindingMapping[];
   pageId: string;
+  mode: 'form' | 'view';
 } | null {
-  // 优先：nodeList 接口的 optParamsJson（后端统一出参，pageId=optCode）
-  const optParamsJson = record.optParamsJson;
-  if (optParamsJson && typeof optParamsJson === 'object') {
-    const binding = optParamsJson as NodePageBinding;
-    if (typeof binding.pageId === 'string' && binding.pageId.trim() && binding.pageId !== 'NO') {
-      return {
-        binding,
-        mappings: normalizeMappings(binding.params),
-        pageId: binding.pageId.trim(),
-      };
-    }
-  }
-  // 兼容：待办行 optApiId（P1-1 修复后 SQL 已别名输出）
-  const optApiId = typeof record.optApiId === 'string' ? record.optApiId.trim() : '';
-  if (optApiId && optApiId !== 'NO') {
-    return { binding: {}, mappings: [], pageId: optApiId };
-  }
-  return null;
+  const value = record.optParamsJson;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const binding = value as NodePageBinding;
+  const mode = options?.viewMode === true || binding.mode === 'view' ? 'view' : 'form';
+  const pageId =
+    (mode === 'view' ? pageIdentity(binding.viewPageId) : '') || pageIdentity(binding.pageId);
+  return pageId ? { binding, mappings: normalizeMappings(binding.params), pageId, mode } : null;
 }
 
 function recordString(record: Record<string, unknown>, key: string): string {
@@ -105,111 +81,95 @@ function recordString(record: Record<string, unknown>, key: string): string {
   return value === undefined || value === null ? '' : String(value).trim();
 }
 
-/**
- * 按 from 来源求值映射并组装 query：
- * const 透传 expr；task 取节点/待办记录的标准上下文字段；flow 取流程实例记录字段；
- * var（流程变量）Phase 2 尚未支持，跳过。
- */
+function flowFieldValue(
+  record: FlowInstanceNodeRecord,
+  field: string,
+  flowRecord?: Record<string, unknown>,
+): unknown {
+  if (flowRecord && Object.hasOwn(flowRecord, field)) return flowRecord[field];
+  return FLOW_FIELDS_ON_TASK.has(field) ? record[field] : undefined;
+}
+
+/** 常量保留空字符串、空格和 JSON 值；原生上下文由运行时提供，配置不得覆盖。 */
 export function buildTaskContextQuery(
   record: FlowInstanceNodeRecord,
   mappings: PageBindingMapping[],
-  flowRecord?: Record<string, unknown> | undefined,
+  flowRecord?: Record<string, unknown>,
+  mode: 'form' | 'view' = 'form',
 ): Record<string, string> {
-  const query: Record<string, string> = {};
-  const put = (key: string, value: unknown) => {
+  const query: Record<string, string> = Object.create(null);
+  const putContext = (key: string, value: unknown) => {
     if (value !== undefined && value !== null && String(value).trim() !== '') {
-      query[key] = String(value).trim();
+      query[key] = String(value);
     }
   };
-  // 标准任务上下文（保留名）
-  put('nodeInstId', record.nodeInstId);
-  put('flowInstId', record.flowInstId);
-  put('userCode', record.userCode);
-  put('grantor', record.grantor);
-  // 页面绑定参数按来源求值
+  for (const name of TASK_CONTEXT_FIELDS) putContext(name, record[name]);
+  putContext('flowOptId', record.flowOptId ?? flowRecord?.flowOptId);
+  query.mode = mode;
+
   for (const mapping of mappings) {
-    if (mapping.from === 'task') {
-      if (TASK_CONTEXT_FIELDS.has(mapping.expr)) {
-        put(mapping.name, recordString(record, mapping.expr));
-      }
-    } else if (mapping.from === 'flow') {
-      if (FLOW_INSTANCE_FIELDS.has(mapping.expr) && flowRecord) {
-        put(mapping.name, recordString(flowRecord, mapping.expr));
-      }
-    } else if (mapping.from === 'var') {
-      // 流程变量求值需经变量查询 API，留待 Phase 3（方案 §6 决策 1）
-      continue;
-    } else {
-      // const 及未知 from：常量透传
-      put(mapping.name, mapping.expr);
+    const name = mapping.name.trim();
+    if (!name || RESERVED_CONTEXT_FIELDS.has(name)) continue;
+    const field = typeof mapping.expr === 'string' ? mapping.expr.trim() : '';
+    if (mapping.from === 'task' && TASK_CONTEXT_FIELDS.has(field)) {
+      putContext(name, record[field]);
+    } else if (mapping.from === 'flow' && FLOW_INSTANCE_FIELDS.has(field)) {
+      putContext(name, flowFieldValue(record, field, flowRecord));
+    } else if (mapping.from === 'const' && mapping.expr !== undefined) {
+      const value = typeof mapping.expr === 'string' ? mapping.expr : JSON.stringify(mapping.expr);
+      if (value !== undefined) query[name] = value;
     }
+    // 未实现的来源（包括 var）不擅自解释成常量；原始配置仍保留在 optParamsJson。
   }
   return query;
 }
 
-/** 需要流程实例数据才能完整求值（存在 from=flow 映射且未提供 flowRecord） */
 function needsFlowRecord(
+  record: FlowInstanceNodeRecord,
   mappings: PageBindingMapping[],
-  flowRecord: Record<string, unknown> | undefined,
+  flowRecord?: Record<string, unknown>,
 ): boolean {
-  return mappings.some((m) => m.from === 'flow') && !flowRecord;
+  return mappings.some((mapping) => {
+    const field = typeof mapping.expr === 'string' ? mapping.expr.trim() : '';
+    return (
+      mapping.from === 'flow' &&
+      !RESERVED_CONTEXT_FIELDS.has(mapping.name) &&
+      FLOW_INSTANCE_FIELDS.has(field) &&
+      flowFieldValue(record, field, flowRecord) === undefined
+    );
+  });
 }
 
-/**
- * 打开节点/待办对应的业务办理页面（新标签）。
- *
- * @param options.viewMode true 时优先打开查看页（viewPageId）
- * @param options.flowRecord 流程实例记录（from=flow 求值用；缺省且有 flow 映射时自动按 flowInstId 查询）
- * @returns 是否发起打开（false 表示无绑定或命令不可用）
- */
+/** 打开已授权任务记录的默认业务页；mode 仅是页面提示，不授予或撤销业务权限。 */
 export async function openNodeTaskPage(
   pluginContext: PluginContext | undefined,
   record: FlowInstanceNodeRecord,
   options?: { viewMode?: boolean; flowRecord?: Record<string, unknown> },
 ): Promise<boolean> {
-  const extracted = extractNodePageBinding(record);
-  if (!extracted) {
-    return false;
-  }
-  const useView = options?.viewMode === true && Boolean(extracted.binding.viewPageId);
-  const pageId = useView ? (extracted.binding.viewPageId as string) : extracted.pageId;
+  const extracted = extractNodePageBinding(record, options);
   const commandAccess = pluginContext ? getPluginCommandAccess(pluginContext) : undefined;
-  if (!commandAccess || typeof pageId !== 'string') {
-    return false;
-  }
+  if (!extracted || !commandAccess?.canExecute()) return false;
   let flowRecord = options?.flowRecord;
-  if (!flowRecord && needsFlowRecord(extracted.mappings, flowRecord) && pluginContext) {
+  if (needsFlowRecord(record, extracted.mappings, flowRecord) && pluginContext) {
     flowRecord = await fetchFlowRecord(pluginContext, recordString(record, 'flowInstId'));
   }
   const result = (await commandAccess.execute('workspace.openRuntimeResource', {
-    fileId: pageId,
-    query: buildTaskContextQuery(record, extracted.mappings, flowRecord),
+    fileId: extracted.pageId,
+    query: buildTaskContextQuery(record, extracted.mappings, flowRecord, extracted.mode),
   })) as { opened?: boolean } | undefined;
   return Boolean(result?.opened);
 }
 
-/** 按 flowInstId 查询流程实例记录（from=flow 求值的自动补查） */
+/** 仅在映射引用了任务行未携带的流程字段时补查，不增加页面读取或逐字段查询。 */
 async function fetchFlowRecord(
   pluginContext: PluginContext,
   flowInstId: string,
 ): Promise<Record<string, unknown> | undefined> {
-  if (!flowInstId) {
-    return undefined;
-  }
-  try {
-    // listInstances 返回分页结构 {rows: [...], total}（normalizePagedList 归一）
-    const result = (await executeFlowHostCommand(
-      pluginContext,
-      FLOW_HOST_COMMAND_IDS.listInstances,
-      {
-        pageNo: 1,
-        pageSize: 5,
-        flowInstId,
-      },
-    )) as { rows?: Array<Record<string, unknown>> } | undefined;
-    const rows = Array.isArray(result?.rows) ? result.rows : [];
-    return rows.find((item) => recordString(item, 'flowInstId') === flowInstId);
-  } catch {
-    return undefined;
-  }
+  if (!flowInstId) return undefined;
+  const result = (await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listInstances, {
+    pageNo: 1,
+    pageSize: 5,
+    flowInstId,
+  })) as { rows?: Array<Record<string, unknown>> } | undefined;
+  return result?.rows?.find((item) => recordString(item, 'flowInstId') === flowInstId);
 }

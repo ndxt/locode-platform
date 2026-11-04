@@ -1,8 +1,7 @@
 import { useCurrentLocale } from '@shenbi/i18n';
 import { workflowText } from '../i18n';
 import React from 'react';
-import { Button, Checkbox, Input, Radio } from 'antd';
-import { Trash2 } from 'lucide-react';
+import { Checkbox, Input, Radio, Switch, Tooltip } from 'antd';
 import { Field, SelectField } from './FlowFields';
 import {
   parseApproveRuleValue,
@@ -106,11 +105,12 @@ export function ApproveRuleField({
 }: {
   value: unknown;
   disabled?: boolean | undefined;
-  onChange: (value: ApproveRuleValue | null) => void;
+  onChange: (value: Record<string, unknown> | null) => void;
 }) {
   useCurrentLocale();
   const rule = parseApproveRuleValue(value);
   const [draft, setDraft] = React.useState<ApproveRuleValue | null>(rule);
+  const [rawDraft, setRawDraft] = React.useState(value);
   // E-6：L 逐层人员来源（变量/表达式 vs 指定有序人员列表）——初始按 param 是否
   // 含逗号推断（字面列表兜底由后端 resolveUserList 支持）
   const [lSource, setLSource] = React.useState<'variable' | 'users'>(() =>
@@ -120,44 +120,71 @@ export function ApproveRuleField({
   // 外部值变化时同步草稿（宏落点/撤销重做）
   React.useEffect(() => {
     setDraft(parseApproveRuleValue(value));
+    setRawDraft(value);
   }, [value]);
   // 模式切换时重推断人员来源（参数编辑不打断用户的来源选择）
   React.useEffect(() => {
     setLSource(draft?.param?.includes(',') ? 'users' : 'variable');
   }, [draft?.mode]);
 
-  if (!draft) {
-    return (
-      <Button
-        size="small"
-        type="dashed"
-        disabled={Boolean(disabled)}
-        onClick={() => onChange({ mode: 'S', reject: 'end' })}
-      >
-        {workflowText('approveRuleField.ApproveRuleField.useAsAnApprovalNode')}
-      </Button>
-    );
-  }
-
-  const commit = (patch: Partial<ApproveRuleValue>) => {
-    const next = { ...draft, ...patch };
-    setDraft(next);
+  const commit = (patch: Record<string, unknown>) => {
+    const next = {
+      ...(rawDraft && typeof rawDraft === 'object' && !Array.isArray(rawDraft) ? rawDraft : {}),
+      ...patch,
+    };
+    setRawDraft(next);
+    setDraft(parseApproveRuleValue(next));
     onChange(next);
   };
 
+  const enabled = value !== undefined;
+  const toggle = (
+    <div className="flow-config__field-header">
+      <span className="flow-config__field-label">
+        {workflowText('flowPageBindingField.FlowPageBindingField.approvalRule')}
+      </span>
+      <Tooltip
+        title={workflowText(
+          enabled
+            ? 'approveRuleField.ApproveRuleField.removeApprovalRule'
+            : 'approveRuleField.ApproveRuleField.useAsAnApprovalNode',
+        )}
+      >
+        <Switch
+          size="small"
+          aria-label={workflowText('flowPageBindingField.FlowPageBindingField.approvalRule')}
+          checked={enabled}
+          disabled={Boolean(disabled)}
+          onChange={(checked) => onChange(checked ? { mode: 'S' } : null)}
+        />
+      </Tooltip>
+    </div>
+  );
+
+  if (!draft) {
+    return (
+      <div style={{ display: 'grid', gap: 8 }}>
+        {toggle}
+        {enabled ? <div>{workflowText('pageBinding.advancedValue')}</div> : null}
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: 'grid', gap: 8 }}>
+      {toggle}
       <SelectField
         label={workflowText('approveRuleField.ApproveRuleField.label.approvalMode')}
         value={draft.mode}
         options={APPROVE_MODE_OPTIONS}
         required
+        showRequiredEmptyOption={false}
         disabled={Boolean(disabled)}
         onChange={(mode) => {
+          if (!APPROVE_MODE_OPTIONS.some((option) => option.value === mode)) return;
           const nextMode = mode as ApproveRuleMode;
-          // 切换模式时清理不匹配的参数（W/L/F 需重新填写）
-          const patch: Partial<ApproveRuleValue> = { mode: nextMode, param: undefined };
-          commit(patch);
+          // Preserve authored parameters until the user explicitly edits them.
+          commit({ mode: nextMode });
         }}
       />
       {draft.mode === 'W' ? (
@@ -202,10 +229,6 @@ export function ApproveRuleField({
             onChange={(e) => {
               const next = e.target.value as 'variable' | 'users';
               setLSource(next);
-              if (next === 'users') {
-                // 切到指定人员：逗号形态保留，变量名清空重填
-                commit({ param: draft.param?.includes(',') ? draft.param : undefined });
-              }
             }}
           />
           {lSource === 'variable' ? (
@@ -267,7 +290,17 @@ export function ApproveRuleField({
             const raw = e.target.value.trim();
             const numeric = Number(raw);
             commit({
-              urge: raw && Number.isFinite(numeric) ? { dailyLimit: numeric } : undefined,
+              urge: {
+                ...(rawDraft &&
+                typeof rawDraft === 'object' &&
+                'urge' in rawDraft &&
+                rawDraft.urge &&
+                typeof rawDraft.urge === 'object' &&
+                !Array.isArray(rawDraft.urge)
+                  ? rawDraft.urge
+                  : {}),
+                dailyLimit: raw && Number.isFinite(numeric) ? numeric : undefined,
+              },
             });
           }}
         />
@@ -333,14 +366,6 @@ export function ApproveRuleField({
           'approveRuleField.ApproveRuleField.edgeConventionTheFirstEdgeDefaultsToApproval',
         )}
       </div>
-      <Button
-        size="small"
-        icon={<Trash2 size={12} />}
-        disabled={Boolean(disabled)}
-        onClick={() => onChange(null)}
-      >
-        {workflowText('approveRuleField.ApproveRuleField.removeApprovalRule')}
-      </Button>
     </div>
   );
 }

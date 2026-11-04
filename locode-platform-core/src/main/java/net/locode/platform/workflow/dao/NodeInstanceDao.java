@@ -140,10 +140,11 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
      * @return 每行 = 节点实例 JSON（NodeInstance 列）+ NODE_NAME + 定义字段平铺
      */
     public com.alibaba.fastjson2.JSONArray listNodeInstWithNodeInfo(String flowInstId, java.util.Date updateTimeAfter) {
-        String sql = "select b.*, c.NODE_NAME as NODE_NAME, c.OPT_CODE as DEF_OPT_CODE," +
+        String sql = "select b.*, a.FLOW_OPT_ID, c.NODE_NAME as NODE_NAME, c.OPT_CODE as DEF_OPT_CODE," +
                 " c.OPT_PARAM as DEF_OPT_PARAM, c.APPLICATION_ID as DEF_APPLICATION_ID," +
                 " c.MODULE_ID as DEF_MODULE_ID, c.FLOW_CODE as DEF_FLOW_CODE" +
                 " from f_flow_node_instance b join f_flow_node_info c on b.NODE_ID = c.NODE_ID" +
+                " join f_flow_instance a on a.FLOW_INST_ID = b.FLOW_INST_ID" +
                 " where b.FLOW_INST_ID = ?";
         java.util.List<Object> params = new java.util.ArrayList<>();
         params.add(flowInstId);

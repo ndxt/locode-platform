@@ -15,7 +15,7 @@ form; replace its API placeholder and use the handling-page guidance in `approva
 
 - Allocate new document IDs through `skill://locode/references/artifact-identity.md`; preserve existing backend flowCode and graph-local IDs. Do not infer document ID length from examples.
 - Read the current application's business modules, select the owning module from the confirmed task scope, and set its real ID in `attrs.moduleId` before writing a new flow. Preserve the saved `attrs.moduleId` on update. Directories do not determine module ownership; a root `moduleId` or artifact-stage argument does not populate this field. If the owner is ambiguous, clarify only that dependent item rather than inventing or moving it to another module.
-- Minimal approval: start → commonly → end. The interaction node must have `properties.optCode` pointing to the real approval handling page ID/workspace option, plus required `optType` and `roleType`.
+- Minimal approval: start → commonly → end. For the standard page-opening behavior, set `properties.optCode` to the actual handling page runtime ID, plus the required assignment fields `optType` and `roleType`. Use `NO` when the application's task list deliberately chooses its own handling behavior; parameters and approval rules remain available without a selected page.
 - Resolve organizational approvers from existing user–department relations and administrative
   posts/stations before considering system permission roles; follow the assignment section of
   `approval-flow-patterns.md`. Read actual unit/category codes instead of treating business titles

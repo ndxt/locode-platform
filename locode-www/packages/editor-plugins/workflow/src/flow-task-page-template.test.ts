@@ -24,6 +24,8 @@ describe('workflow task page scaffold contract', () => {
       flowInstId: { kind: 'string', required: true },
       userCode: { kind: 'string', required: true },
       grantor: { kind: 'string' },
+      flowOptId: { kind: 'string' },
+      mode: { kind: 'string', enum: ['form', 'view'] },
     });
     const result = findNode(template.body, 'form-item-result')!;
     expect(result.props).toMatchObject({ name: 'approvalResult', required: true });
@@ -55,7 +57,7 @@ describe('workflow task page scaffold contract', () => {
     expect(button.children).toBe('提交办理');
     expect(button.props).toMatchObject({
       loading: '{{ state.submitting }}',
-      disabled: '{{ state.submitting }}',
+      disabled: "{{ params.mode === 'view' || state.submitting }}",
     });
   });
 });

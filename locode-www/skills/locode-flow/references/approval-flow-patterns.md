@@ -24,7 +24,7 @@ Create DB metadata when new storage is needed. Live menus use ModuleInfo; reques
 - Todo list page opens the approval handling page through Modal/Drawer `Model`.
 - Form page saves the business record and may start or submit a workflow only when the requested business process requires it.
 - Approval handling page loads the business detail, presents approve/reject inputs, and uses integrated approval/workflow capability or a suitable custom Gateway workflow API when the business needs it.
-- `.flow` `commonly.properties.optCode` points to the approval handling page id or workspace file option value.
+- `.flow` `commonly.properties.optCode` uses the actual handling page runtime ID, or `NO` when the task list chooses its own behavior.
 - The root `菜单.menu.json` points to visible list and todo entry pages. Keep the approval handling page hidden or nested unless direct navigation is requested.
 - Do not point a menu entry to the `.flow.json` workflow definition. The flow definition is opened by the workflow editor panel/canvas.
 
@@ -88,8 +88,8 @@ matching permission roles or hard-code user IDs merely to implement those titles
 
 ## Declarative Approve Rule (`optParam.approve`)
 
-An approval step is a `commonly` (C) node whose `properties.optParam` is a JSON **string**
-containing an `approve` key. No new node type exists — the rule is an attribute of the
+An approval step is a `commonly` (C) node whose `properties.optParam` is an object or JSON text
+containing a nonempty `approve.mode`. No new node type exists — the rule is an attribute of the
 interaction node:
 
 ```json
@@ -222,7 +222,11 @@ next-approver picker. Explicit return sends `approvalResult: reject` plus
 The scaffold validates before submitting, prevents duplicate clicks, and resets loading
 on failure. Optional FlowInstanceView supplies progress and node history without an
 unbound approval-record query. Workspace creation saves locally and synchronizes the
-page draft/file tree asynchronously; it does not publish the page.
+page draft/file tree asynchronously and binds the created page to the node's optCode; it does not publish the page.
+The scaffold declares mode and flowOptId alongside the native task context. In `params.mode === 'view'`,
+its form and submission are disabled. Use this default for Agent-generated general-purpose handling
+pages with standard navigation; preserve explicitly requested custom handling/view behavior.
+The mode is a presentation input and does not replace server-side authorization.
 
 For Agent-authored handling pages, use the same submission contract. The structural example
 `skill://locode-flow/references/examples/approval-task.page.json` is generated from the F
@@ -286,7 +290,7 @@ Required interaction node properties:
 - `type`: `commonly`.
 - `limitType`: `N` unless a deadline is requested.
 - `expireOpt`: `O` unless deadline handling is requested.
-- `optCode`: approval handling page id or file option value.
+- `optCode`: actual handling page runtime id, or `NO` when the application task list deliberately chooses its own handling behavior.
 - `optType`: `A` for specified person/role assignment, `B` for dynamic assignment.
 - `roleType`: assignment category resolved from the organization rule above; ask only when the
   confirmed rule or native mapping remains missing or ambiguous.

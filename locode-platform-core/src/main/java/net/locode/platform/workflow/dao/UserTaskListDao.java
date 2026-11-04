@@ -18,6 +18,7 @@ import net.locode.platform.workflow.dto.UserTask;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.service.utils.PageBindingSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.ImmutablePair;
@@ -68,7 +69,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         " join f_flow_node_info bb on (cc.NODE_ID = bb.NODE_ID)" +
         " group by aa.FLOW_INST_ID ";
 
-    private final static String userCompleteTaskBaseSqlPart1= "select t.FLOW_INST_ID, t.FLOW_CODE, t.FLOW_VERSION, t.FLOW_OPT_NAME, " +
+    private final static String userCompleteTaskBaseSqlPart1= "select t.FLOW_INST_ID, t.FLOW_OPT_ID, t.FLOW_CODE, t.FLOW_VERSION, t.FLOW_OPT_NAME, " +
         "t.FLOW_OPT_TAG, t.UNIT_CODE, t.USER_CODE, " +
         "t.CREATE_TIME, t.deadline_time as node_Expire_Time, " +
         "n.NODE_NAME, n.node_opt_tag, n.node_opt_desc, t.LAST_UPDATE_TIME, t.INST_STATE, " +
@@ -91,7 +92,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         " [ :(like)nodeName| and n.node_Name like :nodeName] " +
         " order by t.last_update_time desc ";
 
-    private final static String allAboutNodeTask = "select a.FLOW_INST_ID, a.FLOW_CODE, a.FLOW_VERSION, a.FLOW_OPT_NAME," +
+    private final static String allAboutNodeTask = "select a.FLOW_INST_ID, a.FLOW_OPT_ID, a.FLOW_CODE, a.FLOW_VERSION, a.FLOW_OPT_NAME," +
         "a.FLOW_OPT_TAG, b.NODE_INST_ID, b.UNIT_CODE, b.USER_CODE, b.ROLE_TYPE," +
         "b.ROLE_CODE, b.TASK_ASSIGNED, '引擎分配' as AUTH_DESC, c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE," +
         "c.OPT_TYPE as NODE_OPT_TYPE, c.OPT_PARAM, b.CREATE_TIME, b.deadline_time as node_Expire_Time, " +
@@ -107,7 +108,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
     // ===== 4 个非方言任务查询（static / grantor / dynamic / unit）共享的 SQL 片段 =====
     // 仅 3 列按方法不同：USER_CODE 来源、AUTH_DESC 文案、GRANTOR 来源。
     private static String taskSelectColumns(String userCodeExpr, String authDescExpr, String grantorExpr) {
-        return "select a.FLOW_INST_ID, a.FLOW_CODE, a.FLOW_VERSION, a.FLOW_OPT_NAME, " +
+        return "select a.FLOW_INST_ID, a.FLOW_OPT_ID, a.FLOW_CODE, a.FLOW_VERSION, a.FLOW_OPT_NAME, " +
             "a.FLOW_OPT_TAG, b.NODE_INST_ID, b.UNIT_CODE, " + userCodeExpr + ", b.ROLE_TYPE, " +
             "b.ROLE_CODE, " + authDescExpr + ", c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE, " +
             "c.OPT_TYPE as NODE_OPT_TYPE, c.OPT_PARAM, b.CREATE_TIME, b.deadline_time as node_Expire_Time, " +
@@ -235,7 +236,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         JSONArray dataList = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
             queryAndNamedParams.getQuery(), queryAndNamedParams.getParams(), pageDesc);
 
-        return dataList == null ? null : dataList.toJavaList(UserTask.class);
+        return toUserTasks(dataList);
     }
 
     @Transactional
@@ -243,7 +244,30 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         JSONObject data = DatabaseOptUtils.getObjectBySqlAsJson(this,
             allAboutNodeTask, new Object[]{nodeInstId});
 
-        return data == null ? null : data.toJavaObject(UserTask.class);
+        return data == null ? null : toUserTask(data);
+    }
+
+    private List<UserTask> toUserTasks(JSONArray rows) {
+        if (rows == null) {
+            return null;
+        }
+        List<UserTask> tasks = new java.util.ArrayList<>(rows.size());
+        for (int i = 0; i < rows.size(); i++) {
+            tasks.add(toUserTask(rows.getJSONObject(i)));
+        }
+        return tasks;
+    }
+
+    private UserTask toUserTask(JSONObject row) {
+        UserTask task = row.toJavaObject(UserTask.class);
+        NodeInfo node = new NodeInfo();
+        node.setOptCode(task.getOptApiId());
+        node.setOptParam(row.getJSONObject("optParam"));
+        node.setApplicationId(task.getApplicationId());
+        node.setModuleId(task.getModuleId());
+        node.setFlowCode(task.getFlowCode());
+        task.setOptParamsJson(PageBindingSupport.buildBindingOutput(node));
+        return task;
     }
 
     private Pair<String, SimpleTableField> findField(TableMapInfo tabA, TableMapInfo tabB, TableMapInfo tabC,
@@ -333,7 +357,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         JSONArray dataList = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
             queryAndNamedParams.getQuery(), queryAndNamedParams.getParams(), pageDesc);
 
-        return dataList == null ? null : dataList.toJavaList(UserTask.class);
+        return toUserTasks(dataList);
     }
     @Transactional
     public List<UserTask> listUnitTask(Map<String, Object> filter, PageDesc pageDesc) {
@@ -341,7 +365,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
             unitTaskBaseSql + " order by " + buildSortSql(filter, true), filter);
         JSONArray dataList = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
             queryAndNamedParams.getQuery(), queryAndNamedParams.getParams(), pageDesc);
-        return dataList == null ? null : dataList.toJavaList(UserTask.class);
+        return toUserTasks(dataList);
     }
 
     @Transactional
@@ -354,7 +378,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         JSONArray dataList = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
             queryAndNamedParams.getQuery(), queryAndNamedParams.getParams(), pageDesc);
 
-        return dataList == null ? null : dataList.toJavaList(UserTask.class);
+        return toUserTasks(dataList);
     }
 
     // userStaticTaskBaseSql +" union all " + userGrantorTaskBaseSql;
@@ -376,7 +400,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
             "select sum(t.rowcounts) as rowcounts from (" + staticCountSql +" union all " + grantorCountSql +") t",
             grantorQuery.getParams(), pageDesc);
 
-        return dataList == null ? null : dataList.toJavaList(UserTask.class);
+        return toUserTasks(dataList);
     }
 
     public static String buildDynamicTaskSql(List<UserUnit> userUnits){
@@ -423,7 +447,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         JSONArray dataList = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
             queryAndNamedParams.getQuery(), queryParamMap, pageDesc);
 
-        return dataList == null ? null : dataList.toJavaList(UserTask.class);
+        return toUserTasks(dataList);
     }
 
     @Transactional
@@ -452,7 +476,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
             "select sum(t.rowcounts) as rowcounts from (" + staticCountSql +" union all " + grantorCountSql +" union all " + dynamicCountSql +") t",
             queryParamMap, pageDesc);
 
-        return dataList == null ? null : dataList.toJavaList(UserTask.class);
+        return toUserTasks(dataList);
     }
 
 }

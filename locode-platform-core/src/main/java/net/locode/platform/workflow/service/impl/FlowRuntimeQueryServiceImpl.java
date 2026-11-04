@@ -164,7 +164,7 @@ public class FlowRuntimeQueryServiceImpl implements FlowRuntimeQueryService {
                 continue;
             }
             JSONObject optParam = JSONObject.parseObject(defOptParam);
-            if (optParam == null || optParam.getJSONObject("approve") == null) {
+            if (PageBindingSupport.parseApproveRule(optParam) == null) {
                 continue;
             }
             approveGroups.computeIfAbsent(row.getString("nodeId"), k -> new ArrayList<>())

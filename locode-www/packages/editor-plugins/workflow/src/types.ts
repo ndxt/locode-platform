@@ -532,6 +532,9 @@ export interface FlowInstanceNodeRecord extends Record<string, unknown> {
       }
     | undefined;
   flowInstId?: string | undefined;
+  flowOptId?: string | undefined;
+  taskId?: string | undefined;
+  optParamsJson?: Record<string, unknown> | undefined;
   nodeInstId?: string | undefined;
   nodeId?: string | undefined;
   nodeCode?: string | undefined;
@@ -726,6 +729,7 @@ export interface FlowBusinessOptionsContextValue {
 
 export interface FlowBusinessFieldProps {
   label?: string | undefined;
+  labelAction?: React.ReactNode;
   source: FlowBusinessSource;
   value: unknown;
   disabled?: boolean | undefined;
@@ -774,6 +778,7 @@ export interface BaseFieldProps {
 
 export interface SelectFieldProps {
   label: string;
+  labelAction?: React.ReactNode;
   value: unknown;
   disabled?: boolean | undefined;
   options: Array<{ value: string; label: string }>;

@@ -23,7 +23,9 @@ require ontology. Verify both tool and host support before writing; a restart ca
 ## Read only the selected path
 
 1. Consult `references/runtime-bridge.md` when the current runtime contract is not already known.
-2. For inputs, metadata, defaults or prefills, also read `references/page-input.md`.
+2. For inputs, metadata, defaults or prefills, also read `references/page-input.md`. Its workflow
+   entry section covers handling/view pages and task-list navigation without duplicating the
+   `locode-flow` node or approval contracts.
 3. For a complex project with relative imports, read `references/project-modules.md`; modules have
    no independent page ids, menus or publishing. Otherwise prefer a single page source.
 4. For external SDKs or static assets, read `references/external-assets.md`; dependencies must be

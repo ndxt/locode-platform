@@ -50,6 +50,32 @@ Use node-level `if` for conditional rendering or `show` to hide a mounted node. 
 `"if": "{{ record.reviewState === 'draft' }}"` on its rendered node. Component-specific
 `props.visible` is a separate component property and does not replace these directives.
 
+## Workflow handling and view pages
+
+Use the existing [interaction-node contract](skill://locode-flow/references/workflow-nodes/base.md)
+for node binding, parameter sources and page selection; use
+[approval handling patterns](skill://locode-flow/references/approval-flow-patterns.md) for approval
+fields and submission. Reuse the pages and APIs the business needs rather than generating a fixed set.
+
+Declare every input the page actually consumes in native `paramsSchema`, including automatically
+supplied task context and `mode` when read. Put only genuine defaults in `params`; do not fabricate
+record IDs or copy a task's current values into defaults. Use actual business parameter names with
+useful descriptions, types and requiredness. Automatic context is still part of the page's input
+contract, but the node's mapping list does not repeat or override same-name native parameters;
+map a native field to another business parameter name when the page requires an alias.
+
+A task list receives the full `optParamsJson` configuration/mappings alongside the task record's
+available dynamic context. Preserve that configuration when adapting task rows and reuse the standard opener's
+mapping and handling/view selection. `optCode: "NO"` leaves handling to the task list and does not
+remove parameters; view navigation may still use a configured `viewPageId`. Do not assume that
+`optParamsJson` itself is another page input or discard its unknown extension fields. The detailed
+selection and native context contract stays in the interaction-node reference above.
+
+For a generated general-purpose handling page using standard navigation, `params.mode === 'view'`
+defaults to a read-only form and a submission chain that performs no write; hiding a submit button
+alone is insufficient. This matches the editor scaffold. Preserve explicitly requested custom
+handling/view behavior, and keep business authorization in the existing server APIs.
+
 ## Action Basics
 
 ### Entry parameters and one-way state flow

@@ -192,6 +192,7 @@ export function SwitchField({ label, value, disabled, onChange }: SwitchFieldPro
 
 export function SelectField({
   label,
+  labelAction,
   value,
   disabled,
   options,
@@ -201,6 +202,7 @@ export function SelectField({
   onChange,
 }: SelectFieldProps) {
   const locale = useCurrentLocale();
+  const controlId = React.useId();
   const resolvedOptions = React.useMemo(() => {
     if (!required || !showRequiredEmptyOption || options.some((option) => option.value === '')) {
       return options;
@@ -212,12 +214,16 @@ export function SelectField({
   }, [label, options, required, showRequiredEmptyOption, locale]);
 
   return (
-    <label className="flow-config__field">
-      <span className="flow-config__field-label">
-        {label}
-        {required ? <span className="flow-config__field-required">*</span> : null}
-      </span>
+    <div className="flow-config__field">
+      <div className="flow-config__field-header">
+        <label htmlFor={controlId} className="flow-config__field-label">
+          {label}
+          {required ? <span className="flow-config__field-required">*</span> : null}
+        </label>
+        {labelAction}
+      </div>
       <select
+        id={controlId}
         value={typeof value === 'string' ? value : ''}
         disabled={disabled}
         className={`flow-config__select${error ? ' flow-config__control--invalid' : ''}`}
@@ -231,7 +237,7 @@ export function SelectField({
         ))}
       </select>
       {error ? <span className="flow-config__field-error">{error}</span> : null}
-    </label>
+    </div>
   );
 }
 

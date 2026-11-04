@@ -1390,6 +1390,13 @@
   width: 30px;
 }
 
+.flow-config__field-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .flow-config__field-label {
   color: var(--color-text-secondary);
   font-size: 10px;

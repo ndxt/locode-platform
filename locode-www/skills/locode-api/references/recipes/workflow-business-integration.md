@@ -15,6 +15,14 @@ Separate three purposes: business flow summary, pending-task projection and busi
 log. A workflow engine log is not automatically the application's business-operation history.
 Persist only the projections required by the confirmed business contract.
 
+For task navigation, preserve the native `optParamsJson` object in the projection rather than
+reconstructing a subset. It contains the node's static configuration and binding identity, including
+custom extension fields and empty values; ordinary tasks and node-instance lists share this output.
+Keep native `nodeInstId`, `flowInstId`, `flowOptId`, handler and delegation fields alongside it.
+An unspecified operation (`NO` or empty) does not discard parameters. The business task list decides
+which page or behavior to use. The standard opener passes available task context plus `mode` and
+configured parameters, preferring `viewPageId` for view mode; no new business todo table is required.
+
 ## Shared synchronization submodule
 
 When projection is needed, implement one reusable API/submodule and invoke it after the native

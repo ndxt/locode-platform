@@ -6,6 +6,7 @@ import type { ReactFlowInstance, ReactFlowProps } from '@xyflow/react';
 import { FlowEditor } from './FlowEditor';
 import { useFlowCanvasCallbacks } from './FlowCanvasContext';
 import { buildFlowPaletteAssets } from '../palette';
+import { getFlowInspectorState } from '../flow-store';
 import type {
   FlowCanvasEdge,
   FlowCanvasNode,
@@ -110,6 +111,102 @@ function mountEditor(initial: FlowDocumentSchema) {
 }
 
 describe('workflow graph insertion transactions', () => {
+  it.each([
+    ['S', 'L'],
+    ['L', 'S'],
+  ] as const)(
+    'switches object-shaped approval settings from %s to %s with topology, undo and save together',
+    async (previousMode, nextMode) => {
+      const initial = sourceDocument(false);
+      const binding = {
+        mode: 'form',
+        extension: { keep: true },
+        approve: { mode: previousMode, reject: 'end' },
+      };
+      initial.nodes.push({
+        id: 'approval',
+        type: 'commonly',
+        x: 100,
+        y: 280,
+        properties: { nodeType: 'C', nodeName: 'Review', nodeCode: 'REVIEW', optParam: binding },
+      });
+      if (previousMode === 'S') {
+        initial.nodes.push({
+          id: 'parallel-expansion',
+          type: 'instance',
+          x: 100,
+          y: 170,
+          properties: { nodeType: 'G', multiInstType: 'U' },
+        });
+      }
+      initial.edges = [
+        {
+          id: 'into-approval',
+          startNodeId: 'start',
+          endNodeId: previousMode === 'S' ? 'parallel-expansion' : 'approval',
+          properties: { transName: 'Review entry', transCondition: 'businessFlag' },
+        },
+        ...(previousMode === 'S'
+          ? [
+              {
+                id: 'expand-approval',
+                startNodeId: 'parallel-expansion',
+                endNodeId: 'approval',
+                properties: {},
+              },
+            ]
+          : []),
+        {
+          id: 'after-approval',
+          startNodeId: 'approval',
+          endNodeId: 'end',
+          properties: { transName: 'Continue' },
+        },
+      ];
+      const editor = mountEditor(initial);
+      await waitFor(() => expect(editor.read()?.nodes).toHaveLength(initial.nodes.length));
+      const before = structuredClone(editor.read());
+      const nextBinding = { ...binding, approve: { ...binding.approve, mode: nextMode } };
+
+      act(() =>
+        getFlowInspectorState().onNodePropertiesChange!('approval', { optParam: nextBinding }),
+      );
+
+      await waitFor(() =>
+        expect(editor.read().nodes.filter((node) => node.type === 'instance')).toHaveLength(
+          nextMode === 'S' ? 1 : 0,
+        ),
+      );
+      const changed = structuredClone(editor.read());
+      expect(changed.nodes.find((node) => node.id === 'approval')?.properties.optParam).toEqual(
+        nextBinding,
+      );
+      const expansion = changed.nodes.find((node) => node.type === 'instance');
+      expect(changed.edges.find((edge) => edge.id === 'into-approval')).toMatchObject({
+        endNodeId: expansion?.id ?? 'approval',
+        properties: { transName: 'Review entry', transCondition: 'businessFlag' },
+      });
+      if (expansion) {
+        expect(changed.edges).toContainEqual(
+          expect.objectContaining({ startNodeId: expansion.id, endNodeId: 'approval' }),
+        );
+      }
+      expect(changed.edges.find((edge) => edge.id === 'after-approval')).toEqual(
+        before.edges.find((edge) => edge.id === 'after-approval'),
+      );
+      act(() => editor.provider.undo());
+      await waitFor(() => expect(editor.read()).toEqual(before));
+      act(() => editor.provider.redo());
+      await waitFor(() => expect(editor.read()).toEqual(changed));
+      await act(async () => editor.provider.save());
+      const saved = structuredClone(editor.provider.getDocument()) as FlowDocumentSchema;
+      editor.unmount();
+      const reopened = mountEditor(saved);
+      await waitFor(() => expect(reopened.read().nodes).toEqual(changed.nodes));
+      expect(reopened.read().edges).toEqual(changed.edges);
+    },
+  );
+
   it.each([
     ['approveParallelMacro', 'S', 3, 2, false],
     ['approveSequentialMacro', 'L', 2, 1, false],

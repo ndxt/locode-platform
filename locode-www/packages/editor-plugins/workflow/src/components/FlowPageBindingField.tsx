@@ -1,40 +1,28 @@
 import { useCurrentLocale } from '@shenbi/i18n';
 import { workflowText } from '../i18n';
 import React from 'react';
-import { App, AutoComplete, Button, Checkbox, Input, Modal, Select, Space } from 'antd';
-import { FilePlus2, Plus, Trash2 } from 'lucide-react';
+import { App, AutoComplete, Button, Checkbox, Input, Modal, Select, Space, Tooltip } from 'antd';
+import { CodeXml, FilePlus2, Plus, Trash2 } from 'lucide-react';
 import { getPluginStorageAccess, type PluginContext } from '@shenbi/editor-plugin-api';
-import { Field, SelectField } from './FlowFields';
+import { SelectField } from './FlowFields';
+import { pageParameterFields } from '@shenbi/schema';
 import {
   FlowBusinessField,
   FlowBusinessOptionsContext,
   queryBusinessOptions,
 } from './FlowBusinessField';
 import { ApproveRuleField } from './ApproveRuleField';
-import { parseApproveRuleValue, serializeApproveRuleValue } from '../approve-rule-value';
+import { parseApproveRuleValue } from '../approve-rule-value';
 import { createTaskPageTemplate } from '../flow-task-page-template';
-
-/** 参数映射来源（方案 §3.1；var 流程变量留待 Phase 3，不提供配置项） */
-type ParamSource = 'const' | 'task' | 'flow';
-
-/** 页面绑定参数映射行 */
-interface PageBindingParamRow {
-  name: string;
-  from: ParamSource;
-  expr: string;
-}
-
-/** 结构化页面绑定（optParam 的规范格式，见 document/workflow/workflow-engine-form-enhance.md §3.1） */
-interface PageBindingValue {
-  viewPageId: string;
-  mode: 'form' | 'view';
-  params: PageBindingParamRow[];
-  /** 审批规则（A3-2：approve 键与页面绑定同居 optParam，序列化时原样写回） */
-  approve?: Record<string, unknown> | undefined;
-}
 
 /** from=task 可引用的任务上下文字段（标准保留名） */
 const TASK_CONTEXT_OPTIONS = [
+  {
+    value: 'taskId',
+    get label() {
+      return workflowText('pageBinding.taskId');
+    },
+  },
   {
     value: 'nodeInstId',
     get label() {
@@ -128,166 +116,171 @@ const PARAM_SOURCE_OPTIONS = [
   },
 ];
 
-/** optParam 旧格式（k=v&k=v2）解析为参数行 */
-function parseLegacyParams(raw: string): PageBindingParamRow[] {
-  return raw
-    .split('&')
-    .map((pair) => {
-      const eq = pair.indexOf('=');
-      if (eq <= 0 || eq >= pair.length - 1) {
-        return null;
-      }
-      return {
-        name: pair.slice(0, eq).trim(),
-        from: 'const' as ParamSource,
-        value: pair.slice(eq + 1).trim(),
-      };
-    })
-    .filter((row): row is { name: string; from: ParamSource; value: string } => Boolean(row?.name))
-    .map(({ name, from, value }) => ({ name, from, expr: value }));
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
 
-function normalizeSource(value: unknown): ParamSource {
-  return value === 'task' || value === 'flow' ? value : 'const';
-}
-
-/** 解析 optParam 为结构化绑定；非 JSON 的旧格式进入 legacy 兼容模式 */
-function parseBinding(optParam: unknown): { binding?: PageBindingValue; legacy?: string } {
-  const raw = typeof optParam === 'string' ? optParam.trim() : '';
-  if (!raw) {
-    return { binding: { viewPageId: '', mode: 'form', params: [] } };
-  }
-  if (raw.startsWith('{')) {
+/** Project only understood fields; authored values remain the source for every patch. */
+function readBinding(value: unknown): Record<string, unknown> | undefined {
+  if (value == null || value === '') return {};
+  if (isRecord(value)) return value;
+  if (typeof value === 'string') {
     try {
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      const mode = parsed.mode === 'view' ? 'view' : 'form';
-      const viewPageId = typeof parsed.viewPageId === 'string' ? parsed.viewPageId : '';
-      const params = Array.isArray(parsed.params)
-        ? parsed.params
-            .map((item) => {
-              const row = (item ?? {}) as Record<string, unknown>;
-              const name = typeof row.name === 'string' ? row.name.trim() : '';
-              const expr = typeof row.expr === 'string' ? row.expr : '';
-              return name ? { name, from: normalizeSource(row.from), expr } : null;
-            })
-            .filter((row): row is PageBindingParamRow => Boolean(row))
-        : [];
-      // A3-2：approve 键透传（审批规则与页面绑定同居，不在此解析结构）
-      const approve =
-        parsed.approve && typeof parsed.approve === 'object' && !Array.isArray(parsed.approve)
-          ? (parsed.approve as Record<string, unknown>)
-          : undefined;
-      return { binding: { viewPageId, mode, params, approve } };
+      const parsed: unknown = JSON.parse(value);
+      if (isRecord(parsed)) return parsed;
     } catch {
-      // 非法 JSON 落入 legacy
+      // Raw input is retained for the advanced editor, without automatic conversion.
     }
   }
-  return { legacy: raw };
+  return undefined;
 }
 
-/** 结构化绑定序列化为 optParam（全空且无审批规则时返回空字符串） */
-function serializeBinding(binding: PageBindingValue): string {
-  const meaningfulParams = binding.params.filter((row) => row.name.trim() && row.expr.trim());
-  if (
-    !binding.viewPageId &&
-    binding.mode === 'form' &&
-    meaningfulParams.length === 0 &&
-    !binding.approve
-  ) {
-    return '';
-  }
-  const result: Record<string, unknown> = { mode: binding.mode };
-  if (binding.viewPageId) {
-    result.viewPageId = binding.viewPageId;
-  }
-  if (meaningfulParams.length > 0) {
-    result.params = meaningfulParams.map((row) => ({
-      name: row.name.trim(),
-      from: row.from,
-      expr: row.expr.trim(),
-    }));
-  }
-  if (binding.approve) {
-    result.approve = binding.approve;
-  }
-  return JSON.stringify(result);
+function bindingText(value: unknown): string {
+  return typeof value === 'string' && value ? value : JSON.stringify(value ?? {}, null, 2);
 }
 
-/** 读取目标页 paramsSchema 的参数名列表（读不到时返回 undefined，编辑器自由输入兜底） */
-async function fetchPageParamNames(
-  pluginContext: PluginContext | undefined,
+type PageDeclaration = {
+  role: 'business' | 'view';
+  state: 'ready' | 'error';
+  fields: Record<string, unknown>;
+  error?: string;
+};
+
+const AUTOMATIC_PARAMS = new Set([
+  'nodeInstId',
+  'flowInstId',
+  'flowOptId',
+  'userCode',
+  'grantor',
+  'taskId',
+  'mode',
+]);
+
+async function readPageDeclaration(
+  context: PluginContext | undefined,
   pageId: string,
-): Promise<string[] | undefined> {
-  const ctx = pluginContext;
-  if (!ctx || !pageId || pageId === 'NO') {
-    return undefined;
-  }
-  const filesystem = getPluginStorageAccess(ctx).filesystem;
-  if (!filesystem) {
-    return undefined;
-  }
+  role: PageDeclaration['role'],
+): Promise<PageDeclaration> {
   try {
+    const filesystem = context ? getPluginStorageAccess(context).filesystem : undefined;
+    if (!filesystem) throw new Error(workflowText('pageBinding.filesystemUnavailable'));
     const content = await filesystem.readFile(pageId);
-    const schema =
-      typeof content === 'object' && content !== null ? (content as Record<string, unknown>) : null;
-    const paramsSchema = schema?.paramsSchema;
-    if (paramsSchema && typeof paramsSchema === 'object' && !Array.isArray(paramsSchema)) {
-      const names = Object.keys(paramsSchema as Record<string, unknown>).filter(
-        (key) => key.trim() !== '',
-      );
-      return names.length > 0 ? names : undefined;
-    }
-    return undefined;
-  } catch {
-    return undefined;
+    const page: unknown = typeof content === 'string' ? JSON.parse(content) : content;
+    if (!isRecord(page)) throw new Error(workflowText('pageBinding.pageNotObject'));
+    return { role, state: 'ready', fields: pageParameterFields(page.paramsSchema) };
+  } catch (error) {
+    return { role, state: 'error', fields: {}, error: error instanceof Error ? error.message : '' };
   }
 }
 
-/**
- * 业务交互节点（C）的页面绑定结构化编辑器（P2-2）：
- * 参数映射表按来源（常量/任务上下文/流程实例字段）配置，参数名下拉来自目标页
- * paramsSchema（经 filesystem.readFile 读取完整 PageSchema 顶层 paramsSchema；
- * 读不到时降级为自由输入）。附"生成办理页"脚手架（P2-4）：按模板创建
- * 表单+回显+提交动作链骨架的页面并回填 optCode。
- */
+/** The page binding form patches optParam without normalizing unrelated authored fields. */
 export function FlowPageBindingField({
   value,
   optCode,
+  businessError,
   disabled,
   onChange,
   onOptCodeChange,
 }: {
   value: unknown;
   optCode?: string | undefined;
+  businessError?: string | undefined;
   disabled?: boolean | undefined;
-  onChange: (value: string) => void;
+  onChange: (value: unknown) => void;
   onOptCodeChange?: (pageId: string) => void;
 }) {
-  const locale = useCurrentLocale();
-  const contextValue = React.useContext(FlowBusinessOptionsContext);
-  const pluginContext = contextValue?.pluginContext;
+  useCurrentLocale();
+  const { pluginContext } = React.useContext(FlowBusinessOptionsContext);
   const { message } = App.useApp();
-  const { binding, legacy } = parseBinding(value);
-  const [legacyDraft, setLegacyDraft] = React.useState(legacy ?? '');
-  const [pageParamNames, setPageParamNames] = React.useState<string[] | undefined>(undefined);
+  const binding = readBinding(value);
+  const viewPageId = typeof binding?.viewPageId === 'string' ? binding.viewPageId : '';
+  const [declarations, setDeclarations] = React.useState<PageDeclaration[]>([]);
+  const [loadingDeclarations, setLoadingDeclarations] = React.useState(false);
+  const [declarationRevision, refreshDeclarations] = React.useReducer(
+    (revision) => revision + 1,
+    0,
+  );
   const [creating, setCreating] = React.useState(false);
   const [createDialogOpen, setCreateDialogOpen] = React.useState(false);
   const [taskPageName, setTaskPageName] = React.useState('');
   const [submitGatewayId, setSubmitGatewayId] = React.useState('');
   const [withFlowView, setWithFlowView] = React.useState(true);
+  const [advancedOpen, setAdvancedOpen] = React.useState(false);
+  const [advancedDraft, setAdvancedDraft] = React.useState('');
+  const [advancedError, setAdvancedError] = React.useState('');
+  const advancedBase = React.useRef<string | undefined>(undefined);
+  const fingerprint = JSON.stringify(value);
 
   React.useEffect(() => {
     let cancelled = false;
-    setPageParamNames(undefined);
-    void fetchPageParamNames(pluginContext, optCode ?? '').then((names) => {
+    const selected = [
+      { pageId: optCode, role: 'business' as const },
+      { pageId: viewPageId, role: 'view' as const },
+    ].filter((item): item is { pageId: string; role: PageDeclaration['role'] } =>
+      Boolean(item.pageId && item.pageId !== 'NO'),
+    );
+    setDeclarations([]);
+    setLoadingDeclarations(selected.length > 0);
+    void Promise.all(
+      selected.map(({ pageId, role }) => readPageDeclaration(pluginContext, pageId, role)),
+    ).then((result) => {
       if (!cancelled) {
-        setPageParamNames(names);
+        setDeclarations(result);
+        setLoadingDeclarations(false);
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [optCode, pluginContext]);
+  }, [optCode, viewPageId, pluginContext, declarationRevision]);
+
+  const update = (patch: Record<string, unknown>) => {
+    if (!binding) return;
+    const next = { ...binding, ...patch };
+    for (const key of Object.keys(patch)) {
+      if (patch[key] === undefined) delete next[key];
+    }
+    onChange(typeof value === 'string' || value == null ? JSON.stringify(next) : next);
+  };
+  const params = Array.isArray(binding?.params) ? binding.params : [];
+  const editableParams =
+    binding !== undefined && (binding.params === undefined || Array.isArray(binding.params));
+  const updateRow = (index: number, patch: Record<string, unknown>) => {
+    update({
+      params: params.map((row, i) => (i === index && isRecord(row) ? { ...row, ...patch } : row)),
+    });
+  };
+  const addParameter = (name = '') =>
+    update({ params: [...params, { name, from: 'const', expr: '' }] });
+  const declaredNames = [
+    ...new Set(declarations.flatMap((declaration) => Object.keys(declaration.fields))),
+  ];
+  const configurableNames = declaredNames.filter((name) => !AUTOMATIC_PARAMS.has(name));
+  const renderDeclaration = (name: string) =>
+    declarations
+      .filter((declaration) => Object.hasOwn(declaration.fields, name))
+      .map((declaration) => {
+        const field = declaration.fields[name];
+        const schema = isRecord(field) ? field : {};
+        return (
+          <div
+            key={declaration.role}
+            style={{ fontSize: 12, color: 'var(--flow-field-hint, #667085)' }}
+          >
+            {workflowText(
+              declaration.role === 'business'
+                ? 'pageBinding.businessDeclaration'
+                : 'pageBinding.viewDeclaration',
+            )}
+            {' · '}
+            {typeof schema.kind === 'string'
+              ? schema.kind
+              : workflowText('pageBinding.unknownType')}
+            {schema.required === true ? ` · ${workflowText('pageBinding.required')}` : ''}
+            {typeof schema.description === 'string' ? ` · ${schema.description}` : ''}
+            {Array.isArray(schema.enum) ? ` · ${JSON.stringify(schema.enum)}` : ''}
+          </div>
+        );
+      });
 
   const openCreateTaskPage = async () => {
     const filesystem = pluginContext ? getPluginStorageAccess(pluginContext).filesystem : undefined;
@@ -330,8 +323,11 @@ export function FlowPageBindingField({
         message.error(workflowText('taskPageTemplate.nameExists'));
         return;
       }
-      const apiOptions = queryBusinessOptions(pluginContext, 'api', undefined, undefined);
-      if (!apiOptions.some((option) => option.value === submitGatewayId)) {
+      if (
+        !queryBusinessOptions(pluginContext, 'api', undefined, undefined).some(
+          (option) => option.value === submitGatewayId,
+        )
+      ) {
         message.error(workflowText('taskPageTemplate.submitApiRequired'));
         return;
       }
@@ -344,7 +340,12 @@ export function FlowPageBindingField({
         }),
         name,
       });
-      if (fileId) onOptCodeChange?.(fileId);
+      if (!fileId)
+        throw new Error(
+          workflowText('flowPageBindingField.handleCreateTaskPage.onOk.pageCreationFailed'),
+        );
+      onOptCodeChange?.(fileId);
+      refreshDeclarations();
       setCreateDialogOpen(false);
       message.success(
         workflowText(
@@ -362,229 +363,356 @@ export function FlowPageBindingField({
     }
   };
 
-  if (legacy !== undefined) {
-    // 兼容模式：旧格式原文可编辑，或一键转为结构化
-    return (
-      <div style={{ display: 'grid', gap: 4 }}>
-        <Field
-          label={workflowText(
-            'flowPageBindingField.FlowPageBindingField.label.operationParametersLegacyFormat',
-          )}
-          value={legacyDraft}
-          disabled={disabled}
-          textarea
-          onChange={(next) => {
-            setLegacyDraft(next);
-            onChange(next);
-          }}
-        />
-        <Button
-          size="small"
-          disabled={disabled || !legacyDraft.includes('=')}
-          onClick={() => {
-            const rows = parseLegacyParams(legacyDraft);
-            const converted: PageBindingValue = { viewPageId: '', mode: 'form', params: rows };
-            onChange(serializeBinding(converted));
-          }}
-        >
-          {workflowText('flowPageBindingField.FlowPageBindingField.convertToPageBindingFormat')}
-        </Button>
-      </div>
-    );
-  }
-
-  const current = binding!;
-  const update = (patch: Partial<PageBindingValue>) => {
-    onChange(serializeBinding({ ...current, ...patch }));
+  const openAdvanced = () => {
+    setAdvancedDraft(bindingText(value));
+    setAdvancedError('');
+    advancedBase.current = fingerprint;
+    setAdvancedOpen(true);
   };
-  const updateRow = (index: number, patch: Partial<PageBindingParamRow>) => {
-    const params = current.params.map((row, i) =>
-      i === index
-        ? {
-            ...row,
-            ...patch,
-            // 切换来源时清掉不匹配的 expr，避免残留误导
-            ...(patch.from && patch.from !== row.from ? { expr: '' } : {}),
-          }
-        : row,
-    );
-    update({ params });
+  const applyAdvanced = () => {
+    try {
+      const parsed: unknown = JSON.parse(advancedDraft);
+      if (!isRecord(parsed)) {
+        setAdvancedError(workflowText('pageBinding.jsonObjectRequired'));
+        return;
+      }
+      if (fingerprint !== advancedBase.current) {
+        setAdvancedError(workflowText('pageBinding.changedDuringJsonEdit'));
+        return;
+      }
+      onChange(typeof value === 'string' || value == null ? advancedDraft : parsed);
+      setAdvancedOpen(false);
+    } catch {
+      setAdvancedError(workflowText('pageBinding.invalidJson'));
+    }
   };
-
-  const nameOptions = (pageParamNames ?? []).map((name) => ({ value: name }));
 
   return (
     <div style={{ display: 'grid', gap: 8 }}>
       <div className="flow-config__field" data-field="approve-rule">
-        <span className="flow-config__field-label">
-          {workflowText('flowPageBindingField.FlowPageBindingField.approvalRule')}
-        </span>
         <ApproveRuleField
-          value={current.approve}
-          disabled={disabled}
-          onChange={(approve) =>
-            update({ approve: approve ? serializeApproveRuleValue(approve) : undefined })
-          }
-        />
-      </div>
-      <div className="flow-config__field" data-field="mode">
-        <span className="flow-config__field-label">
-          {workflowText('flowPageBindingField.FlowPageBindingField.openMode')}
-        </span>
-        <Select
-          size="small"
-          style={{ width: '100%' }}
-          disabled={Boolean(disabled)}
-          dropdownMatchSelectWidth={false}
-          value={current.mode}
-          options={[
-            {
-              value: 'form',
-              get label() {
-                return workflowText(
-                  'flowPageBindingField.FlowPageBindingField.options.label.formProcessTaskCanSubmit',
-                );
-              },
-            },
-            {
-              value: 'view',
-              get label() {
-                return workflowText(
-                  'flowPageBindingField.FlowPageBindingField.options.label.viewReadOnly',
-                );
-              },
-            },
-          ]}
-          onChange={(mode) => update({ mode: mode as PageBindingValue['mode'] })}
+          value={binding?.approve}
+          disabled={disabled || !binding}
+          onChange={(approve) => update({ approve: approve === null ? undefined : approve })}
         />
       </div>
       <FlowBusinessField
-        label={workflowText(
-          'flowPageBindingField.FlowPageBindingField.label.viewPagePassedToTheTaskListFor',
-        )}
         source="page"
-        value={current.viewPageId}
-        disabled={disabled}
-        onChange={(viewPageId) => update({ viewPageId })}
-      />
-      <div className="flow-config__field" data-field="page-params" style={{ overflow: 'hidden' }}>
-        <span className="flow-config__field-label">
-          {workflowText('flowPageBindingField.FlowPageBindingField.pageParameterMapping')}
-          {pageParamNames
-            ? workflowText('flowPageBindingField.declaredPageParams', {
-                count: pageParamNames.length,
-              })
-            : workflowText(
-                'flowPageBindingField.FlowPageBindingField.theTargetPageHasNoDeclaredParametersEnter',
-              )}
-        </span>
-        {current.params.length === 0 ? (
-          <div style={{ color: 'var(--flow-field-hint, #98a2b3)', fontSize: 12 }}>
-            {workflowText(
-              'flowPageBindingField.FlowPageBindingField.automaticallyIncludeTaskContextOnNavigationNodeinstidFlowinstid',
-            )}
-          </div>
-        ) : null}
-        {current.params.map((row, index) => {
-          const declaredNames = pageParamNames ?? [];
-          const unknownName = Boolean(pageParamNames) && !declaredNames.includes(row.name.trim());
-          return (
-            <div key={index} style={{ marginBottom: 4 }}>
-              <Space.Compact style={{ width: '100%', display: 'flex' }}>
-                <AutoComplete
-                  size="small"
-                  style={{ flex: '0 0 32%' }}
-                  placeholder={workflowText(
-                    'flowPageBindingField.FlowPageBindingField.placeholder.parameterName',
-                  )}
-                  disabled={Boolean(disabled)}
-                  dropdownMatchSelectWidth={false}
-                  value={row.name}
-                  options={nameOptions}
-                  filterOption={(input, option) =>
-                    String(option?.value ?? '')
-                      .toLowerCase()
-                      .includes(input.toLowerCase())
-                  }
-                  onChange={(name) => updateRow(index, { name: String(name) })}
-                />
-                <Select
-                  size="small"
-                  style={{ flex: '0 0 22%' }}
-                  disabled={Boolean(disabled)}
-                  dropdownMatchSelectWidth={false}
-                  value={row.from}
-                  options={PARAM_SOURCE_OPTIONS}
-                  onChange={(from) => updateRow(index, { from: from as ParamSource })}
-                />
-                {row.from === 'const' ? (
-                  <Input
-                    size="small"
-                    style={{ flex: 1 }}
-                    placeholder={workflowText(
-                      'flowPageBindingField.FlowPageBindingField.placeholder.constantValue',
-                    )}
-                    disabled={Boolean(disabled)}
-                    value={row.expr}
-                    onChange={(e) => updateRow(index, { expr: e.target.value })}
-                  />
-                ) : (
-                  <Select
-                    size="small"
-                    style={{ flex: 1 }}
-                    placeholder={
-                      row.from === 'task'
-                        ? workflowText(
-                            'flowPageBindingField.FlowPageBindingField.placeholder.selectATaskField',
-                          )
-                        : workflowText(
-                            'flowPageBindingField.FlowPageBindingField.placeholder.selectAWorkflowField',
-                          )
-                    }
-                    disabled={Boolean(disabled)}
-                    dropdownMatchSelectWidth={false}
-                    value={row.expr || undefined}
-                    options={row.from === 'task' ? TASK_CONTEXT_OPTIONS : FLOW_FIELD_OPTIONS}
-                    allowClear
-                    onChange={(expr) => updateRow(index, { expr: expr ?? '' })}
-                  />
-                )}
-                <Button
-                  size="small"
-                  icon={<Trash2 size={12} />}
-                  disabled={Boolean(disabled)}
-                  onClick={() => update({ params: current.params.filter((_, i) => i !== index) })}
-                />
-              </Space.Compact>
-              {unknownName && row.name.trim() ? (
-                <div style={{ color: '#d46b08', fontSize: 12 }}>
-                  {workflowText('pageBinding.unknownParameter', { name: row.name.trim() })}
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
-        <Button
-          size="small"
-          type="dashed"
-          icon={<Plus size={12} />}
-          disabled={Boolean(disabled)}
-          onClick={() =>
-            update({ params: [...current.params, { name: '', from: 'const', expr: '' }] })
-          }
-        >
-          {workflowText('flowPageBindingField.FlowPageBindingField.addParameter')}
-        </Button>
-      </div>
-      <Button
-        size="small"
-        icon={<FilePlus2 size={12} />}
-        loading={creating}
+        value={optCode}
+        error={businessError}
         disabled={Boolean(disabled)}
-        onClick={() => void openCreateTaskPage()}
+        onChange={(pageId) => onOptCodeChange?.(pageId)}
+        labelAction={
+          <Tooltip
+            title={workflowText(
+              'flowPageBindingField.FlowPageBindingField.generateWorkflowTaskPageScaffold',
+            )}
+          >
+            <Button
+              type="text"
+              size="small"
+              aria-label={workflowText(
+                'flowPageBindingField.FlowPageBindingField.generateWorkflowTaskPageScaffold',
+              )}
+              icon={<FilePlus2 size={14} />}
+              loading={creating}
+              disabled={Boolean(disabled)}
+              onClick={() => void openCreateTaskPage()}
+            />
+          </Tooltip>
+        }
+      />
+      {binding ? (
+        <>
+          <div data-field="mode">
+            <SelectField
+              label={workflowText('flowPageBindingField.FlowPageBindingField.openMode')}
+              value={binding.mode ?? 'form'}
+              disabled={Boolean(disabled)}
+              options={[
+                {
+                  value: 'form',
+                  label: workflowText(
+                    'flowPageBindingField.FlowPageBindingField.options.label.formProcessTaskCanSubmit',
+                  ),
+                },
+                {
+                  value: 'view',
+                  label: workflowText(
+                    'flowPageBindingField.FlowPageBindingField.options.label.viewReadOnly',
+                  ),
+                },
+                ...(typeof binding.mode === 'string' &&
+                binding.mode !== 'form' &&
+                binding.mode !== 'view'
+                  ? [{ value: binding.mode, label: binding.mode }]
+                  : []),
+              ]}
+              onChange={(mode) => update({ mode })}
+            />
+          </div>
+          <FlowBusinessField
+            label={workflowText(
+              'flowPageBindingField.FlowPageBindingField.label.viewPagePassedToTheTaskListFor',
+            )}
+            source="page"
+            value={viewPageId}
+            disabled={Boolean(disabled)}
+            onChange={(viewPageId) => update({ viewPageId })}
+          />
+        </>
+      ) : null}
+      <div className="flow-config__field" data-field="page-params">
+        <div className="flow-config__field-header">
+          <span className="flow-config__field-label">
+            {workflowText('flowPageBindingField.FlowPageBindingField.pageParameterMapping')}
+          </span>
+          <Space size={0}>
+            <Tooltip title={workflowText('flowPageBindingField.FlowPageBindingField.addParameter')}>
+              <Button
+                type="text"
+                size="small"
+                aria-label={workflowText('flowPageBindingField.FlowPageBindingField.addParameter')}
+                icon={<Plus size={14} />}
+                disabled={Boolean(disabled || !editableParams)}
+                onClick={() => addParameter()}
+              />
+            </Tooltip>
+            <Tooltip title={workflowText('pageBinding.advancedJson')}>
+              <Button
+                type="text"
+                size="small"
+                aria-label={workflowText('pageBinding.advancedJson')}
+                icon={<CodeXml size={14} />}
+                onClick={openAdvanced}
+              />
+            </Tooltip>
+          </Space>
+        </div>
+        {binding ? (
+          <>
+            <div style={{ fontSize: 12, color: 'var(--flow-field-hint, #667085)' }}>
+              {workflowText('pageBinding.automaticContext')}
+            </div>
+            {loadingDeclarations ? (
+              <div>{workflowText('pageBinding.loadingDeclarations')}</div>
+            ) : null}
+            {declarations.some((declaration) => declaration.state === 'error') ? (
+              <div role="status">
+                {workflowText('pageBinding.declarationLoadFailed')}
+                {declarations
+                  .filter((declaration) => declaration.state === 'error' && declaration.error)
+                  .map((declaration) => (
+                    <div key={declaration.role}>
+                      {workflowText(
+                        declaration.role === 'business'
+                          ? 'pageBinding.businessDeclaration'
+                          : 'pageBinding.viewDeclaration',
+                      )}
+                      : {declaration.error}
+                    </div>
+                  ))}
+              </div>
+            ) : null}
+            {!loadingDeclarations &&
+            configurableNames.length === 0 &&
+            !declarations.some((declaration) => declaration.state === 'error') ? (
+              <div>{workflowText('pageBinding.noDeclarations')}</div>
+            ) : null}
+            {configurableNames
+              .filter((name) => !params.some((row) => isRecord(row) && row.name === name))
+              .map((name) => (
+                <div key={name} data-declared-parameter={name} style={{ marginTop: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 4 }}>
+                    <span>{name}</span>
+                    <Button
+                      size="small"
+                      disabled={disabled || !editableParams}
+                      onClick={() => addParameter(name)}
+                    >
+                      {workflowText('pageBinding.configureParameter', { name })}
+                    </Button>
+                  </div>
+                  {renderDeclaration(name)}
+                </div>
+              ))}
+            {!editableParams ? <div>{workflowText('pageBinding.advancedValue')}</div> : null}
+            {params.map((row, index) => {
+              const rowObject = isRecord(row) ? row : undefined;
+              const name = typeof rowObject?.name === 'string' ? rowObject.name : '';
+              const from =
+                typeof rowObject?.from === 'string'
+                  ? rowObject.from
+                  : rowObject?.from === undefined
+                    ? 'const'
+                    : '';
+              const sourceKnown = from === 'const' || from === 'task' || from === 'flow';
+              const editableName =
+                rowObject && (rowObject.name === undefined || typeof rowObject.name === 'string');
+              const editableExpression =
+                sourceKnown &&
+                (rowObject?.expr === undefined || typeof rowObject.expr === 'string');
+              const expr = typeof rowObject?.expr === 'string' ? rowObject.expr : '';
+              return (
+                <div key={index} data-parameter-row={index} style={{ marginTop: 8 }}>
+                  {rowObject ? (
+                    <Space.Compact style={{ width: '100%', display: 'flex' }}>
+                      <AutoComplete
+                        size="small"
+                        style={{ flex: '0 0 32%' }}
+                        aria-label={workflowText('pageBinding.parameterName', { index: index + 1 })}
+                        placeholder={workflowText(
+                          'flowPageBindingField.FlowPageBindingField.placeholder.parameterName',
+                        )}
+                        disabled={Boolean(disabled || !editableName)}
+                        value={name}
+                        options={configurableNames.map((value) => ({ value }))}
+                        filterOption={(input, option) =>
+                          String(option?.value ?? '')
+                            .toLowerCase()
+                            .includes(input.toLowerCase())
+                        }
+                        onChange={(name) => updateRow(index, { name })}
+                      />
+                      <Select
+                        size="small"
+                        style={{ flex: '0 0 24%' }}
+                        aria-label={workflowText('pageBinding.parameterSource', {
+                          index: index + 1,
+                        })}
+                        disabled={Boolean(
+                          disabled ||
+                          (rowObject.from !== undefined && typeof rowObject.from !== 'string'),
+                        )}
+                        value={from}
+                        options={[
+                          ...PARAM_SOURCE_OPTIONS,
+                          ...(!sourceKnown
+                            ? [
+                                {
+                                  value: from,
+                                  label: from || workflowText('pageBinding.unknownSource'),
+                                },
+                              ]
+                            : []),
+                        ]}
+                        onChange={(from) => updateRow(index, { from })}
+                      />
+                      {editableExpression ? (
+                        from === 'const' ? (
+                          <Input
+                            size="small"
+                            style={{ flex: 1, minWidth: 0 }}
+                            aria-label={workflowText('pageBinding.parameterValue', {
+                              index: index + 1,
+                            })}
+                            disabled={Boolean(disabled)}
+                            value={expr}
+                            placeholder={workflowText(
+                              'flowPageBindingField.FlowPageBindingField.placeholder.constantValue',
+                            )}
+                            onChange={(event) => updateRow(index, { expr: event.target.value })}
+                          />
+                        ) : (
+                          <Select
+                            size="small"
+                            style={{ flex: 1, minWidth: 0 }}
+                            aria-label={workflowText('pageBinding.parameterValue', {
+                              index: index + 1,
+                            })}
+                            disabled={Boolean(disabled)}
+                            value={expr || undefined}
+                            options={[
+                              ...(from === 'task' ? TASK_CONTEXT_OPTIONS : FLOW_FIELD_OPTIONS),
+                              ...(expr &&
+                              !(from === 'task' ? TASK_CONTEXT_OPTIONS : FLOW_FIELD_OPTIONS).some(
+                                (option) => option.value === expr,
+                              )
+                                ? [{ value: expr, label: expr }]
+                                : []),
+                            ]}
+                            allowClear
+                            onChange={(expr) => updateRow(index, { expr: expr ?? '' })}
+                          />
+                        )
+                      ) : (
+                        <Input
+                          size="small"
+                          style={{ flex: 1, minWidth: 0 }}
+                          aria-label={workflowText('pageBinding.parameterValue', {
+                            index: index + 1,
+                          })}
+                          readOnly
+                          value={JSON.stringify(rowObject.expr) ?? ''}
+                        />
+                      )}
+                      <Button
+                        size="small"
+                        aria-label={workflowText('pageBinding.removeParameter', {
+                          index: index + 1,
+                        })}
+                        icon={<Trash2 size={12} />}
+                        disabled={Boolean(disabled)}
+                        onClick={() => update({ params: params.filter((_, i) => i !== index) })}
+                      />
+                    </Space.Compact>
+                  ) : (
+                    <div>
+                      {JSON.stringify(row)}{' '}
+                      <Button
+                        size="small"
+                        disabled={Boolean(disabled)}
+                        onClick={() => update({ params: params.filter((_, i) => i !== index) })}
+                      >
+                        {workflowText('pageBinding.removeParameter', { index: index + 1 })}
+                      </Button>
+                    </div>
+                  )}
+                  {renderDeclaration(name)}
+                  {AUTOMATIC_PARAMS.has(name) ? (
+                    <div>{workflowText('pageBinding.reservedParameter')}</div>
+                  ) : null}
+                  {!rowObject || !editableName || !editableExpression ? (
+                    <div>{workflowText('pageBinding.advancedValue')}</div>
+                  ) : null}
+                  {name &&
+                  declarations.some((declaration) => declaration.state === 'ready') &&
+                  !loadingDeclarations &&
+                  !declaredNames.includes(name) ? (
+                    <div style={{ fontSize: 12, color: 'var(--flow-field-hint, #667085)' }}>
+                      {workflowText('pageBinding.customParameter')}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </>
+        ) : (
+          <div>{workflowText('pageBinding.advancedValue')}</div>
+        )}
+      </div>
+      <Modal
+        title={workflowText('pageBinding.advancedJson')}
+        open={advancedOpen}
+        onCancel={() => setAdvancedOpen(false)}
+        onOk={applyAdvanced}
+        okText={workflowText('pageBinding.applyJson')}
+        cancelText={workflowText('cancel')}
+        okButtonProps={{ disabled: Boolean(disabled) }}
+        mask={{ closable: false }}
       >
-        {workflowText('flowPageBindingField.FlowPageBindingField.generateWorkflowTaskPageScaffold')}
-      </Button>
+        <Input.TextArea
+          aria-label={workflowText('pageBinding.advancedJson')}
+          rows={16}
+          value={advancedDraft}
+          readOnly={Boolean(disabled)}
+          onChange={(event) => {
+            setAdvancedDraft(event.target.value);
+            setAdvancedError('');
+          }}
+        />
+        {advancedError ? <div role="alert">{advancedError}</div> : null}
+      </Modal>
       <Modal
         title={workflowText(
           'flowPageBindingField.handleCreateTaskPage.title.generateWorkflowTaskPage',
@@ -625,7 +753,9 @@ export function FlowPageBindingField({
           >
             {workflowText('taskPageTemplate.includeFlowView')}
           </Checkbox>
-          {binding?.approve ? <div>{workflowText('taskPageTemplate.returnHint')}</div> : null}
+          {parseApproveRuleValue(binding?.approve) ? (
+            <div>{workflowText('taskPageTemplate.returnHint')}</div>
+          ) : null}
         </Space>
       </Modal>
     </div>

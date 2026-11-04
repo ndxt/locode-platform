@@ -978,16 +978,26 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
   const onInstanceRefresh = inspectorState.onInstanceRefresh;
 
   const handleOpenTaskPage = useCallback(
-    async (record: FlowInstanceNodeRecord) => {
+    async (record: FlowInstanceNodeRecord, viewMode = false) => {
       if (!pluginContext) {
         return;
       }
-      const opened = await openNodeTaskPage(pluginContext, record);
-      if (!opened) {
-        message.warning(
-          workflowText(
-            'instanceOutlinePanel.handleOpenTaskPage.thisNodeHasNoBusinessPageBindingOr',
-          ),
+      try {
+        const opened = await openNodeTaskPage(pluginContext, record, { viewMode });
+        if (!opened) {
+          message.warning(
+            workflowText(
+              'instanceOutlinePanel.handleOpenTaskPage.thisNodeHasNoBusinessPageBindingOr',
+            ),
+          );
+        }
+      } catch (error) {
+        message.error(
+          error instanceof Error
+            ? error.message
+            : workflowText(
+                'instanceOutlinePanel.handleOpenTaskPage.thisNodeHasNoBusinessPageBindingOr',
+              ),
         );
       }
     },
@@ -1283,6 +1293,9 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                 const state = getRecordNodeState(record);
                 const displayState = state || item.runtimeState;
                 const active = isActiveRecord(record);
+                const taskPage = record
+                  ? extractNodePageBinding(record, { viewMode: !active })
+                  : null;
                 const meta = getRecordMeta(record);
                 const hasNodeActions = Boolean(record && nodeInstId);
                 return (
@@ -1326,19 +1339,21 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                     </span>
                     {record && nodeInstId ? (
                       <span className="flow-outline__actions">
+                        {taskPage ? (
+                          <TooltipButton
+                            label={workflowText(
+                              taskPage.mode === 'view'
+                                ? 'instanceOutlinePanel.InstanceOutlinePanel.label.viewTaskPage'
+                                : 'instanceOutlinePanel.InstanceOutlinePanel.label.taskPage',
+                            )}
+                            className="flow-outline__action"
+                            onClick={() => void handleOpenTaskPage(record, !active)}
+                          >
+                            <ExternalLink size={13} />
+                          </TooltipButton>
+                        ) : null}
                         {active ? (
                           <>
-                            {extractNodePageBinding(record) ? (
-                              <TooltipButton
-                                label={workflowText(
-                                  'instanceOutlinePanel.InstanceOutlinePanel.label.taskPage',
-                                )}
-                                className="flow-outline__action"
-                                onClick={() => void handleOpenTaskPage(record)}
-                              >
-                                <ExternalLink size={13} />
-                              </TooltipButton>
-                            ) : null}
                             <Popconfirm
                               title={workflowText('instanceOutlinePanel.confirmReturnNode', {
                                 name: item.label,

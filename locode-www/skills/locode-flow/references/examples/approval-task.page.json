@@ -8,8 +8,10 @@
   "params": {
     "nodeInstId": "",
     "flowInstId": "",
+    "flowOptId": "",
     "userCode": "",
-    "grantor": ""
+    "grantor": "",
+    "mode": "form"
   },
   "paramsSchema": {
     "nodeInstId": {
@@ -30,6 +32,18 @@
     "grantor": {
       "kind": "string",
       "description": "委托人代码（委托办理时）"
+    },
+    "flowOptId": {
+      "kind": "string",
+      "description": "业务主键"
+    },
+    "mode": {
+      "kind": "string",
+      "enum": [
+        "form",
+        "view"
+      ],
+      "description": "打开方式"
     }
   },
   "state": {
@@ -44,7 +58,7 @@
       "body": [
         {
           "type": "condition",
-          "if": "{{ !state.submitting }}",
+          "if": "{{ params.mode !== 'view' && !state.submitting }}",
           "then": [
             {
               "type": "setState",
@@ -138,7 +152,8 @@
             },
             "wrapperCol": {
               "span": 16
-            }
+            },
+            "disabled": "{{ params.mode === 'view' }}"
           },
           "children": [
             {
@@ -214,7 +229,7 @@
           "props": {
             "type": "primary",
             "loading": "{{ state.submitting }}",
-            "disabled": "{{ state.submitting }}"
+            "disabled": "{{ params.mode === 'view' || state.submitting }}"
           },
           "children": "提交办理",
           "events": {

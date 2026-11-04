@@ -64,6 +64,9 @@ class TodoSyncFlowDemoTest {
         jdbc = new JdbcTemplate(database);
         createNativeTable(NodeInstance.class);
         createNativeTable(NodeInfo.class);
+        createNativeTable(FlowInstance.class);
+        jdbc.update("insert into F_FLOW_INSTANCE(FLOW_INST_ID,FLOW_OPT_ID) values (?,?)",
+            FLOW_INST_ID, "business-1");
         jdbc.execute("create table " + TODO_TABLE + " (NODE_INST_ID varchar(32) primary key,"
             + " FLOW_INST_ID varchar(32),"
             + " NODE_NAME varchar(200), USER_CODE varchar(32), UNIT_CODE varchar(32),"

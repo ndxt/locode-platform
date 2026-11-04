@@ -1,5 +1,8 @@
 package net.locode.platform.workflow.dto;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import lombok.Data;
 import net.locode.platform.framework.dictionary.DictionaryMap;
 
@@ -20,6 +23,7 @@ public class UserTask  {
     private String userCode;
 
     private String flowInstId;
+    private String flowOptId;
     private String taskAssigned;
     private String authDesc;
     private String flowOptName;
@@ -56,6 +60,7 @@ public class UserTask  {
     private String moduleId;
     private String optApiId;
     private String optParam;
+    private JSONObject optParamsJson;
 
     @DictionaryMap(value="userCode", fieldName="grantorName")
     private String grantor;
@@ -95,6 +100,7 @@ public class UserTask  {
         this.userCode = other.getUserCode();
 
         this.flowInstId = other.getFlowInstId();
+        this.flowOptId = other.getFlowOptId();
         this.authDesc = other.getAuthDesc();
         this.flowOptName = other.getFlowOptName();
         this.flowOptTag = other.getFlowOptTag();
@@ -106,6 +112,8 @@ public class UserTask  {
         this.nodeOptType = other.getNodeOptType();
         this.optParam = other.getOptParam();
         this.optApiId = other.getOptApiId();
+        this.optParamsJson = other.getOptParamsJson() == null ? null
+                : JSON.parseObject(JSON.toJSONString(other.getOptParamsJson(), JSONWriter.Feature.WriteNulls));
 
         this.createTime = other.getCreateTime();
         this.expireOpt = other.getExpireOpt();

@@ -1,6 +1,6 @@
 # workflow 遗留工作
 
-更新日期：2026-10-14。来源基线 b9177d40d。只表示列出的范围；已完成/退役/门禁未触发项不复活为开放任务。
+更新日期：2026-11-04。来源基线 b9177d40d；新增问题标注发现日期。只表示列出的范围；已完成/退役/门禁未触发项不复活为开放任务。
 
 ## WF-01 · 子流程与流程阶段超时
 
@@ -61,3 +61,10 @@
 - 验收标准：错误语义明确、重负载不过扫且无重复消费。
 - 来源/恢复：Git b9177d40d的document/workflow/process；当前合同/测试见README。历史失败分母保留，终态业务及未知回执先回读不重放。
 - 精确来源：基线 `b9177d40d` 的 `document/workflow/process/engine-refactor/workflow-cross-validation-and-improvement-plan.md R4/R5`。
+
+## WF-07 · 流程模块字段错误提示
+
+- 类型/状态：既有缺口，2026-11-04 整包测试发现，未纳入交互节点参数设置改动。
+- 当前事实：共享验证要求 moduleId，但 FlowConfigPanel 的模块选择框没有传入对应 error；FlowValidationFields 的工作流属性错误显示用例因此失败，三处在本次修改前 HEAD 中已一致存在。
+- 下一步/代码入口：沿用现有共享诊断为模块选择框接线，不增加独立校验或保存门禁；`FlowConfigPanel.tsx`、`FlowValidationFields.test.tsx`、`schema/validation/workflow.ts`。
+- 验收标准：模块缺失时错误显示在模块字段下，普通保存行为保持，原测试通过。

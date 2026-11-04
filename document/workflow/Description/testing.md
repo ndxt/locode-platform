@@ -1,6 +1,6 @@
 # 工作流验证入口
 
-所属领域：workflow。状态：当前实现与契约。更新日期：2026-11-03。
+所属领域：workflow。状态：当前实现与契约。更新日期：2026-11-04。
 各轮验证范围及日期分别记录，不将隔离测试等同于实际业务办理。
 
 [core流程测试](../../../locode-platform-core/src/test/java/net/locode/platform/workflow/)、[DDE流程测试](../../../locode-platform-core/src/test/java/net/locode/platform/dde/engine/bizopt/workflow/)、[后台H2/并发](../../../locode-background-apis/src/test/java/)、[插件测试](../../../locode-www/packages/editor-plugins/workflow/src/)。mvn -pl locode-platform-core test -DskipTests=false -Dtest=受影响类；无真实库变量时MySQL Assumptions跳过须明确报告。
@@ -56,3 +56,9 @@ Stage5 的 sourceManifest 是当前输入映射合同，本次审核全量 nodeL
 
 上述选定测试均无失败或跳过，不是全仓库测试结论；重复执行不累计。后台隔离 H2 不替代实际业务办理或 MySQL 并发验证。
 跳过测试的打包不计入测试结果；现有 ESLint 配置忽略 TSX，不能宣称 TSX lint 已覆盖。
+
+## 2026-11-04 交互节点业务设置
+
+实施及浏览器验收记录见 [改进方案与执行记录](../process/2026-11-04-interactive-node-business-settings.md)。后端 8 类 68 项通过，无失败或跳过，覆盖参数原文、普通/动态/委托待办、节点实例和租户查询范围。workflow 整包 `test --maxWorkers=2`：319/320 通过，剩余 1 项是原有模块必填提示未接线，原测试未改；默认高并发下的四项布局超时在限制 worker 后通过。类型、插件边界、技能及技能契约检查通过，双语资源配对通过；全仓 UI 文案检查仍有既有未分类项，本次修改无新增。
+
+真实浏览器已验证参数声明、添加空行/空值、高级 JSON 错误不丢输入、扩展字段保存刷新重开、审批移除及撤销恢复，临时业务配置已还原保存。生成模板的 form/view 行为另由真实 ActionChain 执行测试覆盖；本轮未创建并发布新业务页面、未办理业务单据，不等同于真实审批全链路验收。
