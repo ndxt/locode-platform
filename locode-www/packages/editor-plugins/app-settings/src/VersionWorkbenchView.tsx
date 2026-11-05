@@ -9,6 +9,7 @@ import {
   Card,
   Checkbox,
   Empty,
+  Form,
   Input,
   Modal,
   Select,
@@ -404,6 +405,8 @@ export function VersionWorkbenchView({
   const [error, setError] = useDisplayMessageState();
   const [busy, setBusy] = React.useState(false);
   const [label, setLabel] = React.useState('');
+  const [releaseNote, setReleaseNote] = React.useState('');
+  const [releasePreviewOpen, setReleasePreviewOpen] = React.useState(false);
   const [note, setNote] = React.useState('');
   const [syncSkippedRefs, setSyncSkippedRefs] = React.useState<string[]>([]);
   const [commit, setCommit] = React.useState<VersionRecord>();
@@ -521,6 +524,9 @@ export function VersionWorkbenchView({
     setHistory([]);
     setReleases([]);
     setPlan(undefined);
+    setReleasePreviewOpen(false);
+    setLabel('');
+    setReleaseNote('');
     setOperation(undefined);
     setCommit(undefined);
     setFileText('');
@@ -541,7 +547,7 @@ export function VersionWorkbenchView({
       const data = versionRecord(
         await invoke(
           kind === 'snapshot' ? COMMANDS.snapshotPlan : COMMANDS.releasePlan,
-          kind === 'release' ? { versionLabel: label, note } : undefined,
+          kind === 'release' ? { versionLabel: label.trim(), note: releaseNote } : undefined,
         ),
       );
       if (isCurrent()) setPlan({ kind, data });
@@ -649,11 +655,12 @@ export function VersionWorkbenchView({
       }
       if (!isCurrent()) return;
       setPlan(undefined);
+      if (plan.kind === 'release') setReleasePreviewOpen(false);
       await showOperation(result, isCurrent);
     });
   const body = (
     <>
-      {error && <Alert showIcon type="error" title={error} />}
+      {error && !releasePreviewOpen && <Alert showIcon type="error" title={error} />}
       <Alert
         showIcon
         type="info"
@@ -1288,21 +1295,17 @@ export function VersionWorkbenchView({
             <p className="version-help">
               {i18n.t('release.publishHelp', { ns: 'pluginAppSettings' })}
             </p>
-            <Space>
-              <Input
-                placeholder={i18n.t('release.versionName', { ns: 'pluginAppSettings' })}
-                value={label}
-                onChange={(event) => setLabel(event.target.value)}
-                maxLength={200}
-              />
-              <Button
-                type="primary"
-                disabled={busy || !label.trim() || blockingOperation}
-                onClick={() => void openPlan('release')}
-              >
-                {i18n.t('release.preview', { ns: 'pluginAppSettings' })}
-              </Button>
-            </Space>
+            <Button
+              type="primary"
+              disabled={busy || blockingOperation}
+              onClick={() => {
+                setPlan(undefined);
+                setError(() => '');
+                setReleasePreviewOpen(true);
+              }}
+            >
+              {i18n.t('release.preview', { ns: 'pluginAppSettings' })}
+            </Button>
             <Table
               rowKey="versionId"
               size="small"
@@ -1470,38 +1473,49 @@ export function VersionWorkbenchView({
       )}
       <Modal
         mask={{ closable: false }}
-        open={Boolean(plan)}
+        open={releasePreviewOpen || Boolean(plan)}
         title={
-          plan?.kind === 'sync'
-            ? i18n.t('git.syncPreview', { ns: 'pluginAppSettings' })
-            : plan?.kind === 'export'
-              ? i18n.t('package.exportPreview', { ns: 'pluginAppSettings' })
-              : plan?.kind === 'import'
-                ? i18n.t('package.importPreview', { ns: 'pluginAppSettings' })
-                : plan?.kind === 'restore'
-                  ? i18n.t('version.restorePreview', { ns: 'pluginAppSettings' })
-                  : plan?.kind === 'release'
-                    ? i18n.t('release.previewTitle', { ns: 'pluginAppSettings' })
-                    : i18n.t('git.savePreview', { ns: 'pluginAppSettings' })
+          releasePreviewOpen
+            ? i18n.t('release.previewTitle', { ns: 'pluginAppSettings' })
+            : plan?.kind === 'sync'
+              ? i18n.t('git.syncPreview', { ns: 'pluginAppSettings' })
+              : plan?.kind === 'export'
+                ? i18n.t('package.exportPreview', { ns: 'pluginAppSettings' })
+                : plan?.kind === 'import'
+                  ? i18n.t('package.importPreview', { ns: 'pluginAppSettings' })
+                  : plan?.kind === 'restore'
+                    ? i18n.t('version.restorePreview', { ns: 'pluginAppSettings' })
+                    : plan?.kind === 'release'
+                      ? i18n.t('release.previewTitle', { ns: 'pluginAppSettings' })
+                      : i18n.t('git.savePreview', { ns: 'pluginAppSettings' })
         }
-        onCancel={() => setPlan(undefined)}
+        onCancel={() => {
+          setPlan(undefined);
+          setReleasePreviewOpen(false);
+        }}
+        closable={!releasePreviewOpen || !busy}
+        keyboard={!releasePreviewOpen || !busy}
+        cancelButtonProps={{ disabled: releasePreviewOpen && busy }}
         okText={
-          plan?.kind === 'sync'
-            ? i18n.t('git.confirmSync', { ns: 'pluginAppSettings' })
-            : plan?.kind === 'export'
-              ? i18n.t('package.downloadZip', { ns: 'pluginAppSettings' })
-              : plan?.kind === 'import'
-                ? i18n.t('package.confirmAdd', { ns: 'pluginAppSettings' })
-                : plan?.kind === 'restore'
-                  ? i18n.t('version.confirmFullRestore', { ns: 'pluginAppSettings' })
-                  : plan?.kind === 'release'
-                    ? i18n.t('release.confirmPublish', { ns: 'pluginAppSettings' })
-                    : i18n.t('git.confirmSave', { ns: 'pluginAppSettings' })
+          releasePreviewOpen && !plan
+            ? i18n.t('release.previewContent', { ns: 'pluginAppSettings' })
+            : plan?.kind === 'sync'
+              ? i18n.t('git.confirmSync', { ns: 'pluginAppSettings' })
+              : plan?.kind === 'export'
+                ? i18n.t('package.downloadZip', { ns: 'pluginAppSettings' })
+                : plan?.kind === 'import'
+                  ? i18n.t('package.confirmAdd', { ns: 'pluginAppSettings' })
+                  : plan?.kind === 'restore'
+                    ? i18n.t('version.confirmFullRestore', { ns: 'pluginAppSettings' })
+                    : plan?.kind === 'release'
+                      ? i18n.t('release.confirmPublish', { ns: 'pluginAppSettings' })
+                      : i18n.t('git.confirmSave', { ns: 'pluginAppSettings' })
         }
-        onOk={() => void executePlan()}
+        onOk={() => void (releasePreviewOpen && !plan ? openPlan('release') : executePlan())}
         confirmLoading={busy}
         okButtonProps={{
           disabled:
+            (releasePreviewOpen && !label.trim()) ||
             plan?.data.canExecute === false ||
             skipSelectionDirty ||
             (plan?.kind === 'restore' && (!restoreConfirmed || plan.data.canExecute !== true)) ||
@@ -1509,6 +1523,48 @@ export function VersionWorkbenchView({
         }}
         width={720}
       >
+        {releasePreviewOpen && (
+          <Form layout="vertical" component="div">
+            {error && <Alert showIcon type="error" title={error} />}
+            <Form.Item
+              label={i18n.t('release.version', { ns: 'pluginAppSettings' })}
+              htmlFor="release-version-label"
+              required
+            >
+              <Input
+                id="release-version-label"
+                placeholder={i18n.t('release.versionName', { ns: 'pluginAppSettings' })}
+                value={label}
+                disabled={busy}
+                onChange={(event) => {
+                  setLabel(event.target.value);
+                  setPlan(undefined);
+                  setError(() => '');
+                }}
+                maxLength={200}
+              />
+            </Form.Item>
+            <Form.Item
+              label={i18n.t('release.note', { ns: 'pluginAppSettings' })}
+              htmlFor="release-note"
+            >
+              <Input.TextArea
+                id="release-note"
+                placeholder={i18n.t('release.notePlaceholder', { ns: 'pluginAppSettings' })}
+                value={releaseNote}
+                disabled={busy}
+                onChange={(event) => {
+                  setReleaseNote(event.target.value);
+                  setPlan(undefined);
+                  setError(() => '');
+                }}
+                maxLength={2000}
+                showCount
+                rows={4}
+              />
+            </Form.Item>
+          </Form>
+        )}
         {plan && (
           <Space direction="vertical" size="middle" style={{ width: '100%' }}>
             <Counts

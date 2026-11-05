@@ -2,6 +2,16 @@
 
 > 过程记录：本文件按日期保留测试、部署与验收窗口，包含当时的规则、计划状态和现场证据，不作为当前规范或其他窗口的验收结论。现行验证方法见 [应用与版本验证指南](../Description/testing.md)，业务边界见 [工作区与模块交换](../Description/workspace-exchange.md)。以下记录按原时间语境保留。
 
+## 2026-11-05 发布预览填写版本号与说明
+
+版本号和发布说明统一放入发布预览对话框：先填写，再在同窗预览内容，确认后使用冻结计划发布。修改任一字段清除旧预览，需重新预览；忙时禁止编辑/取消，作用域切换丢弃迟到结果。成功列表显示后端记录的说明。复用已有 releasePlan.note、发布和列表接口，未改后端或增加兼容逻辑。
+
+`pnpm --filter @shenbi/preview test src/project-version-workbench.test.tsx` 最终57项全部通过，10:32:59开始、92.82秒完成；app-settings type-check、4个前端文件的Prettier检查及diff检查通过。ESLint现有配置只覆盖js/ts，两份tsx被ignored，不计lint通过，本轮未扩改配置。本轮仅前端表单变化，未重新执行历史全量或后端测试，不重复累计旧回归数量。
+
+TestOnt02 已通过 Computer-use 创建 `qa-notes-20261105`：先填一行说明并预览，再改为两行，旧计数和确认发布入口随即消失；重新预览后发布成功，版本列表显示最终说明。操作 `Wbi9Ca6OS4CXfTAeQVdztA`，发布时间10:33:38，148对象、61文件。截图位于 `D:/projects/RunData/locodeHome/temp/ontology-import-20261105/release-notes-preview.jpg` 和同目录 `release-notes-success.jpg`。
+
+独立只读核对确认版本 `JfSfaBvYTiSD55gPk-VuQw` 为 RELEASED，操作为 SUCCEEDED/COMPLETED。数据库 NOTE_INFO 与冻结输入 note 逐字保留最终两行说明；Git注释Tag包含相同两行及标准 `Locode-Operation` footer，Tag对象和commit与checkpoint一致；`remoteVerified=true`、`syncStatus=REMOTE_VERIFIED`。证据为上述目录中的 `release-notes-readback.json`。发布预览输入、修改后重新预览、持久说明和Tag注释的本轮验收通过。
+
 ## 2026-11-05 TestOnt02 远程Git验收
 
 本轮远程自动推送验收已通过：平台 Git 保存推动 development，版本发布推动 release 并创建新 Tag，均有 UI 回执、持久操作记录及独立 refs 回读。本节补充远程开关启用后的验证，不改变下方已完成的本地验收结论。

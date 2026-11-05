@@ -93,6 +93,8 @@ workspace 的 revision/baseRevision 仍由 workspaceSync 维护，可独立变�
 
 该表承载应用发布记录。当前开发 ZIP 导出、部分导出及追加导入不创建 ApplicationVersion；普通 Git 开发保存也不创建它。
 
+发布对话框将版本号和可选说明通过现有 ReleasePlan 一并冻结。编辑任一字段后对话框清除旧计划，需重新预览；ReleaseCommand 只使用冻结计划中的值，不在执行时补传或覆盖说明。成功发布后列表从版本记录的 note 展示说明，不取弹窗当前输入。
+
 | 列 | 类型 | 新发布记录约束 |
 | --- | --- | --- |
 | APP_VERSION_ID | 现有 varchar(32) | 主键，服务端 UUID22，沿用现有生成器 |

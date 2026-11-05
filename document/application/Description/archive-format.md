@@ -137,7 +137,7 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 | ObjectCommitCommand | kind、sourceId、idempotencyKey | kind 为 page/api/flow/document；sourceId 是原生主键；note 与 expectedGeneration 可选，传入代数必须匹配。提交正文来自服务器已保存状态，不接受客户端正文、路径、HEAD或配置 |
 | RestorePlan | sourceCommitId或versionId，严格二选一 | 前者完整40位SHA且同应用FULL DRAFT；后者UUID22已核验发布记录，先RELEASE→DRAFT投影。返回完整增改删、保护诊断及冻结来源证明 |
 | RestoreCommand | planId、fingerprint、expectedRevision、expectedGeneration、expectedHead、configRevision、idempotencyKey | 全部必需；expectedHead为40位SHA或明确null，配置/代数必须等原计划；不接收新正文、变更清单或部分选择 |
-| ReleasePlan | versionLabel | note 可选；全量正式来源，版本及物理仓库标签唯一；不批量发布草稿 |
+| ReleasePlan | versionLabel | 版本号不含固定V前缀；note可选、最多2000字，由发布对话框一并提交并冻结。全量正式来源，版本及物理仓库标签唯一；不批量发布草稿 |
 | ReleaseCommand | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | expectedHead、configRevision 可选 echo，若给出必须等原事实；版本标签/说明来自原计划，执行不能换标签/说明/commit |
 | ExportSourceQuery | sourceType，RELEASE 时 versionId | CURRENT 从服务器，RELEASE 从固定合法版本；返回可信树、补充对象、来源 revision/commit |
 | ExportPlanCommand | sourceType、selection；CURRENT 的 sourceRevision / RELEASE 的 versionId | 冻结来源、真实范围与摘要；不创建 ApplicationVersion |
