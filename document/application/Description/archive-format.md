@@ -19,6 +19,8 @@
 | RELEASE 导出 | 当前项目 RELEASED 记录的固定 commit | ALL/FULL 或 SELECTED/PARTIAL | 不用当前 IDE 树或 DB 补正文；裁剪重算索引/摘要，不改原全量 tag |
 | 导入模块 | 当前目标上传的合法开发包/发布包 | ALL 或 SELECTED | 持久会话分阶段写设计、核验metadata，再导入内容；本体0写草稿、正版本同步根草稿并写正式及依赖，其他领域按原合同；不替换 ApplicationInfo、不删除未选内容、不自动操作 Git |
 
+完整包和部分包都保留页面、接口定义中的静态资源路径。项目文件库 `static` 中上传的模板、图片、视频等内容独立存放，未列入项目归档的 `manifest.files`。跨应用导入时通过文件资源面板分别迁移这些文件，见[跨应用迁移 static 文件资源](workspace-exchange.md#跨应用迁移-static-文件资源)。
+
 同一个包支持分别导入多个目标项目。每个目标分别上传、分别规划；来源与目标同库时来源主键已占用，各目标项目又独立限定sourceId定位，因此项目主键独立，资源按各自授权绑定；不提供批量多目标调度。相同来源再导入同一目标复用可信映射，同内容复用，差异默认冲突，确认仅更新本次所选的已导入对象。不得凭名称认身份、自动创建副本或自动删除升级缺项；共享字典、规则、公式按明确目标绑定和真实写权限执行来源覆盖，其他共享资源遵循各自绑定合同。
 
 CURRENT交换与Git开发采集的页面/API主体只取草稿，流程只取0；缺草稿时不补正式正文。RELEASE采集只取页面/API发布记录与最大真实flowVersion，只有0时仍记DRAFT/0。引用的flowVersion保持原值，不为引用补选另一来源版本。采集记录原始dependencies，不生成`dependency_missing`、`dependency_version_missing`或`external_role_invalid`就绪性诊断；存储身份、JSON及读取资源授权继续校验，目标导入仍证明真实对象身份、归属与授权，流程启动参数的精确版本不作为交换门禁。CURRENT交换与RELEASE结构只取FORMAL_BASELINE元数据并投影ER文档，Git开发保存仍保留原始tableDesign/TableStruct草稿。
