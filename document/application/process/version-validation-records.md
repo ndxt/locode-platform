@@ -2,6 +2,24 @@
 
 > 过程记录：本文件按日期保留测试、部署与验收窗口，包含当时的规则、计划状态和现场证据，不作为当前规范或其他窗口的验收结论。现行验证方法见 [应用与版本验证指南](../Description/testing.md)，业务边界见 [工作区与模块交换](../Description/workspace-exchange.md)。以下记录按原时间语境保留。
 
+## 2026-11-05 TestOnt02 远程Git验收
+
+本轮远程自动推送验收已通过：平台 Git 保存推动 development，版本发布推动 release 并创建新 Tag，均有 UI 回执、持久操作记录及独立 refs 回读。本节补充远程开关启用后的验证，不改变下方已完成的本地验收结论。
+
+通过 UI 保留原远程 URL 和 Token，仅启用远程开关，配置为 `enabled=true`、`configRevision=3`；连接检查成功读取3条远端分支。首次保存操作 `0DkP8JV9TgOoI68xniTHOw` 因远端旧独立历史无法快进，停在 `NEEDS_REVIEW / LOCAL_COMMITTED`。已在 UI 停止续办为 `ABANDONED`，本地提交保留；此次拒绝不计推送成功，也未重放原操作。
+
+用户明确批准仅重置远端两条测试分支，保留 main 和旧 Tag。测试准备使用原 hash 的 `force-with-lease` 与单次 atomic 推送，将 development 定位到 `db374c86f23b6a620491c043da7be74b5516c705`、release 定位到 `783226ff5cbc61b227a972b2e9e316594c067f67`；exit 0，回读正确，其他 refs 未变。这一步仅为测试环境准备，不计平台普通推送验收，不改变平台只允许同分支快进的规则。
+
+| 平台普通操作 | UI 与独立回读结果 |
+| --- | --- |
+| Git 保存自动推送 development | 操作 `Nt9fHmZORIS9DaZoLaZ5OQ` 成功。草稿 `noChange=true`，未创建新提交；远端从准备基线 db374c86 快进至 `e8c3dc25f296aff2518f063c1c47a9a58b2df31f`，与本地一致，其他 refs 保持 |
+| 版本发布自动推送 release | 操作 `JU4g-FxtQeCqUsYNSHe8dQ` 于10:19:56发布 `qa-remote-20261105`，148对象、61文件。远端 release 为 `d97d428f8472303e4b00ebf0e1432f3b60e39209`，直接父提交为准备基线783226ff，确认为正常快进；development 保持e8c3dc25 |
+| 新 Tag 与保护范围 | `Vqa-remote-20261105` 的 Tag 对象为 `d2c53ba421bb4ea2ca3f985621d850ac245ec371`，peeled commit 为上述d97d428f；二者均与本地一致。main及旧 `Vqa-compact-20261104`、`Vqa-compact-import-20261104` 的原始和peeled refs全部不变 |
+
+两次新操作的持久状态均为 `SUCCEEDED / COMPLETED`、`remoteVerified=true`、`syncStatus=REMOTE_VERIFIED`，无错误。发布归档仅含两组正式本体 `info_1/dependency_1`、`info_2/dependency_2`，依赖分别1行、33行，身份及版本匹配；definitionJson为对象，没有info_0或info顶层内嵌依赖。
+
+证据目录为 `D:/projects/RunData/locodeHome/temp/ontology-import-20261105/remote-readback/`：`authorized-baseline-reset.json`、`after-reset.json` 记录测试准备；`after-save-success.json`、`save-success-operation.json`、`save-success-comparison.json` 与对应的三个 `release-success` 文件记录普通推送结果。截图为上级目录的 `remote-save-success.jpg`、`remote-release-success.jpg`。本轮没有修改平台代码或仓库保护配置；凭据未写入本记录。
+
 ## 2026-11-05 本体按来源归档与正式导入同步草稿
 
 本轮按用户确认区分来源：Git DRAFT/CURRENT 仅保存原生本体根文档与分组的 `<docId>/info_0.json`，不查询正式本体或依赖；RELEASE 仅保存 `<ontologyId>/info_N.json` 和 `dependency_N.json`（N>0）。正式正文保持 JSONObject，info 顶层不嵌入依赖数组，没有旧布局兼容。
