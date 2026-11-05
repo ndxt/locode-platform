@@ -1,5 +1,9 @@
 import type { RuntimeTool } from '@local/claude-code-agent-runtime/browser';
 import {
+  isProjectVersionWriteTool,
+  LOCODE_FILE_VERSION_RESTORE_TOOL_NAME,
+} from './projectVersionTools.js';
+import {
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
   LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME,
@@ -71,6 +75,15 @@ export function getLocodeCapabilityMetadata(name: string): LocodeCapabilityMetad
 export function locodeToolEffects(name: string): LocodeToolEffects {
   name = resolveLegacyLocodeToolName(name);
   if (!definitionsByName.has(name)) throw new Error(`Unknown Locode capability: ${name}`);
+  if (isProjectVersionWriteTool(name))
+    return {
+      workspace: 'none',
+      external: 'write',
+      observationOnly: (input) =>
+        isRecord(input) && (input.confirmWrite === undefined || input.confirmWrite === false),
+    };
+  if (name === LOCODE_FILE_VERSION_RESTORE_TOOL_NAME)
+    return { workspace: 'none', external: 'write' };
   if (
     name === LOCODE_FLOW_LAYOUT_TOOL_NAME ||
     name === LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME

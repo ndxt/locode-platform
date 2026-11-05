@@ -217,8 +217,9 @@ POST `/app/git/{applicationId}/object-commits` 只接受 `kind`、`sourceId`、`
 
 控制台文件版本面板以当前活动对象自动查询其 Git 研发历史。新增 GET
 `/app/git/{applicationId}/object-history?kind=page&sourceId=<pageId>&limit=30`。
-`kind` 仅支持 `page`、`api`、`flow`，其 `sourceId` 查询参数分别指当前对象的
-**原生主键** `pageId`、`optApiId`、`flowCode`，不是 BODY 中追溯来源的 `sourceId/SOURCE_ID`。
+`kind` 支持 `page`、`api`、`flow`、`document`，其 `sourceId` 查询参数分别指当前对象的
+**原生主键** `pageId`、`optApiId`、`flowCode`、`docId`，不是 BODY 中追溯来源的 `sourceId/SOURCE_ID`。
+document 只接受文件文档，不包括 workspace 等内部状态文档。
 不接受客户端给任意 Git 路径、分支、租户或项目身份。`limit` 默认 30，范围 1～100，
 限制的是该对象实际版本条数，不是先截取最近若干项目提交再筛选。
 
@@ -270,9 +271,9 @@ POST `/app/git/{applicationId}/object-commits` 只接受 `kind`、`sourceId`、`
 
 GET `/app/git/{applicationId}/object-current?kind=<kind>&sourceId=<nativeId>` 提供当前
 单对象的原生外层 BODY，返回 `{kind,sourceId,state,version,body}`，不会读取 Git。
-它在只读一致性事务中按真实应用和原生主键查询完整 `select *`（包含 LOB），优先现有
-草稿；仅草稿真正不存在时读取页面/接口的唯一正式定义，或流程的最新正常正式版本。
-deleted、缺失、跨项目/租户或异常聚合明确拒绝，不用正式版本绕过已删除的草稿，
+它在只读一致性事务中按真实应用和原生主键查询完整 `select *`（包含 LOB），页面/接口
+只读草稿、流程只读版本0，document 按 docId 读取当前文件文档；缺失不回退正式定义。
+deleted、缺失、跨项目/租户或异常聚合明确拒绝，
 也不通过 GET 合成或保存草稿。BODY 沿用同一采集器的原生列投影、流程节点/流转聚合、
 API 调度运行回执排除及 SOURCE_ID 的内存导出规则；不采其他对象、资源或工作区。
 
@@ -283,6 +284,8 @@ API 调度运行回执排除及 SOURCE_ID 的内存导出规则；不采其他�
 CONTENT 写门禁；不调用项目 FULL Restore，不覆盖项目或正式定义，不自动发布，不建
 Git 提交，不处理包内跨项目引用映射。导入其他项目文件时保留当前对象身份和归属，
 其中引用仍须符合当前项目既有编辑/保存合同，不能扩称整包 typed mapping 已执行。
+
+外部 MCP `file_version_restore` 按原生 `kind/sourceId` 及完整 `commitId` 生成普通 artifact stage，调用 `artifact_commit` 后写入当前目标草稿，沿用工件身份、CAS、generation 和未知回执规则。`file_version_create` 的预览读取当前正文和项目代次，确认后提交同一代次下执行时后台已保存的正文。支持的文件类型和工具入参见[MCP 合同](../../mcp/Description/contracts.md#项目-git-与单文件版本)。
 
 单文件导入与恢复保留当前对象的原生身份、模块、SOURCE_ID 及当前审计/发布日期，不用
 外来 JSON 的相应字段覆盖当前对象。流程的单文件下载只提供流程定义，排除顶层及

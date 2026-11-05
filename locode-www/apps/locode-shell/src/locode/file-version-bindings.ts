@@ -413,6 +413,8 @@ function keepCurrentIdentity(
   const targetDocument = record(current);
   const result = structuredClone(record(incoming));
   for (const key of ['id', 'name', ...PROTECTED_METADATA]) {
+    // PageSchema.state defines the variables used by the restored page.
+    if (kind === 'page' && key === 'state') continue;
     if (Object.prototype.hasOwnProperty.call(targetDocument, key))
       result[key] = targetDocument[key];
     else delete result[key];

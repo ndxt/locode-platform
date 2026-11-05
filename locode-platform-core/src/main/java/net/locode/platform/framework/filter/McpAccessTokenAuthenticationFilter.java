@@ -47,6 +47,15 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
             "/app/module/menu/[A-Za-z0-9_-]+");
     private static final Pattern PUBLISHED_API_CONTRACT_PATH = Pattern.compile(
             "/dde/info/published/[A-Za-z0-9_-]+");
+    private static final String VERSION_APPLICATION = "[A-Za-z0-9_-]{1,32}/";
+    private static final Pattern PROJECT_GIT_READ = Pattern.compile("/app/git/" + VERSION_APPLICATION
+            + "(?:status|config|object-history|object-current|commits(?:/[0-9a-f]{40}(?:/files)?)?)");
+    private static final Pattern PROJECT_GIT_WRITE = Pattern.compile("/app/git/" + VERSION_APPLICATION
+            + "(?:snapshot-plans|snapshots|object-commits)");
+    private static final Pattern PROJECT_VERSION_READ = Pattern.compile("/app/version/" + VERSION_APPLICATION
+            + "(?:releases(?:/[A-Za-z0-9_-]{1,32})?|operations(?:/[A-Za-z0-9_-]{22})?)");
+    private static final Pattern PROJECT_VERSION_WRITE = Pattern.compile("/app/version/" + VERSION_APPLICATION
+            + "(?:release-plans|releases)");
 
     private final McpAccessTokenManager mcpAccessTokenManager;
 
@@ -134,6 +143,15 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
         if (startsWithPath(path, "/app/info")) {
             return "GET".equals(method)
                     || ("POST".equals(method) && "/app/info/resources".equals(path));
+        }
+        // The version services still authorize the project, original operation and managed archive paths.
+        if (path.startsWith("/app/git/")) {
+            return ("GET".equals(method) && PROJECT_GIT_READ.matcher(path).matches())
+                    || ("POST".equals(method) && PROJECT_GIT_WRITE.matcher(path).matches());
+        }
+        if (path.startsWith("/app/version/")) {
+            return ("GET".equals(method) && PROJECT_VERSION_READ.matcher(path).matches())
+                    || ("POST".equals(method) && PROJECT_VERSION_WRITE.matcher(path).matches());
         }
         // Development permission tools use only application-bound catalogs and atomic grants.
         // Tenant, role administration and personnel endpoints remain outside PAT scope.

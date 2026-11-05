@@ -1,5 +1,15 @@
 # @locode2/mcp
 
+Project Git and file version tools share the implementation documented in the
+[shared MCP package](../../vendor/claude-lib/packages/locode-mcp/README.md). Use
+`project_version_read`, `project_version_save` and `project_version_publish` for native project
+receipts, saved-draft snapshots and application Git releases. Use `file_version_read`,
+`file_version_create` and `file_version_restore` for a selected object's history,
+server-saved Git commit, or restoration stage. `file_version_restore` only stages the selected
+version; `artifact_commit` performs the later draft save. Neither restoration staging nor an
+application Git release invokes a domain publisher. Source availability does not establish that
+an installed npm version already contains these tools; inspect that server's advertised schema.
+
 Development plans are ordinary Markdown (`docType: plan`) read and saved through the existing
 file and artifact tools. Developers choose which tasks to delegate and when to update progress.
 There is no plan binding, progress projection, special plan tool, or plan-wide acceptance input.

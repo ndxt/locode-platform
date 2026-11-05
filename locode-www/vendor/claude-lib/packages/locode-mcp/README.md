@@ -1,5 +1,28 @@
 # Locode MCP
 
+Project Git tools reuse the native `/app/git` and `/app/version` services. Public wire names are
+`project_version_read`, `project_version_save`, `project_version_publish`, `file_version_read`,
+`file_version_create`, and `file_version_restore`; the registry maps their internal names.
+Project save/publish default to a preview. Execute with `confirmWrite:true` and the unchanged
+plan command, CAS values and stable idempotency key. Project save captures all server-saved drafts;
+project publication archives existing publication sources without invoking domain publishers.
+Read the original operation after an uncertain response; do not allocate a new key to replay it.
+
+`file_version_read` takes `view`, native `kind` and `sourceId`. Set `view` to `history`, `current`
+or `content`. For `content`, include the full 40-character `commitId`. `file_version_create`
+previews the current saved object and project status. Confirm with `confirmWrite:true`, the
+preview's `status.generation` as `expectedGeneration`, and a stable `idempotencyKey`. The preview
+does not freeze a content revision. Execution reads the saved object at that generation, so finish
+`artifact_commit` first to include an external edit.
+
+`file_version_restore` takes `kind`, `sourceId` and `commitId`. It returns an ordinary artifact
+stage preserving the current target identity. A later `artifact_commit` saves that draft. Supported
+targets are PageSchema, mobile, API, flow, requirement, plan, tableDesign, ontology and ontoCandidate.
+React TSX is outside the restore scope.
+Staging restoration does not write the database, create a Git commit, publish, or restore the whole
+project. Configuration writes, Git tokens, manual synchronization and arbitrary Git commands are
+not exposed by this tool group. Tool schemas remain the authority for fields and supported types.
+
 `mcp__locode_db__stage_design_document` stages the first native ER document only after a complete
 current-application native inventory has zero active `tableDesign` documents. Supply an actual
 `moduleId`, `name`, optional workspace `path`, and `expectedNoDesignDocuments:true`. The tool stages

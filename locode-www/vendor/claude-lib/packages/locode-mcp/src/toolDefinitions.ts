@@ -4,6 +4,8 @@ import {
   flowAssignmentContextReadSchema,
   flowOrganizationDictionaryUpdateSchema,
 } from './flowModuleContextSchema.js';
+import { PROJECT_VERSION_TOOLS } from './projectVersionTools.js';
+export * from './projectVersionTools.js';
 import {
   LOCODE_API_PARAMETER_DESCRIPTOR_SCHEMA,
   LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA,
@@ -128,6 +130,7 @@ const LOCODE_BASE_TOOLS: Array<{
   description: string;
   inputSchema: ToolInputSchema;
 }> = [
+  ...PROJECT_VERSION_TOOLS,
   {
     name: LOCODE_RESEARCH_EXTRACT_TOOL_NAME,
     description:

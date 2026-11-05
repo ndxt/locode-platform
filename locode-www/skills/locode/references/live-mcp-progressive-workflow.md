@@ -58,6 +58,31 @@ not evidence for a failed member. Use an existing observed native receipt/readba
 requiring another tree/read/validate/diff cycle. If the result does not establish the needed fact,
 read that fact once. A saved draft is not automatically published or business-tested.
 
+## Project Git and file versions
+
+Use `project_version_read` to inspect project status/configuration, Git history, application releases
+or original operation receipts. `project_version_save` captures all drafts already saved to the
+backend; it does not collect uncommitted external files or browser edits. `project_version_publish`
+archives the platform's existing publication sources into the application release/tag, without
+publishing individual pages, APIs, flows, ontologies or database designs.
+
+Project save/publish default to previews. Within the user's authorized scope, send
+`confirmWrite:true` with the returned plan's unchanged command/CAS fields and one stable idempotency
+key. Preserve the original request after an uncertain result and query its receipt through
+`project_version_read`; do not create another plan/key to replay it. Report the actual state/phase
+and distinguish `LOCAL_ONLY` from `REMOTE_VERIFIED`. These tools do not modify Git configuration,
+accept Git credentials, force-push or perform manual synchronization.
+
+For one file, call `file_version_read` with `kind`, native `sourceId` and `view:history` to select
+a commit. Read that body with `view:content` and the full `commitId`. To create a Git file version,
+save the desired draft first. `file_version_create` previews the current saved object and returns
+`status.generation`. Confirm with `confirmWrite:true`, that `expectedGeneration` and one stable `idempotencyKey`.
+Execution reads the then-saved body at the same generation. `file_version_restore` takes `kind`,
+`sourceId` and `commitId` and returns an ordinary artifact stage with the current target identity.
+Commit that stage when the user requests a persisted restoration. Use this route for PageSchema,
+mobile, API, flow, requirement, plan, tableDesign, ontology and ontoCandidate. Check the advertised
+schema and keep React TSX outside this restore route.
+
 ## Checks and runtime work
 
 Choose checks for the changed behavior. Reuse a matching recipe, example or current canonical

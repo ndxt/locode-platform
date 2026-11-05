@@ -81,6 +81,11 @@ Use the owning tool's preview/confirm contract for release or DDL within the aut
 A protocol confirmation field does not require another user question when the user already
 approved the operation. A draft is not a published release or a successful business execution.
 
+For requested Git checkpoints or file versions, distinguish a saved draft from a Git commit and an
+application Git release. Use the advertised project/file version tools; file restoration stages a
+selected version and still needs `artifact_commit` to save it. Read the version section in
+`references/live-mcp-progressive-workflow.md` for the relevant sequence and outcome recovery.
+
 ## Useful references
 
 - Identity, allocation and cross-file targets: `references/artifact-identity.md`.

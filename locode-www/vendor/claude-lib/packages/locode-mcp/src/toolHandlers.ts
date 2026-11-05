@@ -98,6 +98,16 @@ import { validateLocodeToolInput } from './toolInputValidation.js';
 import { sha256Hex } from './sha256.js';
 import { sanitizeLocodeMcpOutput } from './outputSanitizer.js';
 import { LocodeArtifactsRequiredError } from './artifactInputError.js';
+import type { FileVersionReadInput, FileVersionCreateInput } from './projectVersionService.js';
+import {
+  LOCODE_PROJECT_VERSION_READ_TOOL_NAME,
+  LOCODE_PROJECT_VERSION_SAVE_TOOL_NAME,
+  LOCODE_PROJECT_VERSION_PUBLISH_TOOL_NAME,
+  LOCODE_FILE_VERSION_READ_TOOL_NAME,
+  LOCODE_FILE_VERSION_CREATE_TOOL_NAME,
+  LOCODE_FILE_VERSION_RESTORE_TOOL_NAME,
+  PROJECT_VERSION_TOOLS,
+} from './projectVersionTools.js';
 import {
   createMcpWriteActivityContext,
   reportMcpActivityFailed,
@@ -340,6 +350,24 @@ async function executeLocodeArtifactToolInternal(
       issues: [],
       defaultApplicationId: service.applicationId,
     };
+  }
+  if (PROJECT_VERSION_TOOLS.some((tool) => tool.name === name)) {
+    const parsed = { ...validateLocodeToolInput(name, input) };
+    delete parsed.applicationId;
+    switch (name) {
+      case LOCODE_PROJECT_VERSION_READ_TOOL_NAME:
+        return service.projectVersions.read(parsed);
+      case LOCODE_PROJECT_VERSION_SAVE_TOOL_NAME:
+        return service.projectVersions.save(parsed);
+      case LOCODE_PROJECT_VERSION_PUBLISH_TOOL_NAME:
+        return service.projectVersions.publish(parsed);
+      case LOCODE_FILE_VERSION_READ_TOOL_NAME:
+        return service.projectVersions.fileRead(parsed as unknown as FileVersionReadInput);
+      case LOCODE_FILE_VERSION_CREATE_TOOL_NAME:
+        return service.projectVersions.fileCreate(parsed as unknown as FileVersionCreateInput);
+      case LOCODE_FILE_VERSION_RESTORE_TOOL_NAME:
+        return service.stageFileVersionRestore(parsed as unknown as FileVersionReadInput);
+    }
   }
   if (name === LOCODE_CONTEXT_GET_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};

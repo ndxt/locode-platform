@@ -27,6 +27,7 @@ export type {
 export { workspaceDirectoryId } from './workspaceDirectoryIdentity.js';
 export { gatewayDocumentToDraftFields, type LocodeGatewayDocument } from './gatewayDraft.js';
 export * from './toolDefinitions.js';
+export * from './projectVersionService.js';
 export type * from './types.js';
 export type {
   LocodeArtifactPublicationInput,

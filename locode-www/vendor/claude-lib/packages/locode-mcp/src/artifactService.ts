@@ -97,6 +97,8 @@ import {
 } from './apiDocumentation.js';
 import { LocodeDatabaseService, type LocodeDatabaseSessionState } from './databaseService.js';
 import { createBusinessModule, type LocodeModuleCreateInput } from './moduleService.js';
+import { LocodeProjectVersionService, type FileVersionReadInput } from './projectVersionService.js';
+import { fileVersionRestorationArtifact } from './fileVersionRestore.js';
 import {
   parseDatabaseVerificationTarget,
   type DatabaseVerificationTarget,
@@ -367,6 +369,9 @@ interface LocodeArtifactServiceState {
 
 export class LocodeArtifactService {
   private readonly client: LocodeBackendClient;
+  get projectVersions(): LocodeProjectVersionService {
+    return new LocodeProjectVersionService(this.client, this.applicationId);
+  }
   private readonly mcpClientId: string;
   private readonly mcpClientName: string;
   private readonly mcpStatusUrl: string | undefined;
@@ -771,6 +776,42 @@ export class LocodeArtifactService {
     ).finally(() => {
       if (input.confirmWrite) this.invalidateApplicationContext();
     });
+  }
+
+  async stageFileVersionRestore(
+    input: Pick<FileVersionReadInput, 'kind' | 'sourceId' | 'commitId'>,
+  ) {
+    const before = await this.readSharedFileTreeManifest();
+    const nodes = before.manifest.nodes.filter(
+      (entry) => entry.type === 'file' && entry.remoteId === input.sourceId,
+    );
+    const node = nodes[0];
+    if (nodes.length !== 1 || !node || node.type !== 'file')
+      throw new Error('Current restoration target is unavailable.');
+    const kind = ['page', 'mobile'].includes(node.docType)
+      ? 'page'
+      : ['api', 'flow'].includes(node.docType)
+        ? node.docType
+        : ['requirement', 'plan', 'tableDesign', 'ontology', 'ontoCandidate'].includes(node.docType)
+          ? 'document'
+          : undefined;
+    if (kind !== input.kind)
+      throw new Error('Current target type differs from the selected history.');
+    const current = await this.readFile({ fileId: input.sourceId, docType: node.docType });
+    const historical = await this.projectVersions.fileRead({ ...input, view: 'content' });
+    if (!isRecord(historical) || !isRecord(historical.body))
+      throw new Error('Historical file body is unavailable.');
+    const artifact = fileVersionRestorationArtifact(input.kind, historical.body, current);
+    const staged = await this.stageArtifactBatch([artifact], undefined, before);
+    return {
+      ...staged,
+      applicationId: this.applicationId,
+      commitId: input.commitId,
+      kind: input.kind,
+      sourceId: input.sourceId,
+      saved: false,
+      published: false,
+    };
   }
 
   // ---- Ontology（本体层只读工具，M3-003；全部只读已发布版本或草稿诊断，不产生副作用）----
@@ -1753,6 +1794,7 @@ export class LocodeArtifactService {
   private async stageArtifactBatch(
     artifacts: LocodeArtifactInput[],
     firstDesign?: { expectedNoDesignDocuments: true; owner: string },
+    restoreBaseline?: SharedFileTreeStorageState,
   ): Promise<LocodeStageResult> {
     if (artifacts.length === 0) {
       throw new LocodeArtifactsRequiredError(
@@ -1920,6 +1962,13 @@ export class LocodeArtifactService {
       context?.application ?? (await this.getApplicationInfo()),
       stageId,
     );
+    if (
+      restoreBaseline &&
+      (record.preparedRequest.baseRevision !== restoreBaseline.workspaceRevision ||
+        record.preparedRequest.expectedGeneration !== restoreBaseline.projectGeneration)
+    ) {
+      throw new Error('Workspace changed while preparing restoration; read and stage again.');
+    }
     if (firstDesign) {
       record.designDocumentOwnerFingerprint = firstDesign.owner;
       record.preparedRequest.expectedNoDesignDocuments = true;

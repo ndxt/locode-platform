@@ -1,6 +1,8 @@
 # Locode MCP 项目 Git 与版本入口分析
 
-所属领域：mcp。状态：候选分析，未实现、未形成开发排期。分析与代码核验日期：2026-11-05。
+所属领域：mcp。状态：方案已采纳并授权实施。原分析与代码核验日期：2026-11-05。
+
+后续决定：采用项目查询、Git 保存、应用版本发布，并补充单文件历史/创建版本及所选版本暂存恢复；文件恢复只生成 artifact stage，再由 artifact_commit 保存。下文保留原候选分析的时间语境，现行工具、范围和执行规则以[当前合同](../Description/contracts.md#项目-git-与单文件版本)为准；本文不证明实现、部署或测试已通过。
 
 范围：判断是否为外部开发 MCP 增加项目 Git 配置查询、草稿保存和应用版本发布入口。本文只记录候选建议，不修改当前工具合同、代码或 backlog。现行依据为 [MCP 架构](../Description/architecture.md)、[工具与提交合同](../Description/contracts.md)、[项目版本操作合同](../../application/Description/operation-contract.md)。
 

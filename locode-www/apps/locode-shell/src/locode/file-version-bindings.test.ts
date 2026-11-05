@@ -312,6 +312,48 @@ describe('single file native version host', () => {
     expect(h.replaceDocument).not.toHaveBeenCalled();
   });
 
+  it.each(['page', 'mobile'] as const)(
+    'restores %s state together with the body that uses it',
+    async (docType) => {
+      const h = harness();
+      h.setActive({
+        ...h.active,
+        docType,
+        document: {
+          ...fileVersionToDocument('page', page),
+          surface: docType,
+          state: { currentOnly: { default: false }, total: { default: 99 } },
+        },
+      });
+      const current = (await h.bindings[IDS.current]!({ fileId: h.active.fileId })) as {
+        content: string;
+      };
+      const state = { archived: { default: 'old' }, total: { default: 2 } };
+      const content = JSON.stringify({
+        ...page,
+        pageDefinition: {
+          body: { id: 'root', component: 'Text', props: { value: '${state.archived}' } },
+        },
+        dataStructure: { state },
+      });
+      const preview = (await h.bindings[IDS.preview]!({
+        fileId: h.active.fileId,
+        content,
+        forReplacement: true,
+      })) as { content: string };
+      await h.bindings[IDS.replace]!({
+        fileId: h.active.fileId,
+        expectedContent: current.content,
+        content: preview.content,
+        confirmed: true,
+      });
+      const document = h.replaceDocument.mock.calls[0]![2] as Record<string, unknown>;
+      expect(document.state).toEqual(state);
+      expect(document.body).toMatchObject({ props: { value: '${state.archived}' } });
+      expect(document.surface).toBe(docType);
+    },
+  );
+
   it('imports foreign page content into current identity and keeps original script strings', async () => {
     const h = harness();
     const current = (await h.bindings[IDS.current]!({ fileId: 'workspace-page' })) as {

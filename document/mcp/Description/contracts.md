@@ -1,6 +1,6 @@
 # 开发工具、提交与认证合同
 
-所属领域：mcp。状态：当前合同。更新/代码核验：2026-10-14，基线 `b9177d40d`。唯一Schema：[toolDefinitions](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts)及[包README](../../../locode-www/vendor/claude-lib/packages/locode-mcp/README.md)。
+所属领域：mcp。状态：当前合同。更新：2026-11-05。唯一Schema：[toolDefinitions](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts)及[包README](../../../locode-www/vendor/claude-lib/packages/locode-mcp/README.md)。
 
 ## 请求与结果
 
@@ -25,6 +25,27 @@ validate/diff用于正式候选及已选当前基线；stage只暂存审核范�
 菜单与角色权限分开：menu_commit不证明角色/API/data scope授权；原生权限快照、fingerprint、generation、CAS与未知回执恢复共同验证。不沿用早期深度级联非事务风险作为当前事实，现实现已替换。发布精确绑定当前合同/摘要，草稿/正式/物理执行状态分别表达。
 
 工具只读或写性质由合同决定，不以GET、名字或模型自报猜测。物理发布、元数据同步、数据写入、业务运行使用实际授权与原生确认合同；同步元数据不是只读检查。Skill 阅读记录不授予权限，也不作为执行许可。
+
+## 项目 Git 与单文件版本
+
+以下为公开 wire 名称；内部 `mcp__locode_project_version__*`、`mcp__locode_file_version__*` 由现有注册表转换，不另设别名。字段、支持类型和最大值仍以当前 tool Schema 为准。
+
+| 工具 | 范围与结果 |
+| --- | --- |
+| `project_version_read` | 必填 `view`，可取 `status/config/history/releases/pending/operation`。`releases` 可用 `versionId` 查单个版本。`operation` 必须从 `operationId` 和原 `idempotencyKey` 中选一个。`config` 返回公开配置及 `hasCredential` |
+| `project_version_save` | 默认预览后台已保存的全项目草稿。确认时传 `confirmWrite:true` 和 `command`，在 development 形成 FULL 快照，可在 `command.note` 中填写说明 |
+| `project_version_publish` | 预览时传 `versionLabel` 和可选 `note`，确认时传 `confirmWrite:true` 和原计划 `command`。服务端沿用冻结的版本号与说明，归档现有发布来源并创建 release 提交及 V 前缀 Tag |
+| `file_version_read` | 必填 `view/kind/sourceId`。`view:history` 返回开发分支历史，`view:current` 返回后台已保存正文。`view:content` 还须提供 40 位小写十六进制 `commitId`，按清单读取该固定提交中匹配的对象 |
+| `file_version_create` | 默认预览当前已保存对象与项目状态。确认时传 `kind/sourceId`、`confirmWrite:true`、预览的 `expectedGeneration` 及稳定 `idempotencyKey`，可选 `note`。该预览只读当前数据，没有冻结正文修订号。实际提交取同一项目代次下执行时后台已保存的正文 |
+| `file_version_restore` | 必填 `kind/sourceId/commitId`。读取固定提交并保留当前目标身份、归属和目录，生成普通 artifact stage。用返回的 `stageId` 调用 `artifact_commit` 后才保存当前文件草稿 |
+
+文件工具使用原生 `kind/sourceId` 定位对象。`kind` 为 `page/api/flow/document` 时，`sourceId` 分别为 `pageId/optApiId/flowCode/docId`。单文件恢复支持 `page`、`mobile`、`api`、`flow`、`requirement`、`plan`、`tableDesign`、`ontology`、`ontoCandidate`，不含 React TSX。外部编辑如需先保存新正文，再创建其 Git 版本，应先完成该正文的 `artifact_commit`。
+
+项目保存和发布都从预览 `plan` 复制 `planId/fingerprint/expectedRevision/expectedGeneration/expectedHead/configRevision` 到 `command`，并添加稳定的 `idempotencyKey`。修订号是十进制字符串，`expectedHead` 保留原 SHA 或 null。计划过期或目标变化时须重新预览。
+
+写入结果未知时保留原请求和幂等键，通过 `project_version_read` 查询原回执，不换键重复保存或发布。`state/phase/commitId/tagName/syncStatus` 分别反映实际进度，LOCAL_ONLY 与 REMOTE_VERIFIED 不能混称；noChange 也可能完成远程推送。文件恢复沿已有 artifact stage 的 CAS、generation 和未知提交处理，不新增恢复账本。
+
+本组工具不开放 Git 配置写入、凭据输入、手动同步、force/reset/delete 或任意 Git 命令。平台按钮的刷新、服务器原操作核对和安全工作区重载也不等于 Git 保存或恢复，见[运行操作说明](../../application/Description/operations.md)。原生归档及文件边界见[项目交换](../../application/Description/workspace-exchange.md)与[归档合同](../../application/Description/archive-format.md)。
 
 ## Skills与API骨架
 

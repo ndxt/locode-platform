@@ -7,11 +7,20 @@ import {
   resolveLegacyLocodeToolName,
 } from './toolDefinitions.js';
 import { isRecord } from './utils.js';
+import {
+  isProjectVersionWriteTool,
+  LOCODE_FILE_VERSION_RESTORE_TOOL_NAME,
+} from './projectVersionTools.js';
 
 /** Diagnostic results must be failures in both embedded and external MCP transports. */
 export function isLocodeExecutionFailure(toolName: string, result: unknown): boolean {
   if (!isRecord(result)) return false;
   const name = resolveLegacyLocodeToolName(toolName);
+  if (isProjectVersionWriteTool(name))
+    return (
+      result.preview !== true && (result.state !== 'SUCCEEDED' || result.commandVerified !== true)
+    );
+  if (name === LOCODE_FILE_VERSION_RESTORE_TOOL_NAME) return result.ok !== true || !result.stageId;
   if (name === LOCODE_PERMISSION_COMMIT_TOOL_NAME || name === LOCODE_MENU_COMMIT_TOOL_NAME)
     return result.status !== 'completed';
   if (

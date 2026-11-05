@@ -2,6 +2,8 @@
 // names, expand execution policy, or introduce business-persona tools.
 const familyTerms: Readonly<Record<string, readonly string[]>> = {
   application: ['应用', '应用列表'],
+  project_version: ['Git', '版本', '项目保存', '版本发布', '原操作', '结果查询'],
+  file_version: ['Git', '单文件版本', '创建版本', '恢复选择版本', '版本历史'],
   context: ['应用上下文', '模块', '页面', '接口', '流程', '需求文档'],
   module: ['模块', '创建模块', '业务模块'],
   artifact: ['页面', '接口', '流程', '需求文档', '草稿'],

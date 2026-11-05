@@ -20,6 +20,7 @@ export type { LocodeResearchRuntimeClientOptions } from './researchRuntimeClient
 export { LocodePermissionService } from './permissionService.js';
 export * from './apiWriterWorkOrder.js';
 export * from './apiWriterContext.js';
+export * from './projectVersionService.js';
 export * from './apiWriterSkeleton.js';
 export * from './approvalReadbackService.js';
 export { artifactDiffDigest } from './artifactDiff.js';

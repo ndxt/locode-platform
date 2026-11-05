@@ -25,6 +25,66 @@ import java.util.stream.Stream;
 class McpAccessTokenAuthenticationFilterTest {
 
     @Test
+    void authenticatesProjectVersionRoutesAndKeepsDownstreamProjectAuthorization() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        String git = "/apis/app/git/Test_01-A/", version = "/apis/app/version/Test_01-A/";
+        String sha = "a".repeat(40), id = "V".repeat(22);
+        String[][] routes = {
+                {"GET", git + "config"}, {"GET", git + "status"}, {"GET", git + "commits"},
+                {"GET", git + "commits/" + sha}, {"GET", git + "commits/" + sha + "/files"},
+                {"GET", git + "object-current"}, {"GET", git + "object-history"},
+                {"POST", git + "snapshot-plans"}, {"POST", git + "snapshots"}, {"POST", git + "object-commits"},
+                {"GET", version + "releases"}, {"GET", version + "releases/" + id},
+                {"GET", version + "operations"}, {"GET", version + "operations/" + id},
+                {"POST", version + "release-plans"}, {"POST", version + "releases"}
+        };
+        for (String[] route : routes) {
+            MockHttpServletRequest request = request(route[0], route[1]);
+            request.addHeader("Authorization", "Bearer loc_pat_test.synthetic");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilter(request, response, (req, res) -> response.setStatus(403));
+            Assertions.assertNotNull(McpAccessTokenAuthenticationContext.getPrincipal(request), route[1]);
+            Assertions.assertEquals(403, response.getStatus(), route[1]);
+            Assertions.assertNull(request.getSession(false));
+        }
+        Assertions.assertEquals(routes.length, manager.calls.get());
+    }
+
+    @Test
+    void rejectsOtherGitActionsAndMalformedVersionRoutesBeforeAuthenticating() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        String git = "/apis/app/git/Test_01-A/", version = "/apis/app/version/Test_01-A/";
+        String sha = "a".repeat(40), id = "V".repeat(22);
+        String[][] routes = {
+                {"PUT", git + "config"}, {"POST", git + "connection-tests"},
+                {"POST", git + "sync-plans"}, {"POST", git + "syncs"}, {"GET", git + "diffs"},
+                {"GET", git + "snapshot-plans/" + id + "/archive"}, {"GET", git + "snapshots"},
+                {"DELETE", git + "commits/" + sha}, {"GET", git + "commits/HEAD/files"},
+                {"GET", git + "commits/" + "A".repeat(40)}, {"GET", git + "commits/" + sha + "/files/other"},
+                {"GET", "/apis/app/git/app%2Fextra/status"}, {"GET", "/apis/app/git/../status"},
+                {"POST", version + "restore-plans"}, {"POST", version + "restores"},
+                {"POST", version + "import-sessions"}, {"POST", version + "operations/resolutions"},
+                {"POST", version + "operations/" + id + "/retries"}, {"POST", version + "operations/" + id + "/abandon"},
+                {"POST", version + "operations/" + id + "/sync-abandonments"},
+                {"GET", version + "operations/" + id + "/retries"}, {"GET", version + "operations/short"},
+                {"GET", version + "releases/" + id + "/archive"}, {"GET", version + "release-plans"},
+                {"PATCH", version + "releases"}, {"GET", "/apis/app/version/app;param/releases"}
+        };
+        for (String[] route : routes) {
+            MockHttpServletRequest request = request(route[0], route[1]);
+            request.addHeader("Authorization", "Bearer loc_pat_test.synthetic");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+            filter.doFilter(request, response, chain);
+            Assertions.assertEquals(403, response.getStatus(), route[0] + " " + route[1]);
+            Assertions.assertNull(chain.getRequest());
+        }
+        Assertions.assertEquals(0, manager.calls.get());
+    }
+
+    @Test
     void acceptsOnlyTheExactReadOnlyTableDesignDiagnosticAndKeepsDownstreamAuthorization() throws Exception {
         StubManager manager = new StubManager();
         McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);

@@ -24,10 +24,32 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
   const stateDir = await mkdtemp(join(tmpdir(), 'locode-mcp-built-stdio-'));
   t.after(() => rm(stateDir, { recursive: true, force: true }));
   const requests = [];
-  const backend = createServer((request, response) => {
+  const projectId = 'app-built-stdio';
+  const gitStatus = { applicationId: projectId, generation: '7', branch: 'development' };
+  const releasePlan = {
+    applicationId: projectId,
+    planId: 'p'.repeat(22),
+    fingerprint: 'f'.repeat(64),
+    expectedRevision: '9007199254740993',
+    expectedGeneration: '7',
+    expectedHead: null,
+    configRevision: '1',
+    versionLabel: '2.4.0',
+    note: 'Reviewed release description',
+  };
+  const receipt = {
+    operationId: 'o'.repeat(22),
+    operationType: 'SNAPSHOT',
+    state: 'SUCCEEDED',
+    phase: 'COMPLETED',
+    syncStatus: 'LOCAL_ONLY',
+    commitId: 'c'.repeat(40),
+  };
+  const backend = createServer(async (request, response) => {
     response.setHeader('Content-Type', 'application/json');
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
-    requests.push({ method: request.method, path: url.pathname });
+    const recorded = { method: request.method, path: url.pathname, query: url.search };
+    requests.push(recorded);
     let data = {};
     if (url.pathname.endsWith('/sys/auth/userTenants')) {
       data = [{ topUnit: 'tenant-built', tenantName: 'Built test tenant' }];
@@ -53,6 +75,15 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
       };
     } else if (url.pathname.endsWith('/app/module/list/app-built-stdio')) {
       data = [];
+    } else if (url.pathname === `/api/app/git/${projectId}/status`) {
+      data = gitStatus;
+    } else if (url.pathname === `/api/app/version/${projectId}/release-plans`) {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      recorded.body = Buffer.concat(chunks).toString('utf8');
+      data = releasePlan;
+    } else if (url.pathname === `/api/app/version/${projectId}/operations`) {
+      data = url.searchParams.get('idempotencyKey') === 'original+stdio-key' ? receipt : null;
     } else if (url.pathname.endsWith('/app/workspace/app-built-stdio/snapshot')) {
       data = {
         mode: 'v2',
@@ -429,6 +460,75 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     requests.some((request) => request.method !== 'GET'),
     false,
   );
+
+  await t.test('built CLI discovers and calls application version tools over stdio', async () => {
+    for (const [name, external, observationMode] of [
+      ['project_version_read', 'read', 'always'],
+      ['project_version_save', 'write', 'input-dependent'],
+      ['project_version_publish', 'write', 'input-dependent'],
+      ['file_version_read', 'read', 'always'],
+      ['file_version_create', 'write', 'input-dependent'],
+      ['file_version_restore', 'write', 'never'],
+    ]) {
+      const tool = listedTools.tools.find((entry) => entry.name === name);
+      assert.ok(tool, `Missing public tool: ${name}`);
+      assert.ok(tool.inputSchema.properties.applicationId);
+      const capability = tool._meta['locode/capability'];
+      assert.equal(capability.scope, 'application', name);
+      assert.deepEqual(capability.effects, { workspace: 'none', external, observationMode }, name);
+    }
+
+    const before = requests.length;
+    const status = await callTool(rpc, 'project_version_read', {
+      applicationId: projectId,
+      view: 'status',
+    });
+    assert.equal(status.isError, undefined, JSON.stringify(status));
+    assert.deepEqual(status.structuredContent.result, gitStatus);
+
+    const preview = await callTool(rpc, 'project_version_publish', {
+      applicationId: projectId,
+      versionLabel: releasePlan.versionLabel,
+      note: releasePlan.note,
+    });
+    assert.equal(preview.isError, undefined, JSON.stringify(preview));
+    assert.equal(preview.structuredContent.result.preview, true);
+    assert.deepEqual(preview.structuredContent.result.plan, releasePlan);
+
+    const original = await callTool(rpc, 'project_version_read', {
+      applicationId: projectId,
+      view: 'operation',
+      idempotencyKey: 'original+stdio-key',
+    });
+    assert.equal(original.isError, undefined, JSON.stringify(original));
+    assert.deepEqual(original.structuredContent.result, { ...receipt, applicationId: projectId });
+
+    const versionRequests = requests
+      .slice(before)
+      .filter((request) => /\/app\/(git|version)\//.test(request.path));
+    assert.deepEqual(
+      versionRequests.map(({ method, path, query }) => [method, path, query]),
+      [
+        ['GET', `/api/app/git/${projectId}/status`, ''],
+        ['POST', `/api/app/version/${projectId}/release-plans`, ''],
+        ['GET', `/api/app/version/${projectId}/operations`, '?idempotencyKey=original%2Bstdio-key'],
+      ],
+    );
+    assert.deepEqual(JSON.parse(versionRequests[1].body), {
+      versionLabel: releasePlan.versionLabel,
+      note: releasePlan.note,
+    });
+
+    const beforeInvalid = requests.length;
+    const invalid = await callTool(rpc, 'project_version_save', {
+      applicationId: projectId,
+      confirmWrite: true,
+    });
+    assert.equal(invalid.isError, true, JSON.stringify(invalid));
+    assert.equal(invalid.structuredContent.error.code, 'LOCODE_TOOL_INPUT_INVALID');
+    assert.ok(invalid.structuredContent.error.issues.some((issue) => issue.includes('command')));
+    assert.equal(requests.length, beforeInvalid, 'A missing reviewed command must fail before IO');
+  });
 });
 
 async function callTool(rpc, name, args) {

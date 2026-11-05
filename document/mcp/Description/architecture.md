@@ -1,6 +1,6 @@
 # MCP 传输与工具架构
 
-所属领域：mcp。状态：当前实现。更新/代码核验：2026-10-14，基线 `b9177d40d`。真源：[server](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/server.ts)、[tools](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts)、[Bridge](../../../locode-www/vendor/claude-lib/packages/locode-bridge/README.md)。
+所属领域：mcp。状态：当前实现。更新：2026-11-05。真源：[server](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/server.ts)、[tools](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts)、[Bridge](../../../locode-www/vendor/claude-lib/packages/locode-bridge/README.md)。
 
 ## 四条链路
 
@@ -34,6 +34,8 @@ Server注册tools/resources/prompts，ListTools输出当前Schema与wire name，
 | activity.ts/outputSanitizer.ts | 活动/outbox/脱敏；不把best-effort状态上报当提交证明 |
 
 真实清单以代码为准，不冻结早期23/61/70个工具数量。新增工具要同时修改definition、handler、实现、测试和Skill引用。
+
+项目版本工具通过 shared 服务复用 Java `/app/git`、`/app/version` 的计划、执行和原操作查询，不实现另一套 Git、归档或服务端账本。单文件恢复生成已有 artifact stage，后续保存仍走 artifact_commit；浏览器与 stdio 使用相同工具合同，宿主缓存刷新留在浏览器边界。公开 wire 名称及范围见[项目 Git 与单文件版本](contracts.md#项目-git-与单文件版本)。
 
 ## 状态与持久化
 

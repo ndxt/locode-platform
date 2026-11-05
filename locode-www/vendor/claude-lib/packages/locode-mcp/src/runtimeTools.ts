@@ -50,6 +50,7 @@ import { flowModuleContextFailure } from './flowModuleContextFailure.js';
 import { parseDatabaseVerificationTarget } from './databaseVerification.js';
 import { ontologyIntentNormalizer, ontologyWriteIntent } from './ontologyVerification.js';
 import { locodeToolSearchTerms } from './locodeToolSearchTerms.js';
+import { isProjectVersionWriteTool } from './projectVersionTools.js';
 
 function artifactReadIdentity(
   ref: LocodeArtifactRef,
@@ -345,6 +346,9 @@ export function createLocodeArtifactRuntimeTools(
           );
         let confirmedWrite = false;
         if (
+          (isProjectVersionWriteTool(definition.name) &&
+            isRecord(input) &&
+            input.confirmWrite === true) ||
           definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
           (definition.name === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME &&
             isRecord(input) &&
@@ -372,8 +376,9 @@ export function createLocodeArtifactRuntimeTools(
             toolUseId: context.toolUseId,
             toolName: definition.name,
             input,
-            message:
-              definition.name === LOCODE_MODULE_CREATE_TOOL_NAME
+            message: isProjectVersionWriteTool(definition.name)
+              ? '按已审阅内容创建 Git 版本？启用远程时会推送到已配置仓库。'
+              : definition.name === LOCODE_MODULE_CREATE_TOOL_NAME
                 ? '创建当前应用的业务模块（不创建菜单或权限）？'
                 : definition.name === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME
                   ? '确认由原生服务核验原操作并封存未提交证据？此操作不会重放草稿提交。'
