@@ -14,3 +14,6 @@ export const APP_SETTINGS_GIT_COMMAND_IDS = {
   saveConfig: 'locode.admin.application.git.saveConfig',
   testConnection: 'locode.admin.application.git.testConnection',
 } as const;
+
+/** Notify retained version tabs when the server has saved this project's remote settings. */
+export const gitConfigurationChanges = new EventTarget();

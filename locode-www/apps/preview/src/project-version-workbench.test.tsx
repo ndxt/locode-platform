@@ -110,8 +110,7 @@ describe('project version workbench', () => {
       />,
     );
     await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.history, undefined));
-    const note = screen.getByPlaceholderText('本次保存说明');
-    fireEvent.change(note, { target: { value: '切换模块后继续编辑' } });
+    expect(screen.queryByRole('textbox', { name: '本次保存说明' })).not.toBeInTheDocument();
     for (const label of ['版本发布', '导出内容', '导入模块']) {
       fireEvent.click(sectionButton(label));
       expect(sectionButton(label)).toHaveAttribute('aria-current', 'page');
@@ -119,8 +118,7 @@ describe('project version workbench', () => {
     await screen.findByRole('combobox', { name: '继续已有导入会话' });
     expect(screen.queryByRole('button', { name: /^刷\s*新$/ })).not.toBeInTheDocument();
     fireEvent.click(sectionButton('Git 保存'));
-    expect(note).not.toBeInTheDocument();
-    expect(screen.getByPlaceholderText('本次保存说明')).toHaveValue('');
+    expect(screen.queryByRole('textbox', { name: '本次保存说明' })).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText('版本号（不含 Tag 前缀）')).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: '继续已有导入会话' })).not.toBeInTheDocument();
     await waitFor(() =>
@@ -212,7 +210,7 @@ describe('project version workbench', () => {
       ]);
       expect(within(tabList).getByText(item.label)).toHaveClass('italic');
     }
-    expect(screen.queryByPlaceholderText('本次保存说明')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: '本次保存说明' })).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText('版本号（不含 Tag 前缀）')).not.toBeInTheDocument();
 
     fireEvent.doubleClick(within(tabList).getByText('导入模块'));
@@ -229,7 +227,7 @@ describe('project version workbench', () => {
       expect.objectContaining({ viewId: 'project-version.git', isPreview: true }),
     ]);
     expect(tabs.getActiveTab()?.fileId).toBe('workbench:project-version.git');
-    expect(screen.getByPlaceholderText('本次保存说明')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '预览并保存到 Git' })).toBeInTheDocument();
     expect(within(tabList).getByText('Git 保存')).toHaveClass('italic');
 
     fireEvent.click(sectionButton('版本发布'));
@@ -267,94 +265,115 @@ describe('project version workbench', () => {
     editor.destroy();
   });
 
-  it('requires explicit ref skipping and another preflight before manual sync while leaving platform restore separate', async () => {
-    const base = {
-      planId: 'sync-plan',
-      fingerprint: 'a'.repeat(64),
-      expectedRevision: '1',
-      expectedGeneration: '0',
-      configRevision: '2',
-      skippedRefs: [],
-      canExecute: false,
-      rows: [
-        {
-          ref: 'refs/heads/development',
-          kind: 'BRANCH',
-          action: 'CONFLICT',
-          localObjectId: 'a'.repeat(40),
-          remoteObjectId: 'b'.repeat(40),
-        },
-        { ref: 'refs/tags/V1', kind: 'TAG', action: 'FETCH', remoteObjectId: 'c'.repeat(40) },
-      ],
-    };
-    const checked = {
-      ...base,
-      planId: 'sync-replanned',
-      skippedRefs: ['refs/heads/development'],
-      canExecute: true,
-    };
-    const execute = vi.fn(async (command: string, payload?: unknown) => {
-      if (command === IDS.pending) return null;
-      if (command === IDS.status) return { enabled: true };
-      if (command === IDS.history) return [];
-      if (command === IDS.syncPlan) return payload ? checked : base;
-      if (command === IDS.sync)
-        return {
-          operationId: 'sync-op',
-          operationType: 'GIT_SYNC',
-          state: 'SUCCEEDED',
-          dbApplied: false,
-        };
-      throw new Error(command);
-    });
-    render(
-      <VersionWorkbenchView
-        pluginContext={
-          { backend: { applicationId: 'app' }, commands: { execute } } as unknown as PluginContext
-        }
-      />,
-    );
-    fireEvent.click(await screen.findByRole('button', { name: '手动同步' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/FETCH 只更新本地 Git，不恢复平台草稿/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: '确认同步' })).toBeDisabled();
-    fireEvent.click(within(dialog).getAllByRole('checkbox')[1]!);
-    expect(execute.mock.calls.filter(([command]) => command === IDS.syncPlan)).toHaveLength(1);
-    fireEvent.click(within(dialog).getByRole('button', { name: '按跳过选择重新预检' }));
-    await waitFor(() =>
-      expect(execute).toHaveBeenCalledWith(IDS.syncPlan, {
-        skippedRefs: ['refs/heads/development'],
-      }),
-    );
-    await waitFor(() =>
-      expect(within(dialog).getByRole('button', { name: '确认同步' })).toBeEnabled(),
-    );
-    fireEvent.click(within(dialog).getByRole('button', { name: '确认同步' }));
-    await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.sync, { plan: checked }));
-    expect(
-      execute.mock.calls.some(([command]) => command === IDS.restore || command === IDS.import),
-    ).toBe(false);
-  });
-
-  it('keeps local Git save available and hides manual synchronization when the remote is disabled', async () => {
-    const execute = vi.fn(async (command: string) =>
-      command === IDS.pending ? null : command === IDS.status ? { enabled: false } : [],
-    );
-    render(
-      <VersionWorkbenchView
-        pluginContext={
+  it.each(['git', 'releases'] as const)(
+    'requires explicit ref skipping and another preflight before manual sync on %s',
+    async (section) => {
+      const base = {
+        planId: 'sync-plan',
+        fingerprint: 'a'.repeat(64),
+        expectedRevision: '1',
+        expectedGeneration: '0',
+        configRevision: '2',
+        skippedRefs: [],
+        canExecute: false,
+        rows: [
           {
-            backend: { applicationId: 'local-app' },
-            commands: { execute },
-          } as unknown as PluginContext
-        }
-      />,
-    );
-    await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.status, undefined));
-    expect(screen.queryByRole('button', { name: '手动同步' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '预览并保存到 Git' })).toBeEnabled();
-    expect(screen.getByText(/本地 Git 始终可保存和发布 tag/)).toBeInTheDocument();
-  });
+            ref: 'refs/heads/development',
+            kind: 'BRANCH',
+            action: 'CONFLICT',
+            localObjectId: 'a'.repeat(40),
+            remoteObjectId: 'b'.repeat(40),
+          },
+          { ref: 'refs/tags/V1', kind: 'TAG', action: 'FETCH', remoteObjectId: 'c'.repeat(40) },
+        ],
+      };
+      const checked = {
+        ...base,
+        planId: 'sync-replanned',
+        skippedRefs: ['refs/heads/development'],
+        canExecute: true,
+      };
+      const execute = vi.fn(async (command: string, payload?: unknown) => {
+        if (command === IDS.pending) return null;
+        if (command === IDS.status) return { enabled: true };
+        if (command === IDS.history || command === IDS.releases) return [];
+        if (command === IDS.syncPlan) return payload ? checked : base;
+        if (command === IDS.sync)
+          return {
+            operationId: 'sync-op',
+            operationType: 'GIT_SYNC',
+            state: 'SUCCEEDED',
+            dbApplied: false,
+          };
+        throw new Error(command);
+      });
+      render(
+        <VersionWorkbenchContent
+          section={section}
+          pluginContext={
+            { backend: { applicationId: 'app' }, commands: { execute } } as unknown as PluginContext
+          }
+        />,
+      );
+      const sync = screen.getByRole('button', { name: '手动同步' });
+      await waitFor(() => expect(sync).toBeEnabled());
+      fireEvent.click(sync);
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText(/FETCH 只更新本地 Git，不恢复平台草稿/)).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: '确认同步' })).toBeDisabled();
+      fireEvent.click(within(dialog).getAllByRole('checkbox')[1]!);
+      expect(execute.mock.calls.filter(([command]) => command === IDS.syncPlan)).toHaveLength(1);
+      fireEvent.click(within(dialog).getByRole('button', { name: '按跳过选择重新预检' }));
+      await waitFor(() =>
+        expect(execute).toHaveBeenCalledWith(IDS.syncPlan, {
+          skippedRefs: ['refs/heads/development'],
+        }),
+      );
+      await waitFor(() =>
+        expect(within(dialog).getByRole('button', { name: '确认同步' })).toBeEnabled(),
+      );
+      fireEvent.click(within(dialog).getByRole('button', { name: '确认同步' }));
+      await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.sync, { plan: checked }));
+      expect(
+        execute.mock.calls.some(([command]) => command === IDS.restore || command === IDS.import),
+      ).toBe(false);
+    },
+  );
+
+  it.each(['git', 'releases'] as const)(
+    'shows the same Git actions but disables manual synchronization for a local-only %s page',
+    async (section) => {
+      const execute = vi.fn(async (command: string) =>
+        command === IDS.pending ? null : command === IDS.status ? { enabled: false } : [],
+      );
+      render(
+        <VersionWorkbenchContent
+          section={section}
+          pluginContext={
+            {
+              backend: { applicationId: 'local-app' },
+              commands: { execute },
+            } as unknown as PluginContext
+          }
+        />,
+      );
+      const configuration = screen.getByRole('button', { name: 'Git 配置' });
+      await waitFor(() => expect(configuration).toBeEnabled());
+      const sync = screen.getByRole('button', { name: '手动同步' });
+      expect(configuration.closest('.ant-card-head')).toContainElement(sync);
+      expect(
+        configuration.compareDocumentPosition(sync) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(sync).toBeDisabled();
+      fireEvent.click(sync);
+      expect(execute).not.toHaveBeenCalledWith(IDS.syncPlan, undefined);
+      fireEvent.click(configuration);
+      expect(execute).toHaveBeenCalledWith('workbench.openView', { viewId: 'settings' });
+      expect(
+        screen.getByRole('button', { name: section === 'git' ? '预览并保存到 Git' : '预览发布' }),
+      ).toBeEnabled();
+    },
+  );
 
   it('shows the confirmed remote status independently while history is pending or fails', async () => {
     let rejectHistory!: (reason: Error) => void;
@@ -416,7 +435,7 @@ describe('project version workbench', () => {
     expect(screen.getByText('Git 状态尚未确认')).toBeInTheDocument();
     expect(screen.getByText('已加载的开发提交')).toBeInTheDocument();
     expect(screen.queryByText('本地 Git', { exact: true })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '手动同步' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '手动同步' })).toBeDisabled();
   });
 
   it('ends inaccessible local tracking explicitly and reloads the clean workspace only on a separate action', async () => {
@@ -487,18 +506,22 @@ describe('project version workbench', () => {
       diagnostics: [],
       coverage: { diagnostics: [diagnostic] },
     };
+    const savedCommit = { commitId: 'a'.repeat(40), packageScope: 'FULL', message: '本次快照' };
+    const history: (typeof savedCommit)[] = [];
     const execute = vi.fn(async (command: string) => {
       if (command === IDS.pending) return null;
       if (command === IDS.status) return { enabled: true };
-      if (command === IDS.history) return [];
+      if (command === IDS.history) return [...history];
       if (command === IDS.snapshotPlan) return plan;
       if (command === IDS.download) return { downloaded: true };
-      if (command === IDS.snapshot)
+      if (command === IDS.snapshot) {
+        history.push(savedCommit);
         return {
           operationId: 'saved-development',
           operationType: 'SNAPSHOT',
           state: 'SUCCEEDED',
         };
+      }
       throw new Error(command);
     });
     render(
@@ -537,6 +560,7 @@ describe('project version workbench', () => {
     await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.snapshot, { plan, note: '' }));
     expect(execute.mock.calls.filter(([command]) => command === IDS.snapshot)).toHaveLength(1);
     expect(execute.mock.calls.some(([command]) => command === IDS.exportPlan)).toBe(false);
+    expect(await screen.findByRole('row', { name: /本次快照/ })).toBeInTheDocument();
   });
 
   it('keeps single-document commits viewable and explains why they cannot restore the entire project', async () => {
@@ -566,6 +590,81 @@ describe('project version workbench', () => {
       '单文档版本请在控制台“版本管理”中恢复；整项目恢复需要完整快照。',
     );
     expect(execute.mock.calls.some(([command]) => command === IDS.restorePlan)).toBe(false);
+  });
+
+  it('discards a cancelled snapshot note and ignores its late plan after reopening', async () => {
+    let resolveFirst!: (value: unknown) => void;
+    let resolveSecond!: (value: unknown) => void;
+    const preview = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+    const { context, execute } = releaseHost({ snapshotPreview: preview });
+    render(<VersionWorkbenchView pluginContext={context} />);
+    const open = screen.getByRole('button', { name: '预览并保存到 Git' });
+    await waitFor(() => expect(open).toBeEnabled());
+    expect(screen.queryByRole('textbox', { name: '本次保存说明' })).not.toBeInTheDocument();
+    fireEvent.click(open);
+    const first = within(await screen.findByRole('dialog'));
+    expect(first.getByText('Git 保存预览')).toBeInTheDocument();
+    fireEvent.change(first.getByRole('textbox', { name: '本次保存说明' }), {
+      target: { value: '已取消的说明' },
+    });
+    fireEvent.click(first.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(execute.mock.calls.some(([id]) => id === IDS.snapshot)).toBe(false);
+    fireEvent.click(open);
+    const next = within(await screen.findByRole('dialog'));
+    const note = next.getByRole('textbox', { name: '本次保存说明' });
+    expect(note).toHaveValue('');
+    expect(note).toBeEnabled();
+    expect(note).toHaveAttribute('maxlength', '2000');
+    fireEvent.change(note, { target: { value: '本次草稿修改' } });
+    await act(async () => resolveFirst({ planId: 'old', canExecute: true }));
+    expect(next.queryByRole('button', { name: '确认保存' })).not.toBeInTheDocument();
+    const currentPlan = { planId: 'new', canExecute: true };
+    await act(async () => resolveSecond(currentPlan));
+    fireEvent.change(note, { target: { value: '最终的提交说明' } });
+    fireEvent.click(next.getByRole('button', { name: '确认保存' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(IDS.snapshot, {
+        plan: currentPlan,
+        note: '最终的提交说明',
+      }),
+    );
+    expect(preview).toHaveBeenCalledTimes(2);
+    expect(execute.mock.calls.filter(([id]) => id === IDS.snapshot)).toHaveLength(1);
+  });
+
+  it('keeps the note and allows previewing again after the snapshot plan fails', async () => {
+    const preview = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('快照预览失败'))
+      .mockResolvedValueOnce({ planId: 'ok', canExecute: true });
+    const { context, execute } = releaseHost({ snapshotPreview: preview });
+    render(<VersionWorkbenchView pluginContext={context} />);
+    const open = screen.getByRole('button', { name: '预览并保存到 Git' });
+    await waitFor(() => expect(open).toBeEnabled());
+    fireEvent.click(open);
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(await dialog.findByText('快照预览失败')).toBeInTheDocument();
+    expect(dialog.queryByRole('button', { name: '确认保存' })).not.toBeInTheDocument();
+    const note = dialog.getByRole('textbox', { name: '本次保存说明' });
+    fireEvent.change(note, { target: { value: '预览重试时保留' } });
+    fireEvent.click(dialog.getByRole('button', { name: '预览内容' }));
+    expect(await dialog.findByRole('button', { name: '确认保存' })).toBeEnabled();
+    expect(note).toHaveValue('预览重试时保留');
+    expect(execute.mock.calls.some(([id]) => id === IDS.snapshot)).toBe(false);
   });
 
   const key = { kind: 'page', portableKey: 'page-source' };
@@ -609,6 +708,7 @@ describe('project version workbench', () => {
       status?: () => Promise<unknown>;
       list?: (released: boolean) => Promise<unknown>;
       preview?: (input: unknown) => Promise<unknown>;
+      snapshotPreview?: () => Promise<unknown>;
       release?: () => Promise<unknown>;
       reloadWorkspace?: () => Promise<unknown>;
       history?: unknown[];
@@ -625,7 +725,7 @@ describe('project version workbench', () => {
       if (command === IDS.releases)
         return options.list ? options.list(released) : released ? [releaseRow] : [];
       if (command === IDS.releasePlan) return options.preview?.(payload) ?? releasePlan;
-      if (command === IDS.snapshotPlan) return releasePlan;
+      if (command === IDS.snapshotPlan) return options.snapshotPreview?.() ?? releasePlan;
       if (command === IDS.restorePlan)
         return { ...releasePlan, sourceCommitId: 'a'.repeat(40), changes: [] };
       if (command === IDS.snapshot)
@@ -722,9 +822,6 @@ describe('project version workbench', () => {
     });
     render(<VersionWorkbenchView pluginContext={context} />);
     await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.history, undefined));
-    fireEvent.change(screen.getByPlaceholderText('本次保存说明'), {
-      target: { value: '待保存说明' },
-    });
     const summary = screen.getByText('异常处理');
     fireEvent.click(summary);
     const reload = within(summary.closest('details')!).getByRole('button', {
@@ -733,7 +830,7 @@ describe('project version workbench', () => {
     await waitFor(() => expect(reload).toBeEnabled());
     fireEvent.click(reload);
     expect(await screen.findByText('重新加载工作区失败：请先保存未保存内容')).toBeVisible();
-    expect(screen.getByPlaceholderText('本次保存说明')).toHaveValue('待保存说明');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '核对服务器原操作' })).toBeVisible();
     expect(screen.getByRole('button', { name: '重新加载工作区' })).toBeVisible();
     expect(execute.mock.calls.filter(([command]) => command === IDS.reloadWorkspace)).toHaveLength(
@@ -1035,7 +1132,7 @@ describe('project version workbench', () => {
     expect(execute.mock.calls.some(([command]) => command === IDS.reloadWorkspace)).toBe(false);
   });
 
-  it('keeps the working form when the host rejects a workspace reload and shows the repair reason', async () => {
+  it('keeps the save entry available when the host rejects a workspace reload and shows the repair reason', async () => {
     const { context, execute } = releaseHost({
       status: async () => {
         throw new Error('Git 状态读取失败');
@@ -1051,12 +1148,9 @@ describe('project version workbench', () => {
       expect(reload).toBeVisible();
       expect(reload).toBeEnabled();
     });
-    fireEvent.change(screen.getByPlaceholderText('本次保存说明'), {
-      target: { value: '仍需保留的编辑说明' },
-    });
     fireEvent.click(screen.getByRole('button', { name: '重新加载工作区' }));
     await screen.findByText('重新加载工作区失败：工作区存在未保存内容，请先保存或导出备份');
-    expect(screen.getByPlaceholderText('本次保存说明')).toHaveValue('仍需保留的编辑说明');
+    expect(screen.getByRole('button', { name: '预览并保存到 Git' })).toBeEnabled();
     expect(execute.mock.calls.filter(([command]) => command === IDS.reloadWorkspace)).toHaveLength(
       1,
     );
@@ -1193,6 +1287,7 @@ describe('project version workbench', () => {
       render(<VersionWorkbenchView pluginContext={context} />);
       await screen.findByText(releaseReceipt.operationId);
       expect(screen.getByRole('button', { name: '预览并保存到 Git' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: '手动同步' })).toBeDisabled();
       expect(screen.getByRole('button', { name: '预览恢复' })).toBeDisabled();
       expect(screen.getByRole('button', { name: '重新加载工作区' })).toBeDisabled();
       expect(screen.getByRole('button', { name: '核对原操作' })).toBeEnabled();
@@ -1200,6 +1295,7 @@ describe('project version workbench', () => {
       fireEvent.click(sectionButton('版本发布'));
       await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.releases, undefined));
       expect(screen.getByRole('button', { name: '预览发布' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: '手动同步' })).toBeDisabled();
       expect(screen.queryByPlaceholderText('版本号（不含 Tag 前缀）')).not.toBeInTheDocument();
       expect(execute.mock.calls.some(([command]) => command === IDS.dismiss)).toBe(false);
       expect(execute.mock.calls.some(([command]) => command === IDS.releasePlan)).toBe(false);

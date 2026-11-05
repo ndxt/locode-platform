@@ -118,6 +118,8 @@ function host(
   const execute = vi.fn(async (id: string, payload?: unknown): Promise<unknown> => {
     if (id === IDS.history)
       return {
+        kind: options.markdown ? 'document' : options.flow ? 'flow' : 'page',
+        sourceId: 'source-id',
         branch: 'development',
         commits: options.empty
           ? []
@@ -246,14 +248,27 @@ describe('single object version panel', () => {
     },
   );
 
-  it('commits the current file through the host and refreshes its history after the push', async () => {
+  it('opens with the native default, discards canceled edits, and submits the reviewed note once', async () => {
     const { context, execute } = host({ empty: true });
     render(<FileVersionPanel context={context} />);
     const commit = await screen.findByRole('button', { name: '创建版本' });
     await waitFor(() => expect(commit).toBeEnabled());
     fireEvent.click(commit);
+    const note = await screen.findByRole('textbox', { name: '提交备注' });
+    expect(note).toHaveValue('Commit page: source-id');
+    fireEvent.change(note, { target: { value: '未提交说明' } });
+    fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
+    expect(execute.mock.calls.filter(([command]) => command === IDS.commit)).toHaveLength(0);
+    fireEvent.click(commit);
+    const reopened = await screen.findByRole('textbox', { name: '提交备注' });
+    expect(reopened).toHaveValue('Commit page: source-id');
+    expect(reopened).toHaveAttribute('maxlength', '2000');
+    fireEvent.change(reopened, { target: { value: '确认审批状态更新' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认提交' }));
     expect(await screen.findByText('已创建当前文档版本 aaaaaaaa 并推送到远程')).toBeInTheDocument();
-    expect(execute).toHaveBeenCalledWith(IDS.commit, { fileId: 'file' });
+    expect(execute.mock.calls.filter(([command]) => command === IDS.commit)).toEqual([
+      [IDS.commit, { fileId: 'file', note: '确认审批状态更新' }],
+    ]);
     expect(execute.mock.calls.filter(([command]) => command === IDS.history)).toHaveLength(2);
     expect(execute.mock.calls.some(([command]) => command === IDS.current)).toBe(false);
   });
@@ -270,9 +285,33 @@ describe('single object version panel', () => {
     const commit = await screen.findByRole('button', { name: '创建版本' });
     await waitFor(() => expect(commit).toBeEnabled());
     fireEvent.click(commit);
+    fireEvent.click(await screen.findByRole('button', { name: '确认提交' }));
     expect(await screen.findByText('远程推送失败')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '核对并重试创建版本' })).toBeEnabled();
     expect(screen.getByText(/原创建版本操作尚未完成/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '核对并重试创建版本' }));
+    await waitFor(() =>
+      expect(execute.mock.calls.filter(([command]) => command === IDS.commit)).toEqual([
+        [IDS.commit, { fileId: 'file', note: 'Commit page: source-id' }],
+        [IDS.commit, { fileId: 'file' }],
+      ]),
+    );
+  });
+
+  it('dismisses an open commit review when the active file changes', async () => {
+    const { context, execute } = host({ empty: true });
+    const view = render(<FileVersionPanel context={context} />);
+    const create = screen.getByRole('button', { name: '创建版本' });
+    await waitFor(() => expect(create).toBeEnabled());
+    fireEvent.click(create);
+    fireEvent.change(await screen.findByRole('textbox', { name: '提交备注' }), {
+      target: { value: '只用于旧文件' },
+    });
+    view.rerender(
+      <FileVersionPanel context={{ ...context, file: { ...context.file!, id: 'other-file' } }} />,
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(execute.mock.calls.some(([id]) => id === IDS.commit)).toBe(false);
   });
 
   it('allows ending only a failed commit that the host can verify has no local version', async () => {

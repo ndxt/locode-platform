@@ -10,8 +10,16 @@ type PendingCommit = {
   sourceId: string;
   idempotencyKey: string;
   expectedGeneration: string;
+  note?: string;
   failureOperationId?: string;
 };
+
+function isValidNote(value: unknown): value is string | undefined {
+  return (
+    value === undefined ||
+    (typeof value === 'string' && value.length <= 2000 && !value.includes('\0'))
+  );
+}
 
 /** Keep the original operation across console remounts and browser reloads, including lost responses. */
 export function createFileVersionCommitBinding(
@@ -37,6 +45,7 @@ export function createFileVersionCommitBinding(
       !value.idempotencyKey ||
       typeof value.expectedGeneration !== 'string' ||
       !/^\d+$/.test(value.expectedGeneration) ||
+      !isValidNote(value.note) ||
       (value.failureOperationId !== undefined && typeof value.failureOperationId !== 'string')
     )
       throw invalid();
@@ -76,6 +85,7 @@ export function createFileVersionCommitBinding(
     sourceId: value.sourceId,
     idempotencyKey: value.idempotencyKey,
     expectedGeneration: value.expectedGeneration,
+    ...(value.note === undefined ? {} : { note: value.note }),
   });
   const complete = (fileId: string, value: unknown) => {
     const row = receipt(value);
@@ -123,7 +133,7 @@ export function createFileVersionCommitBinding(
         running = false;
       }
     },
-    execute: async (fileId: unknown) => {
+    execute: async (fileId: unknown, note?: unknown) => {
       const publication = host.publication;
       if (!publication)
         throw shellError(() => shellText('messages.fileVersionCommitHostUnavailable'));
@@ -131,6 +141,8 @@ export function createFileVersionCommitBinding(
       if (typeof fileId !== 'string' || !initial || initial.fileId !== fileId)
         throw shellError(() => shellText('messages.theCurrentFileChangedSelectTheVersionAgain'));
       if (initial.readOnlyReason) throw new Error(initial.readOnlyReason);
+      if (!isValidNote(note))
+        throw shellError(() => shellText('messages.invalidFileVersionCommitNote'));
       if (running) throw shellError(() => shellText('messages.fileVersionCommitInProgress'));
       const kind = kindForDocType(initial.docType);
       running = true;
@@ -204,6 +216,7 @@ export function createFileVersionCommitBinding(
           sourceId,
           idempotencyKey: crypto.randomUUID(),
           expectedGeneration: expectedGeneration!,
+          ...(note === undefined ? {} : { note }),
         };
         localStorage.setItem(key(fileId), JSON.stringify(command));
         try {

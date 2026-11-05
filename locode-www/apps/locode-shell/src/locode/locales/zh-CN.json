@@ -489,6 +489,7 @@
     "draftStatusParameter": "草稿状态: {{value1}}",
     "missingRemoteDraftMapping": "缺少远端草稿映射",
     "invalidFileVersionCommitResponse": "创建文档版本回执无效，请核对原操作",
+    "invalidFileVersionCommitNote": "提交备注不能含有空字符，长度不得超过 2000 个字符。",
     "fileVersionCommitHostUnavailable": "当前宿主尚未提供创建文档版本的能力",
     "fileVersionCommitInProgress": "文档版本正在创建，请等待完成",
     "fileVersionCommitContentChanged": "创建版本期间出现的新编辑已保留，请核对后重新创建版本",

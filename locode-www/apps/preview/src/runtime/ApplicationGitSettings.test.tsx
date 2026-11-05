@@ -6,6 +6,8 @@ import { App } from 'antd';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { GitSettingsSection } from '../../../../packages/editor-plugins/app-settings/src/GitSettingsSection';
 import { APP_SETTINGS_GIT_COMMAND_IDS } from '../../../../packages/editor-plugins/app-settings/src/settings-workbench-commands';
+import { VersionWorkbenchView } from '../../../../packages/editor-plugins/app-settings/src/VersionWorkbenchView';
+import { PROJECT_VERSION_COMMANDS } from '../../../../packages/editor-plugins/app-settings/src/version-commands';
 
 const CONFIGURATION = {
   configVersion: 2,
@@ -119,6 +121,49 @@ async function chooseCredential(label: string) {
 }
 
 describe('application Git settings', () => {
+  it('updates retained save and release tabs only when the remote setting is saved, even with a stale status request', async () => {
+    const { execute } = createHost();
+    let resolveStatus!: (value: { enabled: boolean }) => void;
+    const pendingStatus = new Promise((resolve) => {
+      resolveStatus = resolve;
+    });
+    const context = {
+      backend: { applicationId: 'app-a' },
+      commands: {
+        execute: (id: string, payload?: Record<string, unknown>) => {
+          if (id === PROJECT_VERSION_COMMANDS.status) return pendingStatus;
+          if (id === PROJECT_VERSION_COMMANDS.pending) return null;
+          if (id === PROJECT_VERSION_COMMANDS.history || id === PROJECT_VERSION_COMMANDS.releases)
+            return [];
+          return execute(id, payload);
+        },
+      },
+    } as unknown as PluginContext;
+    render(
+      <App>
+        <GitSettingsSection applicationId="app-a" pluginContext={context} />
+        <VersionWorkbenchView section="git" pluginContext={context} />
+        <VersionWorkbenchView section="releases" pluginContext={context} />
+      </App>,
+    );
+    const remote = await screen.findByRole('switch', { name: 'Git 远程仓库' });
+    await waitFor(() => expect(remote).toBeEnabled());
+    const sync = screen.getAllByRole('button', { name: '手动同步' });
+    expect(sync).toHaveLength(2);
+    fireEvent.click(remote);
+    sync.forEach((button) => expect(button).toBeDisabled());
+    const save = screen.getByRole('button', { name: '保存 Git 配置' });
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.getAllByText('已启用远端同步')).toHaveLength(2));
+    await act(async () => resolveStatus({ enabled: false }));
+    await waitFor(() => sync.forEach((button) => expect(button).toBeEnabled()));
+    await waitFor(() => expect(remote).toBeEnabled());
+    fireEvent.click(remote);
+    sync.forEach((button) => expect(button).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() => sync.forEach((button) => expect(button).toBeDisabled()));
+  });
+
   it('keeps unsaved configuration and Token input when labels switch languages', async () => {
     await changeLanguage('zh-CN');
     const { context, execute } = createHost();

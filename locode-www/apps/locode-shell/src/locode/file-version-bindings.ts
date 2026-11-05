@@ -630,7 +630,10 @@ export function createFileVersionCommandBindings(
     return { current, kind, sourceId, native, document, content };
   };
   return {
-    [IDS.commit]: (payload) => commit.execute(record(payload).fileId),
+    [IDS.commit]: (payload) => {
+      const input = record(payload);
+      return commit.execute(input.fileId, input.note);
+    },
     [IDS.dismissCommit]: (payload) => {
       const input = record(payload);
       return commit.dismiss(input.fileId, input.confirmed);

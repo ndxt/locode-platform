@@ -4,7 +4,7 @@ import { createDisplayError } from '@shenbi/i18n/core';
 import { useCurrentLocale } from '@shenbi/i18n';
 import { i18n } from './i18n';
 import React from 'react';
-import { Alert, Button, Empty, Modal, Select, Space, Spin, Tabs, Tag } from 'antd';
+import { Alert, Button, Empty, Form, Input, Modal, Select, Space, Spin, Tabs, Tag } from 'antd';
 import {
   getPluginCommandAccess,
   type BottomPanelTabRenderContext,
@@ -105,6 +105,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
   const [historyData, setHistory] = React.useState<{
     target: string;
     rows: VersionRecord[];
+    defaultNote?: string;
   }>({
     target,
     rows: [],
@@ -126,6 +127,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
   const [error, setError] = useDisplayMessageState();
   const [notice, setNotice] = useDisplayMessageState();
   const [replacement, setReplacement] = React.useState<Replacement>();
+  const [commitDialog, setCommitDialog] = React.useState<{ target: string; note: string }>();
   const fileInput = React.useRef<HTMLInputElement>(null);
   const mounted = React.useRef(true);
   const readRevision = React.useRef(0);
@@ -147,6 +149,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
     setNotice(() => '');
     setError(() => '');
     setReplacement(undefined);
+    setCommitDialog(undefined);
     setPendingCommit(false);
     setCanDismissFailedCommit(false);
   }, [target]);
@@ -175,7 +178,11 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
       )
         return;
       const commits = versionRows(value.commits ?? []);
-      setHistory({ target: requestedTarget, rows: commits });
+      setHistory({
+        target: requestedTarget,
+        rows: commits,
+        defaultNote: `Commit ${versionString(value.kind)}: ${versionString(value.sourceId)}`,
+      });
       setPendingCommit(value.pendingCommit === true);
       setCanDismissFailedCommit(value.canDismissFailedCommit === true);
       setBranch(versionString(value.branch));
@@ -307,6 +314,33 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
       source,
     });
   };
+  const commitVersion = (note?: string) =>
+    request(async () => {
+      let value: unknown;
+      try {
+        value = await invoke(COMMANDS.commit, { fileId, ...(note === undefined ? {} : { note }) });
+      } finally {
+        if (isCurrentTarget(target)) await refresh();
+      }
+      if (!isCurrentTarget(target)) return;
+      const result = versionRecord(value);
+      const incomplete = result.state !== 'SUCCEEDED';
+      setPendingCommit(incomplete);
+      setNotice(() =>
+        i18n.t(
+          incomplete
+            ? 'fileVersion.commitPending'
+            : result.syncStatus === 'REMOTE_VERIFIED'
+              ? 'fileVersion.committedAndPushed'
+              : 'fileVersion.committed',
+          { ns: 'pluginAppSettings', commit: versionString(result.commitId).slice(0, 8) },
+        ),
+      );
+      if (result.error && typeof result.error === 'object') {
+        const detail = versionString(versionRecord(result.error).detail);
+        if (detail) setError(() => detail);
+      }
+    });
   if (!fileId)
     return (
       <Empty
@@ -370,34 +404,14 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
           <Button
             size="small"
             disabled={busy || loading || Boolean(replacement)}
-            onClick={() =>
-              void request(async () => {
-                let value: unknown;
-                try {
-                  value = await invoke(COMMANDS.commit, { fileId });
-                } finally {
-                  if (isCurrentTarget(target)) await refresh();
-                }
-                if (!isCurrentTarget(target)) return;
-                const result = versionRecord(value);
-                const incomplete = result.state !== 'SUCCEEDED';
-                setPendingCommit(incomplete);
-                setNotice(() =>
-                  i18n.t(
-                    incomplete
-                      ? 'fileVersion.commitPending'
-                      : result.syncStatus === 'REMOTE_VERIFIED'
-                        ? 'fileVersion.committedAndPushed'
-                        : 'fileVersion.committed',
-                    { ns: 'pluginAppSettings', commit: versionString(result.commitId).slice(0, 8) },
-                  ),
-                );
-                if (result.error && typeof result.error === 'object') {
-                  const detail = versionString(versionRecord(result.error).detail);
-                  if (detail) setError(() => detail);
-                }
-              })
-            }
+            onClick={() => {
+              if (pendingCommit) void commitVersion();
+              else
+                setCommitDialog({
+                  target,
+                  note: historyData.target === target ? (historyData.defaultNote ?? '') : '',
+                });
+            }}
           >
             {i18n.t(pendingCommit ? 'fileVersion.retryCommit' : 'fileVersion.commit', {
               ns: 'pluginAppSettings',
@@ -558,6 +572,35 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
           />
         ) : null}
       </Spin>
+      <Modal
+        open={commitDialog?.target === target}
+        title={i18n.t('fileVersion.commit', { ns: 'pluginAppSettings' })}
+        okText={i18n.t('fileVersion.confirmCommit', { ns: 'pluginAppSettings' })}
+        cancelText={i18n.t('cancel', { ns: 'common' })}
+        mask={{ closable: false }}
+        onCancel={() => setCommitDialog(undefined)}
+        onOk={() => {
+          if (!commitDialog || !isCurrentTarget(commitDialog.target) || busy) return;
+          setCommitDialog(undefined);
+          void commitVersion(commitDialog.note);
+        }}
+      >
+        <Form layout="vertical" component="div">
+          <Form.Item
+            label={i18n.t('fileVersion.commitNote', { ns: 'pluginAppSettings' })}
+            htmlFor="file-version-commit-note"
+          >
+            <Input.TextArea
+              id="file-version-commit-note"
+              value={commitDialog?.note ?? ''}
+              onChange={(event) => setCommitDialog({ target, note: event.target.value })}
+              maxLength={2000}
+              rows={4}
+              showCount
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
       <Modal
         open={Boolean(replacement?.target === target)}
         width="min(960px, 90vw)"

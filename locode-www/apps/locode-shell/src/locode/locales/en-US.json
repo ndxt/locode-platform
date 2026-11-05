@@ -489,6 +489,7 @@
     "draftStatusParameter": "Draft status: {{value1}}",
     "missingRemoteDraftMapping": "Missing remote draft mapping",
     "invalidFileVersionCommitResponse": "The version creation receipt is invalid. Check the original operation.",
+    "invalidFileVersionCommitNote": "The commit message cannot contain a null character or exceed 2,000 characters.",
     "fileVersionCommitHostUnavailable": "The current host does not provide document version creation.",
     "fileVersionCommitInProgress": "A document version is being created. Wait for completion.",
     "fileVersionCommitContentChanged": "New edits made during version creation were kept. Review them and create a version again.",

@@ -42,6 +42,7 @@ import { VersionImportSkipActions, importActionObjects } from './VersionImportSk
 import { VersionImportDetails } from './VersionImportDetails';
 import { VersionRoleGrantSkips } from './VersionImportRoles';
 import { ImportCatalogSummary } from './VersionImportReview';
+import { gitConfigurationChanges } from './settings-workbench-commands';
 import {
   VersionImportRetention,
   versionImportRetentionObject,
@@ -348,7 +349,17 @@ export function VersionWorkbenchView({
     retentionScope.current = { scope, id: retentionScope.current.id + 1 };
   const activeSection = VERSION_NAVIGATION_ITEMS.find((item) => item.id === tab)!;
   const SectionIcon = activeSection.icon;
-  const [status, setStatus] = React.useState<VersionRecord>();
+  const [remoteEnabled, setRemoteEnabled] = React.useState<boolean>();
+  const gitConfigurationChange = React.useRef(0);
+  React.useEffect(() => {
+    if (tab !== 'git' && tab !== 'releases') return;
+    const onSaved = (event: Event) => {
+      gitConfigurationChange.current++;
+      setRemoteEnabled((event as CustomEvent<boolean>).detail);
+    };
+    gitConfigurationChanges.addEventListener(appId, onSaved);
+    return () => gitConfigurationChanges.removeEventListener(appId, onSaved);
+  }, [appId, tab]);
   const [history, setHistory] = React.useState<VersionRecord[]>([]);
   const [releases, setReleases] = React.useState<VersionRecord[]>([]);
   const [plan, setPlan] = React.useState<Plan>();
@@ -412,9 +423,11 @@ export function VersionWorkbenchView({
     Boolean(operation && !versionOperationSucceeded);
   const [busy, setBusy] = React.useState(false);
   const [label, setLabel] = React.useState('');
-  const [releaseNote, setReleaseNote] = React.useState('');
-  const [releasePreviewOpen, setReleasePreviewOpen] = React.useState(false);
+  const [previewKind, setPreviewKind] = React.useState<'snapshot' | 'release'>();
   const [note, setNote] = React.useState('');
+  const releasePreviewOpen = previewKind === 'release';
+  const readingSnapshot = busy && previewKind === 'snapshot' && !plan;
+  const previewLocked = Boolean(previewKind) && busy && !readingSnapshot;
   const [syncSkippedRefs, setSyncSkippedRefs] = React.useState<string[]>([]);
   const [commit, setCommit] = React.useState<VersionRecord>();
   const [filePath, setFilePath] = React.useState<string>();
@@ -461,11 +474,16 @@ export function VersionWorkbenchView({
     const rows = versionRows(await invoke(COMMANDS.releases));
     if (isCurrent()) setReleases(rows);
   };
+  const loadHistory = async (isCurrent: () => boolean) => {
+    const rows = versionRows(await invoke(COMMANDS.history));
+    if (isCurrent()) setHistory(rows);
+  };
   const showOperation = async (result: VersionRecord, isCurrent: () => boolean) => {
     if (!isCurrent()) return;
     setOperation(result);
-    if (tab === 'releases' && result.operationType === 'RELEASE' && result.state === 'SUCCEEDED')
-      await loadReleases(isCurrent);
+    if (result.state !== 'SUCCEEDED') return;
+    if (tab === 'git' && result.operationType === 'SNAPSHOT') await loadHistory(isCurrent);
+    if (tab === 'releases' && result.operationType === 'RELEASE') await loadReleases(isCurrent);
   };
   const finishSucceededOperation = async (isCurrent: () => boolean) => {
     if (!isCurrent() || blockingOperation) return false;
@@ -481,18 +499,21 @@ export function VersionWorkbenchView({
   };
   const refresh = () =>
     working(async (isCurrent) => {
-      if (tab === 'git') setStatus(undefined);
+      const gitPage = tab === 'git' || tab === 'releases';
+      if (gitPage) setRemoteEnabled(undefined);
       const pending = await invoke(COMMANDS.pending);
       if (!isCurrent()) return;
       if (pending) setOperation(versionRecord(pending));
-      if (tab === 'git') {
+      if (gitPage) {
+        const lastConfigChange = gitConfigurationChange.current;
         const results = await Promise.allSettled([
           invoke(COMMANDS.status).then((value) => {
-            if (isCurrent()) setStatus(versionRecord(value));
+            if (isCurrent() && lastConfigChange === gitConfigurationChange.current) {
+              const { enabled } = versionRecord(value);
+              setRemoteEnabled(typeof enabled === 'boolean' ? enabled : undefined);
+            }
           }),
-          invoke(COMMANDS.history).then((value) => {
-            if (isCurrent()) setHistory(versionRows(value));
-          }),
+          tab === 'git' ? loadHistory(isCurrent) : loadReleases(isCurrent),
         ]);
         if (!isCurrent()) return;
         const failures = results.filter((result) => result.status === 'rejected');
@@ -506,7 +527,7 @@ export function VersionWorkbenchView({
               )
               .join('\n'),
           );
-      } else if (tab === 'releases') await loadReleases(isCurrent);
+      }
     });
   const reloadWorkspace = () =>
     working(async (isCurrent) => {
@@ -527,13 +548,13 @@ export function VersionWorkbenchView({
       }
     });
   React.useEffect(() => {
-    setStatus(undefined);
+    setRemoteEnabled(undefined);
     setHistory([]);
     setReleases([]);
     setPlan(undefined);
-    setReleasePreviewOpen(false);
+    setPreviewKind(undefined);
     setLabel('');
-    setReleaseNote('');
+    setNote('');
     setOperation(undefined);
     setCommit(undefined);
     setFileText('');
@@ -554,11 +575,20 @@ export function VersionWorkbenchView({
       const data = versionRecord(
         await invoke(
           kind === 'snapshot' ? COMMANDS.snapshotPlan : COMMANDS.releasePlan,
-          kind === 'release' ? { versionLabel: label.trim(), note: releaseNote } : undefined,
+          kind === 'release' ? { versionLabel: label.trim(), note } : undefined,
         ),
       );
       if (isCurrent()) setPlan({ kind, data });
     });
+  const openPreview = (kind: 'snapshot' | 'release') => {
+    setPlan(undefined);
+    setError(() => '');
+    setPreviewKind(kind);
+    if (kind === 'snapshot') {
+      setNote('');
+      void openPlan(kind);
+    }
+  };
   const openRestorePlan = (sourceCommitId: unknown) =>
     working(async (isCurrent) => {
       const data = versionRecord(await invoke(COMMANDS.restorePlan, { sourceCommitId }));
@@ -662,12 +692,48 @@ export function VersionWorkbenchView({
       }
       if (!isCurrent()) return;
       setPlan(undefined);
-      if (plan.kind === 'release') setReleasePreviewOpen(false);
+      setPreviewKind(undefined);
       await showOperation(result, isCurrent);
     });
+  const gitActions = (
+    <Space wrap>
+      <Button
+        disabled={busy}
+        onClick={() => void invoke('workbench.openView', { viewId: 'settings' })}
+      >
+        {i18n.t('git.configuration', { ns: 'pluginAppSettings' })}
+      </Button>
+      <Button
+        disabled={remoteEnabled !== true || busy || blockingOperation}
+        onClick={() => void openSyncPlan()}
+      >
+        {i18n.t('git.manualSync', { ns: 'pluginAppSettings' })}
+      </Button>
+    </Space>
+  );
+  const gitDescription = (
+    <>
+      <Space wrap>
+        <Tag>
+          {remoteEnabled === true
+            ? i18n.t('git.remoteSyncEnabled', { ns: 'pluginAppSettings' })
+            : remoteEnabled === false
+              ? i18n.t('git.local', { ns: 'pluginAppSettings' })
+              : i18n.t('git.statusUnknown', { ns: 'pluginAppSettings' })}
+        </Tag>
+        <span>{tab === 'git' ? 'development' : 'release'}</span>
+      </Space>
+      <p className="version-help">
+        {i18n.t(tab === 'git' ? 'git.fullSnapshotHelp' : 'release.publishHelp', {
+          ns: 'pluginAppSettings',
+        })}
+      </p>
+      <p className="version-help">{i18n.t('git.remotePushHelp', { ns: 'pluginAppSettings' })}</p>
+    </>
+  );
   const body = (
     <>
-      {error && !releasePreviewOpen && <Alert showIcon type="error" title={error} />}
+      {error && !previewKind && <Alert showIcon type="error" title={error} />}
       <Alert
         showIcon
         type="info"
@@ -1129,54 +1195,17 @@ export function VersionWorkbenchView({
       {tab === 'git' && (
         <Card
           title={i18n.t('git.developmentSnapshot', { ns: 'pluginAppSettings' })}
-          extra={
-            <Button
-              disabled={busy}
-              onClick={() => void commands.execute?.('workbench.openView', { viewId: 'settings' })}
-            >
-              {i18n.t('git.configuration', { ns: 'pluginAppSettings' })}
-            </Button>
-          }
+          extra={gitActions}
         >
           <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-            <Space wrap>
-              <Tag>
-                {status?.enabled === true
-                  ? i18n.t('git.remoteSyncEnabled', { ns: 'pluginAppSettings' })
-                  : status?.enabled === false
-                    ? i18n.t('git.local', { ns: 'pluginAppSettings' })
-                    : i18n.t('git.statusUnknown', { ns: 'pluginAppSettings' })}
-              </Tag>
-              <span>{versionString(status?.branch)}</span>
-              <span className="version-help">
-                {i18n.t('git.fullSnapshotHelp', { ns: 'pluginAppSettings' })}
-              </span>
-            </Space>
-            <p className="version-help">
-              {i18n.t('git.localAlwaysHelp', { ns: 'pluginAppSettings' })}
-            </p>
-            <p className="version-help">
-              {i18n.t('git.fixedVersionPolicy', { ns: 'pluginAppSettings' })}
-            </p>
-            <Input.TextArea
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              maxLength={2000}
-              placeholder={i18n.t('git.saveMessage', { ns: 'pluginAppSettings' })}
-              rows={2}
-            />
+            {gitDescription}
             <Button
               type="primary"
               disabled={busy || blockingOperation}
-              onClick={() => void openPlan('snapshot')}
+              onClick={() => openPreview('snapshot')}
             >
               {i18n.t('git.previewAndSave', { ns: 'pluginAppSettings' })}
             </Button>
-            {status?.enabled === true && (
-              <Button disabled={busy || blockingOperation} onClick={() => void openSyncPlan()}>
-                {i18n.t('git.manualSync', { ns: 'pluginAppSettings' })}
-              </Button>
-            )}
             <Table
               rowKey="commitId"
               size="small"
@@ -1326,19 +1355,16 @@ export function VersionWorkbenchView({
         </Card>
       )}
       {tab === 'releases' && (
-        <Card title={i18n.t('release.applicationVersions', { ns: 'pluginAppSettings' })}>
-          <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-            <p className="version-help">
-              {i18n.t('release.publishHelp', { ns: 'pluginAppSettings' })}
-            </p>
+        <Card
+          title={i18n.t('release.applicationVersions', { ns: 'pluginAppSettings' })}
+          extra={gitActions}
+        >
+          <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+            {gitDescription}
             <Button
               type="primary"
               disabled={busy || blockingOperation}
-              onClick={() => {
-                setPlan(undefined);
-                setError(() => '');
-                setReleasePreviewOpen(true);
-              }}
+              onClick={() => openPreview('release')}
             >
               {i18n.t('release.preview', { ns: 'pluginAppSettings' })}
             </Button>
@@ -1518,7 +1544,7 @@ export function VersionWorkbenchView({
       )}
       <Modal
         mask={{ closable: false }}
-        open={releasePreviewOpen || Boolean(plan)}
+        open={Boolean(previewKind || plan)}
         title={
           releasePreviewOpen
             ? i18n.t('release.previewTitle', { ns: 'pluginAppSettings' })
@@ -1535,14 +1561,19 @@ export function VersionWorkbenchView({
                       : i18n.t('git.savePreview', { ns: 'pluginAppSettings' })
         }
         onCancel={() => {
+          if (readingSnapshot) {
+            // Ignore a pending read when its preview is dismissed.
+            requestSequence.current++;
+            setBusy(false);
+          }
           setPlan(undefined);
-          setReleasePreviewOpen(false);
+          setPreviewKind(undefined);
         }}
-        closable={!releasePreviewOpen || !busy}
-        keyboard={!releasePreviewOpen || !busy}
-        cancelButtonProps={{ disabled: releasePreviewOpen && busy }}
+        closable={!previewLocked}
+        keyboard={!previewLocked}
+        cancelButtonProps={{ disabled: previewLocked }}
         okText={
-          releasePreviewOpen && !plan
+          previewKind && !plan
             ? i18n.t('release.previewContent', { ns: 'pluginAppSettings' })
             : plan?.kind === 'sync'
               ? i18n.t('git.confirmSync', { ns: 'pluginAppSettings' })
@@ -1556,9 +1587,10 @@ export function VersionWorkbenchView({
                       ? i18n.t('release.confirmPublish', { ns: 'pluginAppSettings' })
                       : i18n.t('git.confirmSave', { ns: 'pluginAppSettings' })
         }
-        onOk={() => void (releasePreviewOpen && !plan ? openPlan('release') : executePlan())}
-        confirmLoading={busy}
+        onOk={() => void (previewKind && !plan ? openPlan(previewKind) : executePlan())}
+        confirmLoading={busy && !readingSnapshot}
         okButtonProps={{
+          loading: busy,
           disabled:
             (releasePreviewOpen && !label.trim()) ||
             plan?.data.canExecute === false ||
@@ -1568,40 +1600,51 @@ export function VersionWorkbenchView({
         }}
         width={720}
       >
-        {releasePreviewOpen && (
+        {previewKind && (
           <Form layout="vertical" component="div">
             {error && <Alert showIcon type="error" title={error} />}
+            {releasePreviewOpen && (
+              <Form.Item
+                label={i18n.t('release.version', { ns: 'pluginAppSettings' })}
+                htmlFor="release-version-label"
+                required
+              >
+                <Input
+                  id="release-version-label"
+                  placeholder={i18n.t('release.versionName', { ns: 'pluginAppSettings' })}
+                  value={label}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setLabel(event.target.value);
+                    setPlan(undefined);
+                    setError(() => '');
+                  }}
+                  maxLength={200}
+                />
+              </Form.Item>
+            )}
             <Form.Item
-              label={i18n.t('release.version', { ns: 'pluginAppSettings' })}
-              htmlFor="release-version-label"
-              required
-            >
-              <Input
-                id="release-version-label"
-                placeholder={i18n.t('release.versionName', { ns: 'pluginAppSettings' })}
-                value={label}
-                disabled={busy}
-                onChange={(event) => {
-                  setLabel(event.target.value);
-                  setPlan(undefined);
-                  setError(() => '');
-                }}
-                maxLength={200}
-              />
-            </Form.Item>
-            <Form.Item
-              label={i18n.t('release.note', { ns: 'pluginAppSettings' })}
-              htmlFor="release-note"
+              label={i18n.t(releasePreviewOpen ? 'release.note' : 'git.saveMessage', {
+                ns: 'pluginAppSettings',
+              })}
+              htmlFor={`${previewKind}-note`}
             >
               <Input.TextArea
-                id="release-note"
-                placeholder={i18n.t('release.notePlaceholder', { ns: 'pluginAppSettings' })}
-                value={releaseNote}
-                disabled={busy}
+                id={`${previewKind}-note`}
+                placeholder={i18n.t(
+                  releasePreviewOpen ? 'release.notePlaceholder' : 'git.saveMessagePlaceholder',
+                  {
+                    ns: 'pluginAppSettings',
+                  },
+                )}
+                value={note}
+                disabled={previewLocked}
                 onChange={(event) => {
-                  setReleaseNote(event.target.value);
-                  setPlan(undefined);
-                  setError(() => '');
+                  setNote(event.target.value);
+                  if (releasePreviewOpen) {
+                    setPlan(undefined);
+                    setError(() => '');
+                  }
                 }}
                 maxLength={2000}
                 showCount

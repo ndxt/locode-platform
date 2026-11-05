@@ -207,8 +207,9 @@ describe('single document Git commits', () => {
     h.request
       .mockRejectedValueOnce(new Error('connection lost'))
       .mockRejectedValueOnce(new Error('offline'));
-    await expect(h.binding.execute('file')).rejects.toThrow('connection lost');
+    await expect(h.binding.execute('file', '已审核的提交备注')).rejects.toThrow('connection lost');
     const original = (h.request.mock.calls[0]![1] as { body: Record<string, unknown> }).body;
+    expect(original.note).toBe('已审核的提交备注');
     const reopened = h.create();
     expect(reopened.hasPending('file')).toBe(true);
     h.setActive({ ...h.active, document: { edited: 'newer local changes' } });
@@ -222,6 +223,16 @@ describe('single document Git commits', () => {
     expect(h.saveFile).toHaveBeenCalledOnce();
     expect(reopened.hasPending('file')).toBe(false);
   });
+
+  it.each(['x'.repeat(2001), 'bad\0note'])(
+    'rejects invalid notes before saving the file',
+    async (note) => {
+      const h = harness();
+      await expect(h.binding.execute('file', note)).rejects.toThrow();
+      expect(h.saveFile).not.toHaveBeenCalled();
+      expect(h.request).not.toHaveBeenCalled();
+    },
+  );
 
   it('accepts a confirmed successful receipt after a lost response without replaying the commit', async () => {
     const h = harness();

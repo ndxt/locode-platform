@@ -7,7 +7,10 @@ import React from 'react';
 import { Alert, App, Button, Form, Input, Select, Space, Spin, Switch, Tag } from 'antd';
 import { GitBranch, RefreshCw, Save } from 'lucide-react';
 import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
-import { APP_SETTINGS_GIT_COMMAND_IDS } from './settings-workbench-commands';
+import {
+  APP_SETTINGS_GIT_COMMAND_IDS,
+  gitConfigurationChanges,
+} from './settings-workbench-commands';
 type GitSettingsValues = {
   enabled: boolean;
   repositoryUrl: string;
@@ -214,7 +217,7 @@ export function GitSettingsSection({
       setSaving(true);
       setDiagnostics(null);
       attempted = true;
-      await execute(APP_SETTINGS_GIT_COMMAND_IDS.saveConfig, {
+      const saved = await execute(APP_SETTINGS_GIT_COMMAND_IDS.saveConfig, {
         applicationId,
         expectedConfigRevision: configuration.configRevision,
         enabled: values.enabled,
@@ -224,6 +227,9 @@ export function GitSettingsSection({
         credentialAction: values.credentialAction,
         ...(values.credentialAction === 'REPLACE' ? { token: values.token.trim() } : {}),
       });
+      gitConfigurationChanges.dispatchEvent(
+        new CustomEvent(applicationId, { detail: readConfiguration(saved).enabled }),
+      );
       if (!active.current) return;
       const reread = await loadConfiguration();
       if (!active.current) return;
