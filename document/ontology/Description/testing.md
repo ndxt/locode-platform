@@ -18,9 +18,9 @@ Run-OntologyTests.ps1默认既有本体回归；-MySql要求ONTOLOGY*TEST_MYSQL_
 
 ## 统一检查回归
 
-本轮对象类型与双文件归档的执行结果、复跑口径及未部署限制见[2026-11-05 验证记录](../../application/process/version-validation-records.md#2026-11-05-本体-json-对象与归档拆分)。
+按来源归档、正式导入同步草稿的本轮结果和复跑口径见[2026-11-05 验证记录](../../application/process/version-validation-records.md#2026-11-05-本体按来源归档与正式导入同步草稿)；浏览器验收与自动化测试分别记录。此前对象类型与双文件拆分见同文件的独立历史窗口，不累计用例数。
 
-- 发布快照对象边界：真实 DAO 写入/读取现有文本列后，`definitionJson` 仍为 `JSONObject`，嵌套 null、数组、Unicode 和源码字符串 CRLF 保持；HTTP/归档序列化字段必须是对象而非转义字符串。归档以 info/dependency 两文件保存本体记录和对应版本依赖，info 顶层不嵌入 `dependencyEvidence`；正常发布索引继续生成，导入/恢复不自动发布。归档场景及 FULL/PARTIAL 夹具检查见[应用测试指南](../../application/Description/testing.md)。
+- 本体来源与对象边界：真实 DAO 的 definitionJson 对象及嵌套 null/数组/Unicode/CRLF 保持；DRAFT/CURRENT 只导出原生文档 info_0，不查正式或依赖表，RELEASE 只导出正版本配对文件。导入 0 写草稿；导入 N 删除目标同一本体 version≥N、保留低版本、写 N 并全量替换依赖，同事务同步根草稿、软删旧分组及更新节点；草稿手工修改需覆盖确认，执行核验并发摘要，跨应用只转换目标身份与声明引用，失败整体回滚，不调用 publisher。恢复无论来源都只写草稿，正式正文投影为根文档；不写正式表或索引。归档场景见[应用测试指南](../../application/Description/testing.md)。
 - `packages/schema/contracts/ontology/validation.test.ts`：正文 Schema、分组先检后合并、内部引用/重复 ID、语义及凭据检查、109/407 双语及文件归属、未绑定零告警、坏容器隔离和输入不变。原 Java 纯规则类与专属测试移除，不保留双规则。
 - `artifact-validation.test.ts`：主动核对才加载 API/flow/page/需求正文，节点与接口参数边界、需求锚点/hash、指定正式版本待核实、清单缺失/不可见/失败不当删除，未知关联原样保留。
 - 后端 `OntologyDocumentStorageBoundaryTest`、导入引用和上下文权限回归：畸形草稿安全读取、已有未知关联保留、declared 索引、原生 scope 与权限、评审内容一致性；不再通过 Java 返回正文诊断。

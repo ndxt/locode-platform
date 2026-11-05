@@ -49,7 +49,7 @@ class ProjectSnapshotDatabaseLoaderTest {
     }
 
     @Test
-    void ontologyCaptureKeepsNativeJsonAndTheMatchingDependencyIndexForEverySnapshotType() {
+    void onlyReleaseReadsFormalOntologyAndItsMatchingDependencyIndex() {
         JSONObject definition = JSONObject.of("ontologyId", "semantic-name", "objects", JSONArray.of(
                 JSONObject.of("id", "业务对象", "description", "text".repeat(1000), "optional", null)),
                 "source", "line one\r\nline two", "extension", JSONObject.of("enabled", false));
@@ -65,8 +65,19 @@ class ProjectSnapshotDatabaseLoaderTest {
         dependency.setDependencyKind("source"); dependency.setRequiredVersion("table-version"); dependency.setVerificationState("declared");
         Mockito.when(mock("ontologyDependencies", OntologyDependencyDao.class).listObjectsByProperties(Map.of("ontologyId", "stored-id", "version", 1)))
                 .thenReturn(List.of(dependency));
-        for (ProjectSnapshotRequest.SnapshotType type : ProjectSnapshotRequest.SnapshotType.values()) {
-            JSONObject body = loader.load(application(), type).definitions().stream()
+        ApplicationDocument draft = new ApplicationDocument(); draft.setDocId("draft-id"); draft.setApplicationId("app");
+        draft.setModuleId("app_common"); draft.setDocType(ApplicationDocument.DOC_TYPE_ONTOLOGY); draft.setDocContent("{\"incomplete\":true}");
+        Mockito.when(mock("documents", ApplicationDocumentDao.class).listDocumentsWithContent("app", null)).thenReturn(List.of(draft));
+        for (ProjectSnapshotRequest.SnapshotType type : List.of(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SnapshotType.CURRENT)) {
+            LoadedProject loaded = loader.load(application(), type);
+            Assertions.assertTrue(loaded.definitions().stream().noneMatch(value -> "ontology".equals(value.kind())));
+            SnapshotDefinition stored = loaded.definitions().stream().filter(value -> "document".equals(value.kind())).findFirst().orElseThrow();
+            Assertions.assertEquals("0", stored.version()); Assertions.assertEquals("CURRENT", stored.state());
+            Assertions.assertEquals(draft.getDocContent(), stored.body().getString("docContent"));
+            Mockito.verifyNoInteractions(mock("ontologies", OntologyDefineDao.class), mock("ontologyDependencies", OntologyDependencyDao.class));
+        }
+        {
+            JSONObject body = loader.load(application(), ProjectSnapshotRequest.SnapshotType.RELEASE).definitions().stream()
                     .filter(value -> "ontology".equals(value.kind())).findFirst().orElseThrow().body();
             Assertions.assertInstanceOf(JSONObject.class, body.get("definitionJson"));
             Assertions.assertEquals(definition, body.get("definitionJson"));
@@ -79,7 +90,7 @@ class ProjectSnapshotDatabaseLoaderTest {
             Assertions.assertTrue(body.getJSONObject("definitionJson").getJSONArray("objects")
                     .getJSONObject(0).containsKey("optional"));
         }
-        Mockito.verify(mock("ontologyDependencies", OntologyDependencyDao.class), Mockito.times(3))
+        Mockito.verify(mock("ontologyDependencies", OntologyDependencyDao.class))
                 .listObjectsByProperties(Map.of("ontologyId", "stored-id", "version", 1));
     }
 

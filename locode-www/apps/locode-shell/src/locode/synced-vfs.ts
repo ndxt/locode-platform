@@ -1958,7 +1958,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       'workspace-sync:cache-version',
     );
     const firstV2Bootstrap = cacheVersion !== 2 && cacheVersion !== 3;
-    const migratedFileIds = await this.quarantineManifestExternalLocalFiles(projectId, manifest);
+    // A committed project replacement owns the complete clean cache. Let the
+    // atomic generation/dirty checks remove obsolete mirrors; quarantining them
+    // first would manufacture recovery work and block that same replacement.
+    const migratedFileIds = options.replaceGeneration
+      ? []
+      : await this.quarantineManifestExternalLocalFiles(projectId, manifest);
     if (migratedFileIds.length > 0) {
       const migratedLinks = new Map(
         (await this.listDraftLinks(projectId)).map((link) => [link.fileId, link]),

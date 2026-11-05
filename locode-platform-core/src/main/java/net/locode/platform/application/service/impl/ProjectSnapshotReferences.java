@@ -128,6 +128,7 @@ final class ProjectSnapshotReferences {
                     ontologySources(object(body.get("docContent")), collector);
                 }
             }
+            case "ontology" -> OntologyArchiveReferences.collect(body, collector::add, collector::unresolved);
             default -> { }
         }
         // Ontology drafts declare only their typed source bindings; arbitrary notes and attachments stay auxiliary.
@@ -142,6 +143,7 @@ final class ProjectSnapshotReferences {
         if ("table".equals(definition.kind()) && "$.serviceId".equals(reference.path())) return "D";
         if ("document".equals(definition.kind()) && ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(definition.body().getString("docType"))
                 && reference.path().startsWith("$.docContent.")) return "D";
+        if ("ontology".equals(definition.kind()) && reference.path().startsWith("$.definitionJson.")) return "D";
         if (!"api".equals(definition.kind())) return null;
         String path = reference.path(); int config = path.indexOf(".config.");
         if (config < 0) config = path.indexOf(".callParams.");

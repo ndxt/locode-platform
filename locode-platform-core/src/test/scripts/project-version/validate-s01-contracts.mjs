@@ -144,6 +144,7 @@ function checkArchive(manifest, files) {
       if (definitions.has(identity)) failures.add('DUPLICATE_DEFINITION');
       definitions.add(identity);
       if (item.objectKey.kind === 'ontology') {
+        if (manifest.snapshotType !== 'RELEASE') failures.add('ONTOLOGY_SOURCE');
         const infoPath = ontologyPath(item.sourceKey.ontologyId, 'info', definition.version);
         const dependencyPath = ontologyPath(item.sourceKey.ontologyId, 'dependency', definition.version);
         if (definition.locations.length !== 2 || !definition.locations.some((location) =>
@@ -175,6 +176,21 @@ function checkArchive(manifest, files) {
               dependencyKeys.add(key);
             }
           } catch { failures.add('INVALID_JSON'); }
+        }
+      }
+      if (item.objectKey.kind === 'document') {
+        for (const location of definition.locations) {
+          if (!files.has(location.path)) continue;
+          let body;
+          try { body = JSON.parse(files.get(location.path).toString('utf8')); }
+          catch { continue; }
+          if (body?.docType !== 'ontology') continue;
+          if (manifest.snapshotType !== 'DRAFT') failures.add('ONTOLOGY_SOURCE');
+          if (definition.state !== 'CURRENT' || definition.version !== '0'
+            || definition.locations.length !== 1 || location.role !== 'BODY'
+            || location.pointer != null || location.path !== ontologyPath(item.sourceKey.docId, 'info', '0'))
+            failures.add('ONTOLOGY_DRAFT_LAYOUT');
+          if (body.docId !== item.sourceKey.docId) failures.add('ONTOLOGY_DRAFT_BODY');
         }
       }
       for (const location of definition.locations) {
@@ -253,6 +269,7 @@ function checkArchive(manifest, files) {
 
 const full = loadPackage('full-package');
 const partial = loadPackage('partial-package');
+const release = loadPackage('release-package');
 const expected = readJson(path.join(fixtureRoot, 'expectations.json'));
 let positive = 0;
 let negative = 0;
@@ -270,20 +287,33 @@ function failArchive(label, mutate, expectedFailure, source = full) {
 }
 pass('FULL archive', checkArchive(full.manifest, full.files).size === 0);
 pass('PARTIAL archive', checkArchive(partial.manifest, partial.files).size === 0);
-pass('Fixture native objects and manifests are multiline JSON', [full, partial].every((packet) =>
+pass('RELEASE archive', checkArchive(release.manifest, release.files).size === 0);
+pass('Fixture native objects and manifests are multiline JSON',
+  [['full-package', full], ['partial-package', partial], ['release-package', release]].every(([name, packet]) =>
   [...packet.files.values()].every((bytes) => bytes.toString('utf8').includes('\n'))
-  && fs.readFileSync(path.join(fixtureRoot, packet.manifest.packageScope === 'FULL' ? 'full-package' : 'partial-package', 'manifest.json'), 'utf8').includes('\n')));
-pass('FULL and PARTIAL ontology records embed JSON objects and store dependencies separately',
+  && fs.readFileSync(path.join(fixtureRoot, name, 'manifest.json'), 'utf8').includes('\n')));
+pass('DRAFT FULL and PARTIAL keep native ontology documents in info_0 without dependencies',
   [full, partial].every((packet) => {
-    const body = JSON.parse(packet.files.get(ontologyPath('ontology-project', 'info', '1')).toString('utf8'));
-    const dependencies = JSON.parse(packet.files.get(ontologyPath('ontology-project', 'dependency', '1')).toString('utf8'));
-    return body.definitionJson !== null && typeof body.definitionJson === 'object'
-      && !Array.isArray(body.definitionJson) && !Object.hasOwn(body, 'dependencyEvidence')
-      && dependencies.length === 1 && dependencies[0].ontologyId === body.ontologyId
-      && dependencies[0].version === body.version && dependencies[0].requiredVersion === null;
+    const body = JSON.parse(packet.files.get(ontologyPath('doc-ontology', 'info', '0')).toString('utf8'));
+    const node = JSON.parse(packet.files.get('.locode/workspace-nodes.json').toString('utf8'))
+      .find((item) => item.remoteId === body.docId);
+    return body.docType === 'ontology' && body.docContent.ontologyId === 'leave'
+      && node?.docType === 'ontology' && node.parentId === 'dir-doc'
+      && !packet.manifest.objects.some((item) => item.objectKey.kind === 'ontology')
+      && [...packet.files.keys()].filter((filename) => filename.startsWith('.locode/ontology/'))
+        .every((filename) => filename.endsWith('/info_0.json'));
   }));
 {
-  const packet = { manifest: clone(full.manifest), files: new Map(full.files) };
+  const body = JSON.parse(release.files.get(ontologyPath('ontology-project', 'info', '1')).toString('utf8'));
+  const dependencies = JSON.parse(release.files.get(ontologyPath('ontology-project', 'dependency', '1')).toString('utf8'));
+  pass('RELEASE ontology records embed JSON objects and store dependencies separately',
+    body.definitionJson !== null && typeof body.definitionJson === 'object'
+    && !Array.isArray(body.definitionJson) && !Object.hasOwn(body, 'dependencyEvidence')
+    && dependencies.length === 1 && dependencies[0].ontologyId === body.ontologyId
+    && dependencies[0].version === body.version && dependencies[0].requiredVersion === null);
+}
+{
+  const packet = { manifest: clone(release.manifest), files: new Map(release.files) };
   replaceJsonFile(packet.manifest, packet.files, ontologyPath('ontology-project', 'dependency', '1'), []);
   packet.manifest.contentDigest = businessDigest(packet.manifest);
   pass('An ontology without dependency rows keeps its paired empty dependency file',
@@ -319,7 +349,7 @@ pass('Configuration and resources use compact owned lists with two files per rol
   '.locode/resources/dictionaries/status.json', '.locode/resources/rules.json', '.locode/resources/formulas.json',
   '.locode/design/relations.json', '.locode/design/tables/draft/table-category.json',
   '.locode/design/tables/metadata/table-category.json',
-  ontologyPath('ontology-project', 'info', '1'), ontologyPath('ontology-project', 'dependency', '1'),
+  ontologyPath('doc-ontology', 'info', '0'),
 ].every((filename) => full.files.has(filename))
   && [...full.files].filter(([filename]) => filename.startsWith('.locode/config/'))
     .every(([filename, bytes]) => filename.endsWith('/roleinfo.json')
@@ -494,10 +524,10 @@ failArchive('Case-colliding path rejected', (m) => {
 failArchive('Changed body rejected', (m, files) => { files.set(m.files[0].path, Buffer.from('changed')); }, 'FILE_DIGEST');
 failArchive('Ontology requires both record and dependency locations', (m) => {
   m.objects.find((item) => item.objectKey.kind === 'ontology').definitions[0].locations.pop();
-}, 'SCHEMA');
+}, 'SCHEMA', release);
 failArchive('Ontology cannot declare two BODY locations', (m) => {
   m.objects.find((item) => item.objectKey.kind === 'ontology').definitions[0].locations[1].role = 'BODY';
-}, 'SCHEMA');
+}, 'SCHEMA', release);
 failArchive('Only ontology may declare a dependency location', (m) => {
   m.objects.find((item) => item.objectKey.kind === 'module').definitions[0].locations[0].role = 'DEPENDENCIES';
 }, 'SCHEMA');
@@ -506,16 +536,16 @@ failArchive('Ontology record cannot retain embedded dependencyEvidence', (m, fil
   const body = JSON.parse(files.get(filename).toString('utf8'));
   body.dependencyEvidence = [];
   replaceJsonFile(m, files, filename, body);
-}, 'ONTOLOGY_BODY');
+}, 'ONTOLOGY_BODY', release);
 failArchive('Ontology definitionJson cannot be an escaped JSON string', (m, files) => {
   const filename = ontologyPath('ontology-project', 'info', '1');
   const body = JSON.parse(files.get(filename).toString('utf8'));
   body.definitionJson = JSON.stringify(body.definitionJson);
   replaceJsonFile(m, files, filename, body);
-}, 'ONTOLOGY_BODY');
+}, 'ONTOLOGY_BODY', release);
 failArchive('Ontology dependencies must be a native array', (m, files) => {
   replaceJsonFile(m, files, ontologyPath('ontology-project', 'dependency', '1'), {});
-}, 'ONTOLOGY_DEPENDENCIES');
+}, 'ONTOLOGY_DEPENDENCIES', release);
 for (const [field, value] of [['ontologyId', 'other-ontology'], ['version', 2],
   ['version', '1'], ['fromId', '']]) {
   failArchive(`Ontology dependency ${field}=${JSON.stringify(value)} rejected`, (m, files) => {
@@ -523,14 +553,38 @@ for (const [field, value] of [['ontologyId', 'other-ontology'], ['version', 2],
     const rows = JSON.parse(files.get(filename).toString('utf8'));
     rows[0][field] = value;
     replaceJsonFile(m, files, filename, rows);
-  }, 'ONTOLOGY_DEPENDENCIES');
+  }, 'ONTOLOGY_DEPENDENCIES', release);
 }
 failArchive('Ontology dependency compound keys must be unique', (m, files) => {
   const filename = ontologyPath('ontology-project', 'dependency', '1');
   const rows = JSON.parse(files.get(filename).toString('utf8'));
   rows.push(clone(rows[0]));
   replaceJsonFile(m, files, filename, rows);
-}, 'ONTOLOGY_DEPENDENCIES');
+}, 'ONTOLOGY_DEPENDENCIES', release);
+failArchive('Development snapshots cannot carry a formal ontology record', (m) => {
+  m.snapshotType = 'DRAFT';
+}, 'SCHEMA', release);
+failArchive('Released snapshots cannot carry an ontology draft document', (m) => {
+  m.snapshotType = 'RELEASE';
+}, 'ONTOLOGY_SOURCE');
+failArchive('Ontology draft must use the native document ID info_0 path', (m, files) => {
+  const entry = m.objects.find((item) => item.sourceKey.docId === 'doc-ontology');
+  const oldPath = entry.definitions[0].locations[0].path;
+  const newPath = '.locode/ontology/ontology-project/info_0.json';
+  entry.definitions[0].locations[0].path = newPath;
+  m.files.find((item) => item.path === oldPath).path = newPath;
+  files.set(newPath, files.get(oldPath));
+  files.delete(oldPath);
+}, 'ONTOLOGY_DRAFT_LAYOUT');
+failArchive('Ontology draft version is always zero', (m) => {
+  m.objects.find((item) => item.sourceKey.docId === 'doc-ontology').definitions[0].version = '1';
+}, 'ONTOLOGY_DRAFT_LAYOUT');
+failArchive('Ontology draft native document identity must match its manifest key', (m, files) => {
+  const filename = ontologyPath('doc-ontology', 'info', '0');
+  const body = JSON.parse(files.get(filename).toString('utf8'));
+  body.docId = 'different-document';
+  replaceJsonFile(m, files, filename, body);
+}, 'ONTOLOGY_DRAFT_BODY');
 failArchive('Extra unlisted file rejected', (m, files) => { files.set('extra.json', Buffer.from('{}')); }, 'EXTRA_FILE');
 failArchive('Unowned config aggregate has no context-file exemption', (m, files) => {
   const filename = '.locode/config/permissions.json';

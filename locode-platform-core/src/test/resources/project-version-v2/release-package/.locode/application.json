@@ -1,0 +1,7 @@
+{
+  "applicationId": "SourceA",
+  "appName": "Contract fixture",
+  "appSetUp": {
+    "i18n": "zh_CN"
+  }
+}

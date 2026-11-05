@@ -23,6 +23,7 @@ import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.dao.OptDataScopeDao;
 import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.ontology.dao.OntologyDefineDao;
+import net.locode.platform.ontology.dao.OntologyDependencyDao;
 import net.locode.platform.page.dao.PageDefineDao;
 import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.page.po.PageDraft;
@@ -72,7 +73,10 @@ class ProjectImportNativeTargetLoaderH2Test {
         inject("documents", new ApplicationDocumentDao()); inject("roles", new RoleInfoDao()); inject("powers", new RolePowerDao()); inject("scopes", new OptDataScopeDao());
         inject("flowRoles", new FlowRoleDefineDao()); inject("flowOrganizes", new FlowOrganizeDefineDao()); inject("flowStages", new FlowStageDefineDao()); inject("flowVariables", new FlowVariableDefineDao());
         inject("messages", new I18nMessageDao()); inject("tableDrafts", new TableStructDao()); inject("tables", new MetaTableDao()); inject("columns", new MetaColumnDao()); inject("relations", new MetaRelationDao());
-        inject("ontologies", new OntologyDefineDao()); inject("resources", new ApplicationResourcesDao()); create(DataService.class);
+        inject("ontologies", new OntologyDefineDao()); inject("ontologyDependencies", new OntologyDependencyDao()); inject("resources", new ApplicationResourcesDao()); create(DataService.class);
+        ProjectImportOntologyDrafts ontologyDrafts = new ProjectImportOntologyDrafts();
+        ReflectionTestUtils.setField(ontologyDrafts, "documents", ReflectionTestUtils.getField(loader, "documents"));
+        ReflectionTestUtils.setField(loader, "ontologyDrafts", ontologyDrafts);
         jdbc.update("insert into F_APPLICATION_INFO(APPLICATION_ID,TOP_UNIT,APP_STATUS,PROJECT_IDENTITY) values('B','tenant','T',?)", "B".repeat(22));
         jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_TYPE) values('m','B','O'),('foreign','C','O'),('B_common','B','C')");
         app = new ApplicationInfo(); app.setApplicationId("B"); app.setTopUnit("tenant"); app.setProjectIdentity("B".repeat(22));
@@ -356,6 +360,23 @@ class ProjectImportNativeTargetLoaderH2Test {
         Assertions.assertFalse(loader.loadNativeTargets(app, List.of(key)).get(key).authorized());
         jdbc.update("update F_ONTOLOGY_DEFINE set TOP_UNIT='tenant',MODULE_ID='missing-module' where ONTOLOGY_ID=?", id);
         Assertions.assertFalse(loader.loadNativeTargets(app, List.of(key)).get(key).authorized());
+    }
+
+    @Test void ontologyTargetProofIncludesDependencyContentAndLocksTheNativeVersionColumn() {
+        jdbc.update("insert into F_ONTOLOGY_DEFINE(ONTOLOGY_ID,VERSION,TOP_UNIT,APPLICATION_ID,MODULE_ID,PUBLISH_STATE,DEFINITION_JSON) values('model',2,'tenant','B','m','published','{}')");
+        jdbc.update("insert into F_ONTOLOGY_DEPENDENCY(ONTOLOGY_ID,VERSION,FROM_TYPE,FROM_ID,TO_TYPE,TO_ID,DEPENDENCY_KIND) values('model',2,'object','order','table','table-a','source')");
+        TypedKey key = key("ontology", "ontologyId", "model");
+        var before = loader.loadNativeTargets(app, List.of(key), true).get(key);
+        Assertions.assertEquals("table-a", before.definitions().get(0).body().getJSONArray("dependencyEvidence").getJSONObject(0).getString("toId"));
+        jdbc.update("update F_ONTOLOGY_DEPENDENCY set TO_ID='table-b' where ONTOLOGY_ID='model'");
+        var after = loader.loadNativeTargets(app, List.of(key), true).get(key);
+        Assertions.assertNotEquals(before.contentDigest(), after.contentDigest());
+        Assertions.assertEquals(after.contentDigest(), loader.loadTargets(app, List.of(key.projectMappingKey()), true).get(key.projectMappingKey()).contentDigest());
+        jdbc.update("insert into F_APPLICATION_DOCUMENT(DOC_ID,APPLICATION_ID,MODULE_ID,DOC_TYPE,DOC_CONTENT) values('draft','B','m','ontology','{}')");
+        var withDraft = loader.loadNativeTargets(app, List.of(key), true).get(key);
+        Assertions.assertNotEquals(after.contentDigest(), withDraft.contentDigest());
+        jdbc.update("update F_APPLICATION_DOCUMENT set DOC_CONTENT='{\"description\":\"manual change\"}' where DOC_ID='draft'");
+        Assertions.assertNotEquals(withDraft.contentDigest(), loader.loadNativeTargets(app, List.of(key), true).get(key).contentDigest());
     }
 
     private static TypedKey key(String kind, String field, String value) { return TypedKey.of(kind, JSONObject.of(field, value)); }

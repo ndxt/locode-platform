@@ -167,8 +167,17 @@ public final class ProjectArchiveIO {
                         && object.getJSONArray("definitions").size() == 1)) throw invalid("scope", "DRAFT");
                 if ("document".equals(kind)) {
                     ProjectDocumentArchiveFormat.validateArchive(body);
+                    if (ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(body.getString("docType"))) {
+                        if (!"DRAFT".equals(manifest.getString("snapshotType")) || !"CURRENT".equals(definition.getString("state"))
+                                || !"0".equals(definition.getString("version")) || location.containsKey("pointer")
+                                || !ProjectArchiveLayout.ontologyDraftPath(sourceKey.getString("docId")).equals(path))
+                            throw invalid("json", path);
+                        if (!ontologyFiles.add(path)) throw invalid("duplicate_definition", kind);
+                    }
                 }
                 if ("ontology".equals(kind)) {
+                    if (!"RELEASE".equals(manifest.getString("snapshotType")) || !"PUBLISHED".equals(definition.getString("state")))
+                        throw invalid("scope", kind);
                     String dependencyPath = validateOntologyDefinition(sourceKey, definition, body, json);
                     if (!ontologyFiles.add(path) || !ontologyFiles.add(dependencyPath)) throw invalid("duplicate_definition", kind);
                     ontologyDependencyFiles.add(dependencyPath);

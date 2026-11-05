@@ -12,7 +12,7 @@ import net.locode.platform.framework.common.I18nSupport;
 
 import java.util.*;
 
-/** 冻结包按原生对象选取当前定义；本体文档是辅助需求资料，不依赖本体发布状态。 */
+/** 冻结包按原生对象选取当前定义；本体草稿与正式版本分别进入原生写入路径。 */
 public final class ProjectImportDraftSource {
     private ProjectImportDraftSource() { }
 
@@ -26,8 +26,7 @@ public final class ProjectImportDraftSource {
         if (!nativeRows.keySet().equals(requested)) throw invalid();
         List<ProjectImportDefinition> result = new ArrayList<>();
         for (Map.Entry<TypedKey, List<ProjectImportDefinition>> entry : nativeRows.entrySet()) {
-            // 正式本体保留为归档辅助事实；仅导入原生文档，不创建正式本体。
-            if (!"ontology".equals(entry.getKey().kind())) result.addAll(ProjectImportNativeTargetLoader.currentDefinitions(entry.getValue()));
+            result.addAll(ProjectImportNativeTargetLoader.currentDefinitions(entry.getValue()));
         }
         return List.copyOf(result);
     }

@@ -57,4 +57,9 @@ public class OntologyDefineDao extends BaseDaoImpl<OntologyDefine, JSONObject> {
     public void saveDefine(OntologyDefine define) {
         saveNewObject(define);
     }
+
+    /** A confirmed formal import makes its exact archived version current and retains older snapshots. */
+    public void deleteVersionsFrom(String ontologyId, int version) {
+        jdbcTemplate.update("delete from F_ONTOLOGY_DEFINE where ONTOLOGY_ID = ? and VERSION >= ?", ontologyId, version);
+    }
 }

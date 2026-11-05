@@ -16,11 +16,13 @@
 | 宿主与持久工作区 | [版本绑定测试](../../../locode-www/apps/locode-shell/src/locode/project-version-bindings.test.ts)、[VFS 测试](../../../locode-www/apps/locode-shell/src/locode/synced-vfs.test.ts)、[IndexedDB 测试目录](../../../locode-www/packages/editor-core/src/adapters) | 原请求身份与 generation、未知回执、Outbox、干净替换、持久缓存 CAS 和旧异步任务隔离 |
 | 真实部署验收 | [运行操作](operations.md) | 实际登录、前端代理、来源/目标数据库、Git refs、持久回执及导入前后独立读回 |
 
+项目导入/恢复的缓存替换须覆盖“完整快照不再包含已缓存的 clean 文件且无 tombstone”：已提交回执后的显式 generation 替换应原子移除该镜像，不先制造 recovery；真实 recovery、dirty、outbox 和 conflict 仍阻断。回执展示须覆盖缓存替换失败但后端已提交、尚未确认和原回执为空三种情况；只读原操作证明 dbApplied 后才关闭恢复预览并展示实际回执，不重新发起恢复。定向入口为 shell 的 `workspace-project-generation.test.ts`、`project-version-bindings.test.ts` 及工作台测试。
+
 源码中的测试方法是具体场景入口。修改某一层后先执行相应测试；跨越归档、原生写入或工作区替换时，同时验证关联层，不用面板通过替代数据库和 Git 结果证明。
 
 归档布局调整必须覆盖：DRAFT/RELEASE 和 ZIP 往返的原生身份/正文保持；角色基本信息和权限列表的成对文件；同模块多条流程配置的列表定位；表草稿与 metadata 同 ID 时的独立路径；字典等大对象保留单文件。用多行聚合列表做 SELECTED 导出与导入验证，确认只选中记录进入包且 `/index` 重新编号；对未声明行、重复 BODY 行归属、指向行内字段的 BODY 和无真实角色支撑的空文件做拒绝检查。大小分类按字段/结构固定，不能只凭某次测试数据短小就将大对象聚合。
 
-本体发布快照须实际解析 `info_<version>.json` 与 `dependency_<version>.json`：`definitionJson` 为嵌套对象或原生 null，不能只用 `getString` 比较序列化结果；对象内 null、数组顺序、中文及源码字符串换行保持。info 顶层不含 `dependencyEvidence`，依赖文件是对应版本的原生数组，空数组仍有 DEPENDENCIES location。FULL/PARTIAL、Git/ZIP 及发布恢复投影核对成对文件、长度、SHA256 与包摘要；缺文件、嵌入旧字段、字符串正文、依赖身份/版本不符及复合主键重复均拒绝。真实 DAO 的文本列往返及正常发布索引生成由本体测试覆盖；本次不新增导入/恢复的正式本体写入或自动发布。
+本体归档须分别覆盖三条路径：DRAFT/CURRENT 仅有每文档 `info_0.json`，不读正式表或依赖、不重复 workspace 正文；RELEASE 仅有正版本 info/dependency 配对，definitionJson 是对象，info 顶层无 dependencyEvidence；恢复将正版本正文投影为根文档草稿，始终不写正式表/索引。FULL/PARTIAL/RELEASE 夹具与 Git/ZIP/选择性导出需核对原生身份、JSON/null、配对文件、摘要及版本形状。正式导入须验证跨应用身份与声明外部引用转换、删除同一本体 version≥N 后写 N、低版本保留、依赖整体替换、根草稿复用/新建、完整正文覆盖、旧分组软删及节点同步、草稿手工修改确认及并发拒绝、失败全部同事务回滚及无 publisher 调用；版本 0 仍沿文档草稿写入链。
 
 跨项目模块验收还须读回本体草稿的类型化 `source` 引用，确认已绑定数据库等身份真正转换，普通说明和未绑定辅助字段仍保持。内置数据库 ID 中的冒号只能在自动生成的 ER 文件名中转义，正文资源 ID 不变；“打开表结构文件”回归应验证真实页签及正文加载，不能只校验某条命令被调用。
 

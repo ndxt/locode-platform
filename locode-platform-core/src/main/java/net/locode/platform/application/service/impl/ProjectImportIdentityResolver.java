@@ -11,6 +11,7 @@ import net.locode.platform.application.service.ProjectImportApplyManager.SourceI
 import net.locode.platform.application.service.ProjectImportMappingManager.ResolvedMapping;
 import net.locode.platform.application.service.ProjectImportMappingManager.TargetState;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.ontology.utils.OntologyIdentity;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -24,6 +25,21 @@ public class ProjectImportIdentityResolver {
     @Autowired private ProjectImportNativeTargetLoader targets;
 
     public record ResolvedIdentity(TypedKey target, boolean bound, SourceIdentity sourceIdentity, boolean restore) { }
+
+    /** Formal identity depends on the resolved target module, never on a newly generated random ID. */
+    public ResolvedIdentity resolveOntology(ApplicationInfo app, ProjectImportDefinition source,
+                                            ResolvedMapping prior, TypedKey explicitTarget, TypedKey moduleTarget) {
+        JSONObject definition = source.body().getJSONObject("definitionJson");
+        if (moduleTarget == null || !"module".equals(moduleTarget.kind()) || definition == null
+                || definition.getString("ontologyId") == null || definition.getString("ontologyId").isBlank()) throw invalid();
+        TypedKey target = TypedKey.of("ontology", JSONObject.of("ontologyId", OntologyIdentity.storageId(
+                app.getTopUnit(), app.getApplicationId(), moduleTarget.key().getString("moduleId"), definition.getString("ontologyId"))));
+        if (explicitTarget != null && !target.equals(explicitTarget)
+                || prior != null && !target.equals(new TypedKey("ontology", prior.mapping().getTargetKeyJson()))) throw invalid();
+        var actual = targets.loadNativeTargets(app, List.of(target)).get(target);
+        if (actual == null || !actual.authorized() || !actual.keyCapacityVerified()) throw invalid();
+        return new ResolvedIdentity(target, actual.existing(), null, false);
+    }
 
     public ResolvedIdentity resolve(ApplicationInfo app, TypedKey source, List<ProjectImportDefinition> definitions,
                                     ResolvedMapping prior, TypedKey explicitTarget) {

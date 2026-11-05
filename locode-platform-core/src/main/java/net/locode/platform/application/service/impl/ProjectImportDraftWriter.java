@@ -1,6 +1,7 @@
 package net.locode.platform.application.service.impl;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
@@ -24,6 +25,11 @@ import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.dde.utils.ApiDescription;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.ontology.dao.OntologyDefineDao;
+import net.locode.platform.ontology.dao.OntologyDependencyDao;
+import net.locode.platform.ontology.po.OntologyDefine;
+import net.locode.platform.ontology.po.OntologyDependency;
+import net.locode.platform.ontology.utils.OntologyIdentity;
 import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.page.service.PageDefineManager;
 import net.locode.platform.resource.dao.*;
@@ -39,11 +45,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.Date;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
-/** 已证明typed定义的导入写入器；仅写草稿和明确授权覆盖的字典/规则/公式，不访问业务库或发布。 */
+/** 已证明typed定义的导入写入器；正式本体按冻结版本直接落库，不访问业务库或调用发布。 */
 @Component
 public class ProjectImportDraftWriter {
     @Autowired private ModuleInfoDao modules;
@@ -70,6 +80,9 @@ public class ProjectImportDraftWriter {
     @Autowired private DataCheckRuleDao rules;
     @Autowired private RoleFormulaDao formulas;
     @Autowired private DictionaryManager dictionaryManager;
+    @Autowired private OntologyDefineDao ontologies;
+    @Autowired private OntologyDependencyDao ontologyDependencies;
+    @Autowired private ProjectImportOntologyDrafts ontologyDrafts;
 
     /** A design stage may create only its owned module skeleton; runtime references are finalized by content import. */
     public void prepareModule(ApplicationInfo application, JSONObject sourceBody, net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey target,
@@ -114,7 +127,7 @@ public class ProjectImportDraftWriter {
         tableIds.stream().distinct().sorted().forEach(tables::lockById);
     }
 
-    /** 领域正文已由严格路径转换；正式only正文在此成为草稿，而非发布。 */
+    /** 领域正文已由严格路径转换；正式本体保留原版本，其余工件沿既有草稿规则写入。 */
     public void write(ApplicationInfo application, ConvertedDefinition definition, Decision decision, String expectedTargetDigest, UserInfo user) {
         if (application == null || definition == null || user == null || !List.of(Decision.CREATE, Decision.UPDATE).contains(decision)) throw invalid();
         gate.requireScope(application.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
@@ -161,6 +174,7 @@ public class ProjectImportDraftWriter {
                 if (existing != null && Boolean.TRUE.equals(existing.isDeleted())) documents.restoreDocument(document.getDocId());
                 documents.saveImportedDocument(document, user.getUserCode());
             }
+            case "ontology" -> writeOntology(application, definition, body, decision, user);
             case "table" -> {
                 // 已存在正式元数据/BOUND共享表只作引用，不在导入中制造全局staging。
                 if (!"DRAFT".equals(definition.sourceState())) throw invalid();
@@ -281,7 +295,52 @@ public class ProjectImportDraftWriter {
         if (decision == Decision.CREATE && existing != null) throw invalid();
     }
 
-    /** Same native draft projection as write(), for first SOURCE_ID matches and converted content in existing mappings. */
+    private void writeOntology(ApplicationInfo application, ConvertedDefinition definition, JSONObject body, Decision decision, UserInfo user) {
+        if (!"FORMAL_ONLY".equals(definition.disposition()) || !"PUBLISHED".equals(definition.sourceState())
+                || !"ontology".equals(definition.targetKey().kind())
+                || !(body.get("version") instanceof Integer version) || version <= 0 || !version.toString().equals(definition.sourceVersion())
+                || !Objects.equals(definition.targetKey().key().get("ontologyId"), body.get("ontologyId"))
+                || !application.getApplicationId().equals(body.get("applicationId")) || !application.getTopUnit().equals(body.get("topUnit"))
+                || !(body.get("definitionJson") instanceof JSONObject model) || !(model.get("scope") instanceof JSONObject scope)
+                || !(model.get("ontologyId") instanceof String slug) || slug.isBlank()
+                || !application.getApplicationId().equals(scope.get("applicationId")) || !application.getTopUnit().equals(scope.get("topUnit"))
+                || !Objects.equals(body.get("moduleId"), scope.get("moduleId"))
+                || !OntologyDefine.PUBLISH_STATE_PUBLISHED.equals(body.get("publishState"))) throw invalid();
+        String id = body.getString("ontologyId"), moduleId = body.getString("moduleId");
+        ModuleInfo module = moduleId == null ? null : modules.getObjectById(moduleId);
+        if (module == null || !application.getApplicationId().equals(module.getApplicationId())
+                || !OntologyIdentity.storageId(application.getTopUnit(), application.getApplicationId(), moduleId, slug).equals(id)) throw invalid();
+        List<OntologyDefine> existing = ontologies.listVersions(id);
+        if (decision == Decision.CREATE && !existing.isEmpty() || decision == Decision.UPDATE && existing.isEmpty()) throw invalid();
+        for (OntologyDefine value : existing)
+            if (!application.getApplicationId().equals(value.getApplicationId()) || !application.getTopUnit().equals(value.getTopUnit())
+                    || !moduleId.equals(value.getModuleId())) throw invalid();
+        List<OntologyDependency> dependencies = ontologyDependencies(body);
+        body.put("sourceDraftId", ontologyDrafts.apply(application, moduleId, model, user));
+        ontologies.deleteVersionsFrom(id, version);
+        ontologies.saveDefine(body.toJavaObject(OntologyDefine.class));
+        ontologyDependencies.deleteByOntology(id);
+        ontologyDependencies.saveIndexBatch(dependencies);
+    }
+
+    private static List<OntologyDependency> ontologyDependencies(JSONObject body) {
+        if (!(body.get("dependencyEvidence") instanceof JSONArray rows)) throw invalid();
+        List<OntologyDependency> result = new ArrayList<>(); Set<String> identities = new HashSet<>();
+        for (Object value : rows) {
+            if (!(value instanceof JSONObject row) || !Objects.equals(body.get("ontologyId"), row.get("ontologyId"))
+                    || !Objects.equals(body.get("version"), row.get("version"))) throw invalid();
+            List<String> key = new ArrayList<>();
+            for (String field : List.of("fromType", "fromId", "toType", "toId", "dependencyKind")) {
+                if (!(row.get(field) instanceof String text) || text.isBlank()) throw invalid();
+                key.add(text);
+            }
+            if (!identities.add(JSON.toJSONString(key))) throw invalid();
+            result.add(row.toJavaObject(OntologyDependency.class));
+        }
+        return result;
+    }
+
+    /** Same native write projection as write(), for first identity matches and converted content in existing mappings. */
     static String expectedDraftDigest(ConvertedDefinition definition) {
         String kind = definition.sourceKey().kind(); JSONObject body = definition.body(); Object nativeDraft;
         switch (kind) {
@@ -289,12 +348,15 @@ public class ProjectImportDraftWriter {
             case "page" -> { PageDraft value = body.toJavaObject(PageDraft.class); value.setDeleted(false); value.setPublishTime(null); nativeDraft = value; }
             case "api" -> { OptApiDraft value = body.toJavaObject(OptApiDraft.class); ApiDescription.normalize(value); value.setDeleted(false); value.setOptStatus("N"); value.setPublishTime(null); value.setLastRunTime(null); value.setNextRunTime(null); nativeDraft = value; }
             case "flow" -> { FlowInfo value = body.toJavaObject(FlowInfo.class); value.setFlowVersion(0); value.setFlowState(FlowInfo.FLOW_STATE_DRAFT); value.setFlowPublishTime(null); value.setDeleted(false); value.setFirstNodeId(null); nativeDraft = value; }
+            case "ontology" -> { OntologyDefine value = body.toJavaObject(OntologyDefine.class); value.setSourceDraftId(null); nativeDraft = value; }
             default -> throw invalid();
         }
         JSONObject projected = ProjectImportNativeKeys.entity(nativeDraft);
+        if ("ontology".equals(kind)) projected.put("dependencyEvidence", ontologyDependencies(body).stream().map(ProjectImportNativeKeys::entity).toList());
         if ("flow".equals(kind)) { projected.put("nodeList", new com.alibaba.fastjson2.JSONArray()); projected.put("transList", new com.alibaba.fastjson2.JSONArray()); }
         return ProjectImportNativeTargetLoader.portableDigest(kind, List.of(new net.locode.platform.application.dto.ProjectImportDefinition(
-                definition.targetKey(), "module".equals(kind) ? "CURRENT" : "DRAFT", "module".equals(kind) ? null : "0", "PROJECT", definition.targetKey().kind(), JSON.toJSONString(projected, JSONWriter.Feature.WriteMapNullValue))));
+                definition.targetKey(), "ontology".equals(kind) ? "PUBLISHED" : "module".equals(kind) ? "CURRENT" : "DRAFT",
+                "ontology".equals(kind) ? definition.sourceVersion() : "module".equals(kind) ? null : "0", "PROJECT", definition.targetKey().kind(), JSON.toJSONString(projected, JSONWriter.Feature.WriteMapNullValue))));
     }
 
     private static <T, K> void save(BaseDaoImpl<T, K> dao, Class<T> type, JSONObject body, K key, Decision decision, UserInfo user, Date now) {

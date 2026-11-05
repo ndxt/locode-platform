@@ -14,7 +14,7 @@ workspace修改先读WorkspaceSyncManagerImpl、WorkspaceConsistency/References/
 
 页面PO三个定义字段为JSONObject，读出/快照/导入保留对象/null语义，发布深拷贝；不保证原数据库JSON文本空白/键序逐字节不变，已冻结Git/ZIP文件字节不重写。
 
-本体发布快照的 `OntologyDefine.definitionJson` 同样使用 `JSONObject`。DAO 在现有文本列与对象之间转换，领域消费者直接读取对象，修改返回视图时先深拷贝。`ProjectSnapshotDatabaseLoader` 采集本体记录及对应版本的 `F_ONTOLOGY_DEPENDENCY`，组包时分为 `info_<version>.json` 与 `dependency_<version>.json`，manifest 用 BODY/DEPENDENCIES 关联。内部传递的 `dependencyEvidence` 只供拆分/合并，不作为 info 顶层字段；选择性导出、Git/ZIP 读取及发布恢复投影沿同一双文件合同。导入/恢复仍只写草稿，不调用本体发布；正常发布重建索引的逻辑保留，不添加旧单文件或字符串正文回退。
+本体采集按来源区分：Git DRAFT/CURRENT 只读原生文档，每个 `docType=ontology` 的根文档/分组写 `<docId>/info_0.json`，不合并、不重复保存 workspace 正文、不查询正式表或依赖表。RELEASE 只读正式 `OntologyDefine` 及同版本依赖，写 `<ontologyId>/info_N.json` + `dependency_N.json`。正式 `definitionJson` 为 `JSONObject`，DAO 处理现有文本列读写；内部 `dependencyEvidence` 仅用于拆分/合并，不成为 info 顶层字段。导入版本 0 沿原生文档链写草稿，正版本按目标映射删除目标同一本体 version≥N 的正式记录，再写来源 N，保留低版本并全量替换当前依赖，同时覆盖目标模块根草稿、软删除旧分组和同步工作区节点；预检纳入受影响草稿的摘要及覆盖确认，全部写入同事务回滚，不调用 publisher。Git 恢复始终写草稿，RELEASE 本体正文经显式投影生成根文档 `info_0.json`；正式表与依赖索引保持。不要增加旧布局兼容。
 
 操作日志参数具备全部上下文时用@RecordOperationLog，参数不够时用OperationLogCenter.log；module/method/topUnit必须完整，见 [日志规范](business-logs.md)。
 

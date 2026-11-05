@@ -168,7 +168,8 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                     String original = scalar(reference.sourceKey()); String replacement = scalar(target.target().key());
                     if (isDeclaredCsv(reference.path())) {
                         if (rewrittenLists.add(reference.path())) rewriteDeclaredCsv(body, definition.body(), reference.path(), references, index, verified);
-                    } else ProjectImportDeclaredPath.replace(body, reference.path(), original, replacement);
+                    } else if ("ontology".equals(source.kind())) OntologyArchiveReferences.replace(body, reference, original, replacement);
+                    else ProjectImportDeclaredPath.replace(body, reference.path(), original, replacement);
                 } catch (IllegalArgumentException error) {
                     boolean deferred = deferredRuntimeReference(definition, reference.path());
                     diagnostic(diagnostics, "path_uncovered", source, reference.path(), deferred ? "WARN" : "ERROR"); failed |= !deferred;
@@ -184,13 +185,15 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                     throw new IllegalArgumentException("Common module must bind to the actual target common module");
                 if ("role".equals(source.kind()) && body.containsKey("optApiId")) rolePower(body, own.target());
                 if ("flow".equals(source.kind())) flowContainment(body, source, definition.body(), application);
-                for (String field : NONPORTABLE) body.remove(field);
+                if ("ontology".equals(source.kind())) OntologyArchiveReferences.identity(body, definition.version(), application, index, verified);
+                else for (String field : NONPORTABLE) body.remove(field);
                 String sourceId = ProjectImportSourceIdentity.sourceId(source, List.of(definition));
                 if (sourceId != null) body.put("sourceId", sourceId);
                 String nativeType = nativeType(source.kind(), definition.state(), body);
-                // Decode every result into its native PO before exposing it; formal definitions are provenance only.
+                // Decode every result into its native PO before exposing it.
                 JSON.parseObject(body.toJSONString(), Class.forName(nativeType));
-                String disposition = Set.of("PUBLISHED", "FORMAL_BASELINE").contains(definition.state()) || "relation".equals(source.kind()) ? "PROVENANCE_ONLY"
+                String disposition = "ontology".equals(source.kind()) ? "FORMAL_ONLY"
+                        : Set.of("PUBLISHED", "FORMAL_BASELINE").contains(definition.state()) || "relation".equals(source.kind()) ? "PROVENANCE_ONLY"
                         : "module".equals(source.kind()) && "C".equals(body.getString("moduleType")) ? "BIND_ONLY" : "DRAFT_ONLY";
                 if (!failed) converted.add(new ConvertedDefinition(source, own.target(), definition.state(), definition.version(), disposition, nativeType,
                         new String(ProjectArchiveSupport.canonicalBytes(body), StandardCharsets.UTF_8)));

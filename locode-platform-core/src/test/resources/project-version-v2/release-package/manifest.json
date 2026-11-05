@@ -1,0 +1,110 @@
+{
+  "formatVersion": 2,
+  "sourceProjectIdentity": "ABCDEFGHIJKLMNOPQRSTUV",
+  "sourceApplicationId": "SourceA",
+  "sourceTopUnit": "TenantA",
+  "snapshotType": "RELEASE",
+  "packageScope": "FULL",
+  "selection": {
+    "mode": "ALL",
+    "requestedNodeIds": [],
+    "requestedObjectKeys": [],
+    "requiredObjectKeys": [],
+    "contextNodeIds": []
+  },
+  "captureRevision": "9007199254740993",
+  "createdAt": "2026-10-02T03:00:00Z",
+  "createdBy": "fixture-author",
+  "objects": [
+    {
+      "objectKey": {
+        "kind": "application",
+        "portableKey": "SourceA"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "applicationId": "SourceA"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/application.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "ontology",
+        "portableKey": "ontology-project"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "ontologyId": "ontology-project"
+      },
+      "definitions": [
+        {
+          "state": "PUBLISHED",
+          "version": "1",
+          "locations": [
+            {
+              "path": ".locode/ontology/ontology-project/info_1.json",
+              "role": "BODY"
+            },
+            {
+              "path": ".locode/ontology/ontology-project/dependency_1.json",
+              "role": "DEPENDENCIES"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "dependencies": [],
+  "files": [
+    {
+      "path": ".locode/application.json",
+      "bytes": 107,
+      "sha256": "b88990b0e54d3cdac412eea689fe87a5d407921d3c3d70481e21eaef1b8638b5",
+      "mediaType": "JSON"
+    },
+    {
+      "path": ".locode/ontology/ontology-project/dependency_1.json",
+      "bytes": 267,
+      "sha256": "2c9a4e0a45d7d6ee40126348ab6a1a4f6771af747b84ca9b8e2fdef7aa738a93",
+      "mediaType": "JSON"
+    },
+    {
+      "path": ".locode/ontology/ontology-project/info_1.json",
+      "bytes": 329,
+      "sha256": "cdf8aa64fafacc9f0ba44498b68afcf59b4d5a32533aec8666bf3d64b3ed2d3b",
+      "mediaType": "JSON"
+    },
+    {
+      "path": ".locode/workspace-nodes.json",
+      "bytes": 3,
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "mediaType": "JSON"
+    }
+  ],
+  "coverage": {
+    "included": [
+      {
+        "kind": "application",
+        "portableKey": "SourceA"
+      },
+      {
+        "kind": "ontology",
+        "portableKey": "ontology-project"
+      }
+    ],
+    "excluded": [],
+    "diagnostics": []
+  },
+  "contentDigest": "2fe3791b366d93b936768a9994c3964818084919ed6c32549fad3811577d1a24"
+}

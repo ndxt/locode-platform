@@ -39,6 +39,7 @@ class ProjectImportPlanManagerTest {
     private ProjectImportMappingManager mappings;
     private ProjectImportBindingVerifier verifier;
     private ProjectImportNativeTargetLoader targets;
+    private ProjectImportOntologyDrafts ontologyDrafts;
     private ProjectArchivePackage archive;
     private ApplicationInfo app;
     private UserInfo user;
@@ -76,6 +77,8 @@ class ProjectImportPlanManagerTest {
         ReflectionTestUtils.setField(manager, "targets", targets); ReflectionTestUtils.setField(manager, "verifier", verifier); ReflectionTestUtils.setField(manager, "references", references);
         ProjectImportIdentityResolver identities = new ProjectImportIdentityResolver(); ReflectionTestUtils.setField(identities, "modules", modules); ReflectionTestUtils.setField(identities, "targets", targets);
         ReflectionTestUtils.setField(manager, "identities", identities);
+        ontologyDrafts = Mockito.mock(ProjectImportOntologyDrafts.class);
+        ReflectionTestUtils.setField(manager, "ontologyDrafts", ontologyDrafts);
         ReflectionTestUtils.setField(manager, "workspace", Mockito.mock(net.locode.platform.application.service.WorkspaceSyncManager.class));
         Mockito.when(targets.loadNativeTargets(Mockito.any(), Mockito.anyList())).thenAnswer(call -> {
             Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> result = new LinkedHashMap<>();
@@ -552,6 +555,60 @@ class ProjectImportPlanManagerTest {
                 Assertions.assertEquals("tenant" + builtin.suffix(), plan.bindings().get(source).target().key().getString("catalogCode"));
                 Assertions.assertEquals("W", plan.bindings().get(source).requiredAccess());
             }
+        }
+    }
+
+    @Test
+    void formalOntologyUsesResolvedModuleIdentityAndRequiresConfirmationBeforeReplacingExistingVersion() {
+        LoadedProject mixed = ProjectSnapshotManagerTest.mixed();
+        JSONObject module = JSONObject.of("moduleId", "business", "applicationId", "app", "moduleType", "O");
+        JSONObject formal = JSONObject.of("ontologyId", "source-ontology", "version", 2, "topUnit", "tenant", "applicationId", "app", "moduleId", "business",
+                "publishState", "published", "definitionJson", JSONObject.of("ontologyId", "orders", "scope", JSONObject.of("topUnit", "tenant", "applicationId", "app", "moduleId", "business")), "dependencyEvidence", new JSONArray());
+        LoadedProject loaded = new LoadedProject(mixed.application(), JSONObject.of("nodes", new JSONArray()), List.of(
+                mixed.definitions().get(0), new SnapshotDefinition("module", JSONObject.of("moduleId", "business"), "CURRENT", null, null, "PROJECT", module),
+                new SnapshotDefinition("ontology", JSONObject.of("ontologyId", "source-ontology"), "PUBLISHED", "2", null, "PROJECT", formal)), new JSONArray());
+        ProjectArchivePackage uploaded = new ProjectSnapshotManagerImpl().assemble(loaded, new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.RELEASE,
+                ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "source");
+        TypedKey source = TypedKey.of("ontology", JSONObject.of("ontologyId", "source-ontology"));
+        JSONObject command = command();
+        command.put("selection", JSONObject.of("mode", "ALL", "nodeIds", new JSONArray(), "objectKeys", new JSONArray()));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject preview = manager.planArchivePrepared("B", command, uploaded, new JSONArray(), user);
+            Assertions.assertTrue(preview.getBooleanValue("canExecute"), preview.toJSONString());
+            FrozenPlan plan = manager.getFrozenPlan("B", preview.getString("planId"), preview.getString("fingerprint"), user);
+            String targetModule = plan.bindings().get(TypedKey.of("module", JSONObject.of("moduleId", "business"))).target().key().getString("moduleId");
+            TypedKey target = plan.bindings().get(source).target();
+            Assertions.assertEquals(net.locode.platform.ontology.utils.OntologyIdentity.storageId("tenant", "B", targetModule, "orders"), target.key().getString("ontologyId"));
+            Assertions.assertEquals(Decision.CREATE, plan.actions().stream().filter(action -> action.sourceKey().equals(source)).findFirst().orElseThrow().decision());
+            command.put("moduleBindings", JSONArray.of(JSONObject.of("source", JSONObject.of("kind", "module", "portableKey", "business"), "target", JSONObject.of("moduleId", targetModule))));
+            JSONObject newer = JSONObject.parseObject(formal.toJSONString()); newer.put("ontologyId", target.key().getString("ontologyId")); newer.put("version", 5); newer.put("applicationId", "B"); newer.put("moduleId", targetModule);
+            ProjectImportDefinition actual = ProjectImportDefinition.of("ontology", target.key(), "PUBLISHED", "5", "PROJECT", null, newer);
+            java.util.concurrent.atomic.AtomicBoolean formalExists = new java.util.concurrent.atomic.AtomicBoolean();
+            Mockito.when(targets.loadNativeTargets(Mockito.same(app), Mockito.anyList())).thenAnswer(call -> {
+                Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> result = new LinkedHashMap<>();
+                for (TypedKey key : call.<List<TypedKey>>getArgument(1)) {
+                    boolean exists = !"ontology".equals(key.kind()) || formalExists.get();
+                    result.put(key, new ProjectImportNativeTargetLoader.NativeTarget(key, true, true, exists, false, "W", exists ? "a".repeat(64) : null,
+                            !exists ? List.of() : "ontology".equals(key.kind()) ? List.of(actual) : List.of(ProjectImportDefinition.of("module", key.key(), "CURRENT", null, "PROJECT", null, JSONObject.of("moduleId", targetModule, "applicationId", "B", "moduleType", "O"))), false));
+                }
+                return result;
+            });
+            Mockito.when(ontologyDrafts.currentDrafts("B", targetModule, false)).thenReturn(List.of(JSONObject.of("docId", "existing-root", "docContent", "{\"description\":\"manual draft\"}")));
+            JSONObject draftConflict = manager.planArchivePrepared("B", command, uploaded, new JSONArray(), user);
+            Assertions.assertFalse(draftConflict.getBooleanValue("canExecute"), draftConflict.toJSONString());
+            Assertions.assertTrue(draftConflict.getJSONArray("diagnostics").stream().map(row -> (JSONObject) row).anyMatch(row -> "ONTOLOGY_DRAFT_CHANGED".equals(row.getString("reason"))));
+            command.put("confirmedUpdateKeys", JSONArray.of(JSONObject.of("kind", "ontology", "portableKey", "source-ontology")));
+            JSONObject createConfirmed = manager.planArchivePrepared("B", command, uploaded, new JSONArray(), user);
+            Assertions.assertTrue(createConfirmed.getBooleanValue("canExecute"), createConfirmed.toJSONString());
+            formalExists.set(true); command.put("confirmedUpdateKeys", new JSONArray());
+            JSONObject blocked = manager.planArchivePrepared("B", command, uploaded, new JSONArray(), user);
+            Assertions.assertFalse(blocked.getBooleanValue("canExecute"), blocked.toJSONString());
+            command.put("confirmedUpdateKeys", JSONArray.of(JSONObject.of("kind", "ontology", "portableKey", "source-ontology")));
+            JSONObject confirmed = manager.planArchivePrepared("B", command, uploaded, new JSONArray(), user);
+            Assertions.assertTrue(confirmed.getBooleanValue("canExecute"), confirmed.toJSONString());
+            FrozenPlan update = manager.getFrozenPlan("B", confirmed.getString("planId"), confirmed.getString("fingerprint"), user);
+            Assertions.assertEquals(Decision.UPDATE, update.actions().stream().filter(action -> action.sourceKey().equals(source)).findFirst().orElseThrow().decision());
+            Assertions.assertEquals(target, update.bindings().get(source).target());
         }
     }
 

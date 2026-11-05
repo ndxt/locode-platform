@@ -100,6 +100,14 @@
           "type": "directory",
           "name": "LongId",
           "parentId": null
+        },
+        {
+          "id": "node-ontology",
+          "type": "file",
+          "name": "请假本体.ontology.json",
+          "parentId": "dir-doc",
+          "docType": "ontology",
+          "remoteId": "doc-ontology"
         }
       ],
       "tombstones": [

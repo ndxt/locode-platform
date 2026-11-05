@@ -168,7 +168,9 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
             if (!"NEW".equals(binding.mode()) && target.existing() && target.definitions().isEmpty()) continue; // Actual collation matched another exact native key.
             List<ProjectImportDefinition> source = sourceDefinitions.getOrDefault(binding.source(), List.of());
             boolean explicitExternal = source.isEmpty() && "EXISTING".equals(binding.mode())
-                    && Set.of("page", "api", "flow", "role").contains(binding.source().kind());
+                    && (Set.of("page", "api", "flow", "role").contains(binding.source().kind())
+                    || "document".equals(binding.source().kind()) && target.definitions().size() == 1
+                    && ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(target.definitions().get(0).body().getString("docType")));
             boolean compatible = explicitExternal || !source.isEmpty() && projectCompatible(application, binding, source, target,
                     formalMetadataReferences.contains(binding.source()), sourceBindings);
             result.put(binding.source(), new BindingProof(target.key(), application.getTopUnit(), application.getApplicationId(), application.getProjectIdentity(),

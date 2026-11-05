@@ -13,6 +13,7 @@ import net.locode.platform.application.utils.ProjectArchiveLayout;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.application.utils.ProjectDocumentArchiveFormat;
 import net.locode.platform.application.utils.ProjectMetadataDraftProjection;
+import net.locode.platform.ontology.service.OntologyDocumentStore;
 import net.locode.platform.resource.dao.TableStructDao;
 import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.workflow.po.FlowInfo;
@@ -51,10 +52,7 @@ public class ReleasedDraftProjection {
         Map<String, TableStruct> metadataDrafts = new LinkedHashMap<>();
         for (var values : grouped.values()) {
             String kind = values.get(0).objectKey().getString("kind");
-            if ("ontology".equals(kind)) {
-                for (var value : values) rows.add(new Row(kind, value.sourceKey(), value.state(), value.version(), value.scope(), value.body()));
-                continue;
-            }
+            if ("ontology".equals(kind)) continue;
             var chosen = choose(values, kind);
             if (chosen == null) continue;
             JSONObject body = chosen.body(); String state = chosen.state(), version = chosen.version();
@@ -85,8 +83,70 @@ public class ReleasedDraftProjection {
         for (TableStruct draft : drafts.values()) rows.add(new Row("table", JSONObject.of("tableId", draft.getTableId()),
                 "DRAFT", "0", "PROJECT", ProjectImportNativeKeys.entity(draft)));
         projectDesigns(application, rows, drafts, metadataDrafts);
+        projectOntologies(application, grouped, current, rows);
         alignWorkspace(rows);
         return assemble(released.manifest(), rows);
+    }
+
+    /** Restore published content as one editable root per module; formal rows and dependency indexes are untouched. */
+    private static void projectOntologies(ApplicationInfo application, Map<String, List<ProjectArchiveIO.DecodedDefinition>> grouped,
+                                           List<ProjectArchiveIO.DecodedDefinition> current, List<Row> rows) {
+        Set<String> sourceModules = new HashSet<>();
+        for (var values : grouped.values()) if ("ontology".equals(values.get(0).objectKey().getString("kind")))
+            sourceModules.add(values.get(0).body().getString("moduleId"));
+        if (sourceModules.isEmpty()) return;
+        Map<String, JSONObject> roots = new HashMap<>(), currentNodes = new HashMap<>();
+        Set<String> documentIds = new HashSet<>(), nodeIds = new HashSet<>(), directories = new HashSet<>();
+        for (var value : current) {
+            JSONObject body = value.body(); String kind = value.objectKey().getString("kind");
+            if ("file-node".equals(kind) && ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(body.getString("docType")))
+                currentNodes.put(body.getString("remoteId"), body);
+            if (!"document".equals(kind)) continue;
+            documentIds.add(body.getString("docId"));
+            if (!ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(body.getString("docType")) || !sourceModules.contains(body.getString("moduleId"))) continue;
+            Object content = body.getString("docContent") == null ? null : JSON.parse(body.getString("docContent"));
+            if (content != null && !(content instanceof JSONObject)) continue;
+            String group = content == null ? null : ((JSONObject) content).getString(OntologyDocumentStore.GROUP_KEY);
+            if (group != null && !group.isEmpty()) continue;
+            if (roots.putIfAbsent(body.getString("moduleId"), body) != null)
+                throw ProjectRestoreDraftWriter.blocked("MULTIPLE_CURRENT_DEFINITIONS", null);
+        }
+        for (Row row : rows) {
+            if ("document".equals(row.kind())) documentIds.add(row.key().getString("docId"));
+            if (Set.of("directory", "file-node").contains(row.kind())) nodeIds.add(row.key().getString("id"));
+            if ("directory".equals(row.kind())) directories.add(row.key().getString("id"));
+        }
+        Set<String> modules = new HashSet<>();
+        for (var values : grouped.values()) {
+            if (!"ontology".equals(values.get(0).objectKey().getString("kind"))) continue;
+            var chosen = values.stream().max(Comparator.comparingLong(value -> number(value.version()))).orElseThrow();
+            JSONObject formal = chosen.body(); String module = formal.getString("moduleId");
+            if (module == null || module.isBlank() || !(formal.get("definitionJson") instanceof JSONObject))
+                throw ProjectRestoreDraftWriter.blocked("WORKSPACE_INVALID", null);
+            if (!modules.add(module)) throw ProjectRestoreDraftWriter.blocked("MULTIPLE_CURRENT_DEFINITIONS", null);
+            JSONObject existing = roots.get(module);
+            String docId = existing == null ? formal.getString("sourceDraftId") : existing.getString("docId");
+            if (existing == null && (docId == null || !docId.matches("[A-Za-z0-9_-]{1,64}") || documentIds.contains(docId)))
+                do { docId = UuidOpt.getUuidAsString32(); } while (documentIds.contains(docId));
+            documentIds.add(docId);
+            JSONObject document = existing == null ? new JSONObject() : new JSONObject(existing);
+            JSONObject content = JSON.parseObject(formal.getJSONObject("definitionJson").toJSONString(JSONWriter.Feature.WriteMapNullValue));
+            content.put(OntologyDocumentStore.GROUP_KEY, "");
+            document.put("docId", docId); document.put("applicationId", application.getApplicationId()); document.put("moduleId", module);
+            document.put("docType", ApplicationDocument.DOC_TYPE_ONTOLOGY); document.put("deleted", false);
+            if (document.getString("docName") == null) document.put("docName", module + "模型");
+            document.put("docContent", content.toJSONString(JSONWriter.Feature.WriteMapNullValue));
+            rows.add(new Row("document", JSONObject.of("docId", docId), "CURRENT", "0", "PROJECT", document));
+
+            JSONObject node = existing == null ? null : currentNodes.get(docId);
+            if (node == null) node = JSONObject.of("id", docId, "name", document.getString("docName"), "parentId", null);
+            else node = new JSONObject(node);
+            if (!directories.contains(node.getString("parentId"))) node.put("parentId", null);
+            if (nodeIds.contains(node.getString("id"))) node.put("id", UuidOpt.getUuidAsString32());
+            nodeIds.add(node.getString("id"));
+            node.put("type", "file"); node.put("docType", ApplicationDocument.DOC_TYPE_ONTOLOGY); node.put("remoteId", docId);
+            rows.add(new Row("file-node", JSONObject.of("id", node.getString("id")), "CURRENT", null, "PROJECT", node));
+        }
     }
 
     private static ProjectArchiveIO.DecodedDefinition choose(List<ProjectArchiveIO.DecodedDefinition> values, String kind) {
@@ -268,17 +328,12 @@ public class ReleasedDraftProjection {
                 path = ".locode/workspace-nodes.json"; int position = -1;
                 for (int i = 0; i < nodes.size(); i++) if (row.key().getString("id").equals(nodes.getJSONObject(i).getString("id"))) position = i;
                 location = JSONObject.of("path", path, "pointer", "/" + position, "role", "BODY");
-            } else if ("ontology".equals(row.kind())) {
-                path = ProjectArchiveLayout.systemPath(row.kind(), row.key(), row.state(), row.version());
-                String dependencyPath = ProjectArchiveLayout.ontologyDependencyPath(row.key(), row.version());
-                JSONObject info = new JSONObject(row.body()); Object evidence = info.remove("dependencyEvidence");
-                files.put(path, bodyBytes(info)); files.put(dependencyPath, bodyBytes(evidence));
-                location = JSONObject.of("path", path, "role", "BODY");
-                locations.add(JSONObject.of("path", dependencyPath, "role", "DEPENDENCIES"));
             } else {
                 path = "application".equals(row.kind()) ? ".locode/application.json"
                         : "document".equals(row.kind()) && ApplicationDocument.DOC_TYPE_WORKSPACE.equals(row.body().getString("docType"))
-                        ? ProjectArchiveIO.WORKSPACE_PATH : ".locode/restore/" + (++index) + ".json";
+                        ? ProjectArchiveIO.WORKSPACE_PATH
+                        : "document".equals(row.kind()) && ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(row.body().getString("docType"))
+                        ? ProjectArchiveLayout.ontologyDraftPath(row.key().getString("docId")) : ".locode/restore/" + (++index) + ".json";
                 JSONObject body = "document".equals(row.kind()) ? ProjectDocumentArchiveFormat.toArchive(row.body()) : row.body();
                 files.put(path, bodyBytes(body)); location = JSONObject.of("path", path, "role", "BODY");
             }
@@ -293,8 +348,11 @@ public class ReleasedDraftProjection {
         JSONObject manifest = JSON.parseObject(original.toJSONString()); manifest.put("snapshotType", "DRAFT");
         manifest.put("objects", objects); manifest.put("dependencies", new JSONArray(dependencies.values()));
         manifest.put("selection", JSONObject.of("mode", "ALL", "requestedNodeIds", new JSONArray(), "requestedObjectKeys", new JSONArray(), "requiredObjectKeys", new JSONArray(), "contextNodeIds", new JSONArray()));
-        // Preserve source exclusions as evidence; projection does not refill absent released definitions from live DB.
-        manifest.put("coverage", JSONObject.of("included", included, "excluded", original.getJSONObject("coverage").getJSONArray("excluded"), "diagnostics", original.getJSONObject("coverage").getJSONArray("diagnostics")));
+        // Generated draft roots can reuse a node excluded by RELEASE; an identity cannot be both included and excluded.
+        JSONArray excluded = new JSONArray();
+        for (Object value : original.getJSONObject("coverage").getJSONArray("excluded"))
+            if (!included.contains(((JSONObject) value).getJSONObject("objectKey"))) excluded.add(value);
+        manifest.put("coverage", JSONObject.of("included", included, "excluded", excluded, "diagnostics", original.getJSONObject("coverage").getJSONArray("diagnostics")));
         JSONArray inventory = new JSONArray();
         for (String path : files.keySet()) inventory.add(JSONObject.of("path", path, "bytes", files.get(path).length, "mediaType", "JSON", "sha256", ProjectArchiveSupport.sha256(files.get(path))));
         manifest.put("files", inventory);

@@ -27,8 +27,28 @@ class ProjectArchiveIOTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"full-package", "partial-package"})
-    void ontologyPairKeepsJsonObjectsAndNativeDependenciesAcrossGitAndZip(String fixtureName) throws Exception {
+    void ontologyDraftUsesOnlyItsDocumentIdVersionZeroFile(String fixtureName) throws Exception {
         ProjectArchivePackage source = fixture(fixtureName);
+        String path = ".locode/ontology/doc-ontology/info_0.json";
+        for (ProjectArchivePackage archive : java.util.List.of(source, ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(source)),
+                ProjectArchiveIO.readTree(ProjectArchiveIO.treeFiles(source)))) {
+            var draft = ProjectArchiveIO.decodeDefinitions(archive).stream().filter(value -> "doc-ontology".equals(value.sourceKey().getString("docId"))).findFirst().orElseThrow();
+            Assertions.assertEquals("CURRENT", draft.state()); Assertions.assertEquals("0", draft.version());
+            Assertions.assertEquals("document", draft.objectKey().getString("kind"));
+            JSONObject info = JSONObject.parseObject(new String(archive.files().get(path), StandardCharsets.UTF_8));
+            Assertions.assertEquals(info.get("docContent"), JSONObject.parseObject(draft.body().getString("docContent")));
+            Assertions.assertFalse(info.containsKey("dependencyEvidence"));
+            Assertions.assertTrue(archive.files().keySet().stream().noneMatch(name -> name.contains("/dependency_")));
+        }
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(mutate(source, manifest -> manifest.put("snapshotType", "RELEASE"))));
+        for (String field : java.util.List.of("state", "version")) Assertions.assertThrows(ObjectException.class, () ->
+                ProjectArchiveIO.prepare(mutate(source, manifest -> nativeObject(manifest, "document", "docId", "doc-ontology", false)
+                        .getJSONArray("definitions").getJSONObject(0).put(field, "state".equals(field) ? "DRAFT" : "1"))));
+    }
+
+    @Test
+    void ontologyPairKeepsJsonObjectsAndNativeDependenciesAcrossGitAndZip() throws Exception {
+        ProjectArchivePackage source = fixture("release-package");
         String path = ".locode/ontology/ontology-project/info_1.json";
         String dependencyPath = ".locode/ontology/ontology-project/dependency_1.json";
         JSONObject body = JSONObject.parseObject(new String(source.files().get(path), StandardCharsets.UTF_8));
@@ -61,7 +81,7 @@ class ProjectArchiveIOTest {
 
     @Test
     void ontologyDependencyCompanionIsRequiredEvenWhenItsListIsEmpty() throws Exception {
-        ProjectArchivePackage source = fixture("full-package");
+        ProjectArchivePackage source = fixture("release-package");
         String dependencyPath = ".locode/ontology/ontology-project/dependency_1.json";
         Map<String, byte[]> files = new LinkedHashMap<>(source.files());
         files.put(dependencyPath, ProjectArchiveSupport.canonicalBytes(new JSONArray()));
@@ -84,7 +104,7 @@ class ProjectArchiveIOTest {
     @ParameterizedTest
     @ValueSource(strings = {"ontologyId", "version", "fromType", "fromId", "toType", "toId", "dependencyKind"})
     void ontologyDependencyRowsRequireTheirWholeNativeKey(String field) throws Exception {
-        ProjectArchivePackage source = fixture("full-package"); JSONObject dependency = ontologyDependency(); dependency.remove(field);
+        ProjectArchivePackage source = fixture("release-package"); JSONObject dependency = ontologyDependency(); dependency.remove(field);
         Map<String, byte[]> files = new LinkedHashMap<>(source.files());
         files.put(".locode/ontology/ontology-project/dependency_1.json", ProjectArchiveSupport.canonicalBytes(JSONArray.of(dependency)));
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files)));
@@ -92,7 +112,7 @@ class ProjectArchiveIOTest {
 
     @Test
     void ontologyCompanionsRejectWrongOwnershipVersionsDuplicateRowsAndEmbeddedEvidence() throws Exception {
-        ProjectArchivePackage source = fixture("full-package");
+        ProjectArchivePackage source = fixture("release-package");
         String infoPath = ".locode/ontology/ontology-project/info_1.json", dependencyPath = ".locode/ontology/ontology-project/dependency_1.json";
         for (String field : java.util.List.of("ontologyId", "version")) {
             Object incorrect = "version".equals(field) ? 2 : "another-ontology";
@@ -112,7 +132,7 @@ class ProjectArchiveIOTest {
     @ParameterizedTest
     @ValueSource(strings = {"{}", "null", "[null]", "[42]"})
     void ontologyDependencyCompanionMustBeAnArrayOfObjects(String content) throws Exception {
-        ProjectArchivePackage source = fixture("full-package"); Map<String, byte[]> files = new LinkedHashMap<>(source.files());
+        ProjectArchivePackage source = fixture("release-package"); Map<String, byte[]> files = new LinkedHashMap<>(source.files());
         files.put(".locode/ontology/ontology-project/dependency_1.json", content.getBytes(StandardCharsets.UTF_8));
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files)));
     }
@@ -168,12 +188,11 @@ class ProjectArchiveIOTest {
         dependency.put("dependencyType", "PROJECT");
         ProjectArchivePackage archive = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, source.files()));
         Assertions.assertDoesNotThrow(() -> ProjectArchiveIO.validate(archive));
-        manifest = archive.manifest(); manifest.put("snapshotType", "RELEASE");
-        for (Object value : manifest.getJSONArray("objects")) for (Object definition : ((JSONObject) value).getJSONArray("definitions")) {
-            JSONObject body = (JSONObject) definition;
-            if ("DRAFT".equals(body.getString("state"))) body.put("state", "PUBLISHED");
-        }
-        ProjectArchivePackage release = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, source.files()));
+        ProjectArchivePackage published = fixture("release-package"); manifest = published.manifest();
+        manifest.getJSONArray("dependencies").add(JSONObject.of("fromObjectKey", ProjectArchiveSupport.objectKey("ontology", JSONObject.of("ontologyId", "ontology-project")),
+                "toObjectKey", ProjectArchiveSupport.objectKey("api", JSONObject.of("optApiId", "absent-api")),
+                "referencePath", "$.definitionJson.actions[0].implementation.optApiId", "dependencyType", "PROJECT", "required", true));
+        ProjectArchivePackage release = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, published.files()));
         Assertions.assertEquals("RELEASE", release.manifest().getString("snapshotType"));
         Assertions.assertDoesNotThrow(() -> ProjectArchiveIO.validate(release));
         JSONObject draftRelease = source.manifest(); draftRelease.put("snapshotType", "RELEASE");

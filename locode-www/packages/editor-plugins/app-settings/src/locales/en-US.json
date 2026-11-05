@@ -194,7 +194,7 @@
     "newFile": "New file",
     "viewContentDiff": "View content comparison",
     "savePreview": "Git save preview",
-    "savePreviewHelp": "Save development content to the development branch: page/API drafts, workflow version 0, table designs and development documents. This does not publish domain artifacts.",
+    "savePreviewHelp": "Save current development content to the development branch. Pages, APIs and ontologies use drafts; workflows use version 0. Keep table designs and development documents. This does not publish domain resources.",
     "downloadPreviewArchive": "Download preview archive",
     "confirmSave": "Confirm save",
     "contentComparison": "Git file content comparison",
@@ -339,15 +339,16 @@
     "partialRestoreHelp": "Restore single-document versions in the console Version management tab. Restoring an entire project requires a full snapshot.",
     "restoreDevelopment": "Restore development",
     "previewReleaseRestore": "Restore this release to drafts",
-    "releaseRestoreHelp": "Restore this release as application drafts and append a development commit. The original release and runtime data stay unchanged; table schemas become designs only.",
+    "releaseRestoreHelp": "Restore this release as drafts in the current application and append a development commit. Published ontology content becomes a root draft document without changing published ontologies or dependencies. Existing releases and runtime data remain; table metadata becomes designs only.",
     "sourceTagPrefix": "Source tag: ",
     "navigation": {
       "subtitle": "Project versions and module exchange",
       "git": "Save development content and view history",
       "releases": "Publish releases and restore historical tags",
       "export": "Export development content or a release",
-      "import": "Import module content into project drafts"
-    }
+      "import": "Import module content into this project"
+    },
+    "restoreWorkspacePending": "The restore was committed, but workspace cache replacement is incomplete: {{reason}}. Check the original operation, resolve local recovery items, then finish tracking and reload. Do not restore again."
   },
   "kinds": {
     "application": "Application configuration",
@@ -520,7 +521,6 @@
       "EXISTING_EXTERNAL_ROLE": "Bind an existing external or built-in target role without copying its source definition.",
       "EXISTING_SHARED_RESOURCE": "Bind the target's existing shared resource without copying source content.",
       "RESOURCE_BINDING_CONTEXT": "Use the source resource association only as import context without writing or expanding target permissions.",
-      "FORMAL_ONTOLOGY_CONTEXT": "Use the source's published ontology definition only as context without writing the target's published version.",
       "UNBOUND_RESOURCE_CONTEXT": "Use an unbound source resource only as context without writing it to the target.",
       "SOURCE_CONTEXT": "Keep this object only as source context without writing it to the target."
     }
@@ -540,8 +540,8 @@
   "package": {
     "exportDevelopment": "Export content package",
     "importModule": "Import module",
-    "exportHelp": "Current content exports page/API drafts and workflow version 0. Released content reads the selected fixed Git snapshot. Table schemas export metadata only.",
-    "importHelp": "Import selected pages and APIs as drafts and workflows as version 0. Tables first become designs; publish and verify them before importing dependent content.",
+    "exportHelp": "Current content exports page, API and ontology drafts plus workflow version 0. Published versions read the selected Git snapshot, including published ontologies and dependencies. Table exports use metadata only.",
+    "importHelp": "Import selected content into this project. Pages and APIs are first written as drafts and workflows as version 0. Ontology version 0 writes drafts; positive versions also overwrite the root draft, remove old groups, replace target versions at or above the source version and replace dependencies without calling ontology publication. Publish and verify table designs before importing dependent content.",
     "currentDevelopment": "Current development content",
     "releasedVersion": "Released version",
     "selectRelease": "Select a released version",
@@ -557,7 +557,7 @@
     "importPreview": "Incremental import preview",
     "downloadZip": "Download ZIP",
     "confirmAdd": "Add to current project",
-    "addOnlyHelp": "Import selected drafts and required configuration using identity mapping rules, preserving other target project content. Normal objects are handled automatically; confirm conflicting targets as indicated below.",
+    "addOnlyHelp": "Import selected content through identity mappings and retain other project content. Positive ontology versions overwrite the root draft, remove old groups and replace published versions at or above the source version plus current dependencies. Review and confirm targets with existing changes below.",
     "updatesReviewHelp": "These targets have independent changes, or different content was found on the first match of a source identity. Select all or individual items to confirm replacement and run preflight again.",
     "confirmUpdatesAndPlan": "Confirm selected updates and run preflight again",
     "rebindingsReviewHelp": "The previous targets of these objects are unavailable. Review the old and new targets, then select all or individual rebindings. Confirmation changes only the association and does not overwrite the new target. Preflight runs again.",
@@ -588,7 +588,7 @@
   "release": {
     "publish": "Publish version",
     "applicationVersions": "Application releases",
-    "publishHelp": "Capture published pages/APIs, the greatest workflow version (0 when it is the only version), and table metadata from the platform database. Commit and push the release branch and tag, without merging the development branch. Omit the fixed uppercase V tag prefix from the version label.",
+    "publishHelp": "Capture published pages and APIs, the highest workflow version (0 if it is the only version), published ontologies with dependencies, and table metadata. Commit and push to the release branch and tag. This does not publish ontologies or merge the development branch. Enter the version without the fixed uppercase V tag prefix.",
     "versionName": "Version without tag prefix",
     "preview": "Preview release",
     "version": "Version",
@@ -610,11 +610,11 @@
     "freeze": "Freeze selection and start session",
     "databaseCount": "Source application has {{count}} databases",
     "previewDesigns": "Preview database mappings and designs",
-    "publishHelp": "Table designs are prepared. After publishing the tables, click Verify physical tables and metadata. Once verified, preview and confirm the draft import. Done in the table publication dialog only finishes table publication, not the module import.",
+    "publishHelp": "Table designs are prepared. After publishing the tables, click Verify physical tables and metadata. Once verified, preview and confirm the content import. Done in the table publication dialog only finishes table publication, not the module import.",
     "nextStep": "Next step",
     "verificationBlocked": "Table verification did not pass. Resolve the remaining {{count}} issues.",
-    "verificationBlockedHelp": "The affected tables and reasons are listed below. Resolve them and verify again before previewing the draft import. Verification does not repeat table publication or import content automatically.",
-    "verifiedHelp": "Table verification passed. Click Preview draft import, then review and confirm before pages, APIs, workflows and other content are written.",
+    "verificationBlockedHelp": "The affected tables and reasons are listed below. Resolve them and verify again before previewing the content import. Verification does not repeat table publication or import content automatically.",
+    "verifiedHelp": "Table verification passed. Click Preview content import, then review and confirm. Positive ontology versions overwrite both the target root draft and published content with dependencies.",
     "adaptedTables": "Preserved target table adaptations: {{count}} tables",
     "adaptedTablesHelp": "Keep designs adapted for the target database. Differences from the source are reported without blocking import. Continuing still requires verification of the current target designs, physical tables and metadata.",
     "adaptationDetails": "View source and target design differences",
@@ -631,8 +631,8 @@
     "replaceTableDraft": "Replace existing draft from source",
     "draft": "Table draft",
     "metadata": "Verified metadata",
-    "previewDrafts": "Preview draft import",
-    "completed": "Module import completed. Pages and APIs are drafts; workflows are version 0.",
+    "previewDrafts": "Preview content import",
+    "completed": "Module content has been imported. Pages and APIs are first written as drafts and workflows as version 0. Ontology version 0 writes drafts; positive versions synchronize the root draft, published content and dependencies.",
     "designPreview": "Database and table design preview",
     "confirmDesigns": "Create table designs",
     "designHelp": "Save ER files and paired entries by source file identity. Same-name target table drafts use the selected source. This does not execute DDL. With no tables, only database mappings are confirmed.",

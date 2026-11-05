@@ -516,7 +516,7 @@ describe('project version workbench', () => {
     expect(screen.queryByText('开发中的引用尚未闭合')).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        '保存当前研发内容到开发分支。页面、接口使用草稿，流程使用 0；保留表设计和研发文档。此操作不执行领域发布。',
+        '保存当前研发内容到开发分支。页面、接口和本体仅保存草稿，流程使用 0；保留表设计和研发文档。此操作不执行领域发布。',
       ),
     ).toBeInTheDocument();
     const download = screen.getByRole('button', { name: '下载预览包' });
@@ -1093,7 +1093,7 @@ describe('project version workbench', () => {
     await waitFor(() => expect(sessions).toBeEnabled());
     fireEvent.mouseDown(sessions.closest('.ant-select')!);
     fireEvent.click(await screen.findByText(/rebind-session ·/));
-    await screen.findByRole('button', { name: '预览导入草稿' });
+    await screen.findByRole('button', { name: '预览导入内容' });
     fireEvent.click(sectionButton('Git 保存'));
     await screen.findByRole('button', { name: '预览并保存到 Git' });
     fireEvent.click(sectionButton('导入模块'));
@@ -1102,10 +1102,10 @@ describe('project version workbench', () => {
     await waitFor(() => expect(reopenedSessions).toBeEnabled());
     fireEvent.mouseDown(reopenedSessions.closest('.ant-select')!);
     fireEvent.click(await screen.findByText(/rebind-session ·/));
-    await screen.findByRole('button', { name: '预览导入草稿' });
+    await screen.findByRole('button', { name: '预览导入内容' });
     expect(execute.mock.calls.filter(([command]) => command === IDS.importSession)).toHaveLength(2);
     expect(execute.mock.calls.some(([command]) => command === IDS.importPlan)).toBe(false);
-    fireEvent.click(await screen.findByRole('button', { name: '预览导入草稿' }));
+    fireEvent.click(await screen.findByRole('button', { name: '预览导入内容' }));
     const dialog = await screen.findByRole('dialog');
     await waitFor(() =>
       expect(within(dialog).getByText(/此确认只改变关联，不覆盖新目标内容/)).toBeVisible(),
@@ -1261,7 +1261,7 @@ describe('project version workbench', () => {
     await waitFor(() => expect(sessions).toBeEnabled());
     fireEvent.mouseDown(sessions.closest('.ant-select')!);
     fireEvent.click(await screen.findByText(/skip-session ·/));
-    fireEvent.click(await screen.findByRole('button', { name: '预览导入草稿' }));
+    fireEvent.click(await screen.findByRole('button', { name: '预览导入内容' }));
     const dialog = await screen.findByRole('dialog');
     const confirm = await within(dialog).findByRole('button', { name: '确认添加到当前项目' });
     await waitFor(() => expect(confirm).toBeEnabled());
@@ -1372,7 +1372,7 @@ describe('project version workbench', () => {
       await waitFor(() => expect(sessions).toBeEnabled());
       fireEvent.mouseDown(sessions.closest('.ant-select')!);
       fireEvent.click(await screen.findByText(/summary-session ·/));
-      fireEvent.click(await screen.findByRole('button', { name: '预览导入草稿' }));
+      fireEvent.click(await screen.findByRole('button', { name: '预览导入内容' }));
       const dialog = await screen.findByRole('dialog');
       await waitFor(() => expect(within(dialog).getByText('更新：18')).toBeVisible());
       expect(within(dialog).queryByText('正常对象沿用既有身份映射')).not.toBeInTheDocument();
@@ -1483,9 +1483,9 @@ describe('project version workbench', () => {
         },
         {
           category: 'SOURCE_CONTEXT',
-          reason: 'FORMAL_ONTOLOGY_CONTEXT',
-          name: '来源正式本体',
-          sourceKey: { kind: 'document', key: { docId: 'ontology-formal' } },
+          reason: 'UNBOUND_RESOURCE_CONTEXT',
+          name: '来源未绑定规则',
+          sourceKey: { kind: 'rule', key: { ruleId: 'source-unbound-rule' } },
         },
       ],
     };
@@ -1560,7 +1560,7 @@ describe('project version workbench', () => {
     await waitFor(() => expect(sessions).toBeEnabled());
     fireEvent.mouseDown(sessions.closest('.ant-select')!);
     fireEvent.click(await screen.findByText(/retention-session ·/));
-    fireEvent.click(await screen.findByRole('button', { name: '预览导入草稿' }));
+    fireEvent.click(await screen.findByRole('button', { name: '预览导入内容' }));
     const dialog = await screen.findByRole('dialog');
     await waitFor(() =>
       expect(within(dialog).getByRole('button', { name: /保留目标配置：3 项/ })).toBeVisible(),
@@ -1602,9 +1602,9 @@ describe('project version workbench', () => {
       sessionReadsBeforeApply + 1, // The session panel reads back each new operation receipt.
     );
     fireEvent.click(within(report).getByRole('button', { name: /仅作来源上下文：2 项/ }));
-    expect(await within(report).findByText('文档 · 来源正式本体')).toBeVisible();
+    expect(await within(report).findByText('校验规则 · 来源未绑定规则')).toBeVisible();
     expect(
-      within(report).getByText('来源本体正式定义仅作上下文，不写入目标正式版本。'),
+      within(report).getByText('未建立目标绑定的来源资源仅作上下文，不写入目标。'),
     ).toBeVisible();
     expect(execute.mock.calls.filter(([command]) => command === IDS.importSession)).toHaveLength(
       sessionReadsBeforeApply + 2,
@@ -1820,6 +1820,80 @@ describe('project version workbench', () => {
     await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.restore, { plan }));
     expect(execute.mock.calls.some(([command]) => command === IDS.release)).toBe(false);
   });
+  it.each([true, false, null, 'other-plan', 'other-fingerprint'] as const)(
+    'replaces the prior release result after a restore error only when its original receipt proves dbApplied=%s',
+    async (dbApplied) => {
+      const plan = { ...releasePlan, sourceType: 'RELEASE', sourceVersionId: 'v2', changes: [] };
+      let pending: Record<string, unknown> | null = {
+        operationId: 'prior-release',
+        operationType: 'RELEASE',
+        state: 'SUCCEEDED',
+      };
+      const execute = vi.fn(async (command: string) => {
+        if (command === IDS.pending) return pending;
+        if (command === IDS.status) return { enabled: true };
+        if (command === IDS.history) return [];
+        if (command === IDS.releases)
+          return [{ versionId: 'v2', versionLabel: '2.0', state: 'RELEASED' }];
+        if (command === IDS.restorePlan) return plan;
+        if (command === IDS.dismiss) {
+          pending = null;
+          return { dismissed: true };
+        }
+        if (command === IDS.restore) {
+          pending =
+            dbApplied === null
+              ? null
+              : {
+                  operationId: 'original-restore',
+                  operationType: 'RESTORE',
+                  state: dbApplied ? 'SUCCEEDED' : 'UNKNOWN',
+                  dbApplied: dbApplied !== false,
+                  tracking: {
+                    command: {
+                      planId: dbApplied === 'other-plan' ? 'another-plan' : plan.planId,
+                      fingerprint:
+                        dbApplied === 'other-fingerprint' ? 'other-fingerprint' : plan.fingerprint,
+                    },
+                  },
+                };
+          throw new Error('工作区版本已变化或仍有本地修改，无法替换缓存。');
+        }
+        if (command === IDS.finishAndReload) return { reloading: true };
+        throw new Error(command);
+      });
+      render(
+        <VersionWorkbenchView
+          pluginContext={
+            { backend: { applicationId: 'A' }, commands: { execute } } as unknown as PluginContext
+          }
+        />,
+      );
+      await screen.findByText('prior-release');
+      fireEvent.click(sectionButton('版本发布'));
+      fireEvent.click(await screen.findByRole('button', { name: '从此版本恢复开发态' }));
+      fireEvent.click(
+        await screen.findByRole('checkbox', {
+          name: '已核对具体变更，确认用此提交全量替换当前项目开发态',
+        }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: '确认全量恢复' }));
+      if (dbApplied === true) {
+        await screen.findByText('original-restore');
+        expect(screen.queryByText('prior-release')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: '确认全量恢复' })).not.toBeInTheDocument();
+        expect(screen.getByText(/恢复已提交，工作区缓存尚未替换/)).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: '结束跟踪并重载干净工作区' }));
+        await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.finishAndReload, undefined));
+      } else {
+        await screen.findByText('工作区版本已变化或仍有本地修改，无法替换缓存。');
+        expect(screen.getByRole('button', { name: '确认全量恢复' })).toBeInTheDocument();
+        expect(screen.queryByText(/恢复已提交，工作区缓存尚未替换/)).not.toBeInTheDocument();
+      }
+      expect(execute.mock.calls.filter(([command]) => command === IDS.restore)).toHaveLength(1);
+    },
+  );
+
   it('restores the confirmed native-key plan without displaying or blocking on business coverage errors', async () => {
     const sourceCommitId = 'a'.repeat(40);
     const plan = {

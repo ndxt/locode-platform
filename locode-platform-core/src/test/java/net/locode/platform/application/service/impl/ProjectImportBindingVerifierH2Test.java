@@ -299,6 +299,18 @@ class ProjectImportBindingVerifierH2Test {
     }
 
     @Test
+    void externalOntologyRequirementBindingNeedsAnOwnedRequirementDocument() {
+        jdbc.update("insert into F_APPLICATION_DOCUMENT(DOC_ID,APPLICATION_ID,DOC_TYPE,DOC_CONTENT) values('requirements','B','requirement','text'),('plan','B','plan','text'),('foreign','C','requirement','text')");
+        TypedKey source = TypedKey.of("document", JSONObject.of("docId", "source-requirement"));
+        for (String id : List.of("requirements", "plan", "foreign")) {
+            Binding binding = new Binding(source, TypedKey.of("document", JSONObject.of("docId", id)), "EXISTING", "R", DIGEST);
+            BindingProof proof = verifier.proveAuthorized(application(), List.of(), List.of(binding)).get(source);
+            Assertions.assertEquals(!"foreign".equals(id), proof.authorized());
+            Assertions.assertEquals(!"plan".equals(id), proof.compatible());
+        }
+    }
+
+    @Test
     void actualProjectIsRereadAndAuthorizationUsesActualTenantAndIdentity() {
         ApplicationInfo expected = application(); UserInfo user = new UserInfo(); user.setUserCode("developer");
         try (MockedStatic<SecurityMetadata> authorization = Mockito.mockStatic(SecurityMetadata.class)) {

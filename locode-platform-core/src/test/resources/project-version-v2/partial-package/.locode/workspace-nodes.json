@@ -34,5 +34,19 @@
     "parentId": "dir-public",
     "docType": "api",
     "remoteId": "api-cycle"
+  },
+  {
+    "id": "dir-doc",
+    "type": "directory",
+    "name": "资料",
+    "parentId": null
+  },
+  {
+    "id": "node-ontology",
+    "type": "file",
+    "name": "请假本体.ontology.json",
+    "parentId": "dir-doc",
+    "docType": "ontology",
+    "remoteId": "doc-ontology"
   }
 ]

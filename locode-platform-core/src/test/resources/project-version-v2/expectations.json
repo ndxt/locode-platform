@@ -27,8 +27,8 @@
       "portableKey": "business"
     },
     {
-      "kind": "ontology",
-      "portableKey": "ontology-project"
+      "kind": "document",
+      "portableKey": "doc-ontology"
     },
     {
       "kind": "page",

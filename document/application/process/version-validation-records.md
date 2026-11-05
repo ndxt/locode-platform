@@ -2,6 +2,48 @@
 
 > 过程记录：本文件按日期保留测试、部署与验收窗口，包含当时的规则、计划状态和现场证据，不作为当前规范或其他窗口的验收结论。现行验证方法见 [应用与版本验证指南](../Description/testing.md)，业务边界见 [工作区与模块交换](../Description/workspace-exchange.md)。以下记录按原时间语境保留。
 
+## 2026-11-05 本体按来源归档与正式导入同步草稿
+
+本轮按用户确认区分来源：Git DRAFT/CURRENT 仅保存原生本体根文档与分组的 `<docId>/info_0.json`，不查询正式本体或依赖；RELEASE 仅保存 `<ontologyId>/info_N.json` 和 `dependency_N.json`（N>0）。正式正文保持 JSONObject，info 顶层不嵌入依赖数组，没有旧布局兼容。
+
+版本0导入只写文档草稿。正版本每本体选择来源最高N，转换目标身份和已声明外部引用，同事务覆盖目标模块根草稿、软删旧分组并同步工作区节点、删除目标同一本体≥N版本后写入N、全量替换当前依赖；目标低版本保留。复用已有根文档身份/名称，无根文档新建UUID32；受影响草稿纳入预检、覆盖确认与CAS。不调用本体发布、不自动递增版本；Git开发/发布版本恢复始终只写草稿。正版本导入要求正文对象、ontologyId/scope及已验证外部ID映射，不执行评审或业务发布检查；版本0辅助草稿继续允许业务未完成。现行规则见[本体操作说明](../../ontology/Description/operations.md)及[版本操作合同](../Description/operation-contract.md)。
+
+| 验证 | 最终结果与范围 |
+| --- | --- |
+| JDK 17 后端定向回归 | 26类、424项：421通过，0失败/错误，3跳过。覆盖DRAFT/CURRENT与RELEASE采集隔离、原生JSON/配对文件/Git与ZIP往返、正式导入身份和引用映射、来源最高N与目标历史替换、根草稿及分组/节点同步、手工修改确认/CAS、事务失败回滚和重复导入，以及Git保存、版本、导出与恢复既有保护 |
+| Node合同与夹具 | `node locode-platform-core/src/test/scripts/project-version/validate-s01-contracts.mjs`：81项正向、124项拒绝断言通过。FULL/PARTIAL使用info_0原生文档，新增RELEASE配对文件夹具；验证来源、路径、manifest角色、正文身份及摘要，不替代实际数据库和服务验收 |
+| 前端面板 | 3 文件去重 105 项全部通过：最终 `project-version-workbench.test.tsx` 51 项，加未变更且此前通过的 `project-import-session.test.tsx` 46 项、`project-import-retention.test.tsx` 8 项。覆盖导入会话/预览/保留分类及新提示，以及原恢复跟踪、提交结果和计划/输入不一致保护；明确正式本体同时同步根草稿和正式内容 |
+| 工作区缓存与版本绑定 | `workspace-project-generation` 和 `project-version-bindings` 两文件 85 项全部通过。覆盖完整工作区替换时移除已缓存的干净文件、真实 recovery 仍阻止替换、保留原恢复操作跟踪及错误本地化 |
+| 前端类型检查 | `app-settings`、`locode-shell` 两包 type-check 均 exit 0；`git diff --check` 通过 |
+
+后端完整轮次初有6个同源错误：读取原生Boolean删除标记时，字符串过滤遗漏目标草稿。修正过滤逻辑后定向重跑5类63项全部通过，未改测试绕过问题。按最终Surefire XML替换这5类旧报告，其他21类保留已有结果，合计上述424项，不累加复跑次数。最终独立核对XML为26类、424 tests、0 failures、0 errors、3 skipped。跳过均因当前Windows缺少创建符号链接权限：`ProjectArchiveIOTest.rootItselfBeingASymbolicLinkIsStillRejected`，以及 `ProjectVersionArtifactManagerTest.symlinkInsideStorageTreeIsRejected`、`repoDirReachedThroughSymbolicLinkIsAccepted`；不计通过。
+
+后端日志位于 `D:/projects/RunData/locodeHome/temp/ontology-import-20261105/final-tests.log`、同目录 `draft-sync-tests.log`，最终报告为该目录 `target/surefire-reports/`。前端初轮三文件 100 项通过；缓存修复后最终工作台 51 项于 09:52:04 开始、155.20 秒完成，替换此前工作台 46 项结果，保留未变更会话 46 项和保留分类 8 项，得到面板 105 项。工作区/绑定 85 项于 09:45:56 开始、42.91 秒完成，另列统计；上述前端去重共 190 项，不累计复跑次数。
+
+本轮现场已完成隔离 core 重建安装、API 打包及 `pnpm install --frozen-lockfile`，8080 正在运行新包。用户手动删除了 `TestOnt02` 旧本地裸仓库；远程开关关闭，远程配置保留。本次以下 Git 操作验证本地仓库，不计远程推送验收。跳过测试的打包构建不作为测试通过证据。
+
+| 现场操作 | 已核对证据 |
+| --- | --- |
+| 导出当前内容 | `project-package (13).zip`：147 对象、58 文件。本体仅两份 `<docId>/info_0.json`，没有 dependency 文件 |
+| Git 保存新基线 | development commit `db374c86f23b6a620491c043da7be74b5516c705`：151 对象、62 文件 |
+| 版本发布 | tag `Vqa-ontology-20261105`，commit `783226ff5cbc61b227a972b2e9e316594c067f67`：144 对象、58 文件。本体保存正式 `info_2.json` 与 `dependency_2.json`，`definitionJson` 为 JSON 对象 |
+| 导出已发布版本 | `project-release (1).zip` 已验证，来源为上述已发布内容 |
+| 从已发布版本恢复 | 操作 `AiyoE_3mSX-dr0NwzpWtRw` 成功，UI 已核对成功回执。development 前进到 `dfc16ec58565d9f46e6bd0dfe32de2cdec5a788b`；新增 2、更新 10、删除 4、复用 133。恢复后归档仅一份本体 `info_0.json` |
+| 导入正式本体版本 3 | 会话 `rOzoD8qiTHyDq0RyoDtNVw`、内容操作 `nijs4XHiT8q4NO7bT41J2w` 在 UI 成功：新增 2、复用 0、保留目标配置 1。真实数据库只读核对正式历史与依赖均仅版本 3；同步生成一个根草稿，无分组 |
+| 用正式版本 1 覆盖版本 3 | 会话 `TZw6prJfTJ62iMxYUDarRA`、内容操作 `55bqF7UUSiKKFp8qjjNp2g` 在 UI 成功：新增 0、更新 1、复用 1、保留目标配置 1。只读核对正式历史与依赖均仅版本 1，版本 3 已移除；复用原根文档并覆盖正文，没有自动发布或递增版本 |
+| 保存并恢复开发快照 | Git 保存操作 `2nUuJ_wOSMar0y2HBrSJEQ` 生成基线 `6d2de9da92dee6da419c3d8a329658860832e397`：152 对象、61 文件。随后在 UI 修改本体说明并保存，数据库确认草稿已变化。恢复操作 `adf5YwSIQZmtWNKB_el56g` 成功：新增 0、更新 3、删除 0、复用 145，development 前进到 `0a83699fd20cfca909dd84ac8df5d2541771508e`；草稿正文完整摘要回到保存基线，正式正文与依赖保持不变，本次未出现缓存错误 |
+| 恢复时删除已缓存文件 | UI 新建需求文档 `qa-cache-restore-20261105`，写入正文、保存并同步到后台，正文已进入本地缓存。恢复同一开发基线的操作 `wWOXcMPlSfKfyyCw5RY2IA` 成功：新增 0、更新 1、删除 2、复用 147，development 前进到 `e8c3dc25f296aff2518f063c1c47a9a58b2df31f`。文档和节点移除、文件 tab 自动关闭；待同步/同步中/失败/冲突/需处理均为 0，VFS/Manifest 差异为 0，完成跟踪成功 |
+
+正式导入使用真实 `ProjectSnapshotManagerImpl.assemble` 和 `ProjectArchiveIO.writeZip` 生成的两个 RELEASE 小包，每包 3 个对象、5 份文件，来源应用为 `OntologyImportQA20261105`，目标为 `TestOnt02`。来源存储本体 ID `X5sNrbmDNmiXqsbk7BWbLQ` 转换为目标 `W56FwZIqONm0IQS1qq0loA`；正文语义 ID `archive-acceptance`、内部 action `approve` → object `request` 依赖保持原值，scope 已转换为目标应用、租户与模块。两次正式正文均解析为 JSON 对象；根文档 `8ab0f6bd257d44b99728faa52463d1bf` 的 ID/名称保持不变，正文除根标记 `x-ontology-group` 外与相应正式正文摘要一致。版本 1 导入后根节点的 nodeRevision/contentRevision 与工作区 revision 均为 1330。
+
+两次核对在运行服务期间使用只读数据库事务，仅读取目标应用中该语义本体、所属模块、依赖及关联草稿/工作区节点；没有写数据库或停止服务。私有精简证据为 `D:/projects/RunData/locodeHome/temp/ontology-import-20261105/ui-readback/after-v3.json` 和同目录 `after-v1.json`；生成包位于同一验收目录的 `ui-fixtures/`。该场景实际覆盖新建正式版本与较低版本覆盖较高版本，不扩称已验证所有历史版本组合或所有外部依赖映射。
+
+开发快照恢复前，UI 已把根本体说明改为 `QA temporary draft edit before Git restore` 并保存；只读数据库确认说明实际变更、草稿正文为 version 2 / draft / baseVersion 1，工作区及节点 revision 为 1331，正式版本和依赖仍为 1。恢复后同一根文档的说明回到 `QA released version 1`，正文完整摘要与保存前版本 1 草稿一致；正式正文完整摘要、已采集的正式身份/版本/scope/sourceDraftId 以及全部依赖行字段均与恢复前一致。工作区及根节点 revision/contentRevision 为 1332，项目 revision 为 1419、generation 为 8。证据为上述 `ui-readback/` 中的 `before-draft-restore.json` 和 `after-draft-restore.json`。正文自身的 version 字段按冻结内容恢复，归档仍属于 `<docId>/info_0.json` 草稿，不代表恢复过程发布了本体。
+
+发布版本恢复后曾暴露本地缓存问题：完整工作区替换移除文件时，干净缓存残留被误隔离为 recovery。现场先通过“采用当前远端重新载入”和“结束跟踪并重载干净工作区”恢复页面；随后修复完整替换中的干净缓存清理，同时继续阻止真实 recovery 丢失，并保留原恢复操作跟踪。修复后的开发快照恢复和上述已缓存文件删除专项均成功，未再出现缓存错误。最终只读证据 `ui-readback/after-cache-restore.json` 确认本体正式历史/依赖仍为版本 1；与上一轮恢复后比较，正式正文完整摘要及已采集正式字段、全部依赖字段和草稿字段均未变。截图为验收临时目录中的 `restore-cache-success.jpg`、`import-v1-success.jpg`。最初的页面恢复操作不计后台重新执行，后续成功以各自操作回执和现场复验记录为准。
+
+本轮本体主流程及缓存删除专项现场验证已通过：当前内容导出、本地 Git 草稿保存、版本发布及已发布导出、正式本体新建/覆盖导入、开发/发布版本恢复均有上述证据。导入现场范围限于两个正式本体小包；本轮远程开关关闭，未验收远程推送，不扩称所有导入组合或全功能验收通过。此前拆文件阶段的323项属于下方独立窗口，不累计为本轮通过数。
+
 ## 2026-11-05 本体 JSON 对象与归档拆分
 
 本轮将 `OntologyDefine.definitionJson` 改为 `JSONObject`，现有数据库文本列不变；新归档在 `.locode/ontology/<ontologyId>/` 下使用 `info_<version>.json` 和 `dependency_<version>.json`，由同一 definition 的 BODY/DEPENDENCIES 成对定位。info 顶层不含 `dependencyEvidence`，`definitionJson` 内未知字段仍保留。依赖数组继续从 `F_ONTOLOGY_DEPENDENCY` 读取，空数组也保留文件。没有旧单文件或字符串正文兼容。

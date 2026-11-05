@@ -116,7 +116,13 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                                            boolean retainFrozenDefinitions, JSONObject applicationDescription) {
         JSONArray diagnostics = JSON.parseArray(loaded.diagnostics().toJSONString());
         Map<String, List<SnapshotDefinition>> candidates = new TreeMap<>();
+        Map<String, String> ontologyModules = new HashMap<>();
         for (SnapshotDefinition nativeDefinition : loaded.definitions()) {
+            if (ontologyDocument(nativeDefinition) && request.snapshotType() == ProjectSnapshotRequest.SnapshotType.RELEASE) {
+                // Draft identity is selection metadata only; RELEASE never reads or archives its JSON content.
+                ontologyModules.put(nativeDefinition.sourceKey().getString("docId"), nativeDefinition.body().getString("moduleId"));
+                continue;
+            }
             SnapshotDefinition definition = retainFrozenDefinitions ? ProjectImportSourceIdentity.exportDocumentDefinition(nativeDefinition)
                     : ProjectImportSourceIdentity.exportDefinition(nativeDefinition);
             candidates.computeIfAbsent(definition.token(), ignored -> new ArrayList<>()).add(definition);
@@ -146,6 +152,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         Map<String, JSONObject> nodes = new LinkedHashMap<>();
         Map<String, List<String>> children = new HashMap<>();
         Map<String, String> nodeArtifact = new HashMap<>();
+        Map<String, List<String>> ontologyNodeArtifacts = new HashMap<>();
         Map<String, String> artifactNode = new HashMap<>();
         for (Object value : sourceNodes) {
             JSONObject node = JSON.parseObject(JSON.toJSONString(value, JSONWriter.Feature.WriteMapNullValue));
@@ -159,6 +166,14 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                 String artifact = family + ":" + ProjectArchiveSupport.portableKey(family, JSONObject.of(primaryField, node.getString("remoteId")));
                 if (objects.containsKey(artifact)) { nodeArtifact.put(nodeId, artifact); artifactNode.put(artifact, nodeId); }
                 else {
+                    if (request.snapshotType() == ProjectSnapshotRequest.SnapshotType.RELEASE
+                            && ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(node.getString("docType"))) {
+                        String module = ontologyModules.get(node.getString("remoteId"));
+                        List<String> formal = objects.entrySet().stream().filter(entry -> entry.getValue().stream().anyMatch(row ->
+                                "ontology".equals(row.kind()) && module != null && module.equals(row.body().getString("moduleId"))))
+                                .map(Map.Entry::getKey).toList();
+                        if (!formal.isEmpty()) ontologyNodeArtifacts.put(nodeId, formal);
+                    }
                     excluded.add(JSONObject.of("objectKey", definition.objectKey(), "reason", "NO_ACTIVE_DEFINITION"));
                     continue;
                 }
@@ -179,7 +194,8 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         }
         for (String nodeId : requestedNodes) {
             if (!nodes.containsKey(nodeId)) throw invalid("unknown_selection");
-            if ("file".equals(nodes.get(nodeId).getString("type")) && !nodeArtifact.containsKey(nodeId)) throw invalid("unknown_selection");
+            if ("file".equals(nodes.get(nodeId).getString("type")) && !nodeArtifact.containsKey(nodeId)
+                    && !ontologyNodeArtifacts.containsKey(nodeId)) throw invalid("unknown_selection");
             Deque<String> descendants = new ArrayDeque<>(); descendants.add(nodeId);
             Set<String> visited = new HashSet<>();
             while (!descendants.isEmpty()) {
@@ -190,6 +206,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                 String token = kind + ":" + ProjectArchiveSupport.portableKey(kind, JSONObject.of("id", current));
                 if (objects.containsKey(token)) requested.add(token);
                 if ("file-node".equals(kind) && nodeArtifact.containsKey(current)) requested.add(nodeArtifact.get(current));
+                requested.addAll(ontologyNodeArtifacts.getOrDefault(current, List.of()));
                 if ("directory".equals(kind)) descendants.addAll(children.getOrDefault(current, List.of()));
             }
         }
@@ -336,6 +353,10 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                     locations.add(JSONObject.of("path", ".locode/workspace.json", "role", "BODY"));
                 } else if (listLocations.containsKey(definition)) {
                     locations.add(listLocations.get(definition));
+                } else if (ontologyDocument(definition)) {
+                    String path = ProjectArchiveLayout.ontologyDraftPath(definition.sourceKey().getString("docId"));
+                    putJson(files, mediaTypes, path, definition.body());
+                    locations.add(JSONObject.of("path", path, "role", "BODY"));
                 } else if ("ontology".equals(kind)) {
                     String path = ProjectArchiveLayout.systemPath(kind, definition.sourceKey(), definition.state(), definition.version());
                     String dependencyPath = ProjectArchiveLayout.ontologyDependencyPath(definition.sourceKey(), definition.version());
@@ -394,6 +415,12 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         List<SnapshotDefinition> result = new ArrayList<>();
         if (values.isEmpty()) return result;
         String kind = values.get(0).kind();
+        if ("ontology".equals(kind)) {
+            if (type != ProjectSnapshotRequest.SnapshotType.RELEASE) return result;
+            return values.stream().filter(value -> "PUBLISHED".equals(value.state()) && !deleted(value.body()))
+                    .max(Comparator.comparingLong(value -> numericVersion(value.version()))).map(List::of).orElse(List.of());
+        }
+        if (ontologyDocument(values.get(0)) && type == ProjectSnapshotRequest.SnapshotType.RELEASE) return result;
         if ("table".equals(kind) && type != ProjectSnapshotRequest.SnapshotType.DRAFT)
             return values.stream().filter(value -> "FORMAL_BASELINE".equals(value.state()) && !deleted(value.body())).toList();
         if (Set.of("page", "api").contains(kind)) {
@@ -427,6 +454,9 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
     private static boolean deleted(JSONObject body) { return Boolean.TRUE.equals(body.get("deleted")) || "T".equals(body.get("deleted")); }
     private static boolean workspaceDocument(SnapshotDefinition definition) {
         return "document".equals(definition.kind()) && ApplicationDocument.DOC_TYPE_WORKSPACE.equals(definition.body().getString("docType"));
+    }
+    private static boolean ontologyDocument(SnapshotDefinition definition) {
+        return "document".equals(definition.kind()) && ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(definition.body().getString("docType"));
     }
     private static String nativeWorkspacePath(String idePath) {
         return idePath + (idePath.endsWith(".json") ? "" : ".json");

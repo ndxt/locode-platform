@@ -42,6 +42,7 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
     @Autowired private ProjectImportBindingVerifier verifier;
     @Autowired private ProjectImportReferenceManager references;
     @Autowired private ProjectImportIdentityResolver identities;
+    @Autowired private ProjectImportOntologyDrafts ontologyDrafts;
     @Autowired private WorkspaceSyncManager workspace;
     private static final Set<String> FIELDS = Set.of("uploadId", "selection", "targetDirectoryId", "moduleBindings", "resourceBindings", "confirmedUpdateKeys", "expectedRevision", "expectedGeneration");
     private static final Set<String> RESOURCES = Set.of("service", "catalog", "rule", "formula", "external-file");
@@ -104,7 +105,7 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
             for (SnapshotReference reference : ProjectSnapshotReferences.extract(nativeRow)) if (RESOURCES.contains(reference.kind())) {
                 TypedKey key = TypedKey.of(reference.kind(), reference.sourceKey()); String access = ProjectSnapshotReferences.requiredResourceAccess(nativeRow, reference);
                 if (access != null) requiredResources.merge(key, access, (a, b) -> "W".equals(a) || "W".equals(b) ? "W" : "R");
-            } else if (Set.of("page", "api", "flow", "role").contains(reference.kind())) {
+            } else if (Set.of("page", "api", "flow", "role", "document").contains(reference.kind())) {
                 TypedKey key = TypedKey.of(reference.kind(), reference.sourceKey());
                 if (!definitions.containsKey(key)) requiredProjects.put(key, "R");
             }
@@ -154,6 +155,7 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
         Map<TypedKey, TypedKey> targetKeys = new LinkedHashMap<>(); Set<TypedKey> bound = new HashSet<>();
         Map<TypedKey, SourceIdentity> sourceIdentities = new LinkedHashMap<>(); Set<String> sourceIdentityKeys = new HashSet<>();
         for (TypedKey key : writes) {
+            if ("ontology".equals(key.kind())) continue;
             ResolvedMapping prior = resolved.get(key); Choice choice = choices.get(key);
             JSONObject preparedRow = prepared.get(key);
             if (preparedRow != null) {
@@ -175,6 +177,13 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
             Choice choice = choices.get(key);
             boolean externalRole = definitions.getOrDefault(key, List.of()).stream().anyMatch(ProjectImportDraftSource::externalRole);
             if (choice != null || externalRole) targetKeys.putIfAbsent(key, choice == null ? key : choice.target());
+        }
+        for (TypedKey key : writes) if ("ontology".equals(key.kind())) {
+            ProjectImportDefinition source = definitions.get(key).get(0); Choice choice = choices.get(key);
+            TypedKey module = TypedKey.of("module", JSONObject.of("moduleId", source.body().getString("moduleId")));
+            var identity = identities.resolveOntology(app, source, resolved.get(key), choice == null ? null : choice.target(), targetKeys.get(module));
+            targetKeys.put(key, identity.target());
+            if (identity.bound()) bound.add(key);
         }
         for (TypedKey key : writes) if (!targetKeys.containsKey(key)) targetKeys.put(key, composite(key, definitions.get(key).get(0).body(), appId, targetKeys, diagnostics));
         for (TypedKey key : choices.keySet()) if (!writes.contains(key) && !requiredResources.containsKey(key) && !requiredProjects.containsKey(key)) throw error("binding_conflict");
@@ -218,8 +227,15 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
                 (verifiedApp, verifiedUser, verifiedDefinitions, verifiedBindings) -> planProofs, user);
         Map<TypedKey, ProjectImportReferenceManager.ConvertedDefinition> converted = new LinkedHashMap<>();
         checked.definitions().forEach(value -> converted.put(value.sourceKey(), value));
+        Map<TypedKey, List<JSONObject>> ontologyTargetDrafts = new LinkedHashMap<>();
+        Set<String> ontologyModules = new HashSet<>();
+        for (var value : converted.values()) if ("ontology".equals(value.sourceKey().kind())) {
+            String module = value.body().getString("moduleId");
+            if (!ontologyModules.add(module)) throw error("binding_conflict");
+            ontologyTargetDrafts.put(value.sourceKey(), ontologyDrafts.currentDrafts(appId, module, false));
+        }
         Map<TypedKey, Boolean> convertedDraftChanges = new LinkedHashMap<>();
-        List<TypedKey> draftSources = converted.keySet().stream().filter(key -> Set.of("module", "page", "api", "flow").contains(key.kind())
+        List<TypedKey> draftSources = converted.keySet().stream().filter(key -> Set.of("module", "page", "api", "flow", "ontology").contains(key.kind())
                 && "EXISTING".equals(index.get(key).mode())
                 && (resolved.get(key) == null || resolved.get(key).targetState() == TargetState.AVAILABLE)
                 && !("module".equals(key.kind()) && "C".equals(converted.get(key).body().getString("moduleType")))).toList();
@@ -227,7 +243,9 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
         if (!draftTargets.isEmpty()) {
             Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> nativeTargets = targets.loadNativeTargets(app, draftTargets);
             for (TypedKey key : draftSources) {
-                convertedDraftChanges.put(key, convertedDraftChanged(converted.get(key), index.get(key), nativeTargets.get(index.get(key).target())));
+                boolean changed = convertedDraftChanged(converted.get(key), index.get(key), nativeTargets.get(index.get(key).target()));
+                if ("ontology".equals(key.kind())) changed |= !ProjectImportOntologyDrafts.matches(ontologyTargetDrafts.get(key), converted.get(key).body().getJSONObject("definitionJson"));
+                convertedDraftChanges.put(key, changed);
             }
         }
         List<ObjectAction> actions = new ArrayList<>();
@@ -254,7 +272,8 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
             Decision decision; String mode;
             if (prior == null) {
                 decision = bound.contains(key) ? Decision.REUSE : Decision.CREATE; mode = bound.contains(key) ? ApplicationImportMapping.MODE_BOUND : ApplicationImportMapping.MODE_CREATED;
-                if (sourceIdentity != null && sourceIdentity.matchedExisting() && Boolean.TRUE.equals(convertedDraftChanges.get(key))) {
+                if ((sourceIdentity != null && sourceIdentity.matchedExisting() || "ontology".equals(key.kind()) && bound.contains(key))
+                        && Boolean.TRUE.equals(convertedDraftChanges.get(key))) {
                     if (confirmed.contains(key)) decision = Decision.UPDATE;
                     else updateDiagnostic(diagnostics, key, "EXISTING_SOURCE_ID_CONTENT_DIFFERENT", "existing_source_identity_update_confirmation_required");
                 }
@@ -264,7 +283,7 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
                         && !prior.mapping().getTargetKeyJson().equals(index.get(key).target().keyJson())) {
                     decision = Decision.REUSE; mode = ApplicationImportMapping.MODE_BOUND;
                 } else {
-                    if (!ProjectImportIdentityResolver.ordinaryFile(key.kind())) throw error("binding_conflict");
+                    if (!ProjectImportIdentityResolver.ordinaryFile(key.kind()) && !"ontology".equals(key.kind())) throw error("binding_conflict");
                     decision = prior.targetState() == TargetState.MISSING ? Decision.CREATE : Decision.UPDATE;
                     mode = prior.mapping().getMappingMode();
                 }
@@ -283,9 +302,15 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
                     updateDiagnostic(diagnostics, key, "TARGET_CHANGED", "update_confirmation_required"); decision = Decision.REUSE;
                 }
             }
-            if (confirmed.contains(key) && (common || prior == null && (sourceIdentity == null || !sourceIdentity.matchedExisting()))) throw error("confirmation");
+            boolean existingOntologyDraft = !ontologyTargetDrafts.getOrDefault(key, List.of()).isEmpty();
+            if ("ontology".equals(key.kind()) && !bound.contains(key) && existingOntologyDraft
+                    && !ProjectImportOntologyDrafts.matches(ontologyTargetDrafts.get(key), converted.get(key).body().getJSONObject("definitionJson"))
+                    && !confirmed.contains(key)) updateDiagnostic(diagnostics, key, "ONTOLOGY_DRAFT_CHANGED", "ontology_draft_update_confirmation_required");
+            if (confirmed.contains(key) && (common || prior == null && (sourceIdentity == null || !sourceIdentity.matchedExisting())
+                    && !("ontology".equals(key.kind()) && (bound.contains(key) || existingOntologyDraft)))) throw error("confirmation");
             actions.add(new ObjectAction(key, decision, mode, prior == null ? null : ExpectedMapping.of(prior.mapping()),
-                    decision == Decision.UPDATE || prior != null && (prior.targetState() != TargetState.AVAILABLE || roleDefinition(key) && ApplicationImportMapping.MODE_BOUND.equals(mode)), sourceIdentity));
+                    decision == Decision.UPDATE || "ontology".equals(key.kind()) && confirmed.contains(key)
+                            || prior != null && (prior.targetState() != TargetState.AVAILABLE || roleDefinition(key) && ApplicationImportMapping.MODE_BOUND.equals(mode)), sourceIdentity));
         }
         for (ProjectImportReferenceManager.Diagnostic value : checked.diagnostics()) {
             JSONObject diagnostic = JSONObject.of("code", value.code(), "severity", value.severity(), "sourceKey", key(value.sourceKey()), "referencePath", value.referencePath(), "message", value.message());
@@ -347,12 +372,18 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
         return TypedKey.of(row.getString("kind"), row.getJSONObject("key"));
     }
 
-    /** Full native definition digest remains the CAS proof; only the current draft is compared with the writer projection. */
+    /** Full native history remains the CAS proof; only the current writable definition is compared with the writer projection. */
     private static boolean convertedDraftChanged(ProjectImportReferenceManager.ConvertedDefinition converted, Binding binding,
                                                  ProjectImportNativeTargetLoader.NativeTarget actual) {
         if (actual == null || !Objects.equals(binding.expectedTargetDigest(), actual.contentDigest())) throw error("binding_conflict");
         String state = "module".equals(converted.sourceKey().kind()) ? "CURRENT" : "DRAFT";
-        List<ProjectImportDefinition> drafts = actual.definitions().stream().filter(value -> state.equals(value.state())).toList();
+        List<ProjectImportDefinition> drafts = "ontology".equals(converted.sourceKey().kind())
+                ? ProjectImportNativeTargetLoader.currentDefinitions(actual.definitions())
+                : actual.definitions().stream().filter(value -> state.equals(value.state())).toList();
+        if ("ontology".equals(converted.sourceKey().kind())) drafts = drafts.stream().map(value -> {
+            JSONObject body = value.body(); body.put("sourceDraftId", null);
+            return ProjectImportDefinition.of("ontology", value.sourceKey().key(), value.state(), value.version(), value.scope(), value.docType(), body);
+        }).toList();
         return drafts.isEmpty() || !ProjectImportDraftWriter.expectedDraftDigest(converted)
                 .equals(ProjectImportNativeTargetLoader.portableDigest(converted.sourceKey().kind(), drafts));
     }

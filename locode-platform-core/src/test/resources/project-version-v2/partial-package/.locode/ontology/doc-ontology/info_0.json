@@ -1,0 +1,24 @@
+{
+  "docId": "doc-ontology",
+  "docName": "请假本体",
+  "applicationId": "SourceA",
+  "moduleId": "business",
+  "docType": "ontology",
+  "docSummary": null,
+  "deleted": false,
+  "docContent": {
+    "$schema": "locode.business-ontology/v1",
+    "ontologyId": "leave",
+    "scope": {
+      "applicationId": "SourceA",
+      "moduleId": "business"
+    },
+    "objects": [
+      {
+        "objectId": "leave",
+        "name": "请假",
+        "description": null
+      }
+    ]
+  }
+}

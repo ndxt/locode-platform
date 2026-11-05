@@ -355,8 +355,8 @@ describe('durable module import', () => {
         expect.objectContaining({ expectedSessionRevision: '2' }),
       ),
     );
-    await waitFor(() => expect(screen.getByRole('button', { name: '预览导入草稿' })).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: '预览导入草稿' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '预览导入内容' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: '预览导入内容' }));
     await waitFor(() => expect(onPlan).toHaveBeenCalled());
     expect(invoke).toHaveBeenCalledWith(
       IDS.importPlan,
@@ -387,7 +387,7 @@ describe('durable module import', () => {
       };
     });
     await resume();
-    const preview = screen.getByRole('button', { name: '预览导入草稿' });
+    const preview = screen.getByRole('button', { name: '预览导入内容' });
     await waitFor(() => expect(preview).toBeEnabled());
     fireEvent.click(preview);
     await waitFor(() => expect(onPlan).toHaveBeenCalled());
@@ -586,7 +586,7 @@ describe('durable module import', () => {
     expect(screen.getAllByText('目标库X (X)')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: '重新调整数据库映射' }));
     expect(onInvalidatePlan).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: '预览导入草稿' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '预览导入内容' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '重新核验物理表和元数据' })).toBeDisabled();
     expect(screen.getByText(/正在调整数据库映射/)).toBeVisible();
     const database = screen.getByRole('combobox', { name: '来源库A目标数据库' });
@@ -597,7 +597,7 @@ describe('durable module import', () => {
     fireEvent.click(screen.getByRole('button', { name: '取消调整，保留原映射' }));
     expect(screen.queryByRole('combobox', { name: '来源库A目标数据库' })).not.toBeInTheDocument();
     expect(screen.getAllByText('目标库X (X)')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: '预览导入草稿' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '预览导入内容' })).toBeEnabled();
     expect(
       invoke.mock.calls.some(([command]) =>
         [IDS.importDesignPlan, IDS.importDesign, IDS.importPlan, IDS.verifyImportSchema].includes(
@@ -626,13 +626,13 @@ describe('durable module import', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认生成表设计' }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith(IDS.importDesign, expect.anything()));
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: '预览导入草稿' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('button', { name: '预览导入内容' })).not.toBeInTheDocument(),
     );
     expect(
       invoke.mock.calls.filter(([command]) => command === IDS.verifyImportSchema),
     ).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: '核验物理表和元数据' }));
-    await screen.findByRole('button', { name: '预览导入草稿' });
+    await screen.findByRole('button', { name: '预览导入内容' });
     expect(screen.queryByRole('combobox', { name: '来源库A目标数据库' })).not.toBeInTheDocument();
     expect(
       invoke.mock.calls.filter(([command]) => command === IDS.verifyImportSchema),
@@ -736,7 +736,7 @@ describe('durable module import', () => {
     expect(beforeWrite).toHaveBeenCalledTimes(1);
     finish(undefined);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: '预览导入草稿' }));
+    fireEvent.click(screen.getByRole('button', { name: '预览导入内容' }));
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith(
         IDS.importPlan,
@@ -787,12 +787,12 @@ describe('durable module import', () => {
     fireEvent.click(
       await screen.findByRole('checkbox', { name: '跳过角色 source-role 的 41 条授权' }),
     );
-    await waitFor(() => expect(screen.getByRole('button', { name: '预览导入草稿' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: '预览导入内容' })).toBeEnabled());
     expect(invoke).toHaveBeenCalledWith(
       IDS.saveImportDecisions,
       expect.objectContaining({ skippedObjectKeys: grants.map((grant) => grant.objectKey) }),
     );
-    fireEvent.click(screen.getByRole('button', { name: '预览导入草稿' }));
+    fireEvent.click(screen.getByRole('button', { name: '预览导入内容' }));
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith(
         IDS.importPlan,
@@ -868,11 +868,11 @@ describe('durable module import', () => {
     fireEvent.mouseDown(select.closest('.ant-select')!);
     fireEvent.click(await screen.findByText(/session-1 ·/));
     expect(
-      await screen.findByText('模块导入已完成，页面和接口为草稿，流程为版本 0。'),
+      await screen.findByText('模块内容已导入。页面、接口先写草稿，流程先写版本 0；本体版本 0 写草稿，正版本同时同步根草稿、正式内容及依赖。'),
     ).toBeVisible();
     expect(screen.getByText('原冻结包缺失')).toBeVisible();
     expect(screen.queryByText('来源应用关联 0 个数据库')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '预览导入草稿' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '预览导入内容' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '开始新的模块导入' })).toBeEnabled();
     expect(invoke.mock.calls.some(([command]) => command === IDS.targetOptions)).toBe(false);
   });
@@ -940,7 +940,7 @@ describe('durable module import', () => {
     expect(screen.getByText('X · ORDERS')).toBeVisible();
     expect(screen.getByText('物理结构 · AMOUNT.scale：预期 2；实际 3')).toBeVisible();
     expect(screen.getByText('物理结构 · tableType：预期 "T"；实际 "V"')).toBeVisible();
-    expect(screen.queryByRole('button', { name: '预览导入草稿' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '预览导入内容' })).not.toBeInTheDocument();
   });
 
   it('retains partial verification after grouping routine scope notices as information', async () => {
@@ -970,7 +970,7 @@ describe('durable module import', () => {
     expect(screen.queryByRole('row', { name: /^ORDERS / })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'ER文件预览' })).not.toBeInTheDocument();
     expect(screen.queryByText('已核验')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '预览导入草稿' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '预览导入内容' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: /表设计与元数据明细（1）/ }));
     expect(screen.getByRole('row', { name: /^ORDERS / })).toBeVisible();
     expect(screen.getByRole('region', { name: 'ER文件预览' })).toBeVisible();
@@ -984,7 +984,7 @@ describe('durable module import', () => {
       screen.getByText('默认按 ID 映射规则预检；出现冲突或需要指定目标时，再展开手动调整。'),
     ).toBeVisible();
     expect(screen.queryByRole('button', { name: '刷新目标资源与绑定选项' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: '预览导入草稿' }));
+    fireEvent.click(screen.getByRole('button', { name: '预览导入内容' }));
     await waitFor(() => expect(onPlan).toHaveBeenCalled());
     expect(invoke).toHaveBeenCalledWith(
       IDS.importPlan,
@@ -1006,7 +1006,7 @@ describe('durable module import', () => {
       screen.getByText('表设计 1 项，已核验 1 项，设计文件 0 项。未核实范围见核验状态与说明。'),
     ).toBeVisible();
     expect(screen.queryByRole('row', { name: /^ORDERS / })).not.toBeInTheDocument();
-    expect(screen.getByText('模块导入已完成，页面和接口为草稿，流程为版本 0。')).toBeVisible();
+    expect(screen.getByText('模块内容已导入。页面、接口先写草稿，流程先写版本 0；本体版本 0 写草稿，正版本同时同步根草稿、正式内容及依赖。')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /表设计与元数据明细（1）/ }));
     expect(screen.getByRole('row', { name: /^ORDERS / })).toBeVisible();
   });
@@ -1159,9 +1159,9 @@ describe('durable module import', () => {
   it('resumes a waiting session without replaying its designs and previews dependents only after verification', async () => {
     const { invoke, onPlan } = host({ ...baseSession, state: 'WAITING_PUBLICATION' });
     await resume();
-    expect(screen.queryByRole('button', { name: '预览导入草稿' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '预览导入内容' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '核验物理表和元数据' }));
-    const preview = await screen.findByRole('button', { name: '预览导入草稿' });
+    const preview = await screen.findByRole('button', { name: '预览导入内容' });
     fireEvent.click(preview);
     await waitFor(() => expect(onPlan).toHaveBeenCalled());
     expect(invoke).toHaveBeenCalledWith(IDS.importPlan, {
@@ -1214,7 +1214,7 @@ describe('durable module import', () => {
     const table = screen.getByRole('row', { name: /ORDERS.*查看标识/ });
     expect(next.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(problems.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '预览导入草稿' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '预览导入内容' })).not.toBeInTheDocument();
     expect(onPlan).not.toHaveBeenCalled();
   });
 
@@ -1238,7 +1238,7 @@ describe('durable module import', () => {
     );
     expect(screen.getByRole('button', { name: '预检数据库与表设计' })).toBeDisabled();
     finishVerification({ ...baseSession, state: 'METADATA_VERIFIED' });
-    const preview = await screen.findByRole('button', { name: '预览导入草稿' });
+    const preview = await screen.findByRole('button', { name: '预览导入内容' });
     expect(screen.getByRole('region', { name: '下一步操作' })).toContainElement(preview);
     expect(screen.getByText(/表结构核验已通过。下一步点击/)).toBeInTheDocument();
     expect(invoke.mock.calls.some(([command]) => command === IDS.importPlan)).toBe(false);
@@ -1258,15 +1258,15 @@ describe('durable module import', () => {
         });
       return original(command, payload);
     });
-    fireEvent.click(screen.getByRole('button', { name: '预览导入草稿' }));
+    fireEvent.click(screen.getByRole('button', { name: '预览导入内容' }));
     await screen.findByText('metadata_changed');
     const next = screen.getByRole('region', { name: '下一步操作' });
     const verify = within(next).getByRole('button', { name: '重新核验物理表和元数据' });
     await waitFor(() => expect(verify).toBeEnabled());
     fireEvent.click(verify);
     await waitFor(() => expect(verify).toHaveClass('ant-btn-loading'));
-    expect(within(next).getByRole('button', { name: '预览导入草稿' })).toBeDisabled();
-    expect(within(next).getByRole('button', { name: '预览导入草稿' })).not.toHaveClass(
+    expect(within(next).getByRole('button', { name: '预览导入内容' })).toBeDisabled();
+    expect(within(next).getByRole('button', { name: '预览导入内容' })).not.toHaveClass(
       'ant-btn-loading',
     );
     expect(invoke).toHaveBeenCalledWith(IDS.verifyImportSchema, {
@@ -1284,7 +1284,7 @@ describe('durable module import', () => {
         [IDS.importDesignPlan, IDS.importDesign, IDS.import].includes(command as typeof IDS.import),
       ),
     ).toBe(false);
-    fireEvent.click(within(next).getByRole('button', { name: '预览导入草稿' }));
+    fireEvent.click(within(next).getByRole('button', { name: '预览导入内容' }));
     await waitFor(() => expect(onPlan).toHaveBeenCalledTimes(1));
   });
 

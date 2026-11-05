@@ -12,7 +12,7 @@
     "statusCatalog": "status",
     "rule": "rule-main",
     "formula": "formula-main",
-    "ontology": "ontology-project",
+    "ontology": "doc-ontology",
     "logoFileId": "source-file-01"
   },
   "sourceId": "page-main"

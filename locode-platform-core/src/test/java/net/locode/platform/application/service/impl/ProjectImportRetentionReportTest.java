@@ -19,11 +19,11 @@ import java.util.Set;
 
 class ProjectImportRetentionReportTest {
     @Test
-    void sevenRetainedObjectsHaveThreeDistinctMeaningsWithoutChangingFrozenFacts() {
+    void sixRetainedObjectsHaveThreeDistinctMeaningsWithoutChangingFrozenFacts() {
         FrozenPlan plan = plan(true); JSONObject before = plan.toFacts(); String digest = plan.digest();
         JSONObject report = ProjectImportRetentionReport.of(plan);
-        Assertions.assertEquals(JSONObject.of("TARGET_CONFIG", 3, "EXISTING_RESOURCE", 2, "SOURCE_CONTEXT", 2), report.getJSONObject("counts"));
-        Assertions.assertEquals(7, report.getJSONArray("objects").size());
+        Assertions.assertEquals(JSONObject.of("TARGET_CONFIG", 3, "EXISTING_RESOURCE", 2, "SOURCE_CONTEXT", 1), report.getJSONObject("counts"));
+        Assertions.assertEquals(6, report.getJSONArray("objects").size());
         Assertions.assertEquals("OA", row(report, "APPLICATION_CONFIG").getString("name"));
         Assertions.assertEquals("workspace", row(report, "WORKSPACE_CONTAINER").getString("name"));
         Assertions.assertEquals("Public role", row(report, "EXISTING_EXTERNAL_ROLE").getString("name"));
@@ -32,7 +32,7 @@ class ProjectImportRetentionReportTest {
         Assertions.assertEquals(key("role", "roleCode", "public"), row(report, "EXISTING_EXTERNAL_ROLE").getJSONObject("targetKey"));
         Assertions.assertEquals(JSONObject.of("kind", "resource-binding", "key", JSONObject.of("applicationId", "app", "resourceId", "service")),
                 row(report, "RESOURCE_BINDING_CONTEXT").getJSONObject("sourceKey"));
-        for (String reason : List.of("APPLICATION_CONFIG", "WORKSPACE_CONTAINER", "RESOURCE_BINDING_CONTEXT", "FORMAL_ONTOLOGY_CONTEXT"))
+        for (String reason : List.of("APPLICATION_CONFIG", "WORKSPACE_CONTAINER", "RESOURCE_BINDING_CONTEXT"))
             Assertions.assertFalse(row(report, reason).containsKey("targetKey"));
         Assertions.assertTrue(report.getJSONArray("objects").stream().map(value -> (JSONObject) value)
                 .allMatch(value -> Set.of("category", "reason", "sourceKey", "name", "targetKey").containsAll(value.keySet())));
@@ -40,13 +40,13 @@ class ProjectImportRetentionReportTest {
         row(report, "APPLICATION_CONFIG").getJSONObject("sourceKey").getJSONObject("key").put("applicationId", "client-display-change");
         Assertions.assertEquals(before, plan.toFacts());
         Assertions.assertEquals("app", row(ProjectImportRetentionReport.of(plan), "APPLICATION_CONFIG").getJSONObject("sourceKey").getJSONObject("key").getString("applicationId"));
-        Assertions.assertEquals(8, plan.actions().size(), "The ordinary ontology document remains a separate non-retained action");
+        Assertions.assertEquals(7, plan.actions().size(), "The ordinary ontology document remains a separate non-retained action");
     }
 
     @Test
     void anUnboundSharedDescriptorIsSourceContextInsteadOfClaimingAnExistingTarget() {
         JSONObject report = ProjectImportRetentionReport.of(plan(false));
-        Assertions.assertEquals(JSONObject.of("TARGET_CONFIG", 3, "EXISTING_RESOURCE", 0, "SOURCE_CONTEXT", 4), report.getJSONObject("counts"));
+        Assertions.assertEquals(JSONObject.of("TARGET_CONFIG", 3, "EXISTING_RESOURCE", 0, "SOURCE_CONTEXT", 3), report.getJSONObject("counts"));
         List<JSONObject> unbound = report.getJSONArray("objects").stream().map(value -> (JSONObject) value)
                 .filter(value -> "UNBOUND_RESOURCE_CONTEXT".equals(value.getString("reason"))).toList();
         Assertions.assertEquals(2, unbound.size()); Assertions.assertTrue(unbound.stream().noneMatch(value -> value.containsKey("targetKey")));
@@ -84,7 +84,7 @@ class ProjectImportRetentionReportTest {
                 ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "author");
         List<TypedKey> keys = List.of(typed("application", "applicationId", "app"), typed("document", "docId", "workspace-document"),
                 typed("module", "moduleId", "app_common"), typed("service", "serviceId", "service"), typed("role", "roleCode", "public"),
-                TypedKey.of("resource-binding", JSONObject.of("applicationId", "app", "resourceId", "service")), typed("ontology", "ontologyId", "ontology"),
+                TypedKey.of("resource-binding", JSONObject.of("applicationId", "app", "resourceId", "service")),
                 typed("document", "docId", "ontology-draft"));
         List<Binding> bindings = new ArrayList<>();
         bindings.add(new Binding(keys.get(2), typed("module", "moduleId", "target-common"), "EXISTING", "W", "a".repeat(64)));
@@ -92,7 +92,7 @@ class ProjectImportRetentionReportTest {
             bindings.add(new Binding(keys.get(3), typed("service", "serviceId", "target-database"), "RESOURCE", "R", "b".repeat(64)));
             bindings.add(new Binding(keys.get(4), typed("role", "roleCode", "public"), "EXISTING", "R", "c".repeat(64)));
         }
-        List<ObjectAction> actions = keys.stream().map(key -> new ObjectAction(key, key.equals(keys.get(7)) ? Decision.REUSE : Decision.KEEP_TARGET, null, null, false, null)).toList();
+        List<ObjectAction> actions = keys.stream().map(key -> new ObjectAction(key, key.equals(keys.get(6)) ? Decision.REUSE : Decision.KEEP_TARGET, null, null, false, null)).toList();
         return new FrozenPlan(null, "T".repeat(22), 1L, 0L, archive, keys, new ProjectImportBindingIndex(bindings), actions, null, null, List.of());
     }
 

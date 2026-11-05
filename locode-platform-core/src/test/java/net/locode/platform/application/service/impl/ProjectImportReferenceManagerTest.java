@@ -312,7 +312,7 @@ class ProjectImportReferenceManagerTest {
     }
 
     @Test
-    void ontologyNotesPreserveJsonWithoutRequiringItsBusinessReferences() {
+    void formalOntologyMapsItsImplementationWhilePreservingPoliciesAndNotes() {
         JSONObject ontology = JSONObject.of("ontologyId", "local-slug", "scope", JSONObject.of("applicationId", "A", "topUnit", "source-tenant", "moduleId", "old-module"),
                 "objects", new JSONArray(), "actions", JSONArray.of(JSONObject.of("implementation", JSONObject.of(
                         "kind", "dde-api", "optApiId", "missing-api", "nodeId", "record-node", "note", "Pending trace explanation"))),
@@ -320,13 +320,21 @@ class ProjectImportReferenceManagerTest {
                 "attachment", JSONObject.of("__type__", "fileId", "value", "unverified-note-file"),
                 "x-design-review", JSONObject.of("approvedBy", "source-user"));
         JSONObject original = JSONObject.parseObject(ontology.toJSONString());
-        JSONObject body = JSONObject.of("ontologyId", "source-storage", "moduleId", "old-module", "applicationId", "A", "topUnit", "source-tenant", "definitionJson", original);
+        JSONObject body = JSONObject.of("ontologyId", "source-storage", "version", 2, "publishState", "published",
+                "moduleId", "old-module", "applicationId", "A", "topUnit", "source-tenant", "definitionJson", original, "dependencyEvidence", new JSONArray());
         String storage = OntologyIdentity.storageId("tenant", "B", "target-module", "local-slug");
-        Preflight result = convert(List.of(def("ontology", "ontologyId", "source-storage", body)), List.of(newBinding("ontology", "ontologyId", "source-storage", storage),
-                newBinding("module", "moduleId", "old-module", "target-module")));
+        Preflight result = convert(List.of(ProjectImportDefinition.of("ontology", JSONObject.of("ontologyId", "source-storage"), "PUBLISHED", "2", "PROJECT", null, body)),
+                List.of(newBinding("ontology", "ontologyId", "source-storage", storage), newBinding("module", "moduleId", "old-module", "target-module"),
+                        existing("api", "optApiId", "missing-api", "target-api")));
         Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
         JSONObject output = result.definitions().get(0).body();
-        Assertions.assertEquals(original, output.get("definitionJson"));
+        Assertions.assertEquals("target-api", output.getJSONObject("definitionJson").getJSONArray("actions").getJSONObject(0).getJSONObject("implementation").getString("optApiId"));
+        for (String field : List.of("policies", "attachment", "x-design-review"))
+            Assertions.assertEquals(original.get(field), output.getJSONObject("definitionJson").get(field));
+        Assertions.assertEquals("local-slug", output.getJSONObject("definitionJson").getString("ontologyId"));
+        Assertions.assertEquals("FORMAL_ONLY", result.definitions().get(0).disposition());
+        Assertions.assertEquals("published", output.getString("publishState"));
+        Assertions.assertEquals(2, output.getIntValue("version"));
         Assertions.assertEquals("target-module", output.getString("moduleId"));
         Assertions.assertEquals("B", output.getString("applicationId"));
         Assertions.assertEquals(original, body.get("definitionJson"));

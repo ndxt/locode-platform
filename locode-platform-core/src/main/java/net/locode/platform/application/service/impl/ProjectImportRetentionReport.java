@@ -53,7 +53,6 @@ final class ProjectImportRetentionReport {
             return new Classification(TARGET_CONFIG, ApplicationDocument.DOC_TYPE_WORKSPACE.equals(body.getString("docType")) ? "WORKSPACE_CONTAINER" : "TARGET_DOCUMENT");
         if ("module".equals(kind) && "C".equals(body.getString("moduleType"))) return new Classification(TARGET_CONFIG, "COMMON_MODULE");
         if ("resource-binding".equals(kind)) return new Classification(SOURCE_CONTEXT, "RESOURCE_BINDING_CONTEXT");
-        if ("ontology".equals(kind)) return new Classification(SOURCE_CONTEXT, "FORMAL_ONTOLOGY_CONTEXT");
         boolean externalRole = "role".equals(kind) && source.key().size() == 1 && !"S".equals(body.getString("roleType"));
         if (SHARED_RESOURCES.contains(kind) || externalRole) {
             if (binding == null) return new Classification(SOURCE_CONTEXT, "UNBOUND_RESOURCE_CONTEXT");

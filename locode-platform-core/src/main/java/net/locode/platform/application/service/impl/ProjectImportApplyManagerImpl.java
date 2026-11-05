@@ -73,7 +73,7 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
         List<TypedKey> activeKeys = plan.actions().stream().filter(value -> value.decision() != Decision.SKIP).map(ObjectAction::sourceKey).toList();
         List<ProjectImportDefinition> candidates = ProjectImportDraftSource.candidates(plan.archive(), activeKeys);
         List<ProjectImportDefinition> evidence = ProjectImportDraftSource.verificationDefinitions(plan.archive(), activeKeys);
-        // 全局授权/原生依赖先按统一顺序当前锁读；包内正式历史只作来源证据，不替代目标证明。
+        // 全局授权/原生依赖先按统一顺序当前锁读；来源包不能替代实际目标证明。
         List<TypedKey> previousTargets = java.util.stream.Stream.concat(plan.actions().stream().filter(value -> value.expectedMapping() != null)
                         .map(value -> new TypedKey(value.expectedMapping().targetKey().kind(), value.expectedMapping().targetKey().keyJson())),
                 plan.preparedBindings().stream().filter(value -> "table".equals(value.source().kind())).map(value -> TypedKey.of("table", JSONObject.of("tableId", value.targetDraftId())))).distinct().toList();
@@ -204,7 +204,7 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
             ResolvedMapping prior = existing.get(definition.sourceKey().projectMappingKey());
             if (prior == null || prior.mapping() == null) {
                 if (action.expectedMapping() != null || action.decision() == Decision.UPDATE
-                        && (action.sourceIdentity() == null || !action.sourceIdentity().matchedExisting() || !action.confirmedUpdate()
+                        && ((action.sourceIdentity() == null || !action.sourceIdentity().matchedExisting()) && !"ontology".equals(definition.sourceKey().kind()) || !action.confirmedUpdate()
                             || !"BOUND".equals(action.mappingMode()) || !"EXISTING".equals(binding.mode()))) throw invalid("mapping_changed");
             }
             else {
@@ -217,7 +217,7 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
                             || action.decision() != Decision.REUSE || !"BOUND".equals(action.mappingMode())
                             || !"EXISTING".equals(binding.mode()) || !"W".equals(binding.requiredAccess())) throw invalid("mapping_changed");
                 } else if (prior.targetState() != ProjectImportMappingManager.TargetState.AVAILABLE
-                        && (!ProjectImportIdentityResolver.ordinaryFile(definition.sourceKey().kind()) || !action.confirmedUpdate()
+                        && (!ProjectImportIdentityResolver.ordinaryFile(definition.sourceKey().kind()) && !"ontology".equals(definition.sourceKey().kind()) || !action.confirmedUpdate()
                             || prior.targetState() == ProjectImportMappingManager.TargetState.MISSING && (action.decision() != Decision.CREATE || !"NEW".equals(binding.mode()))
                             || prior.targetState() == ProjectImportMappingManager.TargetState.RECYCLED && (action.decision() != Decision.UPDATE || !"EXISTING".equals(binding.mode())))
                         || !Objects.equals(prior.mapping().getMappingMode(), action.mappingMode())

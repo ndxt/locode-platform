@@ -38,8 +38,8 @@
         "portableKey": "business"
       },
       {
-        "kind": "ontology",
-        "portableKey": "ontology-project"
+        "kind": "document",
+        "portableKey": "doc-ontology"
       },
       {
         "kind": "rule",
@@ -174,25 +174,21 @@
     },
     {
       "objectKey": {
-        "kind": "ontology",
-        "portableKey": "ontology-project"
+        "kind": "document",
+        "portableKey": "doc-ontology"
       },
       "scope": "PROJECT",
       "sourceKey": {
-        "ontologyId": "ontology-project"
+        "docId": "doc-ontology"
       },
       "definitions": [
         {
-          "state": "PUBLISHED",
-          "version": "1",
+          "state": "CURRENT",
+          "version": "0",
           "locations": [
             {
-              "path": ".locode/ontology/ontology-project/info_1.json",
+              "path": ".locode/ontology/doc-ontology/info_0.json",
               "role": "BODY"
-            },
-            {
-              "path": ".locode/ontology/ontology-project/dependency_1.json",
-              "role": "DEPENDENCIES"
             }
           ]
         }
@@ -433,8 +429,8 @@
         "portableKey": "page-main"
       },
       "toObjectKey": {
-        "kind": "ontology",
-        "portableKey": "ontology-project"
+        "kind": "document",
+        "portableKey": "doc-ontology"
       },
       "referencePath": "/normalizedBindings/ontology",
       "dependencyType": "PROJECT",
@@ -525,15 +521,9 @@
       "mediaType": "JSON"
     },
     {
-      "path": ".locode/ontology/ontology-project/dependency_1.json",
-      "bytes": 267,
-      "sha256": "2c9a4e0a45d7d6ee40126348ab6a1a4f6771af747b84ca9b8e2fdef7aa738a93",
-      "mediaType": "JSON"
-    },
-    {
-      "path": ".locode/ontology/ontology-project/info_1.json",
-      "bytes": 329,
-      "sha256": "cdf8aa64fafacc9f0ba44498b68afcf59b4d5a32533aec8666bf3d64b3ed2d3b",
+      "path": ".locode/ontology/doc-ontology/info_0.json",
+      "bytes": 485,
+      "sha256": "cc248268dbd43fd8b11fe6e5098f70396438d504903ed06e078481a1684ddb98",
       "mediaType": "JSON"
     },
     {
@@ -562,8 +552,8 @@
     },
     {
       "path": ".locode/workspace-nodes.json",
-      "bytes": 680,
-      "sha256": "0ff22a45967903127f7ac2c51985424f8917b55060cb7172914e2d0708e874a4",
+      "bytes": 961,
+      "sha256": "5e4e0fc6b5be1b5856f951d76125d4c7ef34f3be8a3e87ec6ce5ef04668d5c07",
       "mediaType": "JSON"
     },
     {
@@ -580,8 +570,8 @@
     },
     {
       "path": "请假类别/类别.page.json",
-      "bytes": 438,
-      "sha256": "4225a1b1746009a21ba222bc5d5bf5dc8d3871f90570a11a392069d1a93af0b1",
+      "bytes": 434,
+      "sha256": "bacd8ccc53b99c9b761ff62e71569c1b8b0f38f34aba4754a1688f04c35cc663",
       "mediaType": "JSON"
     }
   ],
@@ -608,8 +598,8 @@
         "portableKey": "business"
       },
       {
-        "kind": "ontology",
-        "portableKey": "ontology-project"
+        "kind": "document",
+        "portableKey": "doc-ontology"
       },
       {
         "kind": "page",
@@ -701,5 +691,5 @@
       }
     ]
   },
-  "contentDigest": "c615bbae9805690b389fa389bd8e6186e69874bdd05f26fb9b93229b923fd104"
+  "contentDigest": "a1a1566c08054c65163fae42c19cc7d67ba1bc79ced4c0d3b6ffe7b9d4e2f571"
 }

@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROJECT_VERSION_COMMANDS as IDS } from '@shenbi/editor-plugin-app-settings';
+import { createEditorCoreDisplayError } from '@shenbi/editor-core';
 import { LocodeApiClient, LocodeApiError } from './client';
 import { webcrypto, createHash } from 'node:crypto';
 import {
@@ -107,6 +108,43 @@ describe('version host commands', () => {
     });
     await task;
     expect(pending().command).toEqual(original);
+  });
+
+  it('keeps the committed restore tracked and localizes a cache replacement error without replaying it', async () => {
+    const api = client();
+    const operation = {
+      operationId: 'restored',
+      operationType: 'RESTORE',
+      state: 'SUCCEEDED',
+      dbApplied: true,
+      generation: '3',
+    };
+    vi.mocked(api.request).mockResolvedValue(operation);
+    const failure = Object.assign(
+      createEditorCoreDisplayError('canonical cache error', 'fs.cacheReplacementBlocked'),
+      { code: 'PROJECT_GENERATION_CHANGED' },
+    );
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      withProjectReplacement: async (_generation, action) => {
+        await action();
+        throw failure;
+      },
+    });
+    await expect(bindings[IDS.restore]!({ plan })).rejects.toMatchObject({
+      message: '工作区版本已变化或仍有本地修改，无法替换缓存。',
+      code: 'PROJECT_GENERATION_CHANGED',
+      cause: failure,
+    });
+    const original = pending();
+    expect(original.kind).toBe('restore');
+    expect(original.workspaceReplacedGeneration).toBeUndefined();
+    expect(await bindings[IDS.pending]!()).toEqual(operation);
+    expect(pending()).toEqual(original);
+    expect(
+      vi.mocked(api.request).mock.calls.filter(([, options]) => options?.method === 'POST'),
+    ).toHaveLength(1);
   });
 
   it('resumes a server-owned operation with its exact original command and retries committed Git without the old workspace epoch', async () => {

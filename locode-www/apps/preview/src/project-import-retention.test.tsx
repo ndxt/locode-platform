@@ -45,9 +45,9 @@ const retention = {
     },
     {
       category: 'SOURCE_CONTEXT',
-      reason: 'FORMAL_ONTOLOGY_CONTEXT',
-      sourceKey: { kind: 'ontology', key: { ontologyId: 'source-ontology' } },
-      name: '来源正式本体',
+      reason: 'UNBOUND_RESOURCE_CONTEXT',
+      sourceKey: { kind: 'rule', key: { ruleId: 'source-unbound-rule' } },
+      name: '来源未绑定规则',
     },
     {
       category: 'SOURCE_CONTEXT',
@@ -76,7 +76,7 @@ describe('import retention report', () => {
     expect(screen.getByText(JSON.stringify(retention.objects[0]!.sourceKey))).toBeVisible();
     expect(screen.getAllByRole('article')).toHaveLength(3);
     expect(screen.queryByText(/来源业务数据库/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/来源正式本体/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/来源未绑定规则/)).not.toBeInTheDocument();
     fireEvent.click(
       screen.getByRole('button', { name: new RegExp(categoryTitle('EXISTING_RESOURCE', 2)) }),
     );
@@ -85,7 +85,7 @@ describe('import retention report', () => {
     fireEvent.click(
       screen.getByRole('button', { name: new RegExp(categoryTitle('SOURCE_CONTEXT', 2)) }),
     );
-    expect(screen.getByText(/来源正式本体/)).toBeVisible();
+    expect(screen.getByText(/来源未绑定规则/)).toBeVisible();
     expect(screen.getAllByRole('article')).toHaveLength(7);
     expect(document.body).not.toHaveTextContent('retention.reasons.');
     expect(loadDetails).not.toHaveBeenCalled();
@@ -119,7 +119,7 @@ describe('import retention report', () => {
     fireEvent.click(
       screen.getByRole('button', { name: new RegExp(categoryTitle('SOURCE_CONTEXT', 2)) }),
     );
-    expect(screen.getByText(/来源正式本体/)).toBeVisible();
+    expect(screen.getByText(/来源未绑定规则/)).toBeVisible();
     expect(loadDetails).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });

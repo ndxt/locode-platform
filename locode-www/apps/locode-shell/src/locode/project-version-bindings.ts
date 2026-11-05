@@ -1,4 +1,5 @@
 import { shellText, shellError, shellFrontendLocaleResources } from './i18n';
+import { getEditorCoreDisplayMessage } from '@shenbi/editor-core';
 import { PROJECT_VERSION_COMMANDS as IDS } from '@shenbi/editor-plugin-app-settings';
 import { LocodeApiClient, LocodeApiError } from './client';
 import { isUnchangedProjectVersionReceipt } from './project-version-receipt';
@@ -441,6 +442,13 @@ export function createProjectVersionCommandBindings({
         });
         if (kind === 'restore') markRestoreReplacement({ kind, command }, result);
         return result;
+      } catch (error) {
+        if (getEditorCoreDisplayMessage(error))
+          throw Object.assign(
+            shellError(() => getEditorCoreDisplayMessage(error)!, { cause: error }),
+            { code: record(error).code },
+          );
+        throw error;
       } finally {
         if (pendingWait === wait) pendingWait = undefined;
       }

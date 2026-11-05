@@ -13,11 +13,11 @@
 | Git 全量保存 | 当前服务器开发态 | FULL | 冻结全项目 1～4及原始appSetUp JSONObject；原样保存正文与配置，不做业务字段值或引用完整性判断；区分本地 commit 与远端同步，不改正式定义 |
 | 当前文档提交 | 当前服务器已保存文档 | PARTIAL | 更新一个对象正文及必要目录元数据，逐字节保留其他已提交正文；首次提交也支持；配置远程时自动推送 |
 | Git 开发恢复 | 同来源项目固定完整开发 SHA | FULL DRAFT | 预览全量增改删、保护快照、事务恢复开发态；不执行 DDL/改正式事实 |
-| 发布版本恢复研发基线 | 本应用已核验 RELEASED 版本的固定 tag/commit | FULL RELEASE→FULL DRAFT | 正式页面/API转同对象草稿、流程转0、metadata派生表设计；在当前开发HEAD后新增恢复提交，不移动发布分支/tag |
-| Git 版本发布 | 页面/API发布记录、最大真实流程版本、真实 metadata | FULL RELEASE | 流程只有0时保留DRAFT/0身份；不自动领域发布或DDL，远端 commit/tag 验证及版本记录完成后才 RELEASED |
+| 发布版本恢复研发基线 | 本应用已核验 RELEASED 版本的固定 tag/commit | FULL RELEASE→FULL DRAFT | 正式页面/API转同对象草稿、流程转0、本体正式正文投影为根文档草稿、metadata派生表设计；在当前开发HEAD后新增恢复提交，不移动发布分支/tag |
+| Git 版本发布 | 页面/API发布记录、最大真实流程版本、正式本体及依赖、真实 metadata | FULL RELEASE | 流程只有0时保留DRAFT/0身份；不自动领域发布或DDL，远端 commit/tag 验证及版本记录完成后才 RELEASED |
 | CURRENT 导出 | 已保存开发内容 | ALL/FULL 或 SELECTED/PARTIAL | 无需 Git/应用版本；冻结包只读下载，不产生 commit/tag |
 | RELEASE 导出 | 当前项目 RELEASED 记录的固定 commit | ALL/FULL 或 SELECTED/PARTIAL | 不用当前 IDE 树或 DB 补正文；裁剪重算索引/摘要，不改原全量 tag |
-| 导入模块 | 当前目标上传的合法开发包/发布包 | ALL 或 SELECTED | 持久会话分阶段写设计、核验metadata，再追加草稿；不替换 ApplicationInfo、不删除未选内容、不自动操作 Git |
+| 导入模块 | 当前目标上传的合法开发包/发布包 | ALL 或 SELECTED | 持久会话分阶段写设计、核验metadata，再导入内容；本体0写草稿、正版本同步根草稿并写正式及依赖，其他领域按原合同；不替换 ApplicationInfo、不删除未选内容、不自动操作 Git |
 
 同一个包支持分别导入多个目标项目。每个目标分别上传、分别规划；来源与目标同库时来源主键已占用，各目标项目又独立限定sourceId定位，因此项目主键独立，资源按各自授权绑定；不提供批量多目标调度。相同来源再导入同一目标复用可信映射，同内容复用，差异默认冲突，确认仅更新本次所选的已导入对象。不得凭名称认身份、自动创建副本或自动删除升级缺项；共享字典、规则、公式按明确目标绑定和真实写权限执行来源覆盖，其他共享资源遵循各自绑定合同。
 
@@ -25,7 +25,7 @@ CURRENT交换与Git开发采集的页面/API主体只取草稿，流程只取0�
 
 ## 包与身份
 
-包根包含 `manifest.json`、IDE 对应的业务文件及目录，以及 `.locode/` 系统文件；不增加固定 `workspace/` 根目录。正文路径按真实 parentId/name/docType 计算，非 JSON 名称追加原生 JSON 后缀，manifest 的 files 与 locations 直接使用这些根目录相对路径。`.locode` 和 `manifest.json` 是工作区保留根名称。不按类型重排；必要祖先保留结构而不带未选兄弟正文。空目录保留，React 模块源码保留在原生字段中。无节点对象放固定补充位置并报告，不能据此新增在线“未分类”目录。
+包根包含 `manifest.json`、IDE 对应的业务文件及目录，以及 `.locode/` 系统文件；不增加固定 `workspace/` 根目录。普通工件正文路径按真实 parentId/name/docType 计算，非 JSON 名称追加原生 JSON 后缀，manifest 的 files 与 locations 直接使用这些根目录相对路径。`.locode` 和 `manifest.json` 是工作区保留根名称。本体草稿正文使用下述固定 info_0 路径，其他工件不按类型重排；必要祖先保留结构而不带未选兄弟正文。空目录保留，React 模块源码保留在原生字段中。无节点对象放固定补充位置并报告，不能据此新增在线“未分类”目录。
 
 `.locode/` 按配置的阅读和维护单位组织。列表型配置合并原生对象数组，角色按角色 ID 聚合，表设计以表 ID 命名；不再为每条权限、绑定或流程配置生成独立文件，也不使用对象哈希或状态/版本哈希作为文件名。
 
@@ -39,19 +39,21 @@ CURRENT交换与Git开发采集的页面/API主体只取草稿，流程只取0�
 | 字典及其条目集合 | `resources/dictionaries/<catalogCode>.json`，每字典一个原生对象，包含原生 `dataDictionaries` 子表数组 |
 | 表设计与正式结构 | `design/tables/draft/<tableId>.json`、`design/tables/metadata/<tableId>.json`，每表一个原生对象；保留状态目录避免同表草稿与正式结构覆盖 |
 | 表关系 | `design/relations.json`，原生关系数组 |
-| 本体定义与依赖 | `ontology/<ontologyId>/info_<version>.json` 保存本体记录，`dependency_<version>.json` 保存同版本依赖数组；无 state 目录。`definitionJson` 为嵌套 JSON 对象或原生 null，info 顶层不含 `dependencyEvidence` |
+| 本体草稿与正式定义 | 草稿：`ontology/<docId>/info_0.json`，原生文档封套，根文档/分组各一份；正式：`ontology/<ontologyId>/info_<N>.json` 与 `dependency_<N>.json`（N>0）。无 state 目录，info 顶层不含 `dependencyEvidence` |
 | 无工作区节点的业务正文 | `orphans/<kind>/<id>.json`，不新增在线目录节点 |
 | 业务对象的备用定义 | `design/published/<kind>/<id>/<state>/<version>.json`；无版本时为 `design/published/<kind>/<id>/<state>.json` |
 
 业务工作区中的页面、API、流程及文档仍按原目录和名称保存。角色授权的对象类型仍为 `role`，主键仍为 `roleCode + optApiId`；聚合文件不增加对象类型，不改变原生正文、业务字段或引用。资源描述仍只包含原合同允许导出的字段，不因合并而导出数据库连接凭据。
 
-本体发布快照从 `F_ONTOLOGY_DEFINE` 采集，对应版本的依赖从 `F_ONTOLOGY_DEPENDENCY` 读取并单独保存。`OntologyDefine.definitionJson` 使用 `JSONObject`，数据库 `DEFINITION_JSON` 保持现有文本列，由 DAO 读写 JSON 文本；接口及新归档直接输出对象，不再对 JSON 字符串作二次编码。每份本体 definition 固定有 BODY 和 DEPENDENCIES 两个 location，分别指向 info 对象与依赖数组；无依赖也保存 `[]`，两文件的 bytes/SHA256 均进入 manifest。不增加旧单文件或字符串正文兼容，已有固定 Git/ZIP 字节不重写。
+Git DRAFT 保存和 CURRENT 导出仅从 `F_APPLICATION_DOCUMENT` 采集本体草稿，不查询正式本体或依赖表。每个根文档/分组按原生 docId 保存到 `info_0.json`，manifest 为 `kind=document`、`sourceKey={docId}`、`state=CURRENT`、`version="0"`，仅一个 BODY；`docType=ontology` 位于原生封套和工作区节点，`docContent` 按现有文档合同展开为 JSON 值；允许尚未完成的合法 JSON/null，不新增业务形状门禁。不合并草稿、不借用正式本体 ID，也不在 workspace 路径重复保存正文。
 
-依赖数组每行保留原生字段，`ontologyId/version` 必须与 info、manifest 一致，复合主键不得重复。其完整性校验不检查依赖对象是否运行就绪，也不执行发布。本次仅调整导出存储布局；导入/恢复仍只处理本体草稿，正式本体及索引保留为来源上下文，不直接回写、不自动发布。
+Git 应用版本发布（RELEASE）仅采集已发布的 `F_ONTOLOGY_DEFINE` 及对应版本 `F_ONTOLOGY_DEPENDENCY`，不夹带本体草稿，也不调用本体发布。正版本 info 使用 `JSONObject definitionJson`，同一 definition 由 BODY/DEPENDENCIES 成对定位；空依赖保存 `[]`。依赖行的 ontologyId/version 与 info、manifest 一致，复合键不得重复。DB 文本列保持不变，不增加旧布局或字符串正文兼容。
+
+本体导入版本 0 写文档草稿；正版本每个本体只选来源最高 N，不导入来源的其他历史版本。正版本导入要求 definitionJson 为对象，并具有用于映射真实身份的 ontologyId/scope；归档允许保存 null 不等于该正式快照可导入，版本 0 的普通 JSON/null 草稿合同不变。按目标身份与精确外部引用映射，删除目标同一本体版本≥N 的正式记录后写入 N，保留低版本，当前依赖全部替换为 N 的归档索引，并用完整正式正文覆盖目标模块根草稿、软删除旧分组及同步工作区节点；以上同事务提交或回滚，不调用本体发布。Git 恢复与模块导入不同：无论来源版本，均只恢复草稿，正式正文由研发投影生成根文档 `info_0.json`，不写正式表或依赖索引。具体操作见[本体操作说明](../../ontology/Description/operations.md)。
 
 分类依据是后台实际字段和归档结构，按对象类型固定，不根据某次内容长度临时切换路径。模块、权限、国际化和流程配置主要是短字段，适合列表；页面、接口、流程、本体、表结构及元数据包含大正文或嵌套结构，按对象独立保存。字典虽然基本信息较短，但归档 BODY 包含完整 `dataDictionaries` 子表集合，因此每字典独立文件。数据服务的数据库实体包含 `extProps` 大字段，但采集器只归档明确的非敏感描述白名单，不包括该字段，故仍可合并 `services.json`。规则、公式和关系的当前归档字段为有界短字符串，保留列表。分类证据为[原生采集器](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectSnapshotDatabaseLoader.java)、[字典实体](../../../locode-platform-core/src/main/java/net/locode/platform/resource/po/DataCatalog.java)与[平台建表定义](../../../locode-background-apis/src/main/resources/db/bootstrap/createTables.sql)。
 
-角色目录固定包含两个文件：没有权限时 `rolepower.json` 为 `[]`；只采到权限而未取得原生角色定义时，`roleinfo.json` 为 `null`，不伪造角色对象或补造基本信息。空权限列表必须由同目录的真实角色基本信息 BODY 证明；空基本信息标记必须由同目录真实权限 BODY 证明。其他配置/资源类型没有记录时不生成空列表文件；本体依赖文件始终与 info 成对。
+角色目录固定包含两个文件：没有权限时 `rolepower.json` 为 `[]`；只采到权限而未取得原生角色定义时，`roleinfo.json` 为 `null`，不伪造角色对象或补造基本信息。空权限列表必须由同目录的真实角色基本信息 BODY 证明；空基本信息标记必须由同目录真实权限 BODY 证明。其他配置/资源类型没有记录时不生成空列表文件；本体仅正版本要求依赖文件，版本 0 不生成依赖文件。
 
 每条原生记录仍在 `manifest.objects` 中拥有独立身份和 definition。配置/资源聚合数组用 `locations.path` 加 JSON Pointer（例如 `/0`、`/1`）定位该条完整对象，每行必须且只能由一条 BODY 声明；拒绝未声明行、重复行归属及指向行内字段的 BODY。本体 DEPENDENCIES 则由同一 definition 整体拥有，不为每行创建独立对象或 pointer。系统上下文仍有独立的当前契约，不把所有配置文件当作免归属侧文件。数组中的配置对象按完整原生 `sourceKey`、state/version 稳定排序；对象内部的业务数组保留原顺序。
 
@@ -74,7 +76,7 @@ workspace 在线请求与采集目录只使用 `docType`。数据库存量由独
 | captureRevision | 一致性读的项目修订号，非负十进制字符串；与已有 workspace revision/baseRevision 字符串独立 |
 | files | 每文件 path、bytes、mediaType、sha256；manifest 本身不进入文件 SHA 循环 |
 | objects | 每个稳定 typed objectKey 仅一项，附 scope、sourceKey 和 definitions |
-| definitions | 同对象可有 DRAFT/PUBLISHED/CURRENT/FORMAL_BASELINE，以及必要精确 version；每份含唯一原生 JSON BODY，本体另有唯一 DEPENDENCIES 数组文件。聚合节点及配置/资源数组通过 pointer 逐行定位，不拆出独立 metadata 或源码文件 |
+| definitions | 同对象可有 DRAFT/PUBLISHED/CURRENT/FORMAL_BASELINE，以及必要精确 version；每份含唯一原生 JSON BODY。本体草稿为 document/CURRENT/0，仅 BODY；正式本体为 ontology/正版本，另有唯一 DEPENDENCIES 文件。配置/资源聚合数组通过 pointer 逐行定位 |
 | dependencies | fromObjectKey、toObjectKey、referencePath、dependencyType、required；只表达对象身份依赖，不带版本要求，也不扩充来源定义。启动流程仅提取真实flowCode身份引用，原生optParams.flowVersion原样保留，不生成精确版本依赖或目标绑定要求。definitions[].version继续标识实际归档定义的原生版本，与依赖分开 |
 | coverage | included/excluded/diagnostics；遗漏必须有原因。PARTIAL 排除是范围事实，不是目标删除指令 |
 | contentDigest | 规范化业务封套 SHA256；不覆盖 createdAt/createdBy/captureRevision/contentDigest，自身不自引用 |
@@ -99,7 +101,7 @@ Git 保存、历史读取、同项目恢复、版本标记和 ZIP 文件交换�
 
 `create-flow` 的 `optParams.flowVersion` 原样保存，包括 plain/list-as-map 中的显式值及表达式。省略或 null 时运行引擎使用最新正式版本，显式正数则使用指定版本；导入导出不查询或核对这个精确运行版本，不提供精确版本映射绑定，缺版本仅可给出非阻断 warning。目标 `flowCode` 的真实身份、归属及授权仍需核对，不能用版本提示替代身份或权限证明。
 
-本体及其辅助文档可在业务内容未完成时交换。保留来源原生JSON，不引入 `sourceDraftId`、shadow 副本或清洗/裁剪流程来通过业务校验，也不补造发布态。普通原生身份、真实归属/授权、JSON完整性、路径及文件/包摘要继续严格校验；业务完整性提示不升级为交换门禁。
+本体版本0及辅助文档可在业务未完成时交换，保留原生 JSON，不补造发布态，不用 shadow 副本或清洗/裁剪通过业务校验。正版本导入要求正文对象及存储身份，正文和依赖索引中已声明外部ID须有验证过的目标映射；缺失或无法解析为ERROR，不沿用来源ID冒充目标。两类来源均不要求业务发布检查或评审；原生身份、真实归属/授权、JSON完整性、路径及文件/包摘要继续校验。
 
 跨项目导入当前本体草稿时，真实 `source` 结构中的资源和工件引用复用已验证的目标映射；普通说明和历史文本不作子串替换。没有目标映射的辅助引用仍按本体合同保留供后续编辑，不因模型未完成阻断交换。
 
@@ -145,7 +147,7 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 | ImportDesignCommand | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | 只写冻结共享表草稿与tableDesign，非metadata/DDL；回执后等待正常发布 |
 | ImportVerification | idempotencyKey | 核验设计指纹、真实物理结构及真实metadata并持久证据；无DDL，不分配新IMPORT操作 |
 | SessionImportPlan | moduleBindings、resourceBindings、confirmedUpdateKeys、expectedRevision、expectedGeneration | skippedObjectKeys可选；仅METADATA_VERIFIED阶段；服务端从会话固定来源/选择及真实metadata证明补数据库绑定 |
-| SessionImportCommand | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | APPEND，事务先写页面/API草稿及流程0；不接受新正文/选择/绑定，不删除正式对象；提交后独立发布本次新建/更新的页面/API/流程 |
+| SessionImportCommand | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | APPEND，事务先写页面/API草稿及流程0；不接受新正文/选择/绑定；本体0写草稿，正版本同步根草稿并按N替换正式及依赖，其他正式对象保持；提交后独立发布本次新建/更新的页面/API/流程 |
 | ImportSessionAbandon | expectedSessionRevision | 只在原操作结果可核对时放弃；不回滚已写设计、DDL或元数据 |
 | ImportSessionDecisions | expectedSessionRevision、moduleBindings、resourceBindings、skippedObjectKeys、confirmedUpdateKeys | 保存用户选择并使旧内容预检失效；保存选择不等于证明目标有效，预检和执行仍核对实际目标 |
 | ImportPublicationRetry | expectedSessionRevision | 对已提交导入的未完成发布项显式重试，使用当前修复后的草稿，成功项不重复发布 |
@@ -170,7 +172,7 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 - `/app/version/{applicationId}/release-plans`、`releases` POST；`releases`/`releases/{versionId}`/`releases/{versionId}/archive` GET：最后一项为固定版本整体 ZIP。
 - `export-sources` GET、`export-plans` POST、`exports/{planId}/archive` GET：CURRENT/RELEASE 共用，开发交换无 Git 配置门禁。
 - `uploads` POST只暂存并预览；`import-sessions` POST冻结持久来源，GET可按创建idempotencyKey核对，`import-sessions/{sessionId}` GET恢复会话。
-- `import-sessions/{sessionId}/design-plans`、`designs`、`verifications`、`import-plans`、`imports`、`abandon` POST：依次规划/写设计、核验真实metadata、规划/执行剩余草稿及明确放弃。没有项目级直接`import-plans/imports`公开写入口。
+- `import-sessions/{sessionId}/design-plans`、`designs`、`verifications`、`import-plans`、`imports`、`abandon` POST：依次规划/写设计、核验真实metadata、规划/执行剩余内容及明确放弃。没有项目级直接`import-plans/imports`公开写入口。
 - `import-sessions/{sessionId}/decisions` POST 保存该会话的角色/模块/资源绑定、跳过及确认覆盖选择；`publication-retries` POST 重试导入后的未完成领域发布。二者使用会话修订条件，不接受客户端提供来源正文、目标身份上下文或发布成功标记。发布候选随导入事务保存，发布结果记录在现有会话中，不新建控制表。
 - `operations?idempotencyKey=...` 和 `operations/{operationId}` GET，`operations/{operationId}/retries` POST：所有版本/Git/导入操作共用状态查询，仍授权原用户/目标。
 - `operations/{operationId}/abandon` POST：SNAPSHOT/RELEASE从ARTIFACT_READY起按各自矩阵、RESTORE从DB_APPLIED起按其矩阵，且原状态FAILED/NEEDS_REVIEW时，核对事实后明确停止自动Git后续动作；PREPARED/RUNNING及手动GIT_SYNC不可用。返回ABANDONED及checkpoint.gitSyncAbandoned=true后才解除该原跟踪；保留未知结果，不改草稿、项目计数、commit/ref/tag或远端。RELEASE保持未完成状态及label/tag预留，不能标为RELEASED；后续正常Git保存或发布重新预检。

@@ -4,14 +4,14 @@
 
 ## 1. 总览
 
-本体仅是 ShenBi Agent 的结构化需求输入和辅助记账。模型正文的角色、策略、敏感标记、字段类型及实现关联不成为应用访问控制或工件生成约束；不完整、未评审不阻断保存、Agent 输入及内容交换。真实资源身份、权限、JSON 语法和并发保护仍执行。
+本体仅是 ShenBi Agent 的结构化需求输入和辅助记账。模型正文的角色、策略、敏感标记、字段类型及实现关联不成为应用访问控制或工件生成约束；业务不完整、未评审不阻断草稿保存、Agent 输入及版本0内容交换。正版本导入另需正文对象及真实身份，并为已声明外部ID完成目标映射；缺失或无法解析为ERROR，不执行业务发布检查。真实资源身份、权限、JSON 语法和并发保护仍执行。
 
 | 存储对象           | 载体                                           | 生命周期                                                 |
 | ------------------ | ---------------------------------------------- | -------------------------------------------------------- |
 | 模型顶层与分组草稿 | F_APPLICATION_DOCUMENT，DOC_TYPE=ontology      | workspace 文件，正常保存、历史、回收与恢复               |
 | 推断候选           | F_APPLICATION_DOCUMENT，DOC_TYPE=ontoCandidate | 独立修订、来源、评审历史，不参与模型合并                 |
 | 文件目录           | 应用 workspace 文档                            | 文件身份和 parentId，不按模块生成目录                    |
-| 本体发布快照       | F_ONTOLOGY_DEFINE                              | 按版本追加，不修改历史 JSON                              |
+| 本体发布快照       | F_ONTOLOGY_DEFINE                              | 手工发布按版本追加；正式导入按来源N替换≥N版本                              |
 | 来源依赖           | F_ONTOLOGY_DEPENDENCY                          | 发布时全量重建（同事务），仅保留最新版本，供影响分析使用 |
 
 对象、动作仍保存在模型和发布快照 JSON 中。F_ONTOLOGY_OBJECT_INDEX、F_ONTOLOGY_ACTION_INDEX 没有生产读取者，已移除其创建和写入；不为未来查询预建派生存储。
@@ -52,7 +52,7 @@ F_ONTOLOGY_DEFINE 的主键为 ONTOLOGY_ID、VERSION。存储 ID 由租户、应
 
 F_ONTOLOGY_DEPENDENCY 保存 object/property/link/action/lifecycle/projection 等元素对表、列、关系、API、流程、页面、策略和需求的引用。OntologyImpactService 是实际读取者，支持来源变更后的反向影响查询；Agent 上下文读取发布 JSON。
 
-Git 保存及应用导出按本体 ID、版本读取此表，原生依赖数组单独保存到 `.locode/ontology/<ontologyId>/dependency_<version>.json`，无依赖为 `[]`；本体记录保存到同目录 `info_<version>.json`，其 `definitionJson` 为 JSON 对象，info 顶层不含 `dependencyEvidence`。两文件由同一 manifest definition 的 BODY/DEPENDENCIES 关联，依赖行身份和版本必须一致。此次拆分只调整归档布局，导入/恢复仍只写本体文档草稿，不直接还原正式记录/索引，不自动调用发布；正常发布仍按正文重建索引。
+仅 RELEASE 采集正式本体及对应版本依赖，分别保存为 `.locode/ontology/<ontologyId>/info_<N>.json`、`dependency_<N>.json`（N>0）；空依赖为 `[]`。info 中 `definitionJson` 为 JSON 对象，顶层不含 `dependencyEvidence`，两文件由同一 manifest definition 的 BODY/DEPENDENCIES 关联。Git DRAFT/CURRENT 不读取正式表或依赖表，只按原生本体文档保存 `info_0.json`。
 
 依赖索引通过 ONTOLOGY_ID、VERSION 关联发布快照取得作用域；抽取状态为 declared，表示声明而非已验证实现。查询经过服务端授权，反向查询不能暴露其他租户的引用。按需核对结果不会改写不可变发布定义或删除已有线索。
 
@@ -67,11 +67,11 @@ Git 保存及应用导出按本体 ID、版本读取此表，原生依赖数组�
 
 ## 5. 版本仓库文件布局
 
-模型路径完全来自 workspace，扩展名为 .ontology.json；与页面、API、流程共用内容交换及 Git 文件身份机制；本体 JSON 整体保存，不以业务完整性决定交换范围。应用与工作区上下文位于 `.locode/`。
+本体草稿保留 workspace 的文档/分组身份与目录关系，归档正文固定为 `.locode/ontology/<docId>/info_0.json`，不再在 workspace 路径重复写正文。其 BODY 是原生 ApplicationDocument 封套，docContent 按文档合同展开为合法 JSON 值或 null；manifest 为 document/CURRENT/0，sourceKey 仅含 docId。根文档与分组分别保存，不合并为正式定义。正版本正式本体使用上一节的 info/dependency 配对布局。
 
-不按文件名恢复模型身份。跨应用导入处理原生文件、应用和模块身份，并对当前本体草稿真实 `source` 结构中的资源和工件引用（数据库、表等）应用已经验证的目标映射；不能在目标已明确绑定时仍留下来源库 ID。缺失或未绑定的辅助引用保留供后续编辑，不升级为业务完整性门禁。普通说明、示例、scope、版本、角色、历史和辅助评审不作字符串替换；正文语义分组与目录分离。
+不按文件名恢复模型身份。跨应用导入处理原生文件、应用和模块身份，并对当前本体草稿真实 `source` 结构中的资源和工件引用（数据库、表等）应用已经验证的目标映射；不能在目标已明确绑定时仍留下来源库 ID。版本0草稿中缺失或未绑定的辅助引用保留供后续编辑，不升级为业务完整性门禁；正版本正文及归档依赖中已声明的外部ID必须完成目标映射，缺失或无法解析为ERROR。普通说明、示例、scope、版本、角色、历史和辅助评审不作字符串替换；正文语义分组与目录分离。
 
-手工发布、Git 保存/导出、应用/模块导入及版本恢复的具体读写范围见[操作说明](operations.md)。导入/恢复只处理本体文档草稿，正式 info/dependency 保留为归档上下文，不据此回写正式表、自动发布或递增本体 version。
+手工发布、Git 保存/导出、应用/模块导入及版本恢复的读写范围见[操作说明](operations.md)。正版本导入需要 definitionJson 对象及 ontologyId/scope 身份，以映射目标本体和同步根草稿；归档存储允许 null，但这类正式快照不能用于正式导入，不补造身份。版本 0 仍沿普通文档 JSON/null 合同。导入版本 0 写本体文档草稿，导入正版本按目标身份及引用映射先删除目标同一本体 version≥N 的正式记录，再写来源版本 N，保留低版本，并整体替换当前依赖；同时将完整正式正文覆盖为目标模块根草稿、软删除旧分组和同步工作区节点，受影响草稿纳入预检/CAS与覆盖确认，所有写入同事务回滚；Git 恢复无论来源都只写草稿，正版本正文投影为根文档。两种操作均不调用本体发布，不自动递增本体 version。
 
 ## 6. 运行能力边界
 

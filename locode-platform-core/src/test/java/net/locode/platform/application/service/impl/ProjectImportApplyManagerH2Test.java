@@ -25,7 +25,12 @@ import net.locode.platform.application.service.ProjectImportApplyManager.SourceI
 import net.locode.platform.application.service.ProjectImportBindingVerifier.BindingProof;
 import net.locode.platform.application.service.ProjectImportMappingManager.ExpectedMapping;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.ontology.dao.OntologyDefineDao;
+import net.locode.platform.ontology.dao.OntologyDependencyDao;
+import net.locode.platform.ontology.po.OntologyDefine;
+import net.locode.platform.ontology.po.OntologyDependency;
 import net.locode.platform.ontology.service.OntologyCandidateWriteGuard;
+import net.locode.platform.ontology.utils.OntologyIdentity;
 import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -302,6 +307,85 @@ class ProjectImportApplyManagerH2Test {
     }
 
     @Test
+    void firstConfirmedFormalBindingThenReuseAndLowerVersionUseRealWriterMappingsAndNativeProofs() {
+        Environment env = new Environment();
+        env.jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE,SOURCE_ID) values('target-module','B','Existing module','O','source-module')");
+        String id = OntologyIdentity.storageId("tenant", "B", "target-module", "orders");
+        TypedKey source = TypedKey.of("ontology", JSONObject.of("ontologyId", "source-ontology"));
+        for (int version : List.of(1, 5)) {
+            OntologyDefine existing = new OntologyDefine(); existing.setOntologyId(id); existing.setVersion(version);
+            existing.setApplicationId("B"); existing.setTopUnit("tenant"); existing.setModuleId("target-module"); existing.setPublishState("published");
+            existing.setDefinitionJson(JSONObject.of("ontologyId", "orders", "scope", JSONObject.of("topUnit", "tenant", "applicationId", "B", "moduleId", "target-module"), "description", "target-" + version));
+            env.ontologies.saveDefine(existing);
+        }
+        env.ontologyDependencies.saveIndexBatch(List.of(JSONObject.of("ontologyId", id, "version", 5, "fromType", "object", "fromId", "order", "toType", "object", "toId", "old-target", "dependencyKind", "reference").toJavaObject(OntologyDependency.class)));
+        env.seedOntologyDrafts();
+        String workspace = env.workspaceBody().toJSONString();
+        String previousDraft = env.documentDao.getDocumentById("target-ontology-root").getDocContent();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            FrozenPlan first = env.formalPlan("F".repeat(22), 3, Decision.UPDATE);
+            ObjectAction initialAction = first.actions().stream().filter(value -> value.sourceKey().equals(source)).findFirst().orElseThrow();
+            Assertions.assertNull(initialAction.expectedMapping()); Assertions.assertNull(initialAction.sourceIdentity());
+            Assertions.assertEquals("BOUND", initialAction.mappingMode()); Assertions.assertTrue(initialAction.confirmedUpdate());
+            FrozenPlan restored = FrozenPlan.fromFacts(first.toFacts(), first.archive()).withOperationId(first.operationId());
+            Assertions.assertEquals(first.digest(), restored.digest());
+            env.failAfterJournal = true;
+            Assertions.assertThrows(IllegalStateException.class, () -> env.transaction.execute(status -> env.apply.apply("B", restored, env.user)));
+            Assertions.assertEquals(List.of(5, 1), env.ontologies.listVersions(id).stream().map(OntologyDefine::getVersion).toList());
+            Assertions.assertEquals(1, env.ontologyDependencies.listByTarget(id, 5, "object", "old-target").size());
+            Assertions.assertEquals(previousDraft, env.documentDao.getDocumentById("target-ontology-root").getDocContent());
+            Assertions.assertFalse(env.documentDao.getDocumentById("target-ontology-group").isDeleted());
+            Assertions.assertEquals(workspace, env.workspaceBody().toJSONString()); env.assertCounters(7, 2);
+            Assertions.assertEquals(0, env.mappingCount()); Assertions.assertEquals("ARTIFACT_READY", env.phase(first.operationId()));
+            env.failAfterJournal = false;
+            JSONObject applied = env.transaction.execute(status -> env.apply.apply("B", restored, env.user));
+            Assertions.assertTrue(applied.getBooleanValue("changed")); env.assertCounters(8, 3);
+            Assertions.assertEquals(List.of(3, 1), env.ontologies.listVersions(id).stream().map(OntologyDefine::getVersion).toList());
+            Assertions.assertEquals("source-version-3", env.ontologies.getLatestPublished(id).getDefinitionJson().getString("description"));
+            Assertions.assertEquals(JSONObject.of("topUnit", "tenant", "applicationId", "B", "moduleId", "target-module"), env.ontologies.getLatestPublished(id).getDefinitionJson().getJSONObject("scope"));
+            Assertions.assertEquals(1, env.ontologyDependencies.listByTarget(id, 3, "object", "order").size());
+            Assertions.assertEquals("target-ontology-root", env.ontologies.getLatestPublished(id).getSourceDraftId());
+            JSONObject importedDraft = JSON.parseObject(env.documentDao.getDocumentById("target-ontology-root").getDocContent());
+            Assertions.assertEquals("source-version-3", importedDraft.getString("description")); Assertions.assertEquals("", importedDraft.getString("x-ontology-group"));
+            Assertions.assertEquals("Existing editable model", env.documentDao.getDocumentById("target-ontology-root").getDocName());
+            Assertions.assertTrue(env.documentDao.getDocumentById("target-ontology-group").isDeleted());
+            Assertions.assertEquals(2, env.mappingCount()); Assertions.assertEquals("DB_APPLIED", env.phase(first.operationId()));
+            var mapping = env.mapping.resolveMappings("B", TARGET, SOURCE, List.of(source.projectMappingKey()), env.targets).get(0);
+            Assertions.assertFalse(mapping.targetChanged()); Assertions.assertEquals(first.operationId(), mapping.mapping().getLastOperationId());
+            String afterImportWorkspace = env.workspaceBody().toJSONString();
+
+            FrozenPlan reuse = env.formalPlan("U".repeat(22), 3, Decision.REUSE);
+            JSONObject reused = env.transaction.execute(status -> env.apply.apply("B", reuse, env.user));
+            Assertions.assertFalse(reused.getBooleanValue("changed")); env.assertCounters(8, 3);
+            Assertions.assertEquals(List.of(3, 1), env.ontologies.listVersions(id).stream().map(OntologyDefine::getVersion).toList());
+            Assertions.assertEquals(1, env.ontologyDependencies.listObjectsByProperties(Map.of("ontologyId", id)).size());
+            var reusedMapping = env.mapping.resolveMappings("B", TARGET, SOURCE, List.of(source.projectMappingKey()), env.targets).get(0);
+            Assertions.assertFalse(reusedMapping.targetChanged()); Assertions.assertEquals(reuse.operationId(), reusedMapping.mapping().getLastOperationId());
+            Assertions.assertEquals(mapping.mapping().getLastImportedTargetDigest(), reusedMapping.mapping().getLastImportedTargetDigest());
+            Assertions.assertEquals(afterImportWorkspace, env.workspaceBody().toJSONString());
+            Assertions.assertEquals(importedDraft, JSON.parseObject(env.documentDao.getDocumentById("target-ontology-root").getDocContent()));
+
+            JSONObject humanDraft = JSON.parseObject(importedDraft.toJSONString()); humanDraft.put("description", "human edit after import");
+            env.jdbc.update("update F_APPLICATION_DOCUMENT set DOC_CONTENT=? where DOC_ID='target-ontology-root'", humanDraft.toJSONString());
+            Assertions.assertTrue(env.mapping.resolveMappings("B", TARGET, SOURCE, List.of(source.projectMappingKey()), env.targets).get(0).targetChanged());
+
+            FrozenPlan lower = env.formalPlan("L".repeat(22), 2, Decision.UPDATE);
+            env.transaction.execute(status -> env.apply.apply("B", lower, env.user)); env.assertCounters(9, 4);
+            Assertions.assertEquals(List.of(2, 1), env.ontologies.listVersions(id).stream().map(OntologyDefine::getVersion).toList());
+            Assertions.assertEquals(1, env.ontologyDependencies.listByTarget(id, 2, "object", "order").size());
+            Assertions.assertTrue(env.ontologyDependencies.listByTarget(id, 3, "object", "order").isEmpty());
+            Assertions.assertFalse(env.mapping.resolveMappings("B", TARGET, SOURCE, List.of(source.projectMappingKey()), env.targets).get(0).targetChanged());
+            Assertions.assertEquals("source-version-2", JSON.parseObject(env.documentDao.getDocumentById("target-ontology-root").getDocContent()).getString("description"));
+            Assertions.assertEquals("keep-other-module", JSON.parseObject(env.documentDao.getDocumentById("other-module-ontology").getDocContent()).getString("description"));
+            Assertions.assertEquals("Keep requirements", env.documentDao.getDocumentById("same-module-requirement").getDocContent());
+            Assertions.assertEquals(2, env.jdbc.queryForObject("select count(*) from F_APPLICATION_DOCUMENT where DOC_TYPE='ontology' and IS_DELETED=false", Integer.class));
+            Assertions.assertTrue(env.workspaceBody().getJSONObject("fileTree").getJSONArray("nodes").stream().anyMatch(value -> "target-ontology-root".equals(((JSONObject) value).getString("remoteId"))));
+            Assertions.assertTrue(env.workspaceBody().getJSONObject("fileTree").getJSONArray("nodes").stream().noneMatch(value -> "target-ontology-group".equals(((JSONObject) value).getString("remoteId"))));
+            env.assertSentinels();
+        }
+    }
+
+    @Test
     void oneNativeArchiveIsPlannedAndAppliedToBAndCWithIndependentPrimaryKeys() {
         Environment env = new Environment();
         env.jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('source-module','A','Original source','O')");
@@ -357,7 +441,11 @@ class ProjectImportApplyManagerH2Test {
         final ApplicationVersionOperationManager journal = Mockito.mock(ApplicationVersionOperationManager.class);
         final ProjectImportApplyManagerImpl apply = new ProjectImportApplyManagerImpl();
         final ApplicationDocumentManagerImpl documentManager = new ApplicationDocumentManagerImpl();
+        final ApplicationDocumentDao documentDao = new ApplicationDocumentDao();
         final ProjectWriteGateManagerImpl gate = new ProjectWriteGateManagerImpl();
+        final OntologyDefineDao ontologies = new OntologyDefineDao();
+        final OntologyDependencyDao ontologyDependencies = new OntologyDependencyDao();
+        final ProjectImportOntologyDrafts ontologyDrafts = new ProjectImportOntologyDrafts();
         final TransactionTemplate transaction;
         final UserInfo user = new UserInfo();
         final ProjectArchivePackage archive;
@@ -367,6 +455,8 @@ class ProjectImportApplyManagerH2Test {
         Environment() {
             var data = new DriverManagerDataSource("jdbc:h2:mem:typed_apply_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
             jdbc = new JdbcTemplate(data); schema(jdbc, ApplicationInfo.class); schema(jdbc, ApplicationDocument.class); schema(jdbc, ModuleInfo.class); schema(jdbc, ApplicationImportMapping.class);
+            schema(jdbc, OntologyDefine.class); schema(jdbc, OntologyDependency.class);
+            ontologies.setDataSource(data); ontologyDependencies.setDataSource(data);
             jdbc.execute("create unique index import_source_key on F_APPLICATION_IMPORT_MAPPING(TARGET_TOP_UNIT,TARGET_APPLICATION_ID,SOURCE_PROJECT_IDENTITY,OBJECT_KIND,PORTABLE_KEY)");
             jdbc.execute("create table TEST_OPERATION(OPERATION_ID varchar(22) primary key, PHASE varchar(32))");
             jdbc.execute("create table TEST_RUNTIME_AND_BUSINESS(K varchar(32) primary key,V varchar(2000))");
@@ -376,9 +466,11 @@ class ProjectImportApplyManagerH2Test {
             jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('unselected-module','B','Keep target','O')");
             jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('B','B','Candidate module','O')");
             applications = new ApplicationInfoDao(); applications.setDataSource(data);
-            ModuleInfoDao modules = new ModuleInfoDao(); modules.setDataSource(data); ApplicationDocumentDao documentDao = new ApplicationDocumentDao(); documentDao.setDataSource(data);
+            ModuleInfoDao modules = new ModuleInfoDao(); modules.setDataSource(data); documentDao.setDataSource(data);
             ApplicationImportMappingDao mappingDao = new ApplicationImportMappingDao(); mappingDao.setDataSource(data);
             ReflectionTestUtils.setField(targets, "applications", applications); ReflectionTestUtils.setField(targets, "modules", modules); ReflectionTestUtils.setField(targets, "documents", documentDao);
+            ReflectionTestUtils.setField(targets, "ontologies", ontologies); ReflectionTestUtils.setField(targets, "ontologyDependencies", ontologyDependencies);
+            ReflectionTestUtils.setField(targets, "ontologyDrafts", ontologyDrafts);
             ReflectionTestUtils.setField(mapping, "applicationInfoDao", applications); ReflectionTestUtils.setField(mapping, "mappingDao", mappingDao);
             ReflectionTestUtils.setField(gate, "applicationInfoDao", applications);
             ReflectionTestUtils.setField(documentManager, "applicationDocumentDao", documentDao); ReflectionTestUtils.setField(documentManager, "projectWriteGate", gate);
@@ -388,8 +480,12 @@ class ProjectImportApplyManagerH2Test {
             DefaultListableBeanFactory guards = new DefaultListableBeanFactory(); guards.registerSingleton("candidateGuard", new OntologyCandidateWriteGuard());
             ReflectionTestUtils.setField(documentManager, "writeGuards", guards.getBeanProvider(ApplicationDocumentWriteGuard.class));
             WorkspaceSyncManagerImpl workspace = new WorkspaceSyncManagerImpl(); ReflectionTestUtils.setField(workspace, "applicationDocumentManager", documentManager); ReflectionTestUtils.setField(workspace, "applicationInfoDao", applications); ReflectionTestUtils.setField(workspace, "projectWriteGateManager", gate);
+            ReflectionTestUtils.setField(ontologyDrafts, "documents", documentDao); ReflectionTestUtils.setField(ontologyDrafts, "documentManager", documentManager);
+            ReflectionTestUtils.setField(ontologyDrafts, "workspace", workspace); ReflectionTestUtils.setField(ontologyDrafts, "gate", gate);
             ProjectImportDraftWriter drafts = new ProjectImportDraftWriter(); ReflectionTestUtils.setField(drafts, "modules", modules); ReflectionTestUtils.setField(drafts, "gate", gate);
             ReflectionTestUtils.setField(drafts, "documents", documentManager);
+            ReflectionTestUtils.setField(drafts, "ontologies", ontologies); ReflectionTestUtils.setField(drafts, "ontologyDependencies", ontologyDependencies);
+            ReflectionTestUtils.setField(drafts, "ontologyDrafts", ontologyDrafts);
             ProjectImportReferenceManagerImpl references = new ProjectImportReferenceManagerImpl(); ReflectionTestUtils.setField(references, "applicationInfoDao", applications);
             ReflectionTestUtils.setField(apply, "applications", applications); ReflectionTestUtils.setField(apply, "gate", gate); ReflectionTestUtils.setField(apply, "operations", journal);
             ReflectionTestUtils.setField(apply, "references", references); ReflectionTestUtils.setField(apply, "targets", targets); ReflectionTestUtils.setField(apply, "mappings", mapping);
@@ -397,7 +493,7 @@ class ProjectImportApplyManagerH2Test {
             ProjectImportBindingVerifier verifier = new ProjectImportBindingVerifier() {
                 @Override public ProjectImportBindingVerifier lockForImport(ApplicationInfo app, List<ProjectImportDefinition> definitions, List<Binding> bindings, List<TypedKey> previousMappingTargets) {
                     gate.requireScope(app.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
-                    Assertions.assertTrue(bindings.stream().allMatch(value -> Set.of("module", "directory").contains(value.target().kind())));
+                    Assertions.assertTrue(bindings.stream().allMatch(value -> Set.of("module", "directory", "ontology").contains(value.target().kind())));
                     return this;
                 }
                 @Override public Map<TypedKey, BindingProof> proveBindings(ApplicationInfo app, UserInfo author, List<ProjectImportDefinition> definitions, List<Binding> bindings) {
@@ -429,6 +525,49 @@ class ProjectImportApplyManagerH2Test {
             }
             FrozenPlan plan = new FrozenPlan(operationId, TARGET, revision, generation, archive, List.of(app, MODULE, DIRECTORY), new ProjectImportBindingIndex(bindings), actions, null, null, List.of());
             return registerPlan(plan, "B");
+        }
+        FrozenPlan formalPlan(String operationId, int version, Decision decision) {
+            ApplicationInfo sourceApp = new ApplicationInfo(); sourceApp.setApplicationId("A"); sourceApp.setTopUnit("tenant"); sourceApp.setProjectIdentity(SOURCE); sourceApp.setProjectRevision(1L);
+            TypedKey appKey = TypedKey.of("application", JSONObject.of("applicationId", "A"));
+            TypedKey ontologyKey = TypedKey.of("ontology", JSONObject.of("ontologyId", "source-ontology"));
+            JSONObject model = JSONObject.of("ontologyId", "orders", "scope", JSONObject.of("topUnit", "tenant", "applicationId", "A", "moduleId", "source-module"), "description", "source-version-" + version);
+            JSONObject formal = JSONObject.of("ontologyId", "source-ontology", "version", version, "topUnit", "tenant", "applicationId", "A", "moduleId", "source-module", "publishState", "published",
+                    "definitionJson", model, "dependencyEvidence", JSONArray.of(JSONObject.of("ontologyId", "source-ontology", "version", version, "fromType", "object", "fromId", "order", "toType", "object", "toId", "order", "dependencyKind", "reference")));
+            ProjectArchivePackage formalArchive = new ProjectSnapshotManagerImpl().assemble(new LoadedProject(sourceApp, new JSONObject(), List.of(
+                    new SnapshotDefinition("application", appKey.key(), "CURRENT", null, null, "PROJECT", JSONObject.of("applicationId", "A")),
+                    new SnapshotDefinition("module", MODULE.key(), "CURRENT", null, null, "PROJECT", JSONObject.of("moduleId", "source-module", "applicationId", "A", "moduleType", "O", "moduleName", "Existing module")),
+                    new SnapshotDefinition("ontology", ontologyKey.key(), "PUBLISHED", Integer.toString(version), null, "PROJECT", formal)), new JSONArray()),
+                    new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.RELEASE, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "author");
+            ApplicationInfo targetApp = applications.getObjectById("B");
+            List<Binding> bindings = new ArrayList<>(); List<ObjectAction> actions = new ArrayList<>();
+            actions.add(new ObjectAction(appKey, Decision.KEEP_TARGET, null, null, false, null));
+            for (TypedKey source : List.of(MODULE, ontologyKey)) {
+                TypedKey target = "module".equals(source.kind()) ? TypedKey.of("module", JSONObject.of("moduleId", "target-module"))
+                        : TypedKey.of("ontology", JSONObject.of("ontologyId", OntologyIdentity.storageId("tenant", "B", "target-module", "orders")));
+                var proof = targets.loadNativeTargets(targetApp, List.of(target)).get(target);
+                var known = mapping.resolveMappings("B", TARGET, SOURCE, List.of(source.projectMappingKey()), targets);
+                var prior = known.isEmpty() ? null : known.get(0).mapping();
+                Decision action = "module".equals(source.kind()) ? Decision.REUSE : decision;
+                bindings.add(new Binding(source, target, "EXISTING", "W", proof.contentDigest()));
+                actions.add(new ObjectAction(source, action, "BOUND", prior == null ? null : ExpectedMapping.of(prior), action == Decision.UPDATE, null));
+            }
+            return registerPlan(new FrozenPlan(operationId, TARGET, targetApp.getProjectRevision(), targetApp.getGeneration(), formalArchive,
+                    List.of(appKey, MODULE, ontologyKey), new ProjectImportBindingIndex(bindings), actions, null, null, List.of()), "B");
+        }
+        void seedOntologyDrafts() {
+            JSONObject workspace = workspaceBody(); JSONArray nodes = workspace.getJSONObject("fileTree").getJSONArray("nodes");
+            for (String group : List.of("", "old-group")) {
+                ApplicationDocument document = new ApplicationDocument(); document.setDocId(group.isEmpty() ? "target-ontology-root" : "target-ontology-group");
+                document.setApplicationId("B"); document.setModuleId("target-module"); document.setDocType("ontology");
+                document.setDocName(group.isEmpty() ? "Existing editable model" : "Old group");
+                document.setDocContent(JSONObject.of("ontologyId", "orders", "x-ontology-group", group, "description", "old-editable-draft").toJSONString());
+                documentDao.saveDocument(document);
+                nodes.add(JSONObject.of("id", document.getDocId(), "remoteId", document.getDocId(), "type", "file", "docType", "ontology", "name", document.getDocName(), "parentId", "unselected-directory", "createdAt", 1000L, "updatedAt", 1000L));
+            }
+            ApplicationDocument unrelated = new ApplicationDocument(); unrelated.setDocId("other-module-ontology"); unrelated.setApplicationId("B"); unrelated.setModuleId("unselected-module"); unrelated.setDocType("ontology"); unrelated.setDocName("Other module model");
+            unrelated.setDocContent(JSONObject.of("ontologyId", "other", "description", "keep-other-module").toJSONString()); documentDao.saveDocument(unrelated);
+            ApplicationDocument requirement = new ApplicationDocument(); requirement.setDocId("same-module-requirement"); requirement.setApplicationId("B"); requirement.setModuleId("target-module"); requirement.setDocType("requirement"); requirement.setDocName("Requirements"); requirement.setDocContent("Keep requirements"); documentDao.saveDocument(requirement);
+            jdbc.update("update F_APPLICATION_DOCUMENT set DOC_CONTENT=? where DOC_TYPE='workspace'", workspace.toJSONString());
         }
         void recycleDirectoryAndPrepareReplacement() {
             JSONObject body = workspaceBody(), tree = body.getJSONObject("fileTree");

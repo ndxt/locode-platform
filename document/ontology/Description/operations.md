@@ -15,11 +15,14 @@ Agent 可读取当前未评审草稿生成上下文；已发布发现/impact 读
 | 操作 | 读取来源 | 本体写入与版本行为 |
 | --- | --- | --- |
 | 手工发布本体 | `F_APPLICATION_DOCUMENT` 中当前已保存的本体根文档与分组 | 合并正文，向 `F_ONTOLOGY_DEFINE` 追加快照、重建 `F_ONTOLOGY_DEPENDENCY`，同步草稿发布状态；本体 version 递增 |
-| Git 保存、应用导出 | 当前采集读取本体文档、正式快照及对应版本依赖；已发布应用版本导出读取固定 Git 包 | 文档按 workspace 路径归档，正式记录与依赖写成 `info_<version>.json`、`dependency_<version>.json`；不改本体数据库内容、不调用发布、不递增本体 version |
-| 应用/模块导入 | 归档中的本体文档；正式 info/dependency 仅作来源上下文 | 本体部分只写 `F_APPLICATION_DOCUMENT` 草稿，按目标身份和已验证映射处理；不写正式本体表或依赖索引，不自动发布、不递增本体 version |
-| Git 开发/发布版本恢复 | 所选固定版本的本体文档；正式 info/dependency 仅作来源上下文 | 本体部分只恢复文档草稿；不回写 `F_ONTOLOGY_DEFINE`、`F_ONTOLOGY_DEPENDENCY`，不自动发布、不递增本体 version，不能据此宣称正式本体已经恢复 |
+| Git 保存、当前开发内容导出 | 仅 `F_APPLICATION_DOCUMENT` 本体根文档与分组，不读正式本体或依赖表 | 每文档保存 `<docId>/info_0.json` 原生封套，docContent 按文档合同展开为 JSON 值；无依赖文件、不改数据库、不调用发布 |
+| 应用 Git 版本发布、已发布内容导出 | RELEASE 采集已发布 `F_ONTOLOGY_DEFINE` 与对应版本依赖；已发布内容导出读取选定 Git 包 | 保存 `<ontologyId>/info_N.json` 和 `dependency_N.json`（N>0），不携带草稿；应用 Git tag 不执行手工本体发布，也不递增本体 version |
+| 应用/模块导入 | 版本 0 原生本体文档，或正版本正式本体及依赖 | 0 写 `F_APPLICATION_DOCUMENT` 草稿；每个本体只选来源最高正版本 N，不逐一导入来源历史；按目标应用/模块及已验证引用映射，先删除目标同一本体 version≥N 的正式记录，再写来源版本 N，保留低于 N 的版本；当前依赖全部替换为 N 的归档索引，完整正文覆盖目标模块根草稿、软删除旧分组并同步工作区节点；受影响草稿纳入预检/CAS及覆盖确认，同事务失败整体回滚，不调用发布 |
+| Git 开发/发布版本恢复 | 所选固定版本的本体草稿，或正式 definitionJson | 开发来源按原生文档还原；正式来源每个本体取最高正版本，再投影为所属模块的根文档 `info_0.json`。始终只写草稿，不回写正式表/依赖，不调用发布、不递增本体 version；此操作不等同于正版本本体导入 |
 
-完整应用/模块导入仍按各领域合同处理页面、接口、流程、模块等其他业务对象，并非整个导入只写文档表。本体不是必需内容；没有本体文档时不补建本体、不触发发布或正式表/索引写入，正式 info/dependency 也不会代替文档生成草稿。完整项目恢复仍按预览处理目标中不在来源范围内的多余草稿。文件配对与字段合同见[归档格式](../../application/Description/archive-format.md)，导入及恢复的完整操作边界见[工作区与模块交换](../../application/Description/workspace-exchange.md)和[版本操作合同](../../application/Description/operation-contract.md)。
+正版本导入保留已有根文档的 docId 和名称；目标模块没有根文档时新建 UUID32 文档。正文覆盖及分组移除进入预检，手工改过的草稿须明确确认，执行时摘要变化拒绝沿用旧计划。导入不重新校验发布业务条件或生成新版本；随后仍可在根草稿继续编辑并正常发布。
+
+完整应用/模块导入仍按各领域合同处理页面、接口、流程、模块等其他业务对象，并非只写文档表。本体不是必需内容；包中没有本体对象时不补建本体，不额外调用本体发布。完整项目恢复仍按预览处理目标中不在来源范围内的多余草稿。文件及字段合同见[归档格式](../../application/Description/archive-format.md)，完整写入边界见[工作区与模块交换](../../application/Description/workspace-exchange.md)和[版本操作合同](../../application/Description/operation-contract.md)。
 
 从本机备份恢复为新草稿前，先核对原模块和分组是否已存在。本体每模块/分组只有一个模型；文件改名或新 ID 不能规避该约束。已占用时保留原模型及备份，可“打开已有本体”或查看、下载备份，不自动覆盖原稿。不存在时沿用新身份副本恢复；原生归属缺失的无 scope 分组、权限不足、身份矛盾或查询失败会明确拒绝恢复，不能猜测模块。后端仍负责最终权限、唯一性与并发检查。通用恢复的步骤、失败状态和备份含义见 [Workspace 文件同步](../../platform/Description/workspace-file-sync.md)。
 

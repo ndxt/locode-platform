@@ -1,7 +1,7 @@
 import { IndexedDBFileSystemAdapter, registerWorkspaceProtection } from '@shenbi/editor-core';
 import { IDBFactory, IDBKeyRange, IDBRequest } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { disposeLocodeDraftLinkStore } from './draft-link-store';
+import { disposeLocodeDraftLinkStore, listLocodeDraftLinkMetadata } from './draft-link-store';
 import { LocodeSyncedVfsAdapter } from './synced-vfs';
 import type { LocodeApiClient } from './client';
 import {
@@ -40,6 +40,7 @@ function fixture() {
     createdAt: 1,
     updatedAt: 1,
   };
+  let nodes = [node];
   const request = vi.fn(async (path: string) => {
     if (path === '/page/info/clearRecycle') return {};
     const counters = { generation, projectRevision };
@@ -50,7 +51,7 @@ function fixture() {
         mode: 'v2',
         revision,
         minRetainedRevision: '0',
-        fileTree: { version: 1, applicationId: projectId, nodes: [node], tombstones: [] },
+        fileTree: { version: 1, applicationId: projectId, nodes, tombstones: [] },
         workspaceSync: { protocolVersion: 2, mode: 'v2', revision, minRetainedRevision: '0' },
       };
     if (path.endsWith('/changes'))
@@ -85,9 +86,10 @@ function fixture() {
       revision = '10';
       node.name = '设计更新后的页面';
     },
-    restore: () => {
+    restore: (removeExisting = false) => {
       generation = '1';
       revision = '2';
+      if (removeExisting) nodes = [];
     },
   };
 }
@@ -237,6 +239,67 @@ describe('Workspace project generation', () => {
       expect(f.request.mock.calls.filter(([path]) => path.endsWith('/snapshot'))).toHaveLength(1);
     },
   );
+
+  it.each(['IMPORT', 'RESTORE'] as const)(
+    'a committed %s removes a cached clean mirror absent from the full snapshot without creating recovery',
+    async (operationType) => {
+      const f = fixture();
+      const adapter = f.create();
+      await adapter.initialize(f.projectId);
+      await adapter.captureReadyProjectGeneration(f.projectId);
+      await f.baseVfs.writeFile(f.projectId, 'page-node', { marker: 'cached clean body' });
+      const state = (await f.baseVfs.getFileSyncState(f.projectId, 'page-node'))!;
+      await f.baseVfs.putFileSyncState(f.projectId, {
+        ...state,
+        status: 'clean',
+        pendingChange: undefined,
+      });
+      expect(await listLocodeDraftLinkMetadata(f.projectId, f.projectId)).toHaveLength(1);
+      const close = vi.fn(async () => {});
+      await adapter.withProjectReplacement(
+        f.projectId,
+        '0',
+        async () => {
+          f.restore(true);
+          return { dbApplied: true, generation: '1', operationType, state: 'SUCCEEDED' };
+        },
+        close,
+      );
+      expect(close).toHaveBeenCalledOnce();
+      expect(adapter.captureProjectGeneration(f.projectId)).toBe('1');
+      expect(await f.baseVfs.listTree(f.projectId)).toEqual([]);
+      expect(await f.baseVfs.listFileSyncStates(f.projectId)).toEqual([]);
+      await expect(f.baseVfs.readFile(f.projectId, 'page-node')).rejects.toThrow();
+      expect(await listLocodeDraftLinkMetadata(f.projectId, f.projectId)).toEqual([]);
+    },
+  );
+
+  it('preserves actual recovery work that appears after the replacement request starts', async () => {
+    const f = fixture();
+    const adapter = f.create();
+    await adapter.initialize(f.projectId);
+    await adapter.captureReadyProjectGeneration(f.projectId);
+    await f.baseVfs.writeFile(f.projectId, 'page-node', { marker: 'recovery body' });
+    const state = (await f.baseVfs.getFileSyncState(f.projectId, 'page-node'))!;
+    await f.baseVfs.putFileSyncState(f.projectId, { ...state, status: 'clean' });
+    const close = vi.fn(async () => {});
+    await expect(
+      adapter.withProjectReplacement(
+        f.projectId,
+        '0',
+        async () => {
+          f.restore(true);
+          await f.baseVfs.putFileSyncState(f.projectId, { ...state, status: 'recovery' });
+          return { dbApplied: true, generation: '1', operationType: 'RESTORE', state: 'SUCCEEDED' };
+        },
+        close,
+      ),
+    ).rejects.toMatchObject({ code: 'PROJECT_GENERATION_CHANGED' });
+    expect(close).not.toHaveBeenCalled();
+    expect(await f.baseVfs.getWorkspaceMeta(f.projectId, 'workspace-sync:generation')).toBe('0');
+    expect((await f.baseVfs.getFileSyncState(f.projectId, 'page-node'))?.status).toBe('recovery');
+    expect(await f.baseVfs.readFile(f.projectId, 'page-node')).toEqual({ marker: 'recovery body' });
+  });
 
   it('refreshes a committed import design in the same epoch and retains a writable editor', async () => {
     const f = fixture();

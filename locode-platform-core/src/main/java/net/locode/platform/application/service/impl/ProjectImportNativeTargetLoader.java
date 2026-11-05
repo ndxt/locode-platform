@@ -26,6 +26,7 @@ import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.ApiPublicationDigest;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.ontology.dao.OntologyDefineDao;
+import net.locode.platform.ontology.dao.OntologyDependencyDao;
 import net.locode.platform.page.dao.PageDefineDao;
 import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.page.po.PageDefine;
@@ -68,6 +69,8 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
     @Autowired private MetaColumnDao columns;
     @Autowired private MetaRelationDao relations;
     @Autowired private OntologyDefineDao ontologies;
+    @Autowired private OntologyDependencyDao ontologyDependencies;
+    @Autowired private ProjectImportOntologyDrafts ontologyDrafts;
     @Autowired private ApplicationResourcesDao resources;
     @Autowired private DataCatalogDao catalogs;
 
@@ -185,6 +188,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
         relatedModules.removeAll(definitions.keySet()); loadDefinitions(relatedModules, definitions, fits, existing, currentRead, mode);
         Map<String, String> serviceAccess = serviceAccess(application, definitions, currentRead);
         enrichFlows(definitions, currentRead, mode);
+        enrichOntologies(definitions, currentRead);
         if (mode == ProjectImportNativeKeys.ReadMode.DEFAULT) enrichTables(definitions, currentRead);
         Map<TypedKey, List<ProjectImportDefinition>> ownership = definitions;
         if (restoreSource != null) {
@@ -221,8 +225,15 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
                     || "table".equals(key.kind()) && values.stream().anyMatch(value -> "FORMAL_BASELINE".equals(value.state()))
                     || "module".equals(key.kind()) && current.size() == 1 && "C".equals(current.get(0).body().getString("moduleType"))
                     && modules.requireCommonModuleId(application.getApplicationId()).equals(key.key().getString("moduleId")));
-            result.put(key, new NativeTarget(key, owned, fits.contains(key), existing.contains(key), deleted, access,
-                    digestValues.isEmpty() ? null : portableDigest(key.kind(), digestValues), values, multiple));
+            String digest = digestValues.isEmpty() ? null : portableDigest(key.kind(), digestValues);
+            if (owned && !values.isEmpty() && "ontology".equals(key.kind())) {
+                List<JSONObject> drafts = new ArrayList<>();
+                values.stream().map(value -> value.body().getString("moduleId")).distinct().sorted()
+                        .forEach(module -> drafts.addAll(ontologyDrafts.currentDrafts(application.getApplicationId(), module, currentRead)));
+                digest = ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(JSONObject.of("formalDigest", digest,
+                        "draftsDigest", ontologyDraftDigest(drafts))));
+            }
+            result.put(key, new NativeTarget(key, owned, fits.contains(key), existing.contains(key), deleted, access, digest, values, multiple));
         }
         result.putAll(workspaceTargets(application, keys, currentRead));
         return Map.copyOf(result);
@@ -297,6 +308,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
                         String version = "DRAFT".equals(state) ? "0" : null;
                         if (dao == flows) { version = row.getString("flowVersion"); state = "0".equals(version) ? "DRAFT" : "PUBLISHED"; }
                         if (dao == ontologies) { version = row.getString("version"); state = "0".equals(version) ? "DRAFT" : "PUBLISHED"; }
+                        if (dao == documents && ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(row.getString("docType"))) version = "0";
                         if (dao == pages && mode == ProjectImportNativeKeys.ReadMode.DEFAULT) version = PagePublicationDigest.digest(row.toJavaObject(PageDefine.class));
                         if (dao == apis && mode == ProjectImportNativeKeys.ReadMode.DEFAULT) version = ApiPublicationDigest.digest(row.toJavaObject(OptApiInfo.class));
                         String scope = "role".equals(kind) && !power(key) && !"S".equals(row.getString("roleType"))
@@ -390,6 +402,23 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
         return "W";
     }
 
+    private void enrichOntologies(Map<TypedKey, List<ProjectImportDefinition>> definitions, boolean currentRead) {
+        Set<String> ids = new LinkedHashSet<>();
+        definitions.keySet().stream().filter(key -> "ontology".equals(key.kind())).forEach(key -> ids.add(key.key().getString("ontologyId")));
+        if (ids.isEmpty()) return;
+        Map<String, List<JSONObject>> rows = relationRows(ontologyDependencies, "F_ONTOLOGY_DEPENDENCY", "ONTOLOGY_ID", ids,
+                "ontologyId", "version", currentRead, ProjectImportNativeKeys.ReadMode.DEFAULT);
+        for (TypedKey key : new ArrayList<>(definitions.keySet())) if ("ontology".equals(key.kind())) {
+            List<ProjectImportDefinition> enriched = new ArrayList<>();
+            for (ProjectImportDefinition definition : definitions.get(key)) {
+                JSONObject body = definition.body();
+                body.put("dependencyEvidence", rows.getOrDefault(key.key().getString("ontologyId") + ":" + definition.version(), List.of()));
+                enriched.add(new ProjectImportDefinition(key, definition.state(), definition.version(), definition.scope(), definition.docType(), JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue)));
+            }
+            definitions.put(key, enriched);
+        }
+    }
+
     private void enrichFlows(Map<TypedKey, List<ProjectImportDefinition>> definitions, boolean currentRead, ProjectImportNativeKeys.ReadMode mode) {
         Set<String> ids = new LinkedHashSet<>(); definitions.keySet().stream().filter(key -> "flow".equals(key.kind())).forEach(key -> ids.add(key.key().getString("flowCode"))); if (ids.isEmpty()) return;
         Map<String, List<JSONObject>> nodeRows = relationRows(nodes, "F_FLOW_NODE_INFO", "FLOW_CODE", ids, "flowCode", "flowVersion", currentRead, mode), transitionRows = relationRows(transitions, "F_FLOW_TRANSITION", "FLOW_CODE", ids, "flowCode", "flowVersion", currentRead, mode);
@@ -413,7 +442,8 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
     }
     private static Map<String, List<JSONObject>> relationRows(BaseDaoImpl<?, ?> dao, String table, String column, Set<String> ids, String field, String version, boolean currentRead, ProjectImportNativeKeys.ReadMode mode) {
         Map<String, List<JSONObject>> result = new LinkedHashMap<>();
-        for (Object row : ProjectImportNativeKeys.safe(dao.listObjectsBySql("select * from " + table + " where " + column + " in (" + placeholders(ids.size()) + ")" + (mode == ProjectImportNativeKeys.ReadMode.RESTORE_DRAFT && version != null ? " and FLOW_VERSION=0" : "") + (currentRead ? " order by " + column + (version == null ? "" : ",FLOW_VERSION") + " for update" : ""), ids.stream().sorted().toArray()))) {
+        String versionColumn = "version".equals(version) ? "VERSION" : "FLOW_VERSION";
+        for (Object row : ProjectImportNativeKeys.safe(dao.listObjectsBySql("select * from " + table + " where " + column + " in (" + placeholders(ids.size()) + ")" + (mode == ProjectImportNativeKeys.ReadMode.RESTORE_DRAFT && "flowVersion".equals(version) ? " and FLOW_VERSION=0" : "") + (currentRead ? " order by " + column + (version == null ? "" : "," + versionColumn) + " for update" : ""), ids.stream().sorted().toArray()))) {
             JSONObject body = ProjectImportNativeKeys.entity(row); result.computeIfAbsent(body.getString(field) + (version == null ? "" : ":" + body.getString(version)), ignored -> new ArrayList<>()).add(body);
         }
         return result;
@@ -456,13 +486,18 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             JSONObject body = definition.body(); for (String field : List.of("creator", "createTime", "lastUpdator", "lastUpdateTime", "publishTime", "publishedBy", "flowPublishTime", "lastRunTime", "nextRunTime", "publishStatus", "optStatus", "flowState")) body.remove(field);
             if (Set.of("directory", "file-node").contains(kind)) for (String field : List.of("createdAt", "updatedAt", "createdBy", "updatedBy", "nodeRevision", "contentRevision", "outbox", "dirty", "syncStatus", "receipt", "archiveSources")) body.remove(field);
             for (String field : List.of("pageDefinition", "appPageDefinition", "dataStructure", "docContent")) if (body.get(field) instanceof String text && JSON.isValid(text)) body.put(field, JSON.parse(text));
-            for (String field : List.of("columns", "nodeList", "transList")) if (body.get(field) instanceof List<?> rows) { List<JSONObject> sorted = new ArrayList<>(); for (Object row : rows) {
+            for (String field : List.of("columns", "nodeList", "transList", "dependencyEvidence")) if (body.get(field) instanceof List<?> rows) { List<JSONObject> sorted = new ArrayList<>(); for (Object row : rows) {
                 JSONObject value = JSON.parseObject(JSON.toJSONString(row, JSONWriter.Feature.WriteMapNullValue)); for (String audit : List.of("creator", "createTime", "lastUpdator", "lastUpdateTime")) value.remove(audit); sorted.add(value);
             } sorted.sort(Comparator.comparing(value -> new String(ProjectArchiveSupport.canonicalBytes(value), java.nio.charset.StandardCharsets.UTF_8))); body.put(field, sorted); }
             normalized.add(JSONObject.of("state", definition.state(), "version", definition.version(), "body", body));
         }
         normalized.sort(Comparator.comparing(value -> value.getString("state") + ":" + value.getString("version")));
         return ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(JSONObject.of("kind", kind, "definitions", normalized)));
+    }
+    private static String ontologyDraftDigest(List<JSONObject> documents) {
+        if (documents.isEmpty()) return ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(new JSONArray()));
+        return portableDigest("document", documents.stream().sorted(Comparator.comparing(row -> row.getString("docId")))
+                .map(row -> ProjectImportDefinition.of("document", JSONObject.of("docId", row.getString("docId")), "CURRENT", "0", "PROJECT", ApplicationDocument.DOC_TYPE_ONTOLOGY, row)).toList());
     }
     /** 来源与目标摘要分别记录；来源只取writer选中的原生定义，并保留完整typed源键、状态及版本。 */
     public static String sourceDefinitionDigest(List<ProjectImportDefinition> definitions) {

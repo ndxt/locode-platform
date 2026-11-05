@@ -47,6 +47,10 @@ public final class ProjectArchiveLayout {
         return ".locode/ontology/" + idPath(sourceKey.getString("ontologyId")) + "/dependency_" + idPath(version) + ".json";
     }
 
+    public static String ontologyDraftPath(String docId) {
+        return ".locode/ontology/" + idPath(docId) + "/info_0.json";
+    }
+
     public static String rolePowerPath(String roleCode) {
         return ".locode/config/role/" + idPath(roleCode) + "/rolepower.json";
     }

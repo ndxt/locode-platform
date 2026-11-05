@@ -97,7 +97,8 @@ public class ProjectSnapshotDatabaseLoader {
             ApplicationDocument document = single(documents.listObjectsBySql(
                     "select * from F_APPLICATION_DOCUMENT where APPLICATION_ID = ? and DOC_ID = ?", keys));
             if (document == null || !ApplicationDocument.isFileDocType(document.getDocType())) throw objectError("object_unavailable");
-            body = entity(document); state = "CURRENT"; version = null;
+            body = entity(document); state = "CURRENT";
+            version = ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(document.getDocType()) ? "0" : null;
             docType = document.getDocType();
         } else {
             FlowInfo selected = single(flows.listObjectsBySql("select * from F_FLOW_DEFINE where APPLICATION_ID = ? and FLOW_CODE = ? and FLOW_VERSION = 0", keys));
@@ -223,7 +224,8 @@ public class ProjectSnapshotDatabaseLoader {
                 add(definitions, "document", "CURRENT", null, null, "PROJECT", body, "docId");
             } else {
                 String docType = value.getDocType();
-                add(definitions, "document", "CURRENT", null, docType, "PROJECT", body, "docId");
+                add(definitions, "document", "CURRENT", ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(docType) ? "0" : null,
+                        docType, "PROJECT", body, "docId");
             }
         }
         if (definitions.stream().noneMatch(value -> "document".equals(value.kind())
@@ -305,13 +307,15 @@ public class ProjectSnapshotDatabaseLoader {
             }
         }
 
+        if (snapshotType == ProjectSnapshotRequest.SnapshotType.RELEASE)
         for (OntologyDefine value : safe(ontologies.listObjectsByProperties(Map.of("applicationId", id)))) {
+            if (!OntologyDefine.PUBLISH_STATE_PUBLISHED.equals(value.getPublishState())) continue;
             JSONObject body = entity(value);
             JSONArray evidence = entityRows(ontologyDependencies.listObjectsByProperties(
                     Map.of("ontologyId", value.getOntologyId(), "version", value.getVersion())));
             evidence.sort(Comparator.comparing(row -> new String(ProjectArchiveSupport.canonicalBytes(row), java.nio.charset.StandardCharsets.UTF_8)));
             body.put("dependencyEvidence", evidence);
-            add(definitions, "ontology", OntologyDefine.PUBLISH_STATE_PUBLISHED.equals(value.getPublishState()) ? "PUBLISHED" : "FORMAL_BASELINE",
+            add(definitions, "ontology", "PUBLISHED",
                     value.getVersion().toString(), null, "PROJECT", body, "ontologyId");
         }
         // 表无applicationId；只从本项目ER/接口已声明引用收集，不能遍历共享服务全部表。

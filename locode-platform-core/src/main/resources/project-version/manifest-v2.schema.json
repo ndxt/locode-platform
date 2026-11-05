@@ -353,6 +353,9 @@
                             }
                           }
                         ]
+                      },
+                      "state": {
+                        "const": "PUBLISHED"
                       }
                     }
                   }
@@ -1308,6 +1311,34 @@
             "properties": {
               "mode": {
                 "const": "SELECTED"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "snapshotType": {
+            "const": "DRAFT"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "objects": {
+            "items": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "not": {
+                        "const": "ontology"
+                      }
+                    }
+                  }
+                }
               }
             }
           }

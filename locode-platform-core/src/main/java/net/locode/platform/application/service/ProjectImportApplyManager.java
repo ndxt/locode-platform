@@ -15,7 +15,7 @@ import net.locode.platform.system.po.UserInfo;
 
 import java.util.*;
 
-/** 服务端冻结的增量草稿写入计划；不接受HTTP直接声明target证明或写入决定。 */
+/** 服务端冻结的增量内容写入计划；不接受HTTP直接声明target证明或写入决定。 */
 public interface ProjectImportApplyManager {
     JSONObject apply(String applicationId, FrozenPlan plan, UserInfo user);
 
@@ -32,7 +32,7 @@ public interface ProjectImportApplyManager {
             if (sourceKey == null || decision == null || mappingMode != null && !Set.of("CREATED", "BOUND").contains(mappingMode)
                     || sourceIdentity != null && !Set.of("module", "page", "api", "flow", "table").contains(sourceKey.kind())
                     || decision == Decision.UPDATE && (!confirmedUpdate || !Set.of("catalog", "rule", "formula").contains(sourceKey.kind()) && expectedMapping == null
-                        && (sourceIdentity == null || !sourceIdentity.matchedExisting() || !"BOUND".equals(mappingMode)))) throw invalid();
+                        && ((sourceIdentity == null || !sourceIdentity.matchedExisting()) && !"ontology".equals(sourceKey.kind()) || !"BOUND".equals(mappingMode)))) throw invalid();
         }
     }
 

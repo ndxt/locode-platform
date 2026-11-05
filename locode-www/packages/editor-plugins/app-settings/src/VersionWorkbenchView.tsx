@@ -613,9 +613,40 @@ export function VersionWorkbenchView({
               : plan.kind === 'restore'
                 ? COMMANDS.restore
                 : COMMANDS.import;
-      const result = versionRecord(
-        await invoke(command, { plan: plan.data, ...(plan.kind === 'snapshot' ? { note } : {}) }),
-      );
+      let result: VersionRecord;
+      try {
+        result = versionRecord(
+          await invoke(command, { plan: plan.data, ...(plan.kind === 'snapshot' ? { note } : {}) }),
+        );
+      } catch (failure) {
+        if (plan.kind === 'restore') {
+          // The POST may have committed before the host failed to replace its
+          // cache. Read its original tracking receipt; never send another restore.
+          const checked = await invoke(COMMANDS.pending)
+            .then((value) => (value == null ? undefined : versionRecord(value)))
+            .catch(() => undefined);
+          const tracking = checked?.tracking as { command?: VersionRecord } | undefined;
+          if (
+            isCurrent() &&
+            checked?.operationType === 'RESTORE' &&
+            checked.dbApplied === true &&
+            typeof tracking?.command?.planId === 'string' &&
+            typeof tracking.command.fingerprint === 'string' &&
+            tracking?.command?.planId === plan.data.planId &&
+            tracking.command.fingerprint === plan.data.fingerprint
+          ) {
+            setPlan(undefined);
+            await showOperation(checked, isCurrent);
+            throw createDisplayError(() =>
+              i18n.t('version.restoreWorkspacePending', {
+                ns: 'pluginAppSettings',
+                reason: failure instanceof Error ? failure.message : String(failure),
+              }),
+            );
+          }
+        }
+        throw failure;
+      }
       if (!isCurrent()) return;
       setPlan(undefined);
       await showOperation(result, isCurrent);
