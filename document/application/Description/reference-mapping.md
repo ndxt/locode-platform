@@ -20,7 +20,7 @@
 | 项目数据库键 | 同项目 Git 恢复保留合法原 ID；跨项目适用对象先按目标租户/项目内 sourceId 唯一匹配复用，否则原 ID 全库空闲时保留、占用时新分配 | 原生module/page/api/flow保留来源sourceId；可信映射、目标归属、完整tuple与摘要CAS仍必需，不以来源文件或路径猜配对 |
 | 文件节点键 | workspace `id` 与领域 `remoteId` 分别建立映射；路径/名称不作身份 | E02、E03 |
 | 通用模块 | 源通用模块固定映射到目标应用唯一 `MODULE_TYPE='C'` 记录的真实 moduleId；缺失或多条时阻断，不随机分配、不删除 | E06 的新应用初始化生成确定性 32 字符 ID；读取使用已存 C 身份，不以新生成公式校验或替换它 |
-| 本体存储键 | 按目标 topUnit/applicationId/moduleId/semantic slug 调用 `OntologyIdentity.storageId` 重算 | E20；JSON 中 `ontologyId` 是 scope 局部 semantic slug，不能与正式表中的存储哈希混用 |
+| 本体存储键 | 按目标 topUnit/applicationId/moduleId/semantic slug 调用 `OntologyIdentity.storageId` 重算 | E20；存储身份是确定性的 UUID22，JSON 中 `ontologyId` 是 scope 局部 semantic slug，二者不能混用 |
 | 表身份 | 来源metadataId、TableStruct draftId、ER画布节点ID各有独立身份；多个来源映射到同一目标库同名表时，显式选择一个来源结构，其他来源保存指向同一真实目标元数据的别名证据。已有同名共享草稿保持draftId并以所选来源覆盖 | E13、E14、E38；draftId不得冒充metadataId，跨应用目标ID只由实际保存/读回证明；无关ER文件不能按同名合并 |
 | 复合/局部键 | sourceKey保留如 `{moduleId,roleCode}`、`{moduleId,stageCode}`、`{moduleId,varName}`、`{tableId,columnName}`、`{applicationId,msgKey}`、`{applicationId,resourceId}` 的真实完整tuple；portableKey按上述规则取摘要。目标对应tuple放targetKeyJson；列名、字典dataCode/parentCode、流程nodeCode/varName/stageCode及msgKey仍保留局部语义 | E12、E14、E17、E19、E24、E25 |
 

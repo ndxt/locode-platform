@@ -12,4 +12,4 @@ Agent 可读取当前未评审草稿生成上下文；已发布发现/impact 读
 
 从本机备份恢复为新草稿前，先核对原模块和分组是否已存在。本体每模块/分组只有一个模型；文件改名或新 ID 不能规避该约束。已占用时保留原模型及备份，可“打开已有本体”或查看、下载备份，不自动覆盖原稿。不存在时沿用新身份副本恢复；原生归属缺失的无 scope 分组、权限不足、身份矛盾或查询失败会明确拒绝恢复，不能猜测模块。后端仍负责最终权限、唯一性与并发检查。通用恢复的步骤、失败状态和备份含义见 [Workspace 文件同步](../../platform/Description/workspace-file-sync.md)。
 
-DDL 唯一源 [p10](../../../locode-background-apis/deploy/sql/p10_create_f_ontology.sql)、[依赖身份](../../../locode-background-apis/deploy/sql/p11_alter_f_ontology_dependency_ids.sql)、[简化迁移](../../../locode-background-apis/deploy/sql/20260913_ontology_simplification.sql)；[workspace 工具](../../../locode-background-apis/scripts/db/20260913_ontology_workspace_migration.py) 显式使用私有连接及备份，不随启动执行。不要重放已终态业务或改写用户模型来制造验证通过。
+DDL 唯一源 [p10](../../../locode-background-apis/deploy/sql/p10_create_f_ontology.sql)、[依赖身份](../../../locode-background-apis/deploy/sql/p11_alter_f_ontology_dependency_ids.sql)；[workspace 工具](../../../locode-background-apis/scripts/db/20260913_ontology_workspace_migration.py) 显式使用私有连接及备份，不随启动执行。新生成的本体存储 ID 使用 UUID22，现有 varchar(64) 字段无需调整，不运行历史 ID 转换。不要重放已终态业务或改写用户模型来制造验证通过。

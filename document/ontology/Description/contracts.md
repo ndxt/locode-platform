@@ -34,7 +34,7 @@ workspace snapshot、changes 与写入回执将真实 `F_APPLICATION_DOCUMENT.MO
 
 ## 3. 发布快照
 
-F_ONTOLOGY_DEFINE 的主键为 ONTOLOGY_ID、VERSION。存储 ID 由租户、应用、模块、语义 slug 使用 SHA-256 派生，规则见 OntologyIdentity；JSON 内 ontologyId 保留模块内的语义 slug。
+F_ONTOLOGY_DEFINE 的主键为 ONTOLOGY_ID、VERSION。存储 ID 由租户、应用、模块、语义 slug 以 `U+001F` 分隔，UTF-8 编码后生成标准名称 UUID（version 3），再通过后端 `UuidOpt.uuidToBase64String` 编为 22 字符；规则见 `OntologyIdentity`。相同身份重复发布和按作用域查询得到同一 ID，发布版本继续递增；JSON 内 ontologyId 保留模块内的语义 slug。数据库字段仍为 varchar(64)，仅新生成的值使用 UUID22，不迁移历史 ID、不添加旧算法回退；内容及依赖摘要保持原算法。
 
 专用本体发布不要求先技术检查或设计评审。它仍要求已保存内容、原生应用/模块开发权限、正确用户、项目 generation 和真实存储身份；语义 ontologyId 用于该专用快照的身份派生，缺失可继续保存和交给 Agent，需发布该快照时再明确填写。快照与辅助依赖索引同事务写入，版本通过作用域锁串行分配，失败不留下部分结果。
 

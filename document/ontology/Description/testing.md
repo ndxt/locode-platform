@@ -10,6 +10,12 @@
 
 Run-OntologyTests.ps1默认既有本体回归；-MySql要求ONTOLOGY*TEST_MYSQL_URL/USER/PASSWORD且URL必须专用test库；-Stage5显式启用共用DDE专库配置；-LiveSources要求ONTOLOGY_PILOT_READONLY_URL/USER/PASSWORD。HTTP验收使用ONTOLOGY_HTTP_BASE、ONTOLOGY_ADMIN_USERNAME/PASSWORD及D/A/B/U/M/O角色ONTOLOGY*<角色>\_USERNAME/PASSWORD。私有注入，缺字段拒绝运行，不解析Markdown。
 
+## UUID22 存储身份
+
+`OntologyCloseoutTest` 核对新 ID 为 22 个 URL-safe 字符、解码后为 16 字节标准名称 UUID（version 3、variant 2）；相同租户/应用/模块/语义 slug 结果稳定，任一身份维度变化均隔离。发布和按作用域查询共用 `OntologyIdentity.storageId`，不在每次发布时重新分配随机 ID。
+
+2026-11-05 使用 JDK 17 定向运行 `OntologyCloseoutTest`、`OntologyDesignReviewTest`、`OntologyDocumentStorageBoundaryTest` 和 `ProjectImportReferenceManagerTest`，共 43 项通过，无失败、错误或跳过。数据库字段长度及历史行未调整，不运行历史 ID 转换。
+
 ## 统一检查回归
 
 - `packages/schema/contracts/ontology/validation.test.ts`：正文 Schema、分组先检后合并、内部引用/重复 ID、语义及凭据检查、109/407 双语及文件归属、未绑定零告警、坏容器隔离和输入不变。原 Java 纯规则类与专属测试移除，不保留双规则。
