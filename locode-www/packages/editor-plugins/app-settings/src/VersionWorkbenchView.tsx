@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   Checkbox,
+  Dropdown,
   Empty,
   Form,
   Input,
@@ -20,7 +21,7 @@ import {
   Typography,
 } from 'antd';
 import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
-import { RefreshCw } from 'lucide-react';
+import { ChevronDown, RefreshCw } from 'lucide-react';
 import { VERSION_NAVIGATION_ITEMS, type VersionSection } from './version-navigation';
 import {
   PROJECT_VERSION_COMMANDS as COMMANDS,
@@ -418,10 +419,7 @@ export function VersionWorkbenchView({
     operation?.state === 'SUCCEEDED' &&
     ['SNAPSHOT', 'RELEASE'].includes(versionString(operation.operationType));
   const [error, setError] = useDisplayMessageState();
-  const showRecoveryActions =
-    (tab !== 'git' && tab !== 'releases') ||
-    Boolean(error) ||
-    Boolean(operation && !versionOperationSucceeded);
+  const gitPage = tab === 'git' || tab === 'releases';
   const [busy, setBusy] = React.useState(false);
   const [label, setLabel] = React.useState('');
   const [previewKind, setPreviewKind] = React.useState<'snapshot' | 'release'>();
@@ -500,7 +498,6 @@ export function VersionWorkbenchView({
   };
   const refresh = () =>
     working(async (isCurrent) => {
-      const gitPage = tab === 'git' || tab === 'releases';
       if (gitPage) setRemoteEnabled(undefined);
       const pending = await invoke(COMMANDS.pending);
       if (!isCurrent()) return;
@@ -1483,29 +1480,27 @@ export function VersionWorkbenchView({
       )}
     </>
   );
-  const recoveryActions = (
-    <Space wrap>
-      <Button
-        disabled={busy}
-        onClick={() =>
-          void working(async (isCurrent) => {
-            const records = versionRows(await invoke(COMMANDS.serverOperations));
-            if (isCurrent()) {
-              setServerRecords(records);
-              if (records.length && !operation) setOperation({ state: 'RECOVERY_AVAILABLE' });
-              if (!records.length && operation?.state === 'RECOVERY_AVAILABLE')
-                setOperation(undefined);
-            }
-          })
-        }
-      >
-        {i18n.t('operations.checkServer', { ns: 'pluginAppSettings' })}
-      </Button>
-      <Button disabled={!appId || busy || blockingOperation} onClick={() => void reloadWorkspace()}>
-        {i18n.t('version.reloadWorkspace', { ns: 'pluginAppSettings' })}
-      </Button>
-    </Space>
-  );
+  const recoveryActions = [
+    {
+      key: 'checkServer',
+      label: i18n.t('operations.checkServer', { ns: 'pluginAppSettings' }),
+      disabled: busy,
+      onClick: () =>
+        void working(async (isCurrent) => {
+          const records = versionRows(await invoke(COMMANDS.serverOperations));
+          if (!isCurrent()) return;
+          setServerRecords(records);
+          if (records.length && !operation) setOperation({ state: 'RECOVERY_AVAILABLE' });
+          if (!records.length && operation?.state === 'RECOVERY_AVAILABLE') setOperation(undefined);
+        }),
+    },
+    {
+      key: 'reloadWorkspace',
+      label: i18n.t('version.reloadWorkspace', { ns: 'pluginAppSettings' }),
+      disabled: !appId || busy || blockingOperation,
+      onClick: () => void reloadWorkspace(),
+    },
+  ];
   return (
     <main className="version-workbench">
       {modalContextHolder}
@@ -1515,8 +1510,10 @@ export function VersionWorkbenchView({
           <h1>{activeSection.label}</h1>
         </div>
         <Space wrap>
-          {busy && (
+          {(gitPage || busy) && (
             <Button
+              className="version-workbench__cancel-wait"
+              disabled={!busy}
               onClick={() =>
                 void invoke(COMMANDS.cancelPendingWait)
                   .then((value) => {
@@ -1538,18 +1535,30 @@ export function VersionWorkbenchView({
               {i18n.t('operations.cancelWait', { ns: 'pluginAppSettings' })}
             </Button>
           )}
-          {(tab === 'git' || tab === 'releases') && (
-            <Button icon={<RefreshCw size={14} />} loading={busy} onClick={() => void refresh()}>
-              {i18n.t('refresh', { ns: 'common' })}
-            </Button>
-          )}
-          {showRecoveryActions ? (
-            recoveryActions
+          {gitPage ? (
+            <>
+              <Button icon={<RefreshCw size={14} />} loading={busy} onClick={() => void refresh()}>
+                {i18n.t('refresh', { ns: 'common' })}
+              </Button>
+              <Dropdown
+                key={`${appId}:${tab}`}
+                trigger={['click']}
+                placement="bottomRight"
+                menu={{ items: recoveryActions }}
+                destroyOnHidden
+              >
+                <Button aria-haspopup="menu">
+                  {i18n.t('operations.troubleshoot', { ns: 'pluginAppSettings' })}
+                  <ChevronDown size={14} aria-hidden="true" />
+                </Button>
+              </Dropdown>
+            </>
           ) : (
-            <details key={`${appId}:${tab}`} className="version-recovery-actions">
-              <summary>{i18n.t('operations.troubleshoot', { ns: 'pluginAppSettings' })}</summary>
-              {recoveryActions}
-            </details>
+            recoveryActions.map(({ key, label, ...props }) => (
+              <Button key={key} {...props}>
+                {label}
+              </Button>
+            ))
           )}
         </Space>
       </header>

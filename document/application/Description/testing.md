@@ -18,7 +18,9 @@
 
 项目导入/恢复的缓存替换须覆盖“完整快照不再包含已缓存的 clean 文件且无 tombstone”：已提交回执后的显式 generation 替换应原子移除该镜像，不先制造 recovery；真实 recovery、dirty、outbox 和 conflict 仍阻断。回执展示须覆盖缓存替换失败但后端已提交、尚未确认和原回执为空三种情况；只读原操作证明 dbApplied 后才关闭恢复预览并展示实际回执，不重新发起恢复。定向入口为 shell 的 `workspace-project-generation.test.ts`、`project-version-bindings.test.ts` 及工作台测试。
 
-成功卡与顶部操作回归须验证：无异常 SNAPSHOT/RELEASE 按回执 operationType 显示对应成功标题，不受当前页签影响；仅有完成动作，operationId 及已有统计默认折叠且展开可读；Git 保存与版本发布页面正常顶部显示刷新及默认折叠的异常处理，展开可核对/重载，不要求本页先检测到其他编辑页的上下文异常。发生错误或读取到待处理原操作后直接显示这两个按钮。导出与导入页面顶部入口不变；RESTORE/IMPORT 和 FAILED/UNKNOWN/NEEDS_REVIEW/ABANDONED 仍保留各自核对、续办、结束与干净重载保护，完成动作不新增写请求或绕过原跟踪确认。
+Git 保存和版本发布共享标题栏。应分别在正常、报错及有待处理原操作时验证“刷新”和“异常处理”位置一致。点击“异常处理”才显示两项菜单操作，打开或关闭浮层时标题栏和下方内容应保持原位。验证“核对服务器原操作”读取列表，以及“重新加载工作区”遵守原操作和工作区写入保护。导出与导入页面继续验证各自的直接入口。
+
+成功卡回归须验证：无异常 SNAPSHOT/RELEASE 按回执 operationType 显示对应成功标题，不受当前页签影响；仅有完成动作，operationId 及已有统计默认折叠且展开可读。RESTORE/IMPORT 和 FAILED/UNKNOWN/NEEDS_REVIEW/ABANDONED 仍保留各自核对、续办、结束与干净重载保护，完成动作不新增写请求或绕过原跟踪确认。
 
 MCP 适配回归还须区分：项目 Git 保存采集全部已保存草稿、单文件创建版本只提交已保存对象、应用版本发布采集发布来源，以及单文件恢复只生成 stage 后按普通草稿提交。原计划、幂等与未知回执验证见[MCP 测试指南](../../mcp/Description/testing.md)，不能用一次项目快照通过代替单文件恢复的身份与 CAS 验证。
 

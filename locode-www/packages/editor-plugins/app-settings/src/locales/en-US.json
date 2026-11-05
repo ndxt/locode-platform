@@ -321,7 +321,7 @@
     "reloadFailed": "Failed to reload the workspace: {{reason}}",
     "checkConnection": "Check the connection and retry",
     "context": "Project version context",
-    "contextHelp": "The current project version context loads automatically when the workspace opens. If it is not loaded, save unsaved content and resolve synchronization issues before using Reload workspace (expand Troubleshooting if the button is hidden). This reloads context while preserving project content and version history; Refresh only updates the version list.",
+    "contextHelp": "The workspace loads the project version context when it opens. If the context has not loaded, save your edits and resolve any synchronization issues, then choose Reload workspace. On the Git Save and Releases pages, this action is in the Troubleshooting menu. Reloading preserves project content and version history. Refresh updates only the version list.",
     "description": "Description",
     "rowActions": "Actions",
     "view": "View",

@@ -60,6 +60,13 @@ function sectionButton(label: string) {
   });
 }
 
+async function openRecoveryMenu() {
+  const trigger = screen.getByRole('button', { name: '异常处理' });
+  await waitFor(() => expect(trigger).toBeEnabled());
+  fireEvent.click(trigger);
+  return within(await screen.findByRole('menu'));
+}
+
 beforeEach(() => {
   const computedStyle = window.getComputedStyle;
   vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => computedStyle(element));
@@ -765,7 +772,7 @@ describe('project version workbench', () => {
   }
 
   it.each(['git', 'releases'] as const)(
-    'keeps normal %s recovery controls collapsed and lets users explicitly check and reload',
+    'keeps normal %s recovery actions in a popup and lets users explicitly check and reload',
     async (section) => {
       const { context, execute } = releaseHost();
       render(<VersionWorkbenchView pluginContext={context} />);
@@ -778,26 +785,25 @@ describe('project version workbench', () => {
       );
       const refresh = await screen.findByRole('button', { name: /^刷\s*新$/ });
       await waitFor(() => expect(refresh).toBeEnabled());
-      const summary = screen.getByText('异常处理');
-      const details = summary.closest('details')!;
-      expect(details).not.toHaveAttribute('open');
-      expect(within(details).getByText('核对服务器原操作')).not.toBeVisible();
-      expect(within(details).getByText('重新加载工作区')).not.toBeVisible();
+      const toolbar = refresh.closest('header')!;
+      expect(within(toolbar).getByRole('button', { name: '异常处理' })).toBeVisible();
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
       expect(
         execute.mock.calls.some(
           ([command]) => command === IDS.serverOperations || command === IDS.reloadWorkspace,
         ),
       ).toBe(false);
-      fireEvent.click(summary);
-      await waitFor(() => expect(details).toHaveAttribute('open'));
-      const check = within(details).getByRole('button', { name: '核对服务器原操作' });
-      const reload = within(details).getByRole('button', { name: '重新加载工作区' });
-      expect(check).toBeVisible();
-      expect(reload).toBeVisible();
+      const menu = await openRecoveryMenu();
+      const check = menu.getByRole('menuitem', { name: '核对服务器原操作' });
+      const reload = menu.getByRole('menuitem', { name: '重新加载工作区' });
+      expect(check).not.toHaveAttribute('aria-disabled', 'true');
+      expect(reload).not.toHaveAttribute('aria-disabled', 'true');
+      expect(toolbar).not.toContainElement(check);
       fireEvent.click(check);
       await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.serverOperations, undefined));
-      await waitFor(() => expect(reload).toBeEnabled());
-      fireEvent.click(reload);
+      await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+      const reopened = await openRecoveryMenu();
+      fireEvent.click(reopened.getByRole('menuitem', { name: '重新加载工作区' }));
       await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.reloadWorkspace, undefined));
       expect(
         execute.mock.calls.filter(([command]) => command === IDS.serverOperations),
@@ -815,7 +821,7 @@ describe('project version workbench', () => {
     },
   );
 
-  it('keeps host dirty-work protection when reload is opened through collapsed recovery controls', async () => {
+  it('keeps the recovery menu and host dirty-work protection when reload fails', async () => {
     const { context, execute } = releaseHost({
       reloadWorkspace: async () => {
         throw new Error('请先保存未保存内容');
@@ -823,17 +829,13 @@ describe('project version workbench', () => {
     });
     render(<VersionWorkbenchView pluginContext={context} />);
     await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.history, undefined));
-    const summary = screen.getByText('异常处理');
-    fireEvent.click(summary);
-    const reload = within(summary.closest('details')!).getByRole('button', {
-      name: '重新加载工作区',
-    });
-    await waitFor(() => expect(reload).toBeEnabled());
-    fireEvent.click(reload);
+    const menu = await openRecoveryMenu();
+    fireEvent.click(menu.getByRole('menuitem', { name: '重新加载工作区' }));
     expect(await screen.findByText('重新加载工作区失败：请先保存未保存内容')).toBeVisible();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '核对服务器原操作' })).toBeVisible();
-    expect(screen.getByRole('button', { name: '重新加载工作区' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '异常处理' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: '核对服务器原操作' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '重新加载工作区' })).not.toBeInTheDocument();
     expect(execute.mock.calls.filter(([command]) => command === IDS.reloadWorkspace)).toHaveLength(
       1,
     );
@@ -877,10 +879,8 @@ describe('project version workbench', () => {
       expect(
         screen.queryByRole('button', { name: '结束跟踪并重载干净工作区' }),
       ).not.toBeInTheDocument();
-      const recovery = screen.getByText('异常处理').closest('details')!;
-      expect(recovery).not.toHaveAttribute('open');
-      expect(within(recovery).getByText('核对服务器原操作')).not.toBeVisible();
-      expect(within(recovery).getByText('重新加载工作区')).not.toBeVisible();
+      expect(screen.getByRole('button', { name: '异常处理' })).toBeVisible();
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
       const complete = within(result).getByRole('button', { name: /^完\s*成$/ });
       expect(within(result).getAllByRole('button')).toEqual([complete]);
       fireEvent.click(summary);
@@ -1117,7 +1117,7 @@ describe('project version workbench', () => {
     fireEvent.click(sectionButton('导出内容'));
     const reload = screen.getByRole('button', { name: '重新加载工作区' });
     await waitFor(() => expect(reload).toBeEnabled());
-    expect(screen.getByText(/打开工作区时自动读取当前项目版本上下文/)).toBeInTheDocument();
+    expect(screen.getByText(/工作区打开时会读取项目版本上下文/)).toBeInTheDocument();
     execute.mockClear();
     fireEvent.click(reload);
     await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.reloadWorkspace, undefined));
@@ -1144,19 +1144,21 @@ describe('project version workbench', () => {
     });
     render(<VersionWorkbenchView pluginContext={context} />);
     await screen.findByText('Git 状态读取失败');
-    await waitFor(() => {
-      const reload = screen.getByRole('button', { name: '重新加载工作区' });
-      expect(reload).toBeVisible();
-      expect(reload).toBeEnabled();
-    });
-    fireEvent.click(screen.getByRole('button', { name: '重新加载工作区' }));
+    const menu = await openRecoveryMenu();
+    const reload = menu.getByRole('menuitem', { name: '重新加载工作区' });
+    expect(reload).not.toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(reload);
     await screen.findByText('重新加载工作区失败：工作区存在未保存内容，请先保存或导出备份');
     expect(screen.getByRole('button', { name: '预览并保存到 Git' })).toBeEnabled();
     expect(execute.mock.calls.filter(([command]) => command === IDS.reloadWorkspace)).toHaveLength(
       1,
     );
     expect(execute.mock.calls.some(([command]) => command === IDS.dismiss)).toBe(false);
-    expect(screen.getByRole('button', { name: '重新加载工作区' })).toBeEnabled();
+    const reopened = await openRecoveryMenu();
+    expect(reopened.getByRole('menuitem', { name: '重新加载工作区' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('blocks workspace reload until the original version operation is handled', async () => {
@@ -1165,8 +1167,9 @@ describe('project version workbench', () => {
     });
     render(<VersionWorkbenchView pluginContext={context} />);
     await screen.findByText(releaseReceipt.operationId);
-    const reload = screen.getByRole('button', { name: '重新加载工作区' });
-    expect(reload).toBeDisabled();
+    const menu = await openRecoveryMenu();
+    const reload = menu.getByRole('menuitem', { name: '重新加载工作区' });
+    expect(reload).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(reload);
     expect(execute.mock.calls.some(([command]) => command === IDS.reloadWorkspace)).toBe(false);
     expect(screen.getByRole('button', { name: '核对原操作' })).toBeEnabled();
@@ -1290,13 +1293,25 @@ describe('project version workbench', () => {
       expect(screen.getByRole('button', { name: '预览并保存到 Git' })).toBeDisabled();
       expect(screen.getByRole('button', { name: '手动同步' })).toBeDisabled();
       expect(screen.getByRole('button', { name: '预览恢复' })).toBeDisabled();
-      expect(screen.getByRole('button', { name: '重新加载工作区' })).toBeDisabled();
       expect(screen.getByRole('button', { name: '核对原操作' })).toBeEnabled();
-      expect(screen.getByRole('button', { name: '核对服务器原操作' })).toBeEnabled();
+      const gitMenu = await openRecoveryMenu();
+      expect(gitMenu.getByRole('menuitem', { name: '重新加载工作区' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      expect(gitMenu.getByRole('menuitem', { name: '核对服务器原操作' })).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
       fireEvent.click(sectionButton('版本发布'));
       await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.releases, undefined));
       expect(screen.getByRole('button', { name: '预览发布' })).toBeDisabled();
       expect(screen.getByRole('button', { name: '手动同步' })).toBeDisabled();
+      const releaseMenu = await openRecoveryMenu();
+      expect(releaseMenu.getByRole('menuitem', { name: '重新加载工作区' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
       expect(screen.queryByPlaceholderText('版本号（不含 Tag 前缀）')).not.toBeInTheDocument();
       expect(execute.mock.calls.some(([command]) => command === IDS.dismiss)).toBe(false);
       expect(execute.mock.calls.some(([command]) => command === IDS.releasePlan)).toBe(false);
@@ -1383,8 +1398,15 @@ describe('project version workbench', () => {
     await screen.findByText('发布列表读取失败');
     expect(screen.getByText('版本发布成功')).toBeVisible();
     expect(screen.getByRole('button', { name: '核对原操作' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: '核对服务器原操作' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: '重新加载工作区' })).toBeEnabled();
+    const menu = await openRecoveryMenu();
+    expect(menu.getByRole('menuitem', { name: '核对服务器原操作' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(menu.getByRole('menuitem', { name: '重新加载工作区' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     expect(screen.getByRole('button', { name: '预览发布' })).toBeEnabled();
     expect(screen.getByRole('button', { name: /^完\s*成$/ })).toBeEnabled();
     expect(screen.queryByRole('button', { name: '确认发布' })).not.toBeInTheDocument();
@@ -2472,7 +2494,8 @@ describe('project version workbench', () => {
         operationId: 'restore-original',
         confirmStopGitSync: true,
       });
-      fireEvent.click(screen.getByRole('button', { name: '重新加载工作区' }));
+      const menu = await openRecoveryMenu();
+      fireEvent.click(menu.getByRole('menuitem', { name: '重新加载工作区' }));
       await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.reloadWorkspace, undefined));
       expect(
         execute.mock.calls.some(([command]) =>

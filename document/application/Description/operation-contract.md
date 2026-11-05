@@ -150,7 +150,7 @@ VERSION_TYPE、SOURCE_TYPE、MERGE_STATUS、MERGE_TIME 不再驱动新接口。�
 
 唯一键 `uk_operation_idempotency(TOP_UNIT, APPLICATION_ID, IDEMPOTENCY_KEY)`，不把用户或 OPERATION_TYPE 加进唯一键。同项目一个键只能对应一个原操作。查询索引 `idx_operation_project_state(TOP_UNIT, APPLICATION_ID, OPERATION_STATE, CREATE_TIME)`。租户/项目/identity/原用户及当前权限均核验后才返回结果；相同键但不同输入或用户不作为成功复用。
 
-操作回执字段及状态语义不因界面简化而改变。前端只对无异常的 SUCCEEDED SNAPSHOT/RELEASE 使用简洁成功卡，标题按 operationType 决定，operationId 及已有统计在折叠详情中保留；完成仍走原跟踪核对与结束流程。Git 保存与版本发布页面正常时将顶部核对/重载入口放入默认折叠的“异常处理”，使本页无法检测的其他编辑页上下文异常仍有处理出口；本页出错或存在待处理原操作时直接显示按钮。导出、导入页面顶部入口不变，RESTORE/IMPORT 和异常状态的原保护与处理动作保持。
+操作回执字段及状态语义不因界面简化而改变。前端只对无异常的 SUCCEEDED SNAPSHOT/RELEASE 使用简洁成功卡，标题按 operationType 决定，operationId 及已有统计在折叠详情中保留；完成仍走原跟踪核对与结束流程。Git 保存与版本发布页面在所有回执状态下都通过同一“异常处理”菜单提供核对和重载。导出、导入页面直接提供这两个操作。RESTORE/IMPORT 和异常状态的原保护与处理动作保持。
 
 阶段使用有限枚举：PREPARED、ARTIFACT_READY、DB_APPLIED、LOCAL_COMMITTED、TAG_CREATED、BRANCH_PUSHED、TAG_PUSHED、REMOTE_VERIFIED、COMPLETED。不同操作使用其中适用阶段，不强迫 RESTORE 与 RELEASE 按同一总序走；CHECKPOINT_JSON 保存已证实节点。
 

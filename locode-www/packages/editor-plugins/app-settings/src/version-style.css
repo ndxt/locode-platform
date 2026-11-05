@@ -23,6 +23,9 @@
   font-size: 20px;
   font-weight: 600;
 }
+.version-workbench__cancel-wait:disabled {
+  visibility: hidden;
+}
 .version-help {
   margin: 0;
   color: var(--editor-text-secondary, #6b7280);
@@ -34,12 +37,10 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.version-operation-details summary,
-.version-recovery-actions summary {
+.version-operation-details summary {
   cursor: pointer;
 }
-.version-operation-details[open] summary,
-.version-recovery-actions[open] summary {
+.version-operation-details[open] summary {
   margin-bottom: 8px;
 }
 .version-selection .ant-tree {
