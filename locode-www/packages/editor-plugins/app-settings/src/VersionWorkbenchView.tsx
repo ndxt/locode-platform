@@ -1510,56 +1510,46 @@ export function VersionWorkbenchView({
           <h1>{activeSection.label}</h1>
         </div>
         <Space wrap>
-          {(gitPage || busy) && (
-            <Button
-              className="version-workbench__cancel-wait"
-              disabled={!busy}
-              onClick={() =>
-                void invoke(COMMANDS.cancelPendingWait)
-                  .then((value) => {
-                    const result = versionRecord(value);
-                    setError(() =>
-                      i18n.t(
-                        result.cancelled === true
-                          ? 'operations.waitCancelled'
-                          : 'operations.noCancellableWait',
-                        { ns: 'pluginAppSettings' },
-                      ),
-                    );
-                  })
-                  .catch((failure) =>
-                    setError(() => (failure instanceof Error ? failure.message : String(failure))),
-                  )
-              }
-            >
-              {i18n.t('operations.cancelWait', { ns: 'pluginAppSettings' })}
+          <Button
+            className="version-workbench__cancel-wait"
+            disabled={!busy}
+            onClick={() =>
+              void invoke(COMMANDS.cancelPendingWait)
+                .then((value) => {
+                  const result = versionRecord(value);
+                  setError(() =>
+                    i18n.t(
+                      result.cancelled === true
+                        ? 'operations.waitCancelled'
+                        : 'operations.noCancellableWait',
+                      { ns: 'pluginAppSettings' },
+                    ),
+                  );
+                })
+                .catch((failure) =>
+                  setError(() => (failure instanceof Error ? failure.message : String(failure))),
+                )
+            }
+          >
+            {i18n.t('operations.cancelWait', { ns: 'pluginAppSettings' })}
+          </Button>
+          {gitPage && (
+            <Button icon={<RefreshCw size={14} />} loading={busy} onClick={() => void refresh()}>
+              {i18n.t('refresh', { ns: 'common' })}
             </Button>
           )}
-          {gitPage ? (
-            <>
-              <Button icon={<RefreshCw size={14} />} loading={busy} onClick={() => void refresh()}>
-                {i18n.t('refresh', { ns: 'common' })}
-              </Button>
-              <Dropdown
-                key={`${appId}:${tab}`}
-                trigger={['click']}
-                placement="bottomRight"
-                menu={{ items: recoveryActions }}
-                destroyOnHidden
-              >
-                <Button aria-haspopup="menu">
-                  {i18n.t('operations.troubleshoot', { ns: 'pluginAppSettings' })}
-                  <ChevronDown size={14} aria-hidden="true" />
-                </Button>
-              </Dropdown>
-            </>
-          ) : (
-            recoveryActions.map(({ key, label, ...props }) => (
-              <Button key={key} {...props}>
-                {label}
-              </Button>
-            ))
-          )}
+          <Dropdown
+            key={`${appId}:${tab}`}
+            trigger={['click']}
+            placement="bottomRight"
+            menu={{ items: recoveryActions }}
+            destroyOnHidden
+          >
+            <Button aria-haspopup="menu">
+              {i18n.t('operations.troubleshoot', { ns: 'pluginAppSettings' })}
+              <ChevronDown size={14} aria-hidden="true" />
+            </Button>
+          </Dropdown>
         </Space>
       </header>
       {!appId ? (

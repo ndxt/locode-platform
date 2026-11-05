@@ -67,6 +67,10 @@ async function openRecoveryMenu() {
   return within(await screen.findByRole('menu'));
 }
 
+async function workspaceReloadItem() {
+  return (await openRecoveryMenu()).getByRole('menuitem', { name: '重新加载工作区' });
+}
+
 beforeEach(() => {
   const computedStyle = window.getComputedStyle;
   vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => computedStyle(element));
@@ -470,7 +474,8 @@ describe('project version workbench', () => {
       />,
     );
     const end = await screen.findByRole('button', { name: '结束当前本地跟踪' });
-    expect(screen.getByRole('button', { name: '重新加载工作区' })).toBeDisabled();
+    expect(await workspaceReloadItem()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(screen.getByRole('button', { name: '异常处理' }));
     fireEvent.click(end);
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText(/不撤销或重放服务端操作/)).toBeInTheDocument();
@@ -481,15 +486,15 @@ describe('project version workbench', () => {
         confirmEndLocalTracking: true,
       }),
     );
-    const reload = screen.getByRole('button', { name: '重新加载工作区' });
-    await waitFor(() => expect(reload).toBeEnabled());
+    const reload = await workspaceReloadItem();
+    await waitFor(() => expect(reload).not.toHaveAttribute('aria-disabled', 'true'));
     expect(
       execute.mock.calls.some(
         ([command]) =>
           command === IDS.reloadWorkspace || command === IDS.retry || command === IDS.restore,
       ),
     ).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: '重新加载工作区' }));
+    fireEvent.click(reload);
     await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.reloadWorkspace, undefined));
   });
 
@@ -729,7 +734,7 @@ describe('project version workbench', () => {
       if (command === IDS.pending) return options.pending ?? null;
       if (command === IDS.status) return options.status?.() ?? { enabled: true };
       if (command === IDS.history) return options.history ?? [];
-      if (command === IDS.serverOperations) return [];
+      if (command === IDS.serverOperations || command === IDS.importSessions) return [];
       if (command === IDS.releases)
         return options.list ? options.list(released) : released ? [releaseRow] : [];
       if (command === IDS.releasePlan) return options.preview?.(payload) ?? releasePlan;
@@ -771,22 +776,20 @@ describe('project version workbench', () => {
     );
   }
 
-  it.each(['git', 'releases'] as const)(
+  it.each(['git', 'releases', 'export', 'import'] as const)(
     'keeps normal %s recovery actions in a popup and lets users explicitly check and reload',
     async (section) => {
       const { context, execute } = releaseHost();
-      render(<VersionWorkbenchView pluginContext={context} />);
-      if (section === 'releases') fireEvent.click(sectionButton('版本发布'));
-      await waitFor(() =>
-        expect(execute).toHaveBeenCalledWith(
-          section === 'git' ? IDS.history : IDS.releases,
-          undefined,
-        ),
-      );
-      const refresh = await screen.findByRole('button', { name: /^刷\s*新$/ });
-      await waitFor(() => expect(refresh).toBeEnabled());
-      const toolbar = refresh.closest('header')!;
-      expect(within(toolbar).getByRole('button', { name: '异常处理' })).toBeVisible();
+      render(<VersionWorkbenchContent section={section} pluginContext={context} />);
+      const toolbar = screen.getByRole('button', { name: '异常处理' }).closest('header')!;
+      const refreshButton = { name: /^刷\s*新$/ };
+      if (section === 'git' || section === 'releases') {
+        expect(await within(toolbar).findByRole('button', refreshButton)).toBeEnabled();
+      } else {
+        expect(within(toolbar).queryByRole('button', refreshButton)).not.toBeInTheDocument();
+      }
+      expect(within(toolbar).queryByRole('button', { name: '核对服务器原操作' })).toBeNull();
+      expect(within(toolbar).queryByRole('button', { name: '重新加载工作区' })).toBeNull();
       expect(screen.queryByRole('menu')).not.toBeInTheDocument();
       expect(
         execute.mock.calls.some(
@@ -1115,13 +1118,12 @@ describe('project version workbench', () => {
     const { context, execute } = releaseHost();
     render(<VersionWorkbenchView pluginContext={context} />);
     fireEvent.click(sectionButton('导出内容'));
-    const reload = screen.getByRole('button', { name: '重新加载工作区' });
-    await waitFor(() => expect(reload).toBeEnabled());
+    const reload = await workspaceReloadItem();
     expect(screen.getByText(/工作区打开时会读取项目版本上下文/)).toBeInTheDocument();
     execute.mockClear();
     fireEvent.click(reload);
     await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.reloadWorkspace, undefined));
-    await waitFor(() => expect(reload).toBeEnabled());
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
     expect(execute).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('工作区重新加载成功')).not.toBeInTheDocument();
     fireEvent.click(sectionButton('Git 保存'));
@@ -1224,13 +1226,11 @@ describe('project version workbench', () => {
     render(<VersionWorkbenchView pluginContext={context} />);
     fireEvent.click(sectionButton('导出内容'));
     await screen.findByText('版本发布成功');
-    const reload = screen.getByRole('button', { name: '重新加载工作区' });
-    await waitFor(() => expect(reload).toBeEnabled());
-    fireEvent.click(reload);
+    fireEvent.click(await workspaceReloadItem());
     await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.reloadWorkspace, undefined));
-    await waitFor(() => expect(reload).toBeEnabled());
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
     expect(screen.getByText('版本发布成功')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '重新加载工作区' }));
+    fireEvent.click(await workspaceReloadItem());
     await waitFor(() =>
       expect(
         execute.mock.calls.filter(([command]) => command === IDS.reloadWorkspace),
@@ -1326,16 +1326,16 @@ describe('project version workbench', () => {
     const { context, execute } = releaseHost({ reloadWorkspace: () => delayed });
     render(<VersionWorkbenchView pluginContext={context} />);
     fireEvent.click(sectionButton('导出内容'));
-    const reload = screen.getByRole('button', { name: '重新加载工作区' });
-    await waitFor(() => expect(reload).toBeEnabled());
-    fireEvent.click(reload);
-    await waitFor(() => expect(reload).toBeDisabled());
+    fireEvent.click(await workspaceReloadItem());
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    const reload = await workspaceReloadItem();
+    expect(reload).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(reload);
     expect(execute.mock.calls.filter(([command]) => command === IDS.reloadWorkspace)).toHaveLength(
       1,
     );
     await act(async () => complete());
-    await waitFor(() => expect(reload).toBeEnabled());
+    await waitFor(() => expect(reload).not.toHaveAttribute('aria-disabled', 'true'));
   });
 
   it('refreshes release rows after one successful release and again after explicitly completing its receipt', async () => {
