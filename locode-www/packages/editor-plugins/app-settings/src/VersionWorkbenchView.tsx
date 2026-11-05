@@ -402,7 +402,14 @@ export function VersionWorkbenchView({
     finishedOperation.current?.scope === scope &&
     finishedOperation.current.operationId === operation.operationId,
   );
+  const versionOperationSucceeded =
+    operation?.state === 'SUCCEEDED' &&
+    ['SNAPSHOT', 'RELEASE'].includes(versionString(operation.operationType));
   const [error, setError] = useDisplayMessageState();
+  const showRecoveryActions =
+    (tab !== 'git' && tab !== 'releases') ||
+    Boolean(error) ||
+    Boolean(operation && !versionOperationSucceeded);
   const [busy, setBusy] = React.useState(false);
   const [label, setLabel] = React.useState('');
   const [releaseNote, setReleaseNote] = React.useState('');
@@ -694,7 +701,14 @@ export function VersionWorkbenchView({
         </Card>
       )}
       {operation && (
-        <Card size="small" title={i18n.t('operations.result', { ns: 'pluginAppSettings' })}>
+        <Card
+          size="small"
+          title={
+            versionOperationSucceeded
+              ? undefined
+              : i18n.t('operations.result', { ns: 'pluginAppSettings' })
+          }
+        >
           <Space direction="vertical" style={{ width: '100%' }}>
             <Space wrap>
               <Tag
@@ -706,10 +720,17 @@ export function VersionWorkbenchView({
                       : 'warning'
                 }
               >
-                {OPERATION_NAMES[versionString(operation.state)] ??
-                  i18n.t('operations.pendingQuery', { ns: 'pluginAppSettings' })}
+                {versionOperationSucceeded
+                  ? i18n.t(
+                      operation.operationType === 'SNAPSHOT'
+                        ? 'operations.saveSucceeded'
+                        : 'operations.releaseSucceeded',
+                      { ns: 'pluginAppSettings' },
+                    )
+                  : (OPERATION_NAMES[versionString(operation.state)] ??
+                    i18n.t('operations.pendingQuery', { ns: 'pluginAppSettings' }))}
               </Tag>
-              <span>{versionString(operation.operationId)}</span>
+              {!versionOperationSucceeded && <span>{operationId}</span>}
               {operation.syncStatus === 'DB_APPLIED_GIT_PENDING' && (
                 <Tag color="warning">
                   {operation.changed === false
@@ -722,11 +743,23 @@ export function VersionWorkbenchView({
                   {i18n.t('operations.receiptVerifiedUnchanged', { ns: 'pluginAppSettings' })}
                 </Tag>
               )}
-              <Counts
-                value={operationResult.counts}
-                excludeKeepTarget={operation.operationType === 'IMPORT'}
-              />
+              {!versionOperationSucceeded && (
+                <Counts
+                  value={operationResult.counts}
+                  excludeKeepTarget={operation.operationType === 'IMPORT'}
+                />
+              )}
             </Space>
+            {versionOperationSucceeded && (
+              <details key={operationId} className="version-operation-details">
+                <summary>{i18n.t('operations.details', { ns: 'pluginAppSettings' })}</summary>
+                <span>{i18n.t('operations.identifier', { ns: 'pluginAppSettings' })}：</span>
+                <code>{operationId}</code>
+                <div>
+                  <Counts value={operationResult.counts} />
+                </div>
+              </details>
+            )}
             {operation.operationType === 'IMPORT' && (
               <VersionImportRetention
                 key={`${retentionScope.current.id}:${operationId}`}
@@ -900,18 +933,19 @@ export function VersionWorkbenchView({
                   {i18n.t('operations.reconcile', { ns: 'pluginAppSettings' })}
                 </Button>
               )}
-              {['SUCCEEDED', 'ABANDONED'].includes(versionString(operation.state)) && (
-                <Button
-                  disabled={busy}
-                  onClick={() =>
-                    void working(async () => {
-                      await invoke(COMMANDS.finishAndReload);
-                    })
-                  }
-                >
-                  {i18n.t('operations.finishAndReload', { ns: 'pluginAppSettings' })}
-                </Button>
-              )}
+              {(!versionOperationSucceeded || Boolean(error)) &&
+                ['SUCCEEDED', 'ABANDONED'].includes(versionString(operation.state)) && (
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      void working(async () => {
+                        await invoke(COMMANDS.finishAndReload);
+                      })
+                    }
+                  >
+                    {i18n.t('operations.finishAndReload', { ns: 'pluginAppSettings' })}
+                  </Button>
+                )}
               {operation.canEndLocalTracking === true &&
                 operation.state === 'LOCAL_INACCESSIBLE' && (
                   <Button
@@ -947,16 +981,18 @@ export function VersionWorkbenchView({
                     {i18n.t('operations.endLocalTracking', { ns: 'pluginAppSettings' })}
                   </Button>
                 )}
-              <Button
-                disabled={busy || operationTrackingFinished}
-                onClick={() =>
-                  void working(async (isCurrent) =>
-                    showOperation(versionRecord(await invoke(COMMANDS.recover)), isCurrent),
-                  )
-                }
-              >
-                {i18n.t('operations.verifyOriginal', { ns: 'pluginAppSettings' })}
-              </Button>
+              {(!versionOperationSucceeded || Boolean(error)) && (
+                <Button
+                  disabled={busy || operationTrackingFinished}
+                  onClick={() =>
+                    void working(async (isCurrent) =>
+                      showOperation(versionRecord(await invoke(COMMANDS.recover)), isCurrent),
+                    )
+                  }
+                >
+                  {i18n.t('operations.verifyOriginal', { ns: 'pluginAppSettings' })}
+                </Button>
+              )}
               {operation.canRetry === true && (
                 <Button
                   disabled={busy}
@@ -1405,6 +1441,29 @@ export function VersionWorkbenchView({
       )}
     </>
   );
+  const recoveryActions = (
+    <Space wrap>
+      <Button
+        disabled={busy}
+        onClick={() =>
+          void working(async (isCurrent) => {
+            const records = versionRows(await invoke(COMMANDS.serverOperations));
+            if (isCurrent()) {
+              setServerRecords(records);
+              if (records.length && !operation) setOperation({ state: 'RECOVERY_AVAILABLE' });
+              if (!records.length && operation?.state === 'RECOVERY_AVAILABLE')
+                setOperation(undefined);
+            }
+          })
+        }
+      >
+        {i18n.t('operations.checkServer', { ns: 'pluginAppSettings' })}
+      </Button>
+      <Button disabled={!appId || busy || blockingOperation} onClick={() => void reloadWorkspace()}>
+        {i18n.t('version.reloadWorkspace', { ns: 'pluginAppSettings' })}
+      </Button>
+    </Space>
+  );
   return (
     <main className="version-workbench">
       {modalContextHolder}
@@ -1442,28 +1501,14 @@ export function VersionWorkbenchView({
               {i18n.t('refresh', { ns: 'common' })}
             </Button>
           )}
-          <Button
-            disabled={busy}
-            onClick={() =>
-              void working(async (isCurrent) => {
-                const records = versionRows(await invoke(COMMANDS.serverOperations));
-                if (isCurrent()) {
-                  setServerRecords(records);
-                  if (records.length && !operation) setOperation({ state: 'RECOVERY_AVAILABLE' });
-                  if (!records.length && operation?.state === 'RECOVERY_AVAILABLE')
-                    setOperation(undefined);
-                }
-              })
-            }
-          >
-            {i18n.t('operations.checkServer', { ns: 'pluginAppSettings' })}
-          </Button>
-          <Button
-            disabled={!appId || busy || blockingOperation}
-            onClick={() => void reloadWorkspace()}
-          >
-            {i18n.t('version.reloadWorkspace', { ns: 'pluginAppSettings' })}
-          </Button>
+          {showRecoveryActions ? (
+            recoveryActions
+          ) : (
+            <details key={`${appId}:${tab}`} className="version-recovery-actions">
+              <summary>{i18n.t('operations.troubleshoot', { ns: 'pluginAppSettings' })}</summary>
+              {recoveryActions}
+            </details>
+          )}
         </Space>
       </header>
       {!appId ? (

@@ -2,6 +2,16 @@
 
 > 过程记录：本文件按日期保留测试、部署与验收窗口，包含当时的规则、计划状态和现场证据，不作为当前规范或其他窗口的验收结论。现行验证方法见 [应用与版本验证指南](../Description/testing.md)，业务边界见 [工作区与模块交换](../Description/workspace-exchange.md)。以下记录按原时间语境保留。
 
+## 2026-11-05 Git保存与版本发布成功提示
+
+无异常的成功 SNAPSHOT/RELEASE 按操作类型显示“保存成功”或“版本发布成功”，只保留完成动作，操作 ID 及已有统计放入默认折叠的详情。Git 保存与版本发布页面正常顶部显示刷新及默认折叠的异常处理，展开可核对/重载，保留其他编辑页上下文异常的处理出口；本页出错或存在待处理原操作时直接显示按钮。导出、导入页面顶部入口及恢复、导入和异常状态的原保护保持。本轮仅调整前端呈现，未改后端操作合同。
+
+TestOnt02 的 Computer-use 成功卡验证已完成：载入已有 `qa-notes-20261105` 发布回执 `Wbi9Ca6OS4CXfTAeQVdztA`，确认显示版本发布成功，默认不显示 ID、核对或重载，展开详情可读 ID，完成后关闭。随后新 Git 保存操作 `XS2J28sGQEWCLq9SAWlY3w` 成功，152 对象、61 文件；成功卡符合相同简化规则，展开详情及完成关闭均正常。截图位于 `D:/projects/RunData/locodeHome/temp/ontology-import-20261105/compact-release-success.jpg`、同目录 `compact-release-details.jpg`、`compact-save-success.jpg`。本轮现场验证范围为成功卡展示与交互，没有重新发布，也不计恢复或远端独立核验。
+
+随后用 Computer-use 展开正常页面的“异常处理”，确认核对服务器原操作、重新加载工作区两个按钮可见；仅展开，未调用这两个操作。截图为同目录 `compact-recovery-expanded.jpg`。
+
+最终验证：`pnpm --filter @shenbi/preview test src/project-version-workbench.test.tsx` 64/64 通过（10:58:43 开始，80.07 秒）；`pnpm --filter @shenbi/editor-plugin-app-settings type-check`、相关前端文件 Prettier 检查均通过。回归中已更新折叠展示断言，并修正弹窗动画及异常状态切换后按钮引用的等待，保留原业务保护断言。
+
 ## 2026-11-05 发布预览填写版本号与说明
 
 版本号和发布说明统一放入发布预览对话框：先填写，再在同窗预览内容，确认后使用冻结计划发布。修改任一字段清除旧预览，需重新预览；忙时禁止编辑/取消，作用域切换丢弃迟到结果。成功列表显示后端记录的说明。复用已有 releasePlan.note、发布和列表接口，未改后端或增加兼容逻辑。

@@ -29,6 +29,19 @@
   font-size: 13px;
   line-height: 1.7;
 }
+.version-operation-details {
+  color: var(--editor-text-secondary, #6b7280);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.version-operation-details summary,
+.version-recovery-actions summary {
+  cursor: pointer;
+}
+.version-operation-details[open] summary,
+.version-recovery-actions[open] summary {
+  margin-bottom: 8px;
+}
 .version-selection .ant-tree {
   margin-top: 12px;
 }

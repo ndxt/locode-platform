@@ -316,7 +316,7 @@
     "reloadFailed": "Failed to reload the workspace: {{reason}}",
     "checkConnection": "Check the connection and retry",
     "context": "Project version context",
-    "contextHelp": "The current project version context loads automatically when the workspace opens. If it is not loaded, save unsaved content and resolve synchronization issues before using Reload workspace. This reloads context while preserving project content and version history; Refresh only updates the version list.",
+    "contextHelp": "The current project version context loads automatically when the workspace opens. If it is not loaded, save unsaved content and resolve synchronization issues before using Reload workspace (expand Troubleshooting if the button is hidden). This reloads context while preserving project content and version history; Refresh only updates the version list.",
     "description": "Description",
     "time": "Time",
     "content": "Content",
@@ -442,6 +442,11 @@
     "preflightHelp": "Preflight checks project objects and external references required by the selection; the plan determines the final scope."
   },
   "operations": {
+    "saveSucceeded": "Saved successfully",
+    "releaseSucceeded": "Version published successfully",
+    "details": "Details",
+    "troubleshoot": "Troubleshooting",
+    "identifier": "Operation ID",
     "succeeded": "Completed",
     "running": "Running",
     "failed": "Failed",

@@ -429,13 +429,15 @@ describe('project version workbench', () => {
         };
       if (command === IDS.status) return { enabled: true };
       if (command === IDS.history) return [];
+      if (command === IDS.releases) return [];
       if (command === IDS.endLocalTracking)
         return { trackingEnded: true, requiresOriginalEnvironmentVerification: true };
       if (command === IDS.reloadWorkspace) return { reloading: true };
       throw new Error(command);
     });
     render(
-      <VersionWorkbenchView
+      <VersionWorkbenchContent
+        section="export"
         pluginContext={
           { backend: { applicationId: 'app' }, commands: { execute } } as unknown as PluginContext
         }
@@ -604,6 +606,7 @@ describe('project version workbench', () => {
   function releaseHost(
     options: {
       pending?: unknown;
+      status?: () => Promise<unknown>;
       list?: (released: boolean) => Promise<unknown>;
       preview?: (input: unknown) => Promise<unknown>;
       release?: () => Promise<unknown>;
@@ -616,8 +619,9 @@ describe('project version workbench', () => {
     let released = false;
     const execute = vi.fn(async (command: string, payload?: unknown) => {
       if (command === IDS.pending) return options.pending ?? null;
-      if (command === IDS.status) return { enabled: true };
+      if (command === IDS.status) return options.status?.() ?? { enabled: true };
       if (command === IDS.history) return options.history ?? [];
+      if (command === IDS.serverOperations) return [];
       if (command === IDS.releases)
         return options.list ? options.list(released) : released ? [releaseRow] : [];
       if (command === IDS.releasePlan) return options.preview?.(payload) ?? releasePlan;
@@ -658,6 +662,152 @@ describe('project version workbench', () => {
       expect(execute.mock.calls.filter(([command]) => command === IDS.release)).toHaveLength(1),
     );
   }
+
+  it.each(['git', 'releases'] as const)(
+    'keeps normal %s recovery controls collapsed and lets users explicitly check and reload',
+    async (section) => {
+      const { context, execute } = releaseHost();
+      render(<VersionWorkbenchView pluginContext={context} />);
+      if (section === 'releases') fireEvent.click(sectionButton('版本发布'));
+      await waitFor(() =>
+        expect(execute).toHaveBeenCalledWith(
+          section === 'git' ? IDS.history : IDS.releases,
+          undefined,
+        ),
+      );
+      const refresh = await screen.findByRole('button', { name: /^刷\s*新$/ });
+      await waitFor(() => expect(refresh).toBeEnabled());
+      const summary = screen.getByText('异常处理');
+      const details = summary.closest('details')!;
+      expect(details).not.toHaveAttribute('open');
+      expect(within(details).getByText('核对服务器原操作')).not.toBeVisible();
+      expect(within(details).getByText('重新加载工作区')).not.toBeVisible();
+      expect(
+        execute.mock.calls.some(
+          ([command]) => command === IDS.serverOperations || command === IDS.reloadWorkspace,
+        ),
+      ).toBe(false);
+      fireEvent.click(summary);
+      await waitFor(() => expect(details).toHaveAttribute('open'));
+      const check = within(details).getByRole('button', { name: '核对服务器原操作' });
+      const reload = within(details).getByRole('button', { name: '重新加载工作区' });
+      expect(check).toBeVisible();
+      expect(reload).toBeVisible();
+      fireEvent.click(check);
+      await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.serverOperations, undefined));
+      await waitFor(() => expect(reload).toBeEnabled());
+      fireEvent.click(reload);
+      await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.reloadWorkspace, undefined));
+      expect(
+        execute.mock.calls.filter(([command]) => command === IDS.serverOperations),
+      ).toHaveLength(1);
+      expect(
+        execute.mock.calls.filter(([command]) => command === IDS.reloadWorkspace),
+      ).toHaveLength(1);
+      expect(
+        execute.mock.calls.some(([command]) =>
+          [IDS.snapshot, IDS.release, IDS.restore, IDS.retry, IDS.dismiss].includes(
+            command as typeof IDS.snapshot,
+          ),
+        ),
+      ).toBe(false);
+    },
+  );
+
+  it('keeps host dirty-work protection when reload is opened through collapsed recovery controls', async () => {
+    const { context, execute } = releaseHost({
+      reloadWorkspace: async () => {
+        throw new Error('请先保存未保存内容');
+      },
+    });
+    render(<VersionWorkbenchView pluginContext={context} />);
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.history, undefined));
+    fireEvent.change(screen.getByPlaceholderText('本次保存说明'), {
+      target: { value: '待保存说明' },
+    });
+    const summary = screen.getByText('异常处理');
+    fireEvent.click(summary);
+    const reload = within(summary.closest('details')!).getByRole('button', {
+      name: '重新加载工作区',
+    });
+    await waitFor(() => expect(reload).toBeEnabled());
+    fireEvent.click(reload);
+    expect(await screen.findByText('重新加载工作区失败：请先保存未保存内容')).toBeVisible();
+    expect(screen.getByPlaceholderText('本次保存说明')).toHaveValue('待保存说明');
+    expect(screen.getByRole('button', { name: '核对服务器原操作' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '重新加载工作区' })).toBeVisible();
+    expect(execute.mock.calls.filter(([command]) => command === IDS.reloadWorkspace)).toHaveLength(
+      1,
+    );
+    expect(
+      execute.mock.calls.some(([command]) =>
+        [IDS.snapshot, IDS.release, IDS.restore, IDS.retry, IDS.dismiss].includes(
+          command as typeof IDS.snapshot,
+        ),
+      ),
+    ).toBe(false);
+  });
+
+  it.each([
+    ['SNAPSHOT', 'git'],
+    ['SNAPSHOT', 'releases'],
+    ['RELEASE', 'git'],
+    ['RELEASE', 'releases'],
+  ] as const)(
+    'summarizes a successful %s on the %s page using its actual operation type and collapsed details',
+    async (operationType, section) => {
+      const receipt = {
+        ...releaseReceipt,
+        operationType,
+        operationId: `completed-${operationType}`,
+      };
+      const { context, execute } = releaseHost({ pending: receipt });
+      render(<VersionWorkbenchView pluginContext={context} />);
+      if (section === 'releases') fireEvent.click(sectionButton('版本发布'));
+      const caption = operationType === 'SNAPSHOT' ? '保存成功' : '版本发布成功';
+      const success = await screen.findByText(caption);
+      expect(success).toBeVisible();
+      expect(
+        screen.queryByText(operationType === 'SNAPSHOT' ? '版本发布成功' : '保存成功'),
+      ).not.toBeInTheDocument();
+      const result = success.closest('.ant-card') as HTMLElement;
+      const summary = within(result).getByText('详情');
+      const details = summary.closest('details')!;
+      expect(details).not.toHaveAttribute('open');
+      expect(within(result).getByText(receipt.operationId)).not.toBeVisible();
+      expect(screen.queryByRole('button', { name: '核对原操作' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: '结束跟踪并重载干净工作区' }),
+      ).not.toBeInTheDocument();
+      const recovery = screen.getByText('异常处理').closest('details')!;
+      expect(recovery).not.toHaveAttribute('open');
+      expect(within(recovery).getByText('核对服务器原操作')).not.toBeVisible();
+      expect(within(recovery).getByText('重新加载工作区')).not.toBeVisible();
+      const complete = within(result).getByRole('button', { name: /^完\s*成$/ });
+      expect(within(result).getAllByRole('button')).toEqual([complete]);
+      fireEvent.click(summary);
+      await waitFor(() => expect(details).toHaveAttribute('open'));
+      expect(within(result).getByText(/操作编号/)).toBeVisible();
+      expect(within(result).getByText(receipt.operationId)).toBeVisible();
+      await waitFor(() => expect(complete).toBeEnabled());
+      fireEvent.click(complete);
+      await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.dismiss, undefined));
+      await waitFor(() => expect(screen.queryByText(caption)).not.toBeInTheDocument());
+      expect(execute.mock.calls.filter(([command]) => command === IDS.dismiss)).toHaveLength(1);
+      expect(
+        execute.mock.calls.some(([command]) =>
+          [
+            IDS.snapshot,
+            IDS.release,
+            IDS.retry,
+            IDS.recover,
+            IDS.finishAndReload,
+            IDS.reloadWorkspace,
+          ].includes(command as typeof IDS.snapshot),
+        ),
+      ).toBe(false);
+    },
+  );
 
   it('keeps release drafts and the open preflight plan across a real locale change', async () => {
     await changeLanguage('zh-CN');
@@ -838,7 +988,7 @@ describe('project version workbench', () => {
         expect(close).toBeDisabled();
         fireEvent.click(close);
       }
-      expect(dialog).toBeVisible();
+      await waitFor(() => expect(dialog).toBeVisible());
       const next = releaseHost(
         {},
         changedScope === 'project' ? 'next-project' : 'independent-release-project',
@@ -866,6 +1016,7 @@ describe('project version workbench', () => {
   it('delegates workspace recovery to the host without treating a list refresh as a workspace reload', async () => {
     const { context, execute } = releaseHost();
     render(<VersionWorkbenchView pluginContext={context} />);
+    fireEvent.click(sectionButton('导出内容'));
     const reload = screen.getByRole('button', { name: '重新加载工作区' });
     await waitFor(() => expect(reload).toBeEnabled());
     expect(screen.getByText(/打开工作区时自动读取当前项目版本上下文/)).toBeInTheDocument();
@@ -875,6 +1026,9 @@ describe('project version workbench', () => {
     await waitFor(() => expect(reload).toBeEnabled());
     expect(execute).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('工作区重新加载成功')).not.toBeInTheDocument();
+    fireEvent.click(sectionButton('Git 保存'));
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.history, undefined));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^刷\s*新$/ })).toBeEnabled());
     execute.mockClear();
     fireEvent.click(screen.getByRole('button', { name: /^刷\s*新$/ }));
     await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.history, undefined));
@@ -883,24 +1037,31 @@ describe('project version workbench', () => {
 
   it('keeps the working form when the host rejects a workspace reload and shows the repair reason', async () => {
     const { context, execute } = releaseHost({
+      status: async () => {
+        throw new Error('Git 状态读取失败');
+      },
       reloadWorkspace: async () => {
         throw new Error('工作区存在未保存内容，请先保存或导出备份');
       },
     });
     render(<VersionWorkbenchView pluginContext={context} />);
-    const reload = screen.getByRole('button', { name: '重新加载工作区' });
-    await waitFor(() => expect(reload).toBeEnabled());
+    await screen.findByText('Git 状态读取失败');
+    await waitFor(() => {
+      const reload = screen.getByRole('button', { name: '重新加载工作区' });
+      expect(reload).toBeVisible();
+      expect(reload).toBeEnabled();
+    });
     fireEvent.change(screen.getByPlaceholderText('本次保存说明'), {
       target: { value: '仍需保留的编辑说明' },
     });
-    fireEvent.click(reload);
+    fireEvent.click(screen.getByRole('button', { name: '重新加载工作区' }));
     await screen.findByText('重新加载工作区失败：工作区存在未保存内容，请先保存或导出备份');
     expect(screen.getByPlaceholderText('本次保存说明')).toHaveValue('仍需保留的编辑说明');
     expect(execute.mock.calls.filter(([command]) => command === IDS.reloadWorkspace)).toHaveLength(
       1,
     );
     expect(execute.mock.calls.some(([command]) => command === IDS.dismiss)).toBe(false);
-    expect(reload).toBeEnabled();
+    expect(screen.getByRole('button', { name: '重新加载工作区' })).toBeEnabled();
   });
 
   it('blocks workspace reload until the original version operation is handled', async () => {
@@ -922,7 +1083,7 @@ describe('project version workbench', () => {
       history: [{ commitId: 'a'.repeat(40), packageScope: 'FULL', message: '完整快照' }],
     });
     render(<VersionWorkbenchView pluginContext={context} />);
-    await screen.findByText(releaseReceipt.operationId);
+    await screen.findByText('版本发布成功');
     const save = screen.getByRole('button', { name: '预览并保存到 Git' });
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
@@ -933,7 +1094,7 @@ describe('project version workbench', () => {
     fireEvent.click(restore);
     await screen.findByText('全量恢复预览');
     expect(execute).toHaveBeenCalledWith(IDS.restorePlan, { sourceCommitId: 'a'.repeat(40) });
-    expect(screen.getByText(releaseReceipt.operationId)).toBeInTheDocument();
+    expect(screen.getByText('版本发布成功')).toBeInTheDocument();
     expect(execute.mock.calls.some(([command]) => command === IDS.dismiss)).toBe(false);
     expect(execute.mock.calls.some(([command]) => command === IDS.restore)).toBe(false);
   });
@@ -943,7 +1104,7 @@ describe('project version workbench', () => {
     async (kind) => {
       const { context, execute } = releaseHost({ pending: releaseReceipt });
       render(<VersionWorkbenchView pluginContext={context} />);
-      await screen.findByText(releaseReceipt.operationId);
+      await screen.findByText('版本发布成功');
       if (kind === 'release') await confirmRelease(execute);
       else {
         const preview = screen.getByRole('button', { name: '预览并保存到 Git' });
@@ -963,13 +1124,14 @@ describe('project version workbench', () => {
   it('ends a succeeded tracker once before workspace reload and keeps its result visible', async () => {
     const { context, execute } = releaseHost({ pending: releaseReceipt });
     render(<VersionWorkbenchView pluginContext={context} />);
-    await screen.findByText(releaseReceipt.operationId);
+    fireEvent.click(sectionButton('导出内容'));
+    await screen.findByText('版本发布成功');
     const reload = screen.getByRole('button', { name: '重新加载工作区' });
     await waitFor(() => expect(reload).toBeEnabled());
     fireEvent.click(reload);
     await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.reloadWorkspace, undefined));
     await waitFor(() => expect(reload).toBeEnabled());
-    expect(screen.getByText(releaseReceipt.operationId)).toBeInTheDocument();
+    expect(screen.getByText('版本发布成功')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '重新加载工作区' }));
     await waitFor(() =>
       expect(
@@ -987,13 +1149,14 @@ describe('project version workbench', () => {
       },
     });
     render(<VersionWorkbenchView pluginContext={context} />);
-    await screen.findByText(releaseReceipt.operationId);
+    await screen.findByText('版本发布成功');
     const preview = screen.getByRole('button', { name: '预览并保存到 Git' });
     await waitFor(() => expect(preview).toBeEnabled());
     fireEvent.click(preview);
     fireEvent.click(await screen.findByRole('button', { name: '确认保存' }));
     await screen.findByText('原操作仍需核对');
-    expect(screen.getByText(releaseReceipt.operationId)).toBeInTheDocument();
+    expect(screen.getByText('版本发布成功')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '核对原操作' })).toBeEnabled();
     expect(execute.mock.calls.some(([command]) => command === IDS.snapshot)).toBe(false);
   });
 
@@ -1004,7 +1167,7 @@ describe('project version workbench', () => {
     });
     const original = releaseHost({ pending: releaseReceipt, dismiss: () => delayed });
     const view = render(<VersionWorkbenchView pluginContext={original.context} />);
-    await screen.findByText(releaseReceipt.operationId);
+    await screen.findByText('版本发布成功');
     const preview = screen.getByRole('button', { name: '预览并保存到 Git' });
     await waitFor(() => expect(preview).toBeEnabled());
     fireEvent.click(preview);
@@ -1032,6 +1195,8 @@ describe('project version workbench', () => {
       expect(screen.getByRole('button', { name: '预览并保存到 Git' })).toBeDisabled();
       expect(screen.getByRole('button', { name: '预览恢复' })).toBeDisabled();
       expect(screen.getByRole('button', { name: '重新加载工作区' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: '核对原操作' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: '核对服务器原操作' })).toBeEnabled();
       fireEvent.click(sectionButton('版本发布'));
       await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.releases, undefined));
       expect(screen.getByRole('button', { name: '预览发布' })).toBeDisabled();
@@ -1048,6 +1213,7 @@ describe('project version workbench', () => {
     });
     const { context, execute } = releaseHost({ reloadWorkspace: () => delayed });
     render(<VersionWorkbenchView pluginContext={context} />);
+    fireEvent.click(sectionButton('导出内容'));
     const reload = screen.getByRole('button', { name: '重新加载工作区' });
     await waitFor(() => expect(reload).toBeEnabled());
     fireEvent.click(reload);
@@ -1065,7 +1231,8 @@ describe('project version workbench', () => {
     render(<VersionWorkbenchView pluginContext={context} />);
     await confirmRelease(execute);
     await screen.findByText(releaseRow.versionLabel);
-    expect(screen.getByText(releaseReceipt.operationId)).toBeInTheDocument();
+    expect(screen.getByText('版本发布成功')).toBeVisible();
+    expect(screen.getByText(releaseReceipt.operationId)).not.toBeVisible();
     expect(execute).toHaveBeenCalledWith(IDS.releasePlan, {
       versionLabel: releaseRow.versionLabel,
       note: '',
@@ -1095,7 +1262,7 @@ describe('project version workbench', () => {
     await waitFor(() => expect(recover).toBeEnabled());
     fireEvent.click(recover);
     await screen.findByText(releaseRow.versionLabel);
-    await screen.findByText('已完成');
+    await screen.findByText('版本发布成功');
     const done = screen.getByRole('button', { name: /^完\s*成$/ });
     await waitFor(() => expect(done).toBeEnabled());
     fireEvent.click(done);
@@ -1117,8 +1284,10 @@ describe('project version workbench', () => {
     render(<VersionWorkbenchView pluginContext={context} />);
     await confirmRelease(execute);
     await screen.findByText('发布列表读取失败');
-    expect(screen.getByText(releaseReceipt.operationId)).toBeInTheDocument();
-    expect(screen.getByText('已完成')).toBeInTheDocument();
+    expect(screen.getByText('版本发布成功')).toBeVisible();
+    expect(screen.getByRole('button', { name: '核对原操作' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '核对服务器原操作' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '重新加载工作区' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '预览发布' })).toBeEnabled();
     expect(screen.getByRole('button', { name: /^完\s*成$/ })).toBeEnabled();
     expect(screen.queryByRole('button', { name: '确认发布' })).not.toBeInTheDocument();
@@ -1822,7 +1991,16 @@ describe('project version workbench', () => {
           }
         />,
       );
-      expect(await screen.findByText('保留目标：7')).toBeVisible();
+      const count = await screen.findByText('保留目标：7');
+      if (operationType === 'SNAPSHOT' || operationType === 'RELEASE') {
+        const summary = screen.getByText('详情');
+        const details = summary.closest('details')!;
+        expect(details).not.toHaveAttribute('open');
+        expect(count).not.toBeVisible();
+        fireEvent.click(summary);
+        await waitFor(() => expect(details).toHaveAttribute('open'));
+      }
+      expect(count).toBeVisible();
       expect(screen.queryByRole('region', { name: '保留与引用处理' })).not.toBeInTheDocument();
     },
   );
@@ -2050,7 +2228,7 @@ describe('project version workbench', () => {
           }
         />,
       );
-      await screen.findByText('prior-release');
+      await screen.findByText('版本发布成功');
       fireEvent.click(sectionButton('版本发布'));
       fireEvent.click(await screen.findByRole('button', { name: '从此版本恢复开发态' }));
       fireEvent.click(
