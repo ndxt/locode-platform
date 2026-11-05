@@ -582,6 +582,7 @@ describe('project version workbench', () => {
       />,
     );
     expect(await screen.findByText('单文档提交')).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: '提交 说明 提交时间 作者 操作' })).toBeVisible();
     expect(screen.getByRole('button', { name: '查看' })).toBeEnabled();
     const restore = screen.getByRole('button', { name: '预览恢复' });
     expect(restore).toBeDisabled();
@@ -2250,6 +2251,7 @@ describe('project version workbench', () => {
       if (command === IDS.history) return [];
       if (command === IDS.releases)
         return [{ versionId: 'v2', versionLabel: '2.0', state: 'RELEASED' }];
+      if (command === IDS.download) return { downloaded: true };
       if (command === IDS.restorePlan) return plan;
       if (command === IDS.restore)
         return { operationId: 'restore-v2', operationType: 'RESTORE', state: 'SUCCEEDED' };
@@ -2263,7 +2265,15 @@ describe('project version workbench', () => {
       />,
     );
     fireEvent.click(sectionButton('版本发布'));
-    fireEvent.click(await screen.findByRole('button', { name: '从此版本恢复开发态' }));
+    expect(screen.getByRole('row', { name: '版本 说明 发布时间 状态 操作' })).toBeVisible();
+    const actions = within(await screen.findByRole('cell', { name: /下载.*恢复此版本/ }));
+    fireEvent.click(actions.getByRole('button', { name: '下载' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(IDS.download, { kind: 'release', id: 'v2' }),
+    );
+    const restore = actions.getByRole('button', { name: '恢复此版本' });
+    await waitFor(() => expect(restore).toBeEnabled());
+    fireEvent.click(restore);
     await screen.findByText('v2.0');
     expect(execute).toHaveBeenCalledWith(IDS.restorePlan, { versionId: 'v2' });
     const confirm = screen.getByRole('button', { name: '确认全量恢复' });
@@ -2326,7 +2336,7 @@ describe('project version workbench', () => {
       );
       await screen.findByText('版本发布成功');
       fireEvent.click(sectionButton('版本发布'));
-      fireEvent.click(await screen.findByRole('button', { name: '从此版本恢复开发态' }));
+      fireEvent.click(await screen.findByRole('button', { name: '恢复此版本' }));
       fireEvent.click(
         await screen.findByRole('checkbox', {
           name: '已核对具体变更，确认用此提交全量替换当前项目开发态',

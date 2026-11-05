@@ -17,6 +17,7 @@ import {
   Spin,
   Table,
   Tag,
+  Typography,
 } from 'antd';
 import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import { RefreshCw } from 'lucide-react';
@@ -1209,6 +1210,7 @@ export function VersionWorkbenchView({
             <Table
               rowKey="commitId"
               size="small"
+              scroll={{ x: 640 }}
               pagination={{ pageSize: 10 }}
               dataSource={history}
               columns={[
@@ -1217,6 +1219,7 @@ export function VersionWorkbenchView({
                     return i18n.t('git.commit', { ns: 'pluginAppSettings' });
                   },
                   dataIndex: 'commitId',
+                  width: 108,
                   render: (value) => <code>{versionString(value).slice(0, 10)}</code>,
                 },
                 {
@@ -1228,24 +1231,29 @@ export function VersionWorkbenchView({
                 },
                 {
                   get title() {
+                    return i18n.t('git.commitTime', { ns: 'pluginAppSettings' });
+                  },
+                  dataIndex: 'commitTime',
+                  width: 160,
+                },
+                {
+                  get title() {
                     return i18n.t('git.commitAuthor', { ns: 'pluginAppSettings' });
                   },
                   dataIndex: 'authorName',
+                  width: 84,
+                  ellipsis: true,
                 },
                 {
                   get title() {
-                    return i18n.t('version.time', { ns: 'pluginAppSettings' });
+                    return i18n.t('version.rowActions', { ns: 'pluginAppSettings' });
                   },
-                  dataIndex: 'commitTime',
-                },
-                {
-                  get title() {
-                    return i18n.t('version.content', { ns: 'pluginAppSettings' });
-                  },
+                  width: 180,
                   render: (_, row) => (
                     <Space>
                       <Button
                         type="link"
+                        size="small"
                         disabled={busy}
                         onClick={() =>
                           void working(async () => {
@@ -1263,6 +1271,7 @@ export function VersionWorkbenchView({
                       </Button>
                       <Button
                         type="link"
+                        size="small"
                         disabled={busy || blockingOperation || row.packageScope === 'PARTIAL'}
                         title={
                           row.packageScope === 'PARTIAL'
@@ -1371,6 +1380,7 @@ export function VersionWorkbenchView({
             <Table
               rowKey="versionId"
               size="small"
+              scroll={{ x: 640 }}
               pagination={{ pageSize: 10 }}
               dataSource={releases}
               columns={[
@@ -1379,27 +1389,11 @@ export function VersionWorkbenchView({
                     return i18n.t('release.version', { ns: 'pluginAppSettings' });
                   },
                   dataIndex: 'versionLabel',
-                },
-                {
-                  get title() {
-                    return i18n.t('release.status', { ns: 'pluginAppSettings' });
-                  },
-                  dataIndex: 'state',
                   render: (value) => (
-                    <Tag>
-                      {value === 'RELEASED'
-                        ? i18n.t('release.published', { ns: 'pluginAppSettings' })
-                        : value === 'FAILED'
-                          ? i18n.t('operations.failed', { ns: 'pluginAppSettings' })
-                          : i18n.t('release.pendingSync', { ns: 'pluginAppSettings' })}
-                    </Tag>
+                    <Typography.Text style={{ width: '100%' }} ellipsis={{ tooltip: true }}>
+                      {versionString(value)}
+                    </Typography.Text>
                   ),
-                },
-                {
-                  get title() {
-                    return i18n.t('release.publishedAt', { ns: 'pluginAppSettings' });
-                  },
-                  dataIndex: 'releasedAt',
                 },
                 {
                   get title() {
@@ -1410,35 +1404,57 @@ export function VersionWorkbenchView({
                 },
                 {
                   get title() {
-                    return i18n.t('release.download', { ns: 'pluginAppSettings' });
+                    return i18n.t('release.publishedAt', { ns: 'pluginAppSettings' });
                   },
-                  render: (_, row) => (
-                    <Button
-                      type="link"
-                      disabled={row.state !== 'RELEASED'}
-                      onClick={() =>
-                        void working(async () => {
-                          await invoke(COMMANDS.download, {
-                            kind: 'release',
-                            id: row.versionId,
-                          });
-                        })
-                      }
-                    >
-                      {i18n.t('release.fullPackage', { ns: 'pluginAppSettings' })}
-                    </Button>
+                  dataIndex: 'releasedAt',
+                },
+                {
+                  get title() {
+                    return i18n.t('release.status', { ns: 'pluginAppSettings' });
+                  },
+                  dataIndex: 'state',
+                  width: 86,
+                  render: (value) => (
+                    <Tag style={{ whiteSpace: 'normal' }}>
+                      {value === 'RELEASED'
+                        ? i18n.t('release.published', { ns: 'pluginAppSettings' })
+                        : value === 'FAILED'
+                          ? i18n.t('operations.failed', { ns: 'pluginAppSettings' })
+                          : i18n.t('release.pendingSync', { ns: 'pluginAppSettings' })}
+                    </Tag>
                   ),
                 },
                 {
-                  title: i18n.t('version.restoreDevelopment', { ns: 'pluginAppSettings' }),
+                  get title() {
+                    return i18n.t('version.rowActions', { ns: 'pluginAppSettings' });
+                  },
+                  width: 216,
                   render: (_, row) => (
-                    <Button
-                      type="link"
-                      disabled={busy || blockingOperation || row.state !== 'RELEASED'}
-                      onClick={() => void openReleaseRestorePlan(row.versionId)}
-                    >
-                      {i18n.t('version.previewReleaseRestore', { ns: 'pluginAppSettings' })}
-                    </Button>
+                    <Space>
+                      <Button
+                        type="link"
+                        size="small"
+                        disabled={row.state !== 'RELEASED'}
+                        onClick={() =>
+                          void working(async () => {
+                            await invoke(COMMANDS.download, {
+                              kind: 'release',
+                              id: row.versionId,
+                            });
+                          })
+                        }
+                      >
+                        {i18n.t('release.download', { ns: 'pluginAppSettings' })}
+                      </Button>
+                      <Button
+                        type="link"
+                        size="small"
+                        disabled={busy || blockingOperation || row.state !== 'RELEASED'}
+                        onClick={() => void openReleaseRestorePlan(row.versionId)}
+                      >
+                        {i18n.t('version.previewReleaseRestore', { ns: 'pluginAppSettings' })}
+                      </Button>
+                    </Space>
                   ),
                 },
               ]}
