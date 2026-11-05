@@ -136,10 +136,10 @@ export function VersionImportSessionPanel({
   }>();
   const [busy, setBusy] = React.useState(false);
   const pendingWork = React.useRef(0);
-  const [busyAction, setBusyAction] = React.useState<
-    'verify' | 'designs' | 'content' | 'refresh'
-  >();
+  const [busyAction, setBusyAction] = React.useState<'verify' | 'designs' | 'content'>();
   const [error, setError] = useDisplayMessageState();
+  const [listError, setListError] = useDisplayMessageState();
+  const listSequence = React.useRef(0);
   const sequence = React.useRef(0);
   const createRequest = React.useRef<VersionRecord | undefined>(undefined);
   const roleCreationPending = React.useRef(false);
@@ -202,10 +202,7 @@ export function VersionImportSessionPanel({
     );
     return versionString(resource?.name || resource?.serviceName) || versionString(id);
   };
-  const work = async (
-    action: () => Promise<void>,
-    name?: 'verify' | 'designs' | 'content' | 'refresh',
-  ) => {
+  const work = async (action: () => Promise<void>, name?: 'verify' | 'designs' | 'content') => {
     pendingWork.current++;
     setBusy(true);
     setBusyAction(name);
@@ -228,7 +225,18 @@ export function VersionImportSessionPanel({
       }
     }
   };
-  const list = async () => setSessions(versionRows(await invoke(COMMANDS.importSessions)));
+  const list = async () => {
+    const request = ++listSequence.current;
+    try {
+      const rows = versionRows(await invoke(COMMANDS.importSessions));
+      if (request !== listSequence.current) return;
+      setSessions(rows);
+      setListError(() => '');
+    } catch (failure) {
+      if (request === listSequence.current)
+        setListError(() => (failure instanceof Error ? failure.message : text('failed')));
+    }
+  };
   const read = async (id: string) => {
     const request = ++sequence.current;
     const value = versionRecord(await invoke(COMMANDS.importSession, { sessionId: id }));
@@ -249,6 +257,7 @@ export function VersionImportSessionPanel({
     void work(list);
     return () => {
       sequence.current++;
+      listSequence.current++;
     };
     // A panel instance belongs to a single project.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -302,20 +311,45 @@ export function VersionImportSessionPanel({
       ),
     );
   };
-  const openSession = async (id: string) => {
+  const clearSessionEdits = () => {
     setMappingEdit(undefined);
     setDesignPlan(undefined);
     setBindings({});
-    setTargets(undefined);
     setTableChoices([]);
+    setDesignSkips([]);
+    setGrantSkips([]);
     setSourceTableNames({});
+    setTakeoverReason('');
+    onInvalidatePlan?.();
+  };
+  const openSession = async (id: string) => {
     const summary = sessions.find((row) => row.sessionId === id);
     if (summary?.canTakeOver === true) {
+      sequence.current++;
+      sessionRef.current = summary;
       setSession(summary);
+      clearSessionEdits();
       setTargets(undefined);
       return;
     }
-    await loadSessionTargets(await read(id));
+    const value = await read(id);
+    if (sessionRef.current?.sessionId !== id) return;
+    clearSessionEdits();
+    setTargets(undefined);
+    await loadSessionTargets(value);
+  };
+  const choosePackage = async (file: File) => {
+    const uploaded = versionRecord(await invoke(COMMANDS.upload, { file }));
+    const currentTargets = versionRecord(await invoke(COMMANDS.targetOptions, { stage: 'design' }));
+    sequence.current++;
+    sessionRef.current = undefined;
+    setSession(undefined);
+    clearSessionEdits();
+    createRequest.current = undefined;
+    setSource(uploaded);
+    setTargets(currentTargets);
+    setSelection(ALL_VERSION_CONTENT);
+    setDirectory(undefined);
   };
   const create = async () => {
     if (!source) return;
@@ -497,110 +531,76 @@ export function VersionImportSessionPanel({
     <Card title={i18n.t('package.importModule', { ns: 'pluginAppSettings' })}>
       <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
         <p>{i18n.t('package.importHelp', { ns: 'pluginAppSettings' })}</p>
-        {error && <Alert type="error" showIcon title={error} />}
-        <Space wrap>
+        {(error || listError) && <Alert type="error" showIcon title={error || listError} />}
+        <div className="version-import-entry">
+          <Upload
+            accept=".zip"
+            disabled={busy}
+            showUploadList={false}
+            beforeUpload={(file) => {
+              void work(() => choosePackage(file));
+              return false;
+            }}
+          >
+            <Button type="primary" disabled={busy}>
+              {i18n.t('package.importZip', { ns: 'pluginAppSettings' })}
+            </Button>
+          </Upload>
           <Select
             aria-label={text('resume')}
             placeholder={text('resume')}
             value={sessionId || undefined}
             disabled={busy}
-            style={{ width: '100%', minWidth: 0 }}
+            className="version-import-entry__sessions"
             options={sessions.map((row) => ({
               value: versionString(row.sessionId),
               label: `${versionString(row.sessionId)} · ${text(`states.${row.sessionId === sessionId ? state : versionString(row.state)}`)}`,
             }))}
-            onChange={(id) => {
+            onOpenChange={(open) => {
+              if (open) void list();
+            }}
+            onSelect={(id) => {
               if (id) void work(() => openSession(id));
             }}
           />
-          <Button
-            disabled={busy}
-            loading={busy && busyAction === 'refresh'}
-            onClick={() =>
-              void work(async () => {
-                await list();
-                if (sessionId) await read(sessionId);
-              }, 'refresh')
-            }
-          >
-            {text('refresh')}
-          </Button>
-          <Button
-            disabled={busy}
-            onClick={() => {
-              setSession(undefined);
-              setMappingEdit(undefined);
-              setSource(undefined);
-              setBindings({});
-              setDesignPlan(undefined);
-              createRequest.current = undefined;
-            }}
-          >
-            {text('new')}
-          </Button>
-        </Space>
-        {!session && (
+        </div>
+        {!session && source && (
           <>
-            <Upload
-              accept=".zip"
-              showUploadList={false}
-              beforeUpload={(file) => {
-                void work(async () => {
-                  setSource(undefined);
-                  setSelection(ALL_VERSION_CONTENT);
-                  setDirectory(undefined);
-                  createRequest.current = undefined;
-                  setSource(versionRecord(await invoke(COMMANDS.upload, { file })));
-                  setTargets(
-                    versionRecord(await invoke(COMMANDS.targetOptions, { stage: 'design' })),
-                  );
-                });
-                return false;
+            <VersionSelectionView
+              source={source}
+              selection={selection}
+              onChange={(value) => {
+                setSelection(value);
+                createRequest.current = undefined;
               }}
+            />
+            <Select
+              allowClear
+              placeholder={i18n.t('package.importAtRoot', { ns: 'pluginAppSettings' })}
+              value={directory}
+              style={{ width: '100%' }}
+              onChange={(value) => {
+                setDirectory(value);
+                createRequest.current = undefined;
+              }}
+              options={versionRows(targets?.directories ?? []).map((row) => ({
+                value: versionString(row.id),
+                label: versionString(row.name),
+              }))}
+            />
+            <Button
+              type="primary"
+              loading={busy}
+              disabled={
+                blocked ||
+                (selection.mode === 'SELECTED' &&
+                  !selection.nodeIds.length &&
+                  !selection.objectKeys.length)
+              }
+              onClick={() => void work(create)}
             >
-              <Button loading={busy}>
-                {i18n.t('package.chooseZip', { ns: 'pluginAppSettings' })}
-              </Button>
-            </Upload>
-            {source && (
-              <>
-                <VersionSelectionView
-                  source={source}
-                  selection={selection}
-                  onChange={(value) => {
-                    setSelection(value);
-                    createRequest.current = undefined;
-                  }}
-                />
-                <Select
-                  allowClear
-                  placeholder={i18n.t('package.importAtRoot', { ns: 'pluginAppSettings' })}
-                  value={directory}
-                  style={{ width: '100%' }}
-                  onChange={(value) => {
-                    setDirectory(value);
-                    createRequest.current = undefined;
-                  }}
-                  options={versionRows(targets?.directories ?? []).map((row) => ({
-                    value: versionString(row.id),
-                    label: versionString(row.name),
-                  }))}
-                />
-                <Button
-                  type="primary"
-                  loading={busy}
-                  disabled={
-                    blocked ||
-                    (selection.mode === 'SELECTED' &&
-                      !selection.nodeIds.length &&
-                      !selection.objectKeys.length)
-                  }
-                  onClick={() => void work(create)}
-                >
-                  {text('freeze')}
-                </Button>
-              </>
-            )}
+              {text('freeze')}
+            </Button>
           </>
         )}
         {session && (
@@ -739,7 +739,7 @@ export function VersionImportSessionPanel({
                           setTargets(
                             versionRecord(await invoke(COMMANDS.targetOptions, targetRequest())),
                           );
-                        }, 'refresh')
+                        })
                       }
                     >
                       {text('refreshTargets')}

@@ -555,7 +555,7 @@
     "selectRelease": "选择已发布版本",
     "readContent": "读取内容",
     "sizeLimit": "项目包不能超过64MB",
-    "chooseZip": "选择项目 ZIP 包",
+    "importZip": "导入项目 ZIP 包",
     "importAtRoot": "导入到项目根目录",
     "previewExport": "预览导出包",
     "previewImport": "预览导入计划",
@@ -614,9 +614,7 @@
   "importSession": {
     "failed": "导入会话操作失败",
     "resume": "继续已有导入会话",
-    "refresh": "读取会话状态",
     "reviewOperation": "核对原阶段操作",
-    "new": "开始新的模块导入",
     "freeze": "冻结选择并创建导入会话",
     "databaseCount": "来源应用关联 {{count}} 个数据库",
     "previewDesigns": "预检数据库与表设计",
@@ -663,7 +661,7 @@
     "keepSession": "继续处理此会话",
     "resolutionHelp": "每个来源数据库分别选择目标；ER文件及入口按正常文件身份同步。映射或设计需要调整时可重新预检；同名草稿按所选来源覆盖，先审阅设计和正常发布SQL。未知写入先核对原操作。放弃保留已完成事实。",
     "abandonHelp": "放弃后可重新选择内容或目标数据库。已生成的表设计、已发布的物理表和元数据会保留，不会自动删除或回滚。若存在结果未知的写入，请先查询并处理原操作；系统不会直接解除未确认写入的保护。",
-    "abandonedHelp": "会话已放弃。已完成内容保留；点击“开始新的模块导入”重新选择范围和映射。",
+    "abandonedHelp": "会话已放弃，已完成的内容已保留。点击“导入项目 ZIP 包”可以选择新包并重新配置范围和映射。",
     "actions": {
       "publish-table": "正常发布表结构，再重新核验",
       "sync-metadata": "同步目标库元数据，再重新核验",

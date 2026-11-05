@@ -555,7 +555,7 @@
     "selectRelease": "Select a released version",
     "readContent": "Read content",
     "sizeLimit": "Project packages cannot exceed 64 MB",
-    "chooseZip": "Select project ZIP package",
+    "importZip": "Import project ZIP package",
     "importAtRoot": "Import to project root",
     "previewExport": "Preview export package",
     "previewImport": "Preview import plan",
@@ -614,9 +614,7 @@
   "importSession": {
     "failed": "Import session failed",
     "resume": "Resume an import session",
-    "refresh": "Read session status",
     "reviewOperation": "Review original stage operation",
-    "new": "Start a new module import",
     "freeze": "Freeze selection and start session",
     "databaseCount": "Source application has {{count}} databases",
     "previewDesigns": "Preview database mappings and designs",
@@ -663,7 +661,7 @@
     "keepSession": "Continue this session",
     "resolutionHelp": "Map each source database explicitly. ER files and entries follow normal file identities. Run preflight again to adjust mappings or designs; same-name drafts use the chosen source. Review designs and publish SQL normally. Check unknown writes through their original operation. Abandonment preserves completed facts.",
     "abandonHelp": "You can start again with a different scope or database mapping. Existing designs, published tables and metadata remain. Query and resolve any write with an unknown outcome first; abandonment cannot bypass an unconfirmed write.",
-    "abandonedHelp": "Session abandoned. Completed work remains. Start a new module import to choose another scope or mapping.",
+    "abandonedHelp": "Session abandoned. Completed work is retained. Use Import project ZIP package to select a new package and set its scope and mappings.",
     "actions": {
       "publish-table": "Publish the table design, then verify again",
       "sync-metadata": "Synchronize target metadata, then verify again",

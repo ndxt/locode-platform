@@ -203,11 +203,16 @@ function host(
   );
   return { invoke, onPlan, onOperation, beforeWrite, onInvalidatePlan, rendered };
 }
-async function resume() {
+async function selectListedSession() {
   const select = await screen.findByRole('combobox', { name: '继续已有导入会话' });
   await waitFor(() => expect(select).toBeEnabled());
   fireEvent.mouseDown(select.closest('.ant-select')!);
-  fireEvent.click(await screen.findByText(/session-1 ·/));
+  fireEvent.click(
+    await screen.findByText(/session-1 ·/, { selector: '.ant-select-item-option-content' }),
+  );
+}
+async function resume() {
+  await selectListedSession();
   await screen.findByText('来源应用关联 2 个数据库');
 }
 async function mapDatabase(name: string) {
@@ -584,6 +589,7 @@ describe('durable module import', () => {
     await resume();
     expect(screen.queryByRole('combobox', { name: '来源库A目标数据库' })).not.toBeInTheDocument();
     expect(screen.getAllByText('目标库X (X)')).toHaveLength(2);
+    onInvalidatePlan.mockClear();
     fireEvent.click(screen.getByRole('button', { name: '重新调整数据库映射' }));
     expect(onInvalidatePlan).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: '预览导入内容' })).toBeDisabled();
@@ -868,12 +874,14 @@ describe('durable module import', () => {
     fireEvent.mouseDown(select.closest('.ant-select')!);
     fireEvent.click(await screen.findByText(/session-1 ·/));
     expect(
-      await screen.findByText('模块内容已导入。页面、接口先写草稿，流程先写版本 0；本体版本 0 写草稿，正版本同时同步根草稿、正式内容及依赖。'),
+      await screen.findByText(
+        '模块内容已导入。页面、接口先写草稿，流程先写版本 0；本体版本 0 写草稿，正版本同时同步根草稿、正式内容及依赖。',
+      ),
     ).toBeVisible();
     expect(screen.getByText('原冻结包缺失')).toBeVisible();
     expect(screen.queryByText('来源应用关联 0 个数据库')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '预览导入内容' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '开始新的模块导入' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '导入项目 ZIP 包' })).toBeEnabled();
     expect(invoke.mock.calls.some(([command]) => command === IDS.targetOptions)).toBe(false);
   });
 
@@ -914,8 +922,47 @@ describe('durable module import', () => {
     const select = screen.getByRole('combobox', { name: '继续已有导入会话' });
     expect(select.closest('.ant-select')).toHaveTextContent('session-1 · 导入完成');
     expect(select.closest('.ant-select')).not.toHaveTextContent('等待结构发布');
-    expect(invoke.mock.calls.filter(([command]) => command === IDS.importSessions)).toHaveLength(1);
     expect(invoke.mock.calls.filter(([command]) => command === IDS.importSession)).toHaveLength(1);
+    await selectListedSession();
+    await waitFor(() =>
+      expect(invoke.mock.calls.filter(([command]) => command === IDS.importSession)).toHaveLength(
+        2,
+      ),
+    );
+  });
+
+  it('recovers from an unavailable session list and a failed detail read using the history selector', async () => {
+    const list = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('历史列表暂不可用'))
+      .mockResolvedValue([baseSession]);
+    const detail = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('会话暂不可用'))
+      .mockResolvedValue(baseSession);
+    const invoke = vi.fn(async (command: string) => {
+      if (command === IDS.importSessions) return list();
+      if (command === IDS.importSession) return detail();
+      if (command === IDS.targetOptions) return targets;
+      if (command === IDS.pending) return null;
+      throw new Error(command);
+    });
+    render(
+      <VersionImportSessionPanel
+        invoke={invoke}
+        onPlan={vi.fn()}
+        onOperation={vi.fn()}
+        beforeWrite={vi.fn()}
+        operation={undefined}
+      />,
+    );
+    expect(await screen.findByText('历史列表暂不可用')).toBeVisible();
+    expect(screen.getByRole('button', { name: '导入项目 ZIP 包' })).toBeEnabled();
+    await selectListedSession();
+    expect(await screen.findByText('会话暂不可用')).toBeVisible();
+    await resume();
+    expect(detail).toHaveBeenCalledTimes(2);
+    expect(list.mock.calls.length).toBeGreaterThan(1);
   });
 
   it('identifies the database, table, verification layer and exact column values for schema drift', async () => {
@@ -1006,7 +1053,11 @@ describe('durable module import', () => {
       screen.getByText('表设计 1 项，已核验 1 项，设计文件 0 项。未核实范围见核验状态与说明。'),
     ).toBeVisible();
     expect(screen.queryByRole('row', { name: /^ORDERS / })).not.toBeInTheDocument();
-    expect(screen.getByText('模块内容已导入。页面、接口先写草稿，流程先写版本 0；本体版本 0 写草稿，正版本同时同步根草稿、正式内容及依赖。')).toBeVisible();
+    expect(
+      screen.getByText(
+        '模块内容已导入。页面、接口先写草稿，流程先写版本 0；本体版本 0 写草稿，正版本同时同步根草稿、正式内容及依赖。',
+      ),
+    ).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /表设计与元数据明细（1）/ }));
     expect(screen.getByRole('row', { name: /^ORDERS / })).toBeVisible();
   });
@@ -1301,7 +1352,7 @@ describe('durable module import', () => {
       sessionId: 'session-1',
       expectedSessionRevision: '1',
     });
-    expect(screen.getByRole('button', { name: '开始新的模块导入' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '导入项目 ZIP 包' })).toBeEnabled();
     expect(
       invoke.mock.calls.some(([command]) =>
         [IDS.importDesign, IDS.import, IDS.verifyImportSchema].includes(
@@ -1395,18 +1446,44 @@ describe('durable module import', () => {
     expect(screen.queryByRole('combobox', { name: /目标表设计/ })).not.toBeInTheDocument();
   });
 
-  it('keeps read-only ZIP inspection available while an original write blocks creating another session', async () => {
+  it('keeps the current session until a new ZIP is ready and blocks creation during an unresolved write', async () => {
     const { invoke } = host(baseSession, baseSession, { state: 'UNKNOWN' });
+    await resume();
+    const select = screen.getByRole('combobox', { name: '继续已有导入会话' });
+    const upload = screen.getByRole('button', { name: '导入项目 ZIP 包' });
+    const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const openPicker = vi.spyOn(fileInput(), 'click');
+    fireEvent.click(upload);
+    expect(openPicker).toHaveBeenCalledTimes(1);
+    fireEvent(fileInput(), new Event('cancel'));
+    expect(select.closest('.ant-select')).toHaveTextContent('session-1');
+    expect(invoke.mock.calls.some(([command]) => command === IDS.upload)).toBe(false);
+
     const normal = invoke.getMockImplementation()!;
-    invoke.mockImplementation(async (command, payload) =>
-      command === IDS.upload ? source : normal(command, payload),
-    );
-    expect(await screen.findByRole('button', { name: '选择项目 ZIP 包' })).toBeEnabled();
+    let failTargetRead = true;
+    invoke.mockImplementation(async (command, payload) => {
+      if (command === IDS.upload) return source;
+      if (command === IDS.targetOptions && failTargetRead) throw new Error('目标目录读取失败');
+      return normal(command, payload);
+    });
     const file = new File(['zip'], 'source.zip', { type: 'application/zip' });
-    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } });
+    fireEvent.change(fileInput(), { target: { files: [file] } });
+    expect(await screen.findByText('目标目录读取失败')).toBeVisible();
+    expect(select.closest('.ant-select')).toHaveTextContent('session-1');
+    expect(
+      screen.queryByRole('button', { name: '冻结选择并创建导入会话' }),
+    ).not.toBeInTheDocument();
+
+    failTargetRead = false;
+    fireEvent.change(fileInput(), { target: { files: [file] } });
     const freeze = await screen.findByRole('button', { name: '冻结选择并创建导入会话' });
     expect(freeze).toBeDisabled();
-    expect(invoke.mock.calls.some(([command]) => command === IDS.createImportSession)).toBe(false);
+    expect(select.closest('.ant-select')).not.toHaveTextContent('session-1');
+    expect(
+      invoke.mock.calls.some(
+        ([command]) => command === IDS.createImportSession || command === IDS.abandonImportSession,
+      ),
+    ).toBe(false);
   });
 
   it('uses server abandon capability even when the source is present', async () => {

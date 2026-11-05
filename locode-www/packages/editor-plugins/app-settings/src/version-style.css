@@ -26,6 +26,15 @@
 .version-workbench__cancel-wait:disabled {
   visibility: hidden;
 }
+.version-import-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.version-import-entry__sessions {
+  flex: 0 1 21rem;
+  min-width: 0;
+}
 .version-help {
   margin: 0;
   color: var(--editor-text-secondary, #6b7280);
