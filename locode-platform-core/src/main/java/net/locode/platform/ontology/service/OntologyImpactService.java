@@ -132,10 +132,10 @@ public class OntologyImpactService {
 
     private JSONObject findAction(String ontologyId, String actionId) {
         OntologyDefine define = ontologyDefineDao.getLatestPublished(ontologyId);
-        if (define == null || StringUtils.isBlank(define.getDefinitionJson())) {
+        if (define == null || define.getDefinitionJson() == null) {
             return null;
         }
-        JSONArray actions = JSONObject.parseObject(define.getDefinitionJson()).getJSONArray("actions");
+        JSONArray actions = define.getDefinitionJson().getJSONArray("actions");
         if (actions == null) {
             return null;
         }

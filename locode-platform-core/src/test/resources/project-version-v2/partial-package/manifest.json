@@ -187,8 +187,12 @@
           "version": "1",
           "locations": [
             {
-              "path": ".locode/ontology/ontology-project/PUBLISHED/1.json",
+              "path": ".locode/ontology/ontology-project/info_1.json",
               "role": "BODY"
+            },
+            {
+              "path": ".locode/ontology/ontology-project/dependency_1.json",
+              "role": "DEPENDENCIES"
             }
           ]
         }
@@ -521,9 +525,15 @@
       "mediaType": "JSON"
     },
     {
-      "path": ".locode/ontology/ontology-project/PUBLISHED/1.json",
-      "bytes": 184,
-      "sha256": "c83622d17938582382b83ee4960ad54b51fd0aa68410943834afc45adfb32b6e",
+      "path": ".locode/ontology/ontology-project/dependency_1.json",
+      "bytes": 267,
+      "sha256": "2c9a4e0a45d7d6ee40126348ab6a1a4f6771af747b84ca9b8e2fdef7aa738a93",
+      "mediaType": "JSON"
+    },
+    {
+      "path": ".locode/ontology/ontology-project/info_1.json",
+      "bytes": 329,
+      "sha256": "cdf8aa64fafacc9f0ba44498b68afcf59b4d5a32533aec8666bf3d64b3ed2d3b",
       "mediaType": "JSON"
     },
     {
@@ -691,5 +701,5 @@
       }
     ]
   },
-  "contentDigest": "ef605a0d8df692e4889562cfffc2db0b231bf4d6d061dfb57746731d74807842"
+  "contentDigest": "c615bbae9805690b389fa389bd8e6186e69874bdd05f26fb9b93229b923fd104"
 }

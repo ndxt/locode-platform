@@ -34,13 +34,17 @@ public final class ProjectArchiveLayout {
             case "catalog" -> ".locode/resources/dictionaries/" + idPath(sourceKey.getString("catalogCode")) + ".json";
             case "table" -> ".locode/design/tables/" + ("DRAFT".equals(state) ? "draft/" : "metadata/")
                     + idPath(sourceKey.getString("tableId")) + ".json";
-            case "ontology" -> definitionPath(".locode/ontology/" + idPath(sourceKey.getString("ontologyId")), state, version);
+            case "ontology" -> ".locode/ontology/" + idPath(sourceKey.getString("ontologyId")) + "/info_" + idPath(version) + ".json";
             default -> throw invalid();
         };
     }
 
     public static String roleInfoPath(String roleCode) {
         return ".locode/config/role/" + idPath(roleCode) + "/roleinfo.json";
+    }
+
+    public static String ontologyDependencyPath(JSONObject sourceKey, String version) {
+        return ".locode/ontology/" + idPath(sourceKey.getString("ontologyId")) + "/dependency_" + idPath(version) + ".json";
     }
 
     public static String rolePowerPath(String roleCode) {

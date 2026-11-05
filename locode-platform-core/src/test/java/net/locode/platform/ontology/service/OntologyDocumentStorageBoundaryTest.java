@@ -59,7 +59,7 @@ class OntologyDocumentStorageBoundaryTest {
         ReflectionTestUtils.setField(manager, "ontologyDefineDao", definitions);
         ReflectionTestUtils.setField(manager, "dependencyDao", dependencies);
 
-        JSONObject published = JSONObject.parseObject(manager.publishOntology("a", "m", "author").getDefinitionJson());
+        JSONObject published = manager.publishOntology("a", "m", "author").getDefinitionJson();
         Assertions.assertEquals(model.getJSONArray("actions"), published.getJSONArray("actions"));
         Assertions.assertEquals(model.getJSONArray("objects"), published.getJSONArray("objects"));
         Assertions.assertEquals(original, model.toJSONString(), "Storage extraction must never rewrite its input");

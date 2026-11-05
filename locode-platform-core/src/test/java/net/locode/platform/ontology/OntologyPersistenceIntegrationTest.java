@@ -113,7 +113,7 @@ class OntologyPersistenceIntegrationTest {
             assertEquals(1, scoped.size());
             assertEquals(id, scoped.get(0).getOntologyId());
             assertEquals(2, scoped.get(0).getVersion());
-            JSONObject snapshot = JSONObject.parseObject(definitions.getLatestPublished(id).getDefinitionJson());
+            JSONObject snapshot = definitions.getLatestPublished(id).getDefinitionJson();
             assertEquals(2, snapshot.getJSONObject("version").getIntValue("number"));
             assertEquals("published", snapshot.getJSONObject("version").getString("state"));
             assertEquals("inferred", snapshot.getJSONObject("provenance").getJSONObject("objects")
@@ -145,7 +145,7 @@ class OntologyPersistenceIntegrationTest {
             doCallRealMethod().when(dependencies).saveIndexBatch(anyList());
             OntologyDefine warningPublication = tx.execute(status -> manager.publishOntology("a", "m", "u"));
             assertEquals(3, warningPublication.getVersion());
-            assertEquals("inferred", JSONObject.parseObject(warningPublication.getDefinitionJson())
+            assertEquals("inferred", warningPublication.getDefinitionJson()
                     .getJSONObject("provenance").getJSONObject("objects").getJSONObject("order").getString("status"));
 
             JSONObject emptyModel = definition();
@@ -158,7 +158,7 @@ class OntologyPersistenceIntegrationTest {
                     emptyReview.getString("contentHash"), "Reviewed empty design skeleton"));
             OntologyDefine emptyPublication = tx.execute(status -> manager.publishOntology("a", "m", "u"));
             assertEquals(4, emptyPublication.getVersion());
-            assertTrue(JSONObject.parseObject(emptyPublication.getDefinitionJson()).getJSONArray("objects").isEmpty());
+            assertTrue(emptyPublication.getDefinitionJson().getJSONArray("objects").isEmpty());
             assertEquals(0, jdbc.queryForObject(
                     "select count(*) from F_ONTOLOGY_DEPENDENCY where ONTOLOGY_ID = ?", Integer.class, id));
 

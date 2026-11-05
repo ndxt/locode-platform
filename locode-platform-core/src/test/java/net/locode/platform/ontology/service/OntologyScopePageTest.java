@@ -16,7 +16,7 @@ class OntologyScopePageTest {
         value.setOntologyId(id);
         value.setVersion(2);
         value.setDependencyHash("source-" + id);
-        value.setDefinitionJson(JSONObject.of("ontologyId", "semantic-" + id, "displayName", id).toJSONString());
+        value.setDefinitionJson(JSONObject.of("ontologyId", "semantic-" + id, "displayName", id));
         return value;
     }
 
@@ -41,9 +41,10 @@ class OntologyScopePageTest {
     }
 
     @Test
-    void parsesOnlyReturnedDefinitionsAndHandlesLargeOffsetWithoutOverflow() {
-        OntologyDefine later = definition("b");
-        later.setDefinitionJson("intentionally invalid nonreturned definition");
+    void readsOnlyReturnedDefinitionsAndHandlesLargeOffsetWithoutOverflow() {
+        OntologyDefine later = org.mockito.Mockito.spy(definition("b"));
+        org.mockito.Mockito.doThrow(new AssertionError("Nonreturned definition must not be read"))
+                .when(later).getDefinitionJson();
         Assertions.assertEquals(1, OntologyScopePage.build("app", "module", List.of(definition("a"), later), 0, 1).getIntValue("returned"));
         JSONObject page = OntologyScopePage.build("app", "module", List.of(later), Integer.MAX_VALUE, 200);
         Assertions.assertEquals(0, page.getIntValue("returned"));

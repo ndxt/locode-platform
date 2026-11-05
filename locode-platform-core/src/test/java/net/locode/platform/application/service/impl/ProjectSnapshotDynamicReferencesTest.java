@@ -98,7 +98,7 @@ class ProjectSnapshotDynamicReferencesTest {
                 "roles", JSONArray.of("policy-role"), "propertyRules", JSONArray.of(JSONObject.of("roles", JSONArray.of("property-role"))))));
         for (String kind : List.of("document", "ontology")) {
             JSONObject body = "document".equals(kind) ? JSONObject.of("docId", "draft", "moduleId", "module", "docType", "ontology", "docContent", content)
-                    : JSONObject.of("ontologyId", "published", "moduleId", "module", "definitionJson", content.toJSONString());
+                    : JSONObject.of("ontologyId", "published", "moduleId", "module", "definitionJson", content);
             String original = body.toJSONString();
             var references = ProjectSnapshotReferences.extract(new SnapshotDefinition(kind, JSONObject.of("id", kind), "CURRENT", null, null, "PROJECT", body));
             Assertions.assertEquals(List.of("module"), references.stream().map(SnapshotReference::kind).toList());

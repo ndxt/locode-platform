@@ -39,17 +39,21 @@ CURRENT交换与Git开发采集的页面/API主体只取草稿，流程只取0�
 | 字典及其条目集合 | `resources/dictionaries/<catalogCode>.json`，每字典一个原生对象，包含原生 `dataDictionaries` 子表数组 |
 | 表设计与正式结构 | `design/tables/draft/<tableId>.json`、`design/tables/metadata/<tableId>.json`，每表一个原生对象；保留状态目录避免同表草稿与正式结构覆盖 |
 | 表关系 | `design/relations.json`，原生关系数组 |
-| 本体定义 | `ontology/<ontologyId>/<state>/<version>.json`；无版本时为 `ontology/<ontologyId>/<state>.json` |
+| 本体定义与依赖 | `ontology/<ontologyId>/info_<version>.json` 保存本体记录，`dependency_<version>.json` 保存同版本依赖数组；无 state 目录。`definitionJson` 为嵌套 JSON 对象或原生 null，info 顶层不含 `dependencyEvidence` |
 | 无工作区节点的业务正文 | `orphans/<kind>/<id>.json`，不新增在线目录节点 |
 | 业务对象的备用定义 | `design/published/<kind>/<id>/<state>/<version>.json`；无版本时为 `design/published/<kind>/<id>/<state>.json` |
 
 业务工作区中的页面、API、流程及文档仍按原目录和名称保存。角色授权的对象类型仍为 `role`，主键仍为 `roleCode + optApiId`；聚合文件不增加对象类型，不改变原生正文、业务字段或引用。资源描述仍只包含原合同允许导出的字段，不因合并而导出数据库连接凭据。
 
+本体发布快照从 `F_ONTOLOGY_DEFINE` 采集，对应版本的依赖从 `F_ONTOLOGY_DEPENDENCY` 读取并单独保存。`OntologyDefine.definitionJson` 使用 `JSONObject`，数据库 `DEFINITION_JSON` 保持现有文本列，由 DAO 读写 JSON 文本；接口及新归档直接输出对象，不再对 JSON 字符串作二次编码。每份本体 definition 固定有 BODY 和 DEPENDENCIES 两个 location，分别指向 info 对象与依赖数组；无依赖也保存 `[]`，两文件的 bytes/SHA256 均进入 manifest。不增加旧单文件或字符串正文兼容，已有固定 Git/ZIP 字节不重写。
+
+依赖数组每行保留原生字段，`ontologyId/version` 必须与 info、manifest 一致，复合主键不得重复。其完整性校验不检查依赖对象是否运行就绪，也不执行发布。本次仅调整导出存储布局；导入/恢复仍只处理本体草稿，正式本体及索引保留为来源上下文，不直接回写、不自动发布。
+
 分类依据是后台实际字段和归档结构，按对象类型固定，不根据某次内容长度临时切换路径。模块、权限、国际化和流程配置主要是短字段，适合列表；页面、接口、流程、本体、表结构及元数据包含大正文或嵌套结构，按对象独立保存。字典虽然基本信息较短，但归档 BODY 包含完整 `dataDictionaries` 子表集合，因此每字典独立文件。数据服务的数据库实体包含 `extProps` 大字段，但采集器只归档明确的非敏感描述白名单，不包括该字段，故仍可合并 `services.json`。规则、公式和关系的当前归档字段为有界短字符串，保留列表。分类证据为[原生采集器](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectSnapshotDatabaseLoader.java)、[字典实体](../../../locode-platform-core/src/main/java/net/locode/platform/resource/po/DataCatalog.java)与[平台建表定义](../../../locode-background-apis/src/main/resources/db/bootstrap/createTables.sql)。
 
-角色目录固定包含两个文件：没有权限时 `rolepower.json` 为 `[]`；只采到权限而未取得原生角色定义时，`roleinfo.json` 为 `null`，不伪造角色对象或补造基本信息。空权限列表必须由同目录的真实角色基本信息 BODY 证明；空基本信息标记必须由同目录真实权限 BODY 证明。其他类型没有记录时不生成空列表文件。
+角色目录固定包含两个文件：没有权限时 `rolepower.json` 为 `[]`；只采到权限而未取得原生角色定义时，`roleinfo.json` 为 `null`，不伪造角色对象或补造基本信息。空权限列表必须由同目录的真实角色基本信息 BODY 证明；空基本信息标记必须由同目录真实权限 BODY 证明。其他配置/资源类型没有记录时不生成空列表文件；本体依赖文件始终与 info 成对。
 
-每条原生记录仍在 `manifest.objects` 中拥有独立身份和 definition。聚合数组用 `locations.path` 加 JSON Pointer（例如 `/0`、`/1`）定位该条完整对象，每行必须且只能由一条 BODY 声明；拒绝未声明行、重复行归属及指向行内字段的 BODY。系统上下文仍有独立的当前契约，不把所有配置文件当作免归属侧文件。数组中的配置对象按完整原生 `sourceKey`、state/version 稳定排序；对象内部的业务数组保留原顺序。
+每条原生记录仍在 `manifest.objects` 中拥有独立身份和 definition。配置/资源聚合数组用 `locations.path` 加 JSON Pointer（例如 `/0`、`/1`）定位该条完整对象，每行必须且只能由一条 BODY 声明；拒绝未声明行、重复行归属及指向行内字段的 BODY。本体 DEPENDENCIES 则由同一 definition 整体拥有，不为每行创建独立对象或 pointer。系统上下文仍有独立的当前契约，不把所有配置文件当作免归属侧文件。数组中的配置对象按完整原生 `sourceKey`、state/version 稳定排序；对象内部的业务数组保留原顺序。
 
 CURRENT 采集、选择性导出及 RELEASE 裁剪共用同一目录与组包规则：先按对象选择，再重新组合所选行和 JSON Pointer，不能直接复制共享列表而带入未选记录。导入、Git 历史读取与恢复使用同一 manifest 定位逻辑解码每条原生记录；不从文件名反推身份，不增加旧路径别名、旧结构转换或历史格式回退。
 
@@ -70,7 +74,7 @@ workspace 在线请求与采集目录只使用 `docType`。数据库存量由独
 | captureRevision | 一致性读的项目修订号，非负十进制字符串；与已有 workspace revision/baseRevision 字符串独立 |
 | files | 每文件 path、bytes、mediaType、sha256；manifest 本身不进入文件 SHA 循环 |
 | objects | 每个稳定 typed objectKey 仅一项，附 scope、sourceKey 和 definitions |
-| definitions | 同对象可有 DRAFT/PUBLISHED/CURRENT/FORMAL_BASELINE，以及必要精确 version；locations 仅定位单个原生 JSON BODY，聚合节点及配置/资源数组通过 pointer 逐行定位，不拆出独立 metadata 或源码文件 |
+| definitions | 同对象可有 DRAFT/PUBLISHED/CURRENT/FORMAL_BASELINE，以及必要精确 version；每份含唯一原生 JSON BODY，本体另有唯一 DEPENDENCIES 数组文件。聚合节点及配置/资源数组通过 pointer 逐行定位，不拆出独立 metadata 或源码文件 |
 | dependencies | fromObjectKey、toObjectKey、referencePath、dependencyType、required；只表达对象身份依赖，不带版本要求，也不扩充来源定义。启动流程仅提取真实flowCode身份引用，原生optParams.flowVersion原样保留，不生成精确版本依赖或目标绑定要求。definitions[].version继续标识实际归档定义的原生版本，与依赖分开 |
 | coverage | included/excluded/diagnostics；遗漏必须有原因。PARTIAL 排除是范围事实，不是目标删除指令 |
 | contentDigest | 规范化业务封套 SHA256；不覆盖 createdAt/createdBy/captureRevision/contentDigest，自身不自引用 |

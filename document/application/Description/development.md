@@ -14,6 +14,8 @@ workspace修改先读WorkspaceSyncManagerImpl、WorkspaceConsistency/References/
 
 页面PO三个定义字段为JSONObject，读出/快照/导入保留对象/null语义，发布深拷贝；不保证原数据库JSON文本空白/键序逐字节不变，已冻结Git/ZIP文件字节不重写。
 
+本体发布快照的 `OntologyDefine.definitionJson` 同样使用 `JSONObject`。DAO 在现有文本列与对象之间转换，领域消费者直接读取对象，修改返回视图时先深拷贝。`ProjectSnapshotDatabaseLoader` 采集本体记录及对应版本的 `F_ONTOLOGY_DEPENDENCY`，组包时分为 `info_<version>.json` 与 `dependency_<version>.json`，manifest 用 BODY/DEPENDENCIES 关联。内部传递的 `dependencyEvidence` 只供拆分/合并，不作为 info 顶层字段；选择性导出、Git/ZIP 读取及发布恢复投影沿同一双文件合同。导入/恢复仍只写草稿，不调用本体发布；正常发布重建索引的逻辑保留，不添加旧单文件或字符串正文回退。
+
 操作日志参数具备全部上下文时用@RecordOperationLog，参数不够时用OperationLogCenter.log；module/method/topUnit必须完整，见 [日志规范](business-logs.md)。
 
 版本与交换的当前实现以 [概念与操作边界](workspace-exchange.md)和[操作合同](operation-contract.md) 为入口。来源采集分 Git DRAFT、交换 CURRENT、发布 RELEASE；禁止复用开发表设计作为交换表结构。导入只能经 ProjectImportSessionManager 公开会话接口进入，不能新增绕过设计/物理与元数据核验的 direct imports 调用。

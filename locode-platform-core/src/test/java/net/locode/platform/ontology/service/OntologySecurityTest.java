@@ -55,10 +55,10 @@ class OntologySecurityTest {
         OntologyDefine definition = new OntologyDefine();
         definition.setApplicationId("a"); definition.setModuleId("m"); definition.setTopUnit("t");
         definition.setVersion(1);
-        definition.setDefinitionJson("""
+        definition.setDefinitionJson(JSONObject.parseObject("""
                 {"scope":{"applicationId":"a","moduleId":"m","topUnit":"t"},
                  "objects":[{"id":"order","properties":[]}]}
-                """);
+                """));
         OntologyDefineDao definitions = mock(OntologyDefineDao.class);
         when(definitions.getLatestPublished("id")).thenReturn(definition);
         when(definitions.listVersions("id")).thenReturn(java.util.List.of(definition));
@@ -119,7 +119,7 @@ class OntologySecurityTest {
                 """);
         OntologyDefine published = new OntologyDefine();
         published.setVersion(1);
-        published.setDefinitionJson(raw.toJSONString());
+        published.setDefinitionJson(raw);
         OntologyDefineDao definitions = mock(OntologyDefineDao.class);
         when(definitions.getLatestPublished("id")).thenReturn(published);
         OntologyAccess access = mock(OntologyAccess.class);
@@ -157,12 +157,12 @@ class OntologySecurityTest {
         ReflectionTestUtils.setField(service, "ontologyManager", manager);
         JSONObject object = new JSONObject().fluentPut("id", "order").fluentPut("displayName", "x".repeat(40000));
         JSONObject raw = new JSONObject().fluentPut("objects", new JSONArray().fluentAdd(object));
-        OntologyDefine define = new OntologyDefine(); define.setVersion(1); define.setDefinitionJson(raw.toJSONString());
+        OntologyDefine define = new OntologyDefine(); define.setVersion(1); define.setDefinitionJson(raw);
         when(manager.getLatestPublished("id")).thenReturn(define);
         JSONObject result = service.full("id", "order");
         assertTrue(result.getBooleanValue("truncated"));
         assertTrue(result.toJSONString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 32768);
-        define.setDefinitionJson("{\"objects\":[]}");
+        define.setDefinitionJson(JSONObject.of("objects", new JSONArray()));
         assertNull(service.full("id", "order"));
         verify(manager, times(2)).getLatestPublished("id");
     }

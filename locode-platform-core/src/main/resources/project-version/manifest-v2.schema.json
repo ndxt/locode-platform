@@ -284,7 +284,10 @@
                         "minLength": 1
                       },
                       "role": {
-                        "const": "BODY"
+                        "enum": [
+                          "BODY",
+                          "DEPENDENCIES"
+                        ]
                       },
                       "pointer": {
                         "type": "string",
@@ -292,13 +295,91 @@
                       }
                     }
                   },
-                  "maxItems": 1
+                  "maxItems": 2
                 }
               }
             }
           }
         },
         "allOf": [
+          {
+            "if": {
+              "properties": {
+                "objectKey": {
+                  "properties": {
+                    "kind": {
+                      "const": "ontology"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "definitions": {
+                  "items": {
+                    "properties": {
+                      "version": {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]*$"
+                      },
+                      "locations": {
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": {
+                          "not": {
+                            "required": [
+                              "pointer"
+                            ]
+                          }
+                        },
+                        "allOf": [
+                          {
+                            "contains": {
+                              "properties": {
+                                "role": {
+                                  "const": "BODY"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "contains": {
+                              "properties": {
+                                "role": {
+                                  "const": "DEPENDENCIES"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "definitions": {
+                  "items": {
+                    "properties": {
+                      "locations": {
+                        "maxItems": 1,
+                        "items": {
+                          "properties": {
+                            "role": {
+                              "const": "BODY"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           {
             "if": {
               "properties": {

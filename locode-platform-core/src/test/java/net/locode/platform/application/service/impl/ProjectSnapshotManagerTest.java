@@ -83,7 +83,10 @@ class ProjectSnapshotManagerTest {
         Assertions.assertFalse(archive.files().keySet().stream().anyMatch(path -> path.contains(".modules/") || path.contains("artifact-index")));
         for (Object value : archive.manifest().getJSONArray("objects")) for (Object definition : ((JSONObject) value).getJSONArray("definitions")) {
             JSONArray locations = ((JSONObject) definition).getJSONArray("locations");
-            Assertions.assertEquals(1, locations.size()); Assertions.assertEquals("BODY", locations.getJSONObject(0).getString("role"));
+            boolean ontology = "ontology".equals(((JSONObject) value).getJSONObject("objectKey").getString("kind"));
+            Assertions.assertEquals(ontology ? 2 : 1, locations.size());
+            Assertions.assertEquals(ontology ? Set.of("BODY", "DEPENDENCIES") : Set.of("BODY"), values(locations, "role"));
+            Assertions.assertEquals("BODY", locations.getJSONObject(0).getString("role"));
         }
         Assertions.assertTrue(archive.files().keySet().stream().anyMatch(path -> path.startsWith(".locode/orphans/document/")));
         Assertions.assertEquals("login-default", jsonFile(archive, ".locode/application.json").getJSONObject("appSetUp").getJSONObject("loginPage").getString("id"));
@@ -146,7 +149,8 @@ class ProjectSnapshotManagerTest {
             Assertions.assertEquals(type == ProjectSnapshotRequest.SnapshotType.DRAFT,
                     archive.files().containsKey(".locode/design/tables/draft/table-draft.json"));
             Assertions.assertTrue(archive.files().containsKey(".locode/orphans/document/plan.json"));
-            Assertions.assertEquals("ontology", jsonFile(archive, ".locode/ontology/ontology/PUBLISHED/1.json").getString("ontologyId"));
+            Assertions.assertEquals("ontology", jsonFile(archive, ".locode/ontology/ontology/info_1.json").getString("ontologyId"));
+            Assertions.assertEquals(new JSONArray(), arrayFile(archive, ".locode/ontology/ontology/dependency_1.json"));
             ProjectArchivePackage restored = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(archive));
             Assertions.assertEquals(archive.manifest(), restored.manifest());
             for (String path : archive.files().keySet()) Assertions.assertArrayEquals(archive.files().get(path), restored.files().get(path));
@@ -158,6 +162,40 @@ class ProjectSnapshotManagerTest {
                     .getJSONObject(0).getJSONArray("locations").getJSONObject(0).getString("pointer"));
             for (ProjectArchiveIO.DecodedDefinition definition : decoded)
                 for (String field : definition.sourceKey().keySet()) Assertions.assertEquals(definition.sourceKey().get(field), definition.body().get(field));
+        }
+    }
+
+    @Test
+    void ontologySnapshotsSelectTheLatestPublishedPairAndKeepItInFrozenSelections() throws Exception {
+        LoadedProject loaded = mixed();
+        JSONObject definition = JSONObject.of("ontologyId", "semantic-model", "description", "中文\r\n源码",
+                "objects", JSONArray.of(JSONObject.of("id", "order", "optional", null)));
+        JSONArray dependencies = JSONArray.of(JSONObject.of("ontologyId", "ontology", "version", 7,
+                "fromType", "object", "fromId", "order", "toType", "table", "toId", "table-formal",
+                "dependencyKind", "source", "requiredVersion", "source-version", "verificationState", "declared"));
+        loaded.definitions().add(def("ontology", JSONObject.of("ontologyId", "ontology"), "PUBLISHED", "7", null, "PROJECT",
+                JSONObject.of("ontologyId", "ontology", "version", 7, "moduleId", "business", "definitionJson", definition,
+                        "dependencyEvidence", dependencies)));
+        for (ProjectSnapshotRequest.SnapshotType type : ProjectSnapshotRequest.SnapshotType.values()) {
+            ProjectArchivePackage full = manager.assemble(loaded, all(type), "developer");
+            ProjectSnapshotRequest selection = new ProjectSnapshotRequest(type, ProjectSnapshotRequest.SelectionMode.SELECTED,
+                    List.of(), List.of(key("ontology", "ontologyId", "ontology")));
+            ProjectArchivePackage selected = manager.selectArchive(full, selection, "importer");
+            for (ProjectArchivePackage archive : List.of(full, selected,
+                    ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(selected)), ProjectArchiveIO.readTree(ProjectArchiveIO.treeFiles(selected)))) {
+                Assertions.assertEquals(Set.of(".locode/ontology/ontology/info_7.json", ".locode/ontology/ontology/dependency_7.json"),
+                        archive.files().keySet().stream().filter(path -> path.startsWith(".locode/ontology/")).collect(java.util.stream.Collectors.toSet()));
+                JSONObject info = jsonFile(archive, ".locode/ontology/ontology/info_7.json");
+                Assertions.assertEquals(definition, info.get("definitionJson"));
+                Assertions.assertFalse(info.containsKey("dependencyEvidence"));
+                Assertions.assertEquals(dependencies, arrayFile(archive, ".locode/ontology/ontology/dependency_7.json"));
+                JSONObject decoded = decoded(ProjectArchiveIO.decodeDefinitions(archive), "ontology", "ontologyId", "ontology", "PUBLISHED", "7").body();
+                Assertions.assertEquals(definition, decoded.get("definitionJson"));
+                Assertions.assertEquals(dependencies, decoded.get("dependencyEvidence"));
+                JSONArray locations = object(archive, "ontology", "ontologyId", "ontology").getJSONArray("definitions").getJSONObject(0).getJSONArray("locations");
+                Assertions.assertEquals(Set.of("BODY", "DEPENDENCIES"), values(locations, "role"));
+                Assertions.assertEquals(2, locations.size());
+            }
         }
     }
 
@@ -483,7 +521,7 @@ class ProjectSnapshotManagerTest {
             if ("table-formal".equals(definition.sourceKey().getString("tableId"))) definition.body().put("columns", columns);
             if ("table-draft".equals(definition.sourceKey().getString("tableId"))) definition.body().put("metadataJson", JSONObject.of("columns", true));
             if ("ontology-draft".equals(definition.sourceKey().getString("docId"))) definition.body().put("docContent", ontology.toJSONString());
-            if ("ontology".equals(definition.kind())) definition.body().put("definitionJson", ontology.toJSONString());
+            if ("ontology".equals(definition.kind())) definition.body().put("definitionJson", ontology);
         }
         SnapshotDefinition designDefinition = def("document", JSONObject.of("docId", "incomplete-design"), "CURRENT", null,
                 "tableDesign", "PROJECT", JSONObject.of("docId", "incomplete-design", "docType", ApplicationDocument.DOC_TYPE_TABLE_DESIGN,
@@ -499,7 +537,7 @@ class ProjectSnapshotManagerTest {
         Assertions.assertEquals(columns, decoded(definitions, "table", "tableId", "table-formal", "FORMAL_BASELINE", null).body().get("columns"));
         Assertions.assertEquals(JSONObject.of("columns", true), decoded(definitions, "table", "tableId", "table-draft", "DRAFT", "0").body().get("metadataJson"));
         Assertions.assertEquals(ontology, JSON.parseObject(decoded(definitions, "document", "docId", "ontology-draft", "CURRENT", null).body().getString("docContent")));
-        Assertions.assertEquals(ontology.toJSONString(), decoded(definitions, "ontology", "ontologyId", "ontology", "PUBLISHED", "1").body().getString("definitionJson"));
+        Assertions.assertEquals(ontology, decoded(definitions, "ontology", "ontologyId", "ontology", "PUBLISHED", "1").body().get("definitionJson"));
         Assertions.assertEquals(design, JSON.parseObject(decoded(definitions, "document", "docId", "incomplete-design", "CURRENT", null).body().getString("docContent")));
         Assertions.assertTrue(restored.manifest().getJSONObject("coverage").getJSONArray("diagnostics").stream()
                 .map(value -> (JSONObject) value).noneMatch(value -> "ERROR".equals(value.getString("severity"))));
@@ -710,7 +748,11 @@ class ProjectSnapshotManagerTest {
         Assertions.assertEquals(originalDefinition, parsed.get("pageDefinition"));
         Assertions.assertEquals("page-desktop", parsed.get("sourceId")); Assertions.assertNull(page.body().get("sourceId"));
         Assertions.assertTrue(parsed.containsKey("description")); Assertions.assertNull(parsed.get("description"));
-        for (byte[] bytes : archive.files().values()) Assertions.assertTrue(new String(bytes, StandardCharsets.UTF_8).contains("\n"));
+        for (var entry : archive.files().entrySet()) {
+            String body = new String(entry.getValue(), StandardCharsets.UTF_8);
+            Assertions.assertEquals(JSON.toJSONString(JSON.parse(body), JSONWriter.Feature.WriteMapNullValue, JSONWriter.Feature.PrettyFormat),
+                    body, entry.getKey());
+        }
     }
 
     @Test
@@ -799,7 +841,7 @@ class ProjectSnapshotManagerTest {
         definitions.add(current("document", JSONObject.of("docId", "workspace-document"), workspaceBody));
         definitions.add(def("document", JSONObject.of("docId", "plan"), "CURRENT", null, "plan", "PROJECT", JSONObject.of("docId", "plan", "docType", ApplicationDocument.DOC_TYPE_DEVELOP_PLAN, "docName", "计划", "docContent", "# 计划\n必须保持普通文字 page-desktop。\n")));
         definitions.add(def("document", JSONObject.of("docId", "ontology-draft"), "CURRENT", null, "ontology", "PROJECT", JSONObject.of("docId", "ontology-draft", "moduleId", "business", "docType", "ontology", "docName", "本体", "docContent", "{\"objects\":[]}")));
-        definitions.add(def("ontology", JSONObject.of("ontologyId", "ontology"), "PUBLISHED", "1", null, "PROJECT", JSONObject.of("ontologyId", "ontology", "moduleId", "business", "sourceDraftId", "ontology-draft", "definitionJson", "{\"objects\":[],\"links\":[]}", "dependencyEvidence", new JSONArray())));
+        definitions.add(def("ontology", JSONObject.of("ontologyId", "ontology"), "PUBLISHED", "1", null, "PROJECT", JSONObject.of("ontologyId", "ontology", "version", 1, "moduleId", "business", "sourceDraftId", "ontology-draft", "definitionJson", JSONObject.of("objects", new JSONArray(), "links", new JSONArray()), "dependencyEvidence", new JSONArray())));
         JSONArray nodes = JSONArray.of(dir("business-directory", null, "业务"), dir("category-directory", "business-directory", "类别"),
                 node("desktop-file", "category-directory", "类别", "page", "page-desktop"), node("api-file", "category-directory", "类别接口", "api", "api-cycle-a"),
                 node("react-file", "business-directory", "组件", "react-page", "page-react"), node("mobile-file", "business-directory", "移动", "mobile", "page-mobile"), dir("empty-directory", null, "空目录"));

@@ -204,7 +204,7 @@ public class OntologyManagerImpl implements OntologyManager {
         define.setApplicationId(applicationId);
         define.setModuleId(moduleId);
         define.setPublishState(OntologyDefine.PUBLISH_STATE_PUBLISHED);
-        define.setDefinitionJson(merged.toJSONString(JSONWriter.Feature.WriteMapNullValue));
+        define.setDefinitionJson(merged);
         define.setDependencyHash(dependencyHash);
         JSONObject defaultDraft = draftStore.getDefaultDraft(applicationId, moduleId);
         if (defaultDraft != null) {

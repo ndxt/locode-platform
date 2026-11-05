@@ -129,7 +129,7 @@ class OntologyBusinessPilotTest {
                 Assertions.assertThrows(IllegalStateException.class, () -> tx.execute(s -> {
                     var unreviewed = manager.publishOntology(appId, module, user);
                     Assertions.assertEquals(1, unreviewed.getVersion());
-                    Assertions.assertTrue(unreviewed.getDefinitionJson().contains("inferred"));
+                    Assertions.assertEquals(candidate.getJSONObject("provenance"), unreviewed.getDefinitionJson().getJSONObject("provenance"));
                     throw new IllegalStateException("Roll back the isolated unreviewed publication probe");
                 }));
 

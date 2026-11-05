@@ -124,7 +124,7 @@ class OntologyContextServiceTest {
         define.setOntologyId("order-center");
         define.setVersion(3);
         define.setDependencyHash("source-hash-v3");
-        define.setDefinitionJson(definition.toJSONString());
+        define.setDefinitionJson(definition);
         when(manager.getLatestPublished("order-center")).thenReturn(define);
 
         JSONObject summary = service.summary("order-center", "订单", 10, 0);
@@ -230,7 +230,7 @@ class OntologyContextServiceTest {
         OntologyManager manager = mock(OntologyManager.class);
         OntologyDefine published = new OntologyDefine();
         published.setVersion(1);
-        published.setDefinitionJson(definition.toJSONString());
+        published.setDefinitionJson(definition);
         when(manager.getLatestPublished("business")).thenReturn(published);
         OntologyContextService service = new OntologyContextService();
         ReflectionTestUtils.setField(service, "ontologyManager", manager);

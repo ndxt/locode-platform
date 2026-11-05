@@ -319,17 +319,17 @@ class ProjectImportReferenceManagerTest {
                 "policies", JSONArray.of(JSONObject.of("roles", JSONArray.of("missing-role"))),
                 "attachment", JSONObject.of("__type__", "fileId", "value", "unverified-note-file"),
                 "x-design-review", JSONObject.of("approvedBy", "source-user"));
-        String original = "\n" + ontology.toJSONString() + "\n";
+        JSONObject original = JSONObject.parseObject(ontology.toJSONString());
         JSONObject body = JSONObject.of("ontologyId", "source-storage", "moduleId", "old-module", "applicationId", "A", "topUnit", "source-tenant", "definitionJson", original);
         String storage = OntologyIdentity.storageId("tenant", "B", "target-module", "local-slug");
         Preflight result = convert(List.of(def("ontology", "ontologyId", "source-storage", body)), List.of(newBinding("ontology", "ontologyId", "source-storage", storage),
                 newBinding("module", "moduleId", "old-module", "target-module")));
         Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
         JSONObject output = result.definitions().get(0).body();
-        Assertions.assertEquals(original, output.getString("definitionJson"));
+        Assertions.assertEquals(original, output.get("definitionJson"));
         Assertions.assertEquals("target-module", output.getString("moduleId"));
         Assertions.assertEquals("B", output.getString("applicationId"));
-        Assertions.assertEquals(original, body.getString("definitionJson"));
+        Assertions.assertEquals(original, body.get("definitionJson"));
     }
 
     @Test

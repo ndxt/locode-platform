@@ -21,6 +21,68 @@ import java.util.*;
 
 class ReleasedDraftProjectionTest {
     @Test
+    void releasedOntologyPairSurvivesProjectionAsFrozenFormalContext() throws Exception {
+        ApplicationInfo app = application();
+        ProjectArchivePackage released = fixture(app, true, true, true, true);
+        ProjectArchivePackage protection = fixture(app, false, true);
+        ProjectArchivePackage projected = projection(protection).project(app, released, protection);
+        JSONObject original = row(released, "ontology", "formal-ontology", "PUBLISHED").body();
+        for (ProjectArchivePackage archive : List.of(projected, ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(projected)),
+                ProjectArchiveIO.readTree(ProjectArchiveIO.treeFiles(projected)))) {
+            Assertions.assertEquals(original, row(archive, "ontology", "formal-ontology", "PUBLISHED").body());
+            for (String filename : List.of("info_3.json", "dependency_3.json")) {
+                String path = ".locode/ontology/formal-ontology/" + filename;
+                Assertions.assertTrue(archive.files().containsKey(path));
+            }
+            Assertions.assertFalse(ProjectRestoreApplyManagerImpl.writable(ProjectImportDraftSource.verificationDefinitions(archive,
+                    List.of(net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey.of("ontology", JSONObject.of("ontologyId", "formal-ontology")))))
+                    .keySet().stream().anyMatch(key -> "ontology".equals(key.kind())));
+        }
+    }
+
+    @Test
+    void frozenSelectionsAndReleaseProjectionPreserveEveryOntologyVersionPair() throws Exception {
+        ApplicationInfo app = application();
+        ProjectArchivePackage latest = fixture(app, true, true, true, true);
+        JSONObject manifest = latest.manifest(); Map<String, byte[]> files = new LinkedHashMap<>(latest.files());
+        JSONObject ontology = manifest.getJSONArray("objects").stream().map(value -> (JSONObject) value)
+                .filter(value -> "ontology".equals(value.getJSONObject("objectKey").getString("kind"))).findFirst().orElseThrow();
+        JSONObject earlier = JSON.parseObject(ontology.getJSONArray("definitions").getJSONObject(0).toJSONString());
+        earlier.put("version", "2");
+        for (Object value : earlier.getJSONArray("locations")) {
+            JSONObject location = (JSONObject) value; String originalPath = location.getString("path");
+            String path = originalPath.replace("_3.json", "_2.json"); location.put("path", path);
+            if ("BODY".equals(location.getString("role"))) {
+                JSONObject info = JSON.parseObject(files.get(originalPath)); info.put("version", 2);
+                info.getJSONObject("definitionJson").put("description", "Earlier frozen definition");
+                files.put(path, ProjectArchiveSupport.canonicalBytes(info));
+            } else {
+                JSONArray dependencies = JSON.parseArray(new String(files.get(originalPath), java.nio.charset.StandardCharsets.UTF_8));
+                dependencies.getJSONObject(0).put("version", 2); dependencies.getJSONObject(0).put("requiredVersion", "earlier-source");
+                files.put(path, ProjectArchiveSupport.canonicalBytes(dependencies));
+            }
+            manifest.getJSONArray("files").add(JSONObject.of("path", path, "mediaType", "JSON", "bytes", 0, "sha256", "0".repeat(64)));
+        }
+        ontology.getJSONArray("definitions").add(earlier);
+        ProjectArchivePackage source = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
+        ProjectArchivePackage selected = new ProjectSnapshotManagerImpl().selectArchive(source,
+                new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.RELEASE, ProjectSnapshotRequest.SelectionMode.SELECTED,
+                        List.of(), List.of(ProjectArchiveSupport.objectKey("ontology", JSONObject.of("ontologyId", "formal-ontology")))), "importer");
+        ProjectArchivePackage protection = fixture(app, false, true);
+        ProjectArchivePackage projected = projection(protection).project(app, source, protection);
+        var expected = ProjectArchiveIO.decodeDefinitions(source).stream().filter(value -> "ontology".equals(value.objectKey().getString("kind"))).toList();
+        for (ProjectArchivePackage archive : List.of(selected, projected, ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(projected)))) {
+            var actual = ProjectArchiveIO.decodeDefinitions(archive).stream().filter(value -> "ontology".equals(value.objectKey().getString("kind"))).toList();
+            Assertions.assertEquals(2, actual.size());
+            for (var version : expected) {
+                Assertions.assertEquals(version.body(), actual.stream().filter(value -> version.version().equals(value.version())).findFirst().orElseThrow().body());
+                Assertions.assertTrue(archive.files().containsKey(".locode/ontology/formal-ontology/info_" + version.version() + ".json"));
+                Assertions.assertTrue(archive.files().containsKey(".locode/ontology/formal-ontology/dependency_" + version.version() + ".json"));
+            }
+        }
+    }
+
+    @Test
     void generatedBaselineDesignCanEnterWorkspaceAndSubsequentSyncValidation() {
         ApplicationInfo app = application();
         ProjectArchivePackage release = fixture(app, true, true);
@@ -160,11 +222,23 @@ class ReleasedDraftProjectionTest {
 
     static ProjectArchivePackage fixture(ApplicationInfo app, boolean released, boolean withDraft) { return fixture(app, released, withDraft, true); }
     private static ProjectArchivePackage fixture(ApplicationInfo app, boolean released, boolean withDraft, boolean bound) {
+        return fixture(app, released, withDraft, bound, false);
+    }
+    private static ProjectArchivePackage fixture(ApplicationInfo app, boolean released, boolean withDraft, boolean bound, boolean withOntology) {
         List<SnapshotDefinition> rows = new ArrayList<>(); JSONArray nodes = new JSONArray();
         rows.add(def("application", "applicationId", app.getApplicationId(), "CURRENT", null,
                 JSONObject.of("applicationId", app.getApplicationId(), "topUnit", app.getTopUnit(), "appName", "Source")));
         rows.add(def("module", "moduleId", "module-main", "CURRENT", null,
                 JSONObject.of("moduleId", "module-main", "applicationId", app.getApplicationId())));
+        if (withOntology) {
+            JSONArray dependencies = JSONArray.of(JSONObject.of("ontologyId", "formal-ontology", "version", 3,
+                    "fromType", "object", "fromId", "order", "toType", "table", "toId", "formal-table",
+                    "dependencyKind", "source", "requiredVersion", null, "verificationState", "declared"));
+            JSONObject definition = JSONObject.of("ontologyId", "formal-ontology", "version", 3,
+                    "definitionJson", JSONObject.of("ontologyId", "semantic-model", "objects", new JSONArray()),
+                    "dependencyEvidence", dependencies);
+            rows.add(def("ontology", "ontologyId", "formal-ontology", "PUBLISHED", "3", owned(app, definition)));
+        }
         String state = released ? "PUBLISHED" : "DRAFT", version = released ? "7" : "0";
         rows.add(def("page", "pageId", "page-main", state, version, owned(app, JSONObject.of("pageId", "page-main", "pageDefinition", JSONObject.of("text", "Formal page"), "publishTime", 1000L))));
         rows.add(def("api", "optApiId", "api-main", state, version, owned(app, JSONObject.of("optApiId", "api-main", "optStatus", "T", "publishTime", 1000L,

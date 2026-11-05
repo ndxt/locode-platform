@@ -83,7 +83,7 @@ class OntologyDesignReviewTest {
         Assertions.assertEquals("tenant", published.getTopUnit());
         Assertions.assertEquals("a", published.getApplicationId());
         Assertions.assertEquals("m", published.getModuleId());
-        JSONObject saved = JSONObject.parseObject(published.getDefinitionJson());
+        JSONObject saved = published.getDefinitionJson();
         Assertions.assertEquals(model.getJSONObject("scope"), saved.getJSONObject("scope"));
         Assertions.assertEquals("staged", saved.getJSONObject(OntologyDesignReview.FIELD).getString("status"));
         Mockito.verify(definitions).saveDefine(published);

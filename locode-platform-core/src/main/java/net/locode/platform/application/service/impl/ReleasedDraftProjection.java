@@ -9,6 +9,7 @@ import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.utils.ProjectArchiveIO;
+import net.locode.platform.application.utils.ProjectArchiveLayout;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.application.utils.ProjectDocumentArchiveFormat;
 import net.locode.platform.application.utils.ProjectMetadataDraftProjection;
@@ -50,6 +51,10 @@ public class ReleasedDraftProjection {
         Map<String, TableStruct> metadataDrafts = new LinkedHashMap<>();
         for (var values : grouped.values()) {
             String kind = values.get(0).objectKey().getString("kind");
+            if ("ontology".equals(kind)) {
+                for (var value : values) rows.add(new Row(kind, value.sourceKey(), value.state(), value.version(), value.scope(), value.body()));
+                continue;
+            }
             var chosen = choose(values, kind);
             if (chosen == null) continue;
             JSONObject body = chosen.body(); String state = chosen.state(), version = chosen.version();
@@ -258,11 +263,18 @@ public class ReleasedDraftProjection {
                 object = JSONObject.of("objectKey", key, "sourceKey", row.key(), "scope", row.scope(), "definitions", new JSONArray());
                 grouped.put(token, object); objects.add(object); included.add(key);
             }
-            String path; JSONObject location;
+            String path; JSONObject location; JSONArray locations = new JSONArray();
             if (Set.of("directory", "file-node").contains(row.kind())) {
                 path = ".locode/workspace-nodes.json"; int position = -1;
                 for (int i = 0; i < nodes.size(); i++) if (row.key().getString("id").equals(nodes.getJSONObject(i).getString("id"))) position = i;
                 location = JSONObject.of("path", path, "pointer", "/" + position, "role", "BODY");
+            } else if ("ontology".equals(row.kind())) {
+                path = ProjectArchiveLayout.systemPath(row.kind(), row.key(), row.state(), row.version());
+                String dependencyPath = ProjectArchiveLayout.ontologyDependencyPath(row.key(), row.version());
+                JSONObject info = new JSONObject(row.body()); Object evidence = info.remove("dependencyEvidence");
+                files.put(path, bodyBytes(info)); files.put(dependencyPath, bodyBytes(evidence));
+                location = JSONObject.of("path", path, "role", "BODY");
+                locations.add(JSONObject.of("path", dependencyPath, "role", "DEPENDENCIES"));
             } else {
                 path = "application".equals(row.kind()) ? ".locode/application.json"
                         : "document".equals(row.kind()) && ApplicationDocument.DOC_TYPE_WORKSPACE.equals(row.body().getString("docType"))
@@ -270,7 +282,8 @@ public class ReleasedDraftProjection {
                 JSONObject body = "document".equals(row.kind()) ? ProjectDocumentArchiveFormat.toArchive(row.body()) : row.body();
                 files.put(path, bodyBytes(body)); location = JSONObject.of("path", path, "role", "BODY");
             }
-            object.getJSONArray("definitions").add(JSONObject.of("state", row.state(), "version", row.version(), "locations", JSONArray.of(location)));
+            locations.add(0, location);
+            object.getJSONArray("definitions").add(JSONObject.of("state", row.state(), "version", row.version(), "locations", locations));
             for (SnapshotReference reference : ProjectSnapshotReferences.extract(new SnapshotDefinition(row.kind(), row.key(), row.state(), row.version(), null, row.scope(), row.body()))) {
                 JSONObject edge = JSONObject.of("fromObjectKey", key, "toObjectKey", reference.objectKey(), "referencePath", reference.path(),
                         "dependencyType", reference.dependencyType(), "required", reference.required());

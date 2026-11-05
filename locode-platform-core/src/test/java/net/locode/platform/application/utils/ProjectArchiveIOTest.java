@@ -25,6 +25,114 @@ import java.util.zip.ZipOutputStream;
 class ProjectArchiveIOTest {
     @TempDir Path temporary;
 
+    @ParameterizedTest
+    @ValueSource(strings = {"full-package", "partial-package"})
+    void ontologyPairKeepsJsonObjectsAndNativeDependenciesAcrossGitAndZip(String fixtureName) throws Exception {
+        ProjectArchivePackage source = fixture(fixtureName);
+        String path = ".locode/ontology/ontology-project/info_1.json";
+        String dependencyPath = ".locode/ontology/ontology-project/dependency_1.json";
+        JSONObject body = JSONObject.parseObject(new String(source.files().get(path), StandardCharsets.UTF_8));
+        JSONObject definition = body.getJSONObject("definitionJson");
+        definition.put("notes", "中文\r\nline two");
+        definition.put("extension", JSONObject.of("nullable", null, "ordered", JSONArray.of(3, 1, 2)));
+        Map<String, byte[]> files = new LinkedHashMap<>(source.files());
+        files.put(path, ProjectArchiveSupport.canonicalBytes(body));
+        JSONArray dependencies = JSONArray.of(ontologyDependency());
+        files.put(dependencyPath, ProjectArchiveSupport.canonicalBytes(dependencies));
+        ProjectArchivePackage archive = ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files));
+        for (ProjectArchivePackage read : java.util.List.of(ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(archive)),
+                ProjectArchiveIO.readTree(ProjectArchiveIO.treeFiles(archive)))) {
+            JSONObject actual = ProjectArchiveIO.decodeDefinitions(read).stream()
+                    .filter(value -> "ontology".equals(value.objectKey().getString("kind")))
+                    .findFirst().orElseThrow().body();
+            Assertions.assertInstanceOf(JSONObject.class, actual.get("definitionJson"));
+            Assertions.assertEquals(definition, actual.get("definitionJson"));
+            Assertions.assertEquals(dependencies, actual.getJSONArray("dependencyEvidence"));
+            JSONObject info = JSONObject.parseObject(new String(read.files().get(path), StandardCharsets.UTF_8));
+            Assertions.assertFalse(info.containsKey("dependencyEvidence"));
+            Assertions.assertInstanceOf(JSONObject.class, info.get("definitionJson"));
+            Assertions.assertEquals(dependencies, JSONArray.parseArray(new String(read.files().get(dependencyPath), StandardCharsets.UTF_8)));
+        }
+        body.put("definitionJson", definition.toJSONString());
+        files.put(path, ProjectArchiveSupport.canonicalBytes(body));
+        Assertions.assertThrows(ObjectException.class,
+                () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files)));
+    }
+
+    @Test
+    void ontologyDependencyCompanionIsRequiredEvenWhenItsListIsEmpty() throws Exception {
+        ProjectArchivePackage source = fixture("full-package");
+        String dependencyPath = ".locode/ontology/ontology-project/dependency_1.json";
+        Map<String, byte[]> files = new LinkedHashMap<>(source.files());
+        files.put(dependencyPath, ProjectArchiveSupport.canonicalBytes(new JSONArray()));
+        ProjectArchivePackage empty = ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files));
+        Assertions.assertEquals(new JSONArray(), ProjectArchiveIO.decodeDefinitions(empty).stream()
+                .filter(value -> "ontology".equals(value.objectKey().getString("kind"))).findFirst().orElseThrow().body().getJSONArray("dependencyEvidence"));
+        for (String role : java.util.List.of("BODY", "DEPENDENCIES")) {
+            JSONObject manifest = empty.manifest();
+            JSONArray locations = nativeObject(manifest, "ontology", "ontologyId", "ontology-project", false)
+                    .getJSONArray("definitions").getJSONObject(0).getJSONArray("locations");
+            String removed = locations.stream().map(value -> (JSONObject) value).filter(value -> role.equals(value.getString("role")))
+                    .findFirst().orElseThrow().getString("path");
+            locations.removeIf(value -> role.equals(((JSONObject) value).getString("role")));
+            manifest.getJSONArray("files").removeIf(value -> removed.equals(((JSONObject) value).getString("path")));
+            Map<String, byte[]> incomplete = new LinkedHashMap<>(empty.files()); incomplete.remove(removed);
+            Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, incomplete)), role);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ontologyId", "version", "fromType", "fromId", "toType", "toId", "dependencyKind"})
+    void ontologyDependencyRowsRequireTheirWholeNativeKey(String field) throws Exception {
+        ProjectArchivePackage source = fixture("full-package"); JSONObject dependency = ontologyDependency(); dependency.remove(field);
+        Map<String, byte[]> files = new LinkedHashMap<>(source.files());
+        files.put(".locode/ontology/ontology-project/dependency_1.json", ProjectArchiveSupport.canonicalBytes(JSONArray.of(dependency)));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files)));
+    }
+
+    @Test
+    void ontologyCompanionsRejectWrongOwnershipVersionsDuplicateRowsAndEmbeddedEvidence() throws Exception {
+        ProjectArchivePackage source = fixture("full-package");
+        String infoPath = ".locode/ontology/ontology-project/info_1.json", dependencyPath = ".locode/ontology/ontology-project/dependency_1.json";
+        for (String field : java.util.List.of("ontologyId", "version")) {
+            Object incorrect = "version".equals(field) ? 2 : "another-ontology";
+            Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(changeJson(source, infoPath, body -> body.put(field, incorrect))));
+            JSONObject dependency = ontologyDependency(); dependency.put(field, incorrect);
+            Map<String, byte[]> files = new LinkedHashMap<>(source.files());
+            files.put(dependencyPath, ProjectArchiveSupport.canonicalBytes(JSONArray.of(dependency)));
+            Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files)));
+        }
+        Map<String, byte[]> duplicates = new LinkedHashMap<>(source.files());
+        duplicates.put(dependencyPath, ProjectArchiveSupport.canonicalBytes(JSONArray.of(ontologyDependency(), ontologyDependency())));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), duplicates)));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(changeJson(source, infoPath,
+                body -> body.put("dependencyEvidence", new JSONArray()))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "null", "[null]", "[42]"})
+    void ontologyDependencyCompanionMustBeAnArrayOfObjects(String content) throws Exception {
+        ProjectArchivePackage source = fixture("full-package"); Map<String, byte[]> files = new LinkedHashMap<>(source.files());
+        files.put(".locode/ontology/ontology-project/dependency_1.json", content.getBytes(StandardCharsets.UTF_8));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files)));
+    }
+
+    @Test
+    void dependencyLocationsCannotBeAddedToOtherNativeKinds() throws Exception {
+        ProjectArchivePackage source = fixture("full-package"); JSONObject manifest = source.manifest();
+        String path = ".locode/config/unowned-dependencies.json";
+        nativeObject(manifest, "module", "moduleId", "business", false).getJSONArray("definitions").getJSONObject(0)
+                .getJSONArray("locations").add(JSONObject.of("role", "DEPENDENCIES", "path", path));
+        manifest.getJSONArray("files").add(JSONObject.of("path", path, "mediaType", "JSON", "bytes", 2, "sha256", "0".repeat(64)));
+        Map<String, byte[]> files = new LinkedHashMap<>(source.files()); files.put(path, "[]".getBytes(StandardCharsets.UTF_8));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files)));
+    }
+
+    private static JSONObject ontologyDependency() {
+        return JSONObject.of("ontologyId", "ontology-project", "version", 1, "fromType", "object", "fromId", "订单",
+                "toType", "table", "toId", "table-id", "dependencyKind", "source", "requiredVersion", null, "verificationState", "declared");
+    }
+
     @Test
     void gitAndZipPreserveBusinessDiagnosticsUnresolvedReferencesAndRawSetup() throws Exception {
         ProjectArchivePackage source = fixture("full-package");

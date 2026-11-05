@@ -3,13 +3,23 @@ package net.locode.platform.ontology.dao;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
+import net.locode.platform.framework.dao.JsonTextJdbcWriter;
 import net.locode.platform.ontology.po.OntologyDefine;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
 
 @Repository("ontologyDefineDao")
 public class OntologyDefineDao extends BaseDaoImpl<OntologyDefine, JSONObject> {
+
+    @Override
+    public void saveNewObject(OntologyDefine define) {
+        jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
+            JsonTextJdbcWriter.insert(connection, define, List.of("definitionJson"));
+            return null;
+        });
+    }
 
     /**
      * 最新已发布版本（PUBLISH_STATE=published），不存在返回 null
@@ -45,6 +55,6 @@ public class OntologyDefineDao extends BaseDaoImpl<OntologyDefine, JSONObject> {
     }
 
     public void saveDefine(OntologyDefine define) {
-        super.saveNewObject(define);
+        saveNewObject(define);
     }
 }

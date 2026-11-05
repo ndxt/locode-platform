@@ -1,5 +1,9 @@
 package net.locode.platform.ontology.po;
 
+import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
+import com.alibaba.fastjson2.annotation.JSONField;
+import com.alibaba.fastjson2.writer.ObjectWriter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -8,6 +12,7 @@ import jakarta.persistence.Table;
 import lombok.Data;
 
 import java.io.Serializable;
+import java.lang.reflect.Type;
 import java.util.Date;
 
 /**
@@ -54,7 +59,8 @@ public class OntologyDefine implements Serializable {
 
     @Column(name = "DEFINITION_JSON")
     @Schema(title = "合并后的完整本体定义 JSON")
-    private String definitionJson;
+    @JSONField(serializeUsing = DefinitionJsonWriter.class)
+    private JSONObject definitionJson;
 
     @Column(name = "DEPENDENCY_HASH")
     @Schema(title = "发布时来源工件版本依赖 hash")
@@ -71,4 +77,15 @@ public class OntologyDefine implements Serializable {
     @Column(name = "PUBLISH_TIME")
     @Schema(title = "发布时间")
     private Date publishTime;
+
+    /** Fastjson field features do not propagate to nested maps; scope the writer feature to this definition. */
+    public static final class DefinitionJsonWriter implements ObjectWriter<JSONObject> {
+        @Override
+        public void write(JSONWriter writer, Object value, Object fieldName, Type fieldType, long features) {
+            boolean writeNulls = (writer.getFeatures() & JSONWriter.Feature.WriteMapNullValue.mask) != 0;
+            writer.config(JSONWriter.Feature.WriteMapNullValue, true);
+            try { writer.writeAny(value); }
+            finally { writer.config(JSONWriter.Feature.WriteMapNullValue, writeNulls); }
+        }
+    }
 }

@@ -1,0 +1,18 @@
+{
+  "ontologyId": "ontology-project",
+  "version": 1,
+  "applicationId": "SourceA",
+  "moduleId": "business",
+  "publishState": "published",
+  "definitionJson": {
+    "scope": {
+      "applicationId": "SourceA"
+    },
+    "concepts": [
+      {
+        "semanticId": "leave"
+      }
+    ]
+  },
+  "sourceDraftId": "doc-ontology"
+}

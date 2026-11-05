@@ -38,6 +38,8 @@ F_ONTOLOGY_DEFINE 的主键为 ONTOLOGY_ID、VERSION。存储 ID 由租户、应
 
 专用本体发布不要求先技术检查或设计评审。它仍要求已保存内容、原生应用/模块开发权限、正确用户、项目 generation 和真实存储身份；语义 ontologyId 用于该专用快照的身份派生，缺失可继续保存和交给 Agent，需发布该快照时再明确填写。快照与辅助依赖索引同事务写入，版本通过作用域锁串行分配，失败不留下部分结果。
 
+`OntologyDefine.definitionJson` 为 `JSONObject`，接口及新归档使用 `"definitionJson": {...}`，保留原生 null，不输出转义 JSON 字符串。数据库 `DEFINITION_JSON` 仍是现有文本列，由 DAO 序列化写入、解析读出；对象内的未知字段、数组顺序、嵌套 null 及字符串值保持，发布和返回视图的修改使用深拷贝。该类型调整不改变数据库列定义，也不新增旧字符串归档兼容。
+
 准确 DDL 维护在 [p10_create_f_ontology.sql](../../../locode-background-apis/deploy/sql/p10_create_f_ontology.sql)，并同步完整建库与后端测试 schema；本文不复制一套容易过期的建表语句。
 
 发布触发与历史版本（2026-09-29 核实，同日接入前端）：
@@ -50,11 +52,13 @@ F_ONTOLOGY_DEFINE 的主键为 ONTOLOGY_ID、VERSION。存储 ID 由租户、应
 
 F_ONTOLOGY_DEPENDENCY 保存 object/property/link/action/lifecycle/projection 等元素对表、列、关系、API、流程、页面、策略和需求的引用。OntologyImpactService 是实际读取者，支持来源变更后的反向影响查询；Agent 上下文读取发布 JSON。
 
+Git 保存及应用导出按本体 ID、版本读取此表，原生依赖数组单独保存到 `.locode/ontology/<ontologyId>/dependency_<version>.json`，无依赖为 `[]`；本体记录保存到同目录 `info_<version>.json`，其 `definitionJson` 为 JSON 对象，info 顶层不含 `dependencyEvidence`。两文件由同一 manifest definition 的 BODY/DEPENDENCIES 关联，依赖行身份和版本必须一致。此次拆分只调整归档布局，导入/恢复仍只写本体文档草稿，不直接还原正式记录/索引，不自动调用发布；正常发布仍按正文重建索引。
+
 依赖索引通过 ONTOLOGY_ID、VERSION 关联发布快照取得作用域；抽取状态为 declared，表示声明而非已验证实现。查询经过服务端授权，反向查询不能暴露其他租户的引用。按需核对结果不会改写不可变发布定义或删除已有线索。
 
 版本行为与消费现状（2026-09-29 核实）：
 
-- 版本行为（2026-09-29 决策调整）：依赖索引是**纯派生数据**，仅服务最新版本检索——查询（listByTarget/listByFrom）固定传 getLatestPublished 取到的版本号，历史版本行零读取者；恢复历史版本走 F_ONTOLOGY_DEFINE 快照重新发布再生依赖，不依赖旧行。发布时**全量重建**：先删除该本体全部依赖行再写入新版本行（同事务，发布失败回滚则旧行原样保留），每个本体只保留当前最新版本，控制索引规模、保障检索效率。
+- 版本行为（2026-09-29 决策调整）：依赖索引是**纯派生数据**，仅服务最新版本检索——查询（listByTarget/listByFrom）固定传 getLatestPublished 取到的版本号，历史版本行零读取者；手工发布按当前已保存草稿生成索引，不依赖旧行，导入/恢复不触发这一步。发布时**全量重建**：先删除该本体全部依赖行再写入新版本行（同事务，发布失败回滚则旧行原样保留），每个本体只保留当前最新版本，控制索引规模、保障检索效率。
 - 影响分析含义：本体元素（object/property/link/action/lifecycle/policy/projection）与来源工件（table/column/relation/dde-api/workflow/page/check-rule/requirement 等）的双向依赖图。四个 REST 端点：`/app/ontology/impact/source|element|analyze/source|analyze/element`。
   - 反向（来源工件变更 → 受影响本体元素 + 下游实现工件 dde-api/workflow/function + 投影工件 page/api/mcp-tool + broken/stale 分级 + 建议发布顺序 ontology→policy→implementation→projection）。
   - 正向（本体元素 → 依赖资源清单；action 额外返回效果与外部系统）。
@@ -66,6 +70,8 @@ F_ONTOLOGY_DEPENDENCY 保存 object/property/link/action/lifecycle/projection �
 模型路径完全来自 workspace，扩展名为 .ontology.json；与页面、API、流程共用内容交换及 Git 文件身份机制；本体 JSON 整体保存，不以业务完整性决定交换范围。应用与工作区上下文位于 `.locode/`。
 
 不按文件名恢复模型身份。跨应用导入处理原生文件、应用和模块身份，并对当前本体草稿真实 `source` 结构中的资源和工件引用（数据库、表等）应用已经验证的目标映射；不能在目标已明确绑定时仍留下来源库 ID。缺失或未绑定的辅助引用保留供后续编辑，不升级为业务完整性门禁。普通说明、示例、scope、版本、角色、历史和辅助评审不作字符串替换；正文语义分组与目录分离。
+
+手工发布、Git 保存/导出、应用/模块导入及版本恢复的具体读写范围见[操作说明](operations.md)。导入/恢复只处理本体文档草稿，正式 info/dependency 保留为归档上下文，不据此回写正式表、自动发布或递增本体 version。
 
 ## 6. 运行能力边界
 

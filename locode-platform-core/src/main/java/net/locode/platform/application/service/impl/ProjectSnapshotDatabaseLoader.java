@@ -307,8 +307,10 @@ public class ProjectSnapshotDatabaseLoader {
 
         for (OntologyDefine value : safe(ontologies.listObjectsByProperties(Map.of("applicationId", id)))) {
             JSONObject body = entity(value);
-            body.put("dependencyEvidence", entityRows(ontologyDependencies.listObjectsByProperties(
-                    Map.of("ontologyId", value.getOntologyId(), "version", value.getVersion()))));
+            JSONArray evidence = entityRows(ontologyDependencies.listObjectsByProperties(
+                    Map.of("ontologyId", value.getOntologyId(), "version", value.getVersion())));
+            evidence.sort(Comparator.comparing(row -> new String(ProjectArchiveSupport.canonicalBytes(row), java.nio.charset.StandardCharsets.UTF_8)));
+            body.put("dependencyEvidence", evidence);
             add(definitions, "ontology", OntologyDefine.PUBLISH_STATE_PUBLISHED.equals(value.getPublishState()) ? "PUBLISHED" : "FORMAL_BASELINE",
                     value.getVersion().toString(), null, "PROJECT", body, "ontologyId");
         }

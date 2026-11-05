@@ -336,6 +336,14 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                     locations.add(JSONObject.of("path", ".locode/workspace.json", "role", "BODY"));
                 } else if (listLocations.containsKey(definition)) {
                     locations.add(listLocations.get(definition));
+                } else if ("ontology".equals(kind)) {
+                    String path = ProjectArchiveLayout.systemPath(kind, definition.sourceKey(), definition.state(), definition.version());
+                    String dependencyPath = ProjectArchiveLayout.ontologyDependencyPath(definition.sourceKey(), definition.version());
+                    JSONObject info = new JSONObject(definition.body());
+                    Object evidence = info.remove("dependencyEvidence");
+                    putJson(files, mediaTypes, path, info); putJson(files, mediaTypes, dependencyPath, evidence);
+                    locations.add(JSONObject.of("path", path, "role", "BODY"));
+                    locations.add(JSONObject.of("path", dependencyPath, "role", "DEPENDENCIES"));
                 } else {
                     String nodeId = artifactNode.get(token);
                     boolean designArtifact = Set.of("page", "api", "flow", "document").contains(kind);

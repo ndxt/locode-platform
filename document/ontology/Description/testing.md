@@ -1,6 +1,6 @@
 # 本体验证与复验
 
-所属领域：ontology。状态：当前实现与契约。更新日期：2026-10-28。
+所属领域：ontology。状态：当前实现与契约。更新日期：2026-11-05。
 
 ## 自动化资源
 
@@ -18,6 +18,9 @@ Run-OntologyTests.ps1默认既有本体回归；-MySql要求ONTOLOGY*TEST_MYSQL_
 
 ## 统一检查回归
 
+本轮对象类型与双文件归档的执行结果、复跑口径及未部署限制见[2026-11-05 验证记录](../../application/process/version-validation-records.md#2026-11-05-本体-json-对象与归档拆分)。
+
+- 发布快照对象边界：真实 DAO 写入/读取现有文本列后，`definitionJson` 仍为 `JSONObject`，嵌套 null、数组、Unicode 和源码字符串 CRLF 保持；HTTP/归档序列化字段必须是对象而非转义字符串。归档以 info/dependency 两文件保存本体记录和对应版本依赖，info 顶层不嵌入 `dependencyEvidence`；正常发布索引继续生成，导入/恢复不自动发布。归档场景及 FULL/PARTIAL 夹具检查见[应用测试指南](../../application/Description/testing.md)。
 - `packages/schema/contracts/ontology/validation.test.ts`：正文 Schema、分组先检后合并、内部引用/重复 ID、语义及凭据检查、109/407 双语及文件归属、未绑定零告警、坏容器隔离和输入不变。原 Java 纯规则类与专属测试移除，不保留双规则。
 - `artifact-validation.test.ts`：主动核对才加载 API/flow/page/需求正文，节点与接口参数边界、需求锚点/hash、指定正式版本待核实、清单缺失/不可见/失败不当删除，未知关联原样保留。
 - 后端 `OntologyDocumentStorageBoundaryTest`、导入引用和上下文权限回归：畸形草稿安全读取、已有未知关联保留、declared 索引、原生 scope 与权限、评审内容一致性；不再通过 Java 返回正文诊断。

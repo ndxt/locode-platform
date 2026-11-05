@@ -16,6 +16,10 @@ import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.page.po.PageDraft;
+import net.locode.platform.ontology.dao.OntologyDefineDao;
+import net.locode.platform.ontology.dao.OntologyDependencyDao;
+import net.locode.platform.ontology.po.OntologyDefine;
+import net.locode.platform.ontology.po.OntologyDependency;
 import net.locode.platform.resource.dao.*;
 import net.locode.platform.resource.po.*;
 import net.locode.platform.system.dao.RoleInfoDao;
@@ -42,6 +46,41 @@ class ProjectSnapshotDatabaseLoaderTest {
             if (!BaseDaoImpl.class.isAssignableFrom(field.getType())) continue;
             Object mock = Mockito.mock(field.getType()); field.setAccessible(true); field.set(loader, mock); mocks.put(field.getName(), mock);
         }
+    }
+
+    @Test
+    void ontologyCaptureKeepsNativeJsonAndTheMatchingDependencyIndexForEverySnapshotType() {
+        JSONObject definition = JSONObject.of("ontologyId", "semantic-name", "objects", JSONArray.of(
+                JSONObject.of("id", "业务对象", "description", "text".repeat(1000), "optional", null)),
+                "source", "line one\r\nline two", "extension", JSONObject.of("enabled", false));
+        OntologyDefine published = new OntologyDefine();
+        published.setOntologyId("stored-id"); published.setApplicationId("app"); published.setModuleId("app_common");
+        published.setVersion(1); published.setPublishState(OntologyDefine.PUBLISH_STATE_PUBLISHED);
+        published.setDefinitionJson(definition);
+        Mockito.when(mock("ontologies", OntologyDefineDao.class).listObjectsByProperties(Map.of("applicationId", "app")))
+                .thenReturn(List.of(published));
+        OntologyDependency dependency = new OntologyDependency();
+        dependency.setOntologyId("stored-id"); dependency.setVersion(1); dependency.setFromType("object");
+        dependency.setFromId("业务对象"); dependency.setToType("table"); dependency.setToId("table-id");
+        dependency.setDependencyKind("source"); dependency.setRequiredVersion("table-version"); dependency.setVerificationState("declared");
+        Mockito.when(mock("ontologyDependencies", OntologyDependencyDao.class).listObjectsByProperties(Map.of("ontologyId", "stored-id", "version", 1)))
+                .thenReturn(List.of(dependency));
+        for (ProjectSnapshotRequest.SnapshotType type : ProjectSnapshotRequest.SnapshotType.values()) {
+            JSONObject body = loader.load(application(), type).definitions().stream()
+                    .filter(value -> "ontology".equals(value.kind())).findFirst().orElseThrow().body();
+            Assertions.assertInstanceOf(JSONObject.class, body.get("definitionJson"));
+            Assertions.assertEquals(definition, body.get("definitionJson"));
+            JSONObject evidence = body.getJSONArray("dependencyEvidence").getJSONObject(0);
+            Assertions.assertEquals("stored-id", evidence.getString("ontologyId"));
+            Assertions.assertEquals(1, evidence.getIntValue("version"));
+            Assertions.assertEquals("table-id", evidence.getString("toId"));
+            Assertions.assertEquals("table-version", evidence.getString("requiredVersion"));
+            Assertions.assertEquals("declared", evidence.getString("verificationState"));
+            Assertions.assertTrue(body.getJSONObject("definitionJson").getJSONArray("objects")
+                    .getJSONObject(0).containsKey("optional"));
+        }
+        Mockito.verify(mock("ontologyDependencies", OntologyDependencyDao.class), Mockito.times(3))
+                .listObjectsByProperties(Map.of("ontologyId", "stored-id", "version", 1));
     }
 
     @Test

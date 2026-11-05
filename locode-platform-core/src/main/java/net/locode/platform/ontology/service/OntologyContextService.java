@@ -2,6 +2,7 @@ package net.locode.platform.ontology.service;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import net.locode.platform.ontology.po.OntologyDefine;
 import net.locode.platform.ontology.utils.OntologyDocumentValues;
 import org.apache.commons.lang3.StringUtils;
@@ -236,10 +237,12 @@ public class OntologyContextService {
 
     private DefinitionSnapshot loadPublishedDefinition(String ontologyId) {
         OntologyDefine define = ontologyManager.getLatestPublished(ontologyId);
-        if (define == null || StringUtils.isBlank(define.getDefinitionJson())) {
+        if (define == null || define.getDefinitionJson() == null) {
             return null;
         }
-        return new DefinitionSnapshot(JSONObject.parseObject(define.getDefinitionJson()), define.getVersion(),
+        // Response budgeting trims nested arrays; keep the published object unchanged.
+        JSONObject definition = JSONObject.parseObject(define.getDefinitionJson().toJSONString(JSONWriter.Feature.WriteMapNullValue));
+        return new DefinitionSnapshot(definition, define.getVersion(),
                 define.getDependencyHash());
     }
 

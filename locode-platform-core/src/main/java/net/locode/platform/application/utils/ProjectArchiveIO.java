@@ -117,6 +117,7 @@ public final class ProjectArchiveIO {
         Map<String, List<JSONObject>> locationOwners = new HashMap<>();
         Map<String, Set<String>> arrayRows = new HashMap<>();
         Set<String> roleCompanions = new HashSet<>();
+        Set<String> ontologyFiles = new HashSet<>(), ontologyDependencyFiles = new HashSet<>();
         for (Object value : manifest.getJSONArray("objects")) {
             JSONObject object = (JSONObject) value;
             String kind = object.getJSONObject("objectKey").getString("kind");
@@ -131,6 +132,7 @@ public final class ProjectArchiveIO {
             for (Object definitionValue : object.getJSONArray("definitions")) {
                 JSONObject definition = (JSONObject) definitionValue;
                 if (!definitions.add(key(JSONArray.of(definition.get("state"), definition.get("version"))))) throw invalid("duplicate_definition", kind);
+                if (definition.getJSONArray("locations").size() != ("ontology".equals(kind) ? 2 : 1)) throw invalid("json", kind);
                 Set<String> locations = new HashSet<>();
                 for (Object locationValue : definition.getJSONArray("locations")) {
                     JSONObject location = (JSONObject) locationValue;
@@ -166,6 +168,11 @@ public final class ProjectArchiveIO {
                 if ("document".equals(kind)) {
                     ProjectDocumentArchiveFormat.validateArchive(body);
                 }
+                if ("ontology".equals(kind)) {
+                    String dependencyPath = validateOntologyDefinition(sourceKey, definition, body, json);
+                    if (!ontologyFiles.add(path) || !ontologyFiles.add(dependencyPath)) throw invalid("duplicate_definition", kind);
+                    ontologyDependencyFiles.add(dependencyPath);
+                }
             }
         }
         for (String path : roleCompanions) if (!listed.containsKey(path)) throw invalid("file_missing", path);
@@ -175,7 +182,8 @@ public final class ProjectArchiveIO {
             boolean companion = roleCompanions.contains(path) && (body == null && path.endsWith("/roleinfo.json")
                     || body instanceof JSONArray rows && rows.isEmpty() && path.endsWith("/rolepower.json"));
             if (!locationOwners.containsKey(path) && !companion) throw invalid("extra_entry", path);
-            if (body instanceof JSONArray rows && arrayRows.getOrDefault(path, Set.of()).size() != rows.size())
+            if (ontologyFiles.contains(path) && locationOwners.get(path).size() != 1) throw invalid("duplicate_definition", path);
+            if (body instanceof JSONArray rows && !ontologyDependencyFiles.contains(path) && arrayRows.getOrDefault(path, Set.of()).size() != rows.size())
                 throw invalid("extra_entry", path);
         }
         validateInventory(manifest, objects);
@@ -183,6 +191,32 @@ public final class ProjectArchiveIO {
         long entries = (long) files.size() + 1 + directories(files.keySet()).size();
         if (entries > limits.maxEntries()) throw capacity("entries", entries, limits.maxEntries());
         return new ValidatedArchive(manifest, json);
+    }
+
+    /** An ontology version owns both whole files; dependency rows cannot be shared with another definition. */
+    private static String validateOntologyDefinition(JSONObject sourceKey, JSONObject definition, JSONObject info, Map<String, Object> json) {
+        String version = definition.getString("version");
+        JSONObject bodyLocation = bodyLocation(definition), dependencyLocation = definitionLocation(definition, "DEPENDENCIES");
+        String infoPath = bodyLocation.getString("path"), dependencyPath = dependencyLocation.getString("path");
+        if (!(info.get("version") instanceof Integer number) || number <= 0 || !number.toString().equals(version)
+                || !ProjectArchiveLayout.systemPath("ontology", sourceKey, definition.getString("state"), version).equals(infoPath)
+                || !ProjectArchiveLayout.ontologyDependencyPath(sourceKey, version).equals(dependencyPath)
+                || bodyLocation.containsKey("pointer") || dependencyLocation.containsKey("pointer")
+                || info.containsKey("dependencyEvidence") || info.get("definitionJson") != null && !(info.get("definitionJson") instanceof JSONObject))
+            throw invalid("json", infoPath);
+        if (!(json.get(dependencyPath) instanceof JSONArray rows)) throw invalid("json", dependencyPath);
+        Set<String> identities = new HashSet<>();
+        for (Object value : rows) {
+            if (!(value instanceof JSONObject row) || !sourceKey.get("ontologyId").equals(row.get("ontologyId"))
+                    || !info.get("version").equals(row.get("version"))) throw invalid("source_key", dependencyPath);
+            JSONArray identity = new JSONArray();
+            for (String field : List.of("fromType", "fromId", "toType", "toId", "dependencyKind")) {
+                if (!(row.get(field) instanceof String text) || text.isBlank()) throw invalid("source_key", dependencyPath);
+                identity.add(text);
+            }
+            if (!identities.add(key(identity))) throw invalid("duplicate_definition", dependencyPath);
+        }
+        return dependencyPath;
     }
 
     public static void validateSourceKey(String kind, JSONObject sourceKey) {
@@ -319,6 +353,10 @@ public final class ProjectArchiveIO {
                 JSONObject body = (JSONObject) pointer(validated.json().get(path), location.getString("pointer"), path);
                 JSONObject databaseBody = "document".equals(object.getJSONObject("objectKey").getString("kind"))
                         ? ProjectDocumentArchiveFormat.toDatabase(body) : body;
+                if ("ontology".equals(object.getJSONObject("objectKey").getString("kind"))) {
+                    databaseBody = new JSONObject(body);
+                    databaseBody.put("dependencyEvidence", validated.json().get(definitionLocation(definition, "DEPENDENCIES").getString("path")));
+                }
                 result.add(new DecodedDefinition(object.getJSONObject("objectKey"), sourceKey,
                     definition.getString("state"), definition.getString("version"), object.getString("scope"), null, databaseBody));
             }
@@ -366,13 +404,17 @@ public final class ProjectArchiveIO {
     }
 
     private static JSONObject bodyLocation(JSONObject definition) {
+        return definitionLocation(definition, "BODY");
+    }
+
+    private static JSONObject definitionLocation(JSONObject definition, String role) {
         JSONObject result = null;
         for (Object value : definition.getJSONArray("locations")) {
             JSONObject location = (JSONObject) value;
-            if (!"BODY".equals(location.getString("role"))) continue;
-            if (result != null) throw invalid("json", "BODY"); result = location;
+            if (!role.equals(location.getString("role"))) continue;
+            if (result != null) throw invalid("json", role); result = location;
         }
-        if (result == null) throw invalid("json", "BODY");
+        if (result == null) throw invalid("json", role);
         return result;
     }
 

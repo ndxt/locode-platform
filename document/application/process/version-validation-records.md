@@ -1,6 +1,21 @@
 # 应用与版本验证
 
-> 过程记录：本文件保留截至 2026-10-28 的测试、部署与验收窗口，包含当时的规则、计划状态和现场证据，不作为当前规范或新的验收结论。现行验证方法见 [应用与版本验证指南](../Description/testing.md)，业务边界见 [工作区与模块交换](../Description/workspace-exchange.md)。以下原记录按原时间语境保留。
+> 过程记录：本文件按日期保留测试、部署与验收窗口，包含当时的规则、计划状态和现场证据，不作为当前规范或其他窗口的验收结论。现行验证方法见 [应用与版本验证指南](../Description/testing.md)，业务边界见 [工作区与模块交换](../Description/workspace-exchange.md)。以下记录按原时间语境保留。
+
+## 2026-11-05 本体 JSON 对象与归档拆分
+
+本轮将 `OntologyDefine.definitionJson` 改为 `JSONObject`，现有数据库文本列不变；新归档在 `.locode/ontology/<ontologyId>/` 下使用 `info_<version>.json` 和 `dependency_<version>.json`，由同一 definition 的 BODY/DEPENDENCIES 成对定位。info 顶层不含 `dependencyEvidence`，`definitionJson` 内未知字段仍保留。依赖数组继续从 `F_ONTOLOGY_DEPENDENCY` 读取，空数组也保留文件。没有旧单文件或字符串正文兼容。
+
+Git 采集范围没有改变，当前仍附带正式本体快照及依赖作为辅助资料。应用/模块导入和版本恢复的本体部分仍只写文档草稿，正式 info/dependency 保留为来源上下文；不回写正式表或索引、不自动发布、不递增本体 version。完整应用导入仍处理其他领域对象，具体读写范围见[本体操作说明](../../ontology/Description/operations.md)。
+
+| 验证 | 最终结果与范围 |
+| --- | --- |
+| JDK 17 后端定向回归 | 22 类、323 项：322 通过，0 失败/错误，1 跳过。覆盖真实 DAO 对隔离 LONGTEXT/CLOB 列的写读、默认 JSON 序列化及嵌套 null、正常发布依赖重建、成对文件的 Git/ZIP/选择性导出往返、发布恢复投影与多版本，以及原有导入/恢复草稿边界 |
+| Node 合同与夹具 | `node locode-platform-core/src/test/scripts/project-version/validate-s01-contracts.mjs`：79 项正向、119 项拒绝断言通过；覆盖 FULL/PARTIAL 配对文件、空依赖、摘要、location 角色、正文对象类型及依赖身份/版本/复合键拒绝，不替代运行服务验收 |
+
+首轮后端有 4 个失败，修复后只重跑 `ProjectSnapshotManagerTest` 与 `OntologyJsonJdbcRoundTripTest`，34 项全部通过；按最新 Surefire XML 替换这两类旧报告后汇总上述 323 项，不把重跑次数重复累加。唯一跳过为 `ProjectArchiveIOTest.rootItselfBeingASymbolicLinkIsStillRejected`，当前 Windows 缺创建符号链接权限，不计通过。日志位于 `D:/projects/RunData/locodeHome/temp/ontology-split-20261105/ontology-split-tests.log` 和同目录 `ontology-final-fixes.log`，最终报告位于该目录的 `target/surefire-reports/`。
+
+对本机旧 Git 归档做只读测量：原单文件为 2,631,839 字节；将正文展开为对象、按两空格缩进拆分估算，info 为 1,579,028 字节，dependency 为 1,670,694 字节。该数字只说明此样本单文件大小可下降，排版展开后两文件总量可能增加；不是运行中新版导出的实际测量。本轮没有重启服务或浏览器验收，不将此前已撤回方案的自动发布/前端测试计入当前证据。
 
 
 ## 2026-10-28 版本表标识列扩容

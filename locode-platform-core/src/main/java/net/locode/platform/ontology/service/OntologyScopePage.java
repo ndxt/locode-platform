@@ -25,7 +25,7 @@ public final class OntologyScopePage {
         int end = start + Math.min(limit, sorted.size() - start);
         JSONArray items = new JSONArray();
         for (OntologyDefine define : sorted.subList(start, end)) {
-            JSONObject definition = JSONObject.parseObject(define.getDefinitionJson());
+            JSONObject definition = define.getDefinitionJson();
             items.add(JSONObject.of("ontologyId", define.getOntologyId(),
                     "semanticId", definition.getString("ontologyId"), "displayName", definition.getString("displayName"),
                     "version", define.getVersion(), "sourceVersion", JSONObject.of("dependencyHash", define.getDependencyHash()),
