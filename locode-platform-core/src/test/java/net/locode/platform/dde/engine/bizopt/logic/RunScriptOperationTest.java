@@ -15,7 +15,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-import javax.script.ScriptException;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -93,7 +92,7 @@ class RunScriptOperationTest {
     void closesTheContextAndDetachesPartialWritesWhenTheScriptThrows() {
         BizModel model = new BizModel();
 
-        ScriptException failure = Assertions.assertThrows(ScriptException.class,
+        ObjectException failure = Assertions.assertThrows(ObjectException.class,
             () -> run(model, "js", """
                 function runOpt(bizModel) {
                     var partial = {value: 1};
@@ -104,7 +103,9 @@ class RunScriptOperationTest {
                 }
                 """));
 
-        Assertions.assertTrue(failure.getMessage().contains("expected-script-error"));
+        // JS Error 的 toString 前缀应被剥除，避免前端看到 "Error: Error: ..." 双前缀
+        Assertions.assertEquals("expected-script-error", failure.getMessage());
+        Assertions.assertEquals(ResponseData.ERROR_OPERATION, failure.getExceptionCode());
         assertContextsClosed(1);
         Assertions.assertNull(model.getDataSet("script-node"));
         Assertions.assertEquals(2, number(map(model.getDataSet("partial")).get("value")));
@@ -115,12 +116,32 @@ class RunScriptOperationTest {
     }
 
     @Test
+    void passesThroughHostObjectExceptionsThrownByScript() {
+        BizModel model = new BizModel();
+
+        ObjectException failure = Assertions.assertThrows(ObjectException.class,
+            () -> run(model, "js", """
+                function runOpt(bizModel) {
+                    Java.type('net.locode.platform.dde.engine.bizopt.logic.RunScriptOperationTest$ScriptHostFailures')
+                        .businessFailure();
+                }
+                """));
+
+        // 脚本内 Java 调用抛出的 ObjectException 原样透传，保留原始异常码与消息
+        Assertions.assertEquals("host-business-error", failure.getMessage());
+        Assertions.assertEquals(611, failure.getExceptionCode());
+        assertContextsClosed(1);
+    }
+
+    @Test
     void closesTheContextWhenScriptCompilationFails() {
         BizModel model = new BizModel();
 
-        Assertions.assertThrows(ScriptException.class,
+        ObjectException failure = Assertions.assertThrows(ObjectException.class,
             () -> run(model, "js", "function runOpt( {"));
 
+        // 语法错误保留 "SyntaxError: " 类型前缀便于定位
+        Assertions.assertTrue(failure.getMessage().startsWith("SyntaxError:"));
         assertContextsClosed(1);
         Assertions.assertNull(model.getDataSet("script-node"));
     }
@@ -357,6 +378,14 @@ class RunScriptOperationTest {
             for (Object item : items) {
                 assertDetached(item, visited);
             }
+        }
+    }
+
+    /** 供 JS 脚本通过 Java.type 调用并抛出业务异常的宿主方法，模拟脚本内 Java 调用失败场景。 */
+    @SuppressWarnings("unused")
+    public static class ScriptHostFailures {
+        public static Object businessFailure() {
+            throw new ObjectException(611, "host-business-error");
         }
     }
 
