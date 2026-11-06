@@ -12,6 +12,9 @@ import java.util.Base64;
 public class LlmServiceConfigCrypto {
     public static final String ENCRYPTION_VERSION = "CENTIT_AES_CBC_V1";
     static final String CIPHERTEXT_PREFIX = "aescbc:";
+    /** 明文上限。AES-CBC 的 aescbc:Base64 密文需放进 VARCHAR(400)。 */
+    public static final int MAX_PLAINTEXT_LENGTH = 200;
+    public static final int MAX_CIPHERTEXT_LENGTH = 400;
 
     public String encrypt(String apiKey) {
         if (!validKey(apiKey)) {
@@ -19,6 +22,9 @@ public class LlmServiceConfigCrypto {
         }
         try {
             String ciphertext = SecurityOptUtils.encodeSecurityString(apiKey, "aescbc");
+            if (ciphertext == null || ciphertext.length() > MAX_CIPHERTEXT_LENGTH) {
+                throw LlmServiceConfigRules.invalid("error.611.llm_api_key_invalid");
+            }
             validateCiphertext(ciphertext);
             if (!apiKey.equals(SecurityOptUtils.decodeSecurityString(ciphertext))) {
                 throw LlmServiceConfigRules.unavailable("error.712.llm_credential_unavailable");
@@ -58,7 +64,8 @@ public class LlmServiceConfigCrypto {
     }
 
     private void validateCiphertext(String ciphertext) {
-        if (ciphertext == null || !ciphertext.startsWith(CIPHERTEXT_PREFIX)) {
+        if (ciphertext == null || ciphertext.length() > MAX_CIPHERTEXT_LENGTH
+                || !ciphertext.startsWith(CIPHERTEXT_PREFIX)) {
             throw LlmServiceConfigRules.unavailable("error.712.llm_credential_unavailable");
         }
         String encoded = ciphertext.substring(CIPHERTEXT_PREFIX.length());
@@ -70,7 +77,7 @@ public class LlmServiceConfigCrypto {
     }
 
     private boolean validKey(String apiKey) {
-        if (StringUtils.isBlank(apiKey) || apiKey.length() > 4096) {
+        if (StringUtils.isBlank(apiKey) || apiKey.length() > MAX_PLAINTEXT_LENGTH) {
             return false;
         }
         for (int i = 0; i < apiKey.length(); i++) {

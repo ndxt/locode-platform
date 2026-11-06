@@ -39,7 +39,7 @@ class LlmServiceConfigControllerTest {
         loginInfo.setTopUnit("tenant-a");
         LlmServiceConfigView view = new LlmServiceConfigView();
         view.setSource(LlmServiceConfig.SOURCE_TENANT);
-        Mockito.when(manager.resolve("tenant-a")).thenReturn(view);
+        Mockito.when(manager.resolve("tenant-a", "openai")).thenReturn(view);
 
         try (MockedStatic<SessionDataUtils> session = Mockito.mockStatic(SessionDataUtils.class);
              MockedStatic<SecurityMetadata> security = Mockito.mockStatic(SecurityMetadata.class)) {
@@ -47,10 +47,11 @@ class LlmServiceConfigControllerTest {
             session.when(() -> SessionDataUtils.getSessionLoginInfo(request)).thenReturn(loginInfo);
             security.when(() -> SecurityMetadata.isSystemAdmin("user-1")).thenReturn(false);
 
-            LlmServiceConfigView resolved = controller.resolve(null, request);
+            LlmServiceConfigView resolved = controller.resolve(null, "openai", request);
 
             Assertions.assertSame(view, resolved);
             security.verify(() -> SecurityMetadata.assertTenantUser("tenant-a", "user-1"));
+            Mockito.verify(manager).resolve("tenant-a", "openai");
         }
     }
 
@@ -61,7 +62,7 @@ class LlmServiceConfigControllerTest {
             session.when(() -> SessionDataUtils.getSessionLoginInfo(request)).thenReturn(null);
 
             ObjectException error = Assertions.assertThrows(ObjectException.class,
-                    () -> controller.resolve("  ", request));
+                    () -> controller.resolve("  ", null, request));
 
             Assertions.assertEquals(ObjectException.DATA_VALIDATE_ERROR, error.getExceptionCode());
             Mockito.verifyNoInteractions(manager);
@@ -96,7 +97,8 @@ class LlmServiceConfigControllerTest {
 
             Assertions.assertSame(view, controller.getPlatform(request));
             Mockito.verify(manager).getPlatform();
-            Mockito.verify(manager, Mockito.never()).saveTenant(Mockito.any(), Mockito.any(), Mockito.any());
+            Mockito.verify(manager, Mockito.never()).saveTenant(
+                    Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any());
         }
     }
 }

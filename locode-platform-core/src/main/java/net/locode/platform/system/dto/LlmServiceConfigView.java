@@ -39,6 +39,9 @@ public class LlmServiceConfigView implements Serializable {
     @Schema(title = "是否已保存密钥", description = "不返回密钥本身")
     private boolean apiKeyConfigured;
 
+    @Schema(title = "是否为该租户默认服务", description = "对应 IS_DEFAULT。平台级配置为 false")
+    private boolean defaultConfig;
+
     @Schema(title = "最后更新时间")
     private Date lastUpdateTime;
 }

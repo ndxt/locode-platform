@@ -31,6 +31,9 @@ public class LlmServiceConfigUpdateRequest implements Serializable {
     @Schema(title = "可选模型")
     private List<String> models;
 
+    @Schema(title = "是否设为该租户默认服务", description = "true 时取消同租户其他默认。缺省时新建为 false，更新则保持原值")
+    private Boolean defaultConfig;
+
     @Schema(title = "密钥动作", description = "KEEP 保留、REPLACE 替换、CLEAR 清除。缺省时：传入 apiKey 视为 REPLACE，否则 KEEP")
     private String credentialAction;
 

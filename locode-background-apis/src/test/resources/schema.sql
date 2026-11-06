@@ -1563,16 +1563,16 @@ CREATE TABLE `f_call_api_log` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `f_llm_service_config` (
-  `CONFIG_ID` char(22) NOT NULL COMMENT '配置ID',
-  `TOP_UNIT` varchar(32) NOT NULL COMMENT '租户代码',
+  `TOP_UNIT` varchar(32) NOT NULL COMMENT '租户编码',
   `PROVIDER` varchar(64) NOT NULL COMMENT '供应商标识',
-  `BASE_URL` varchar(512) NOT NULL COMMENT '服务根地址',
+  `BASE_URL` varchar(512) NOT NULL COMMENT '服务基址',
   `API_FORMAT` varchar(16) NOT NULL COMMENT 'openai 或 anthropic',
-  `API_KEY_CIPHER` text COMMENT 'AES-CBC 密钥密文，可空',
+  `API_KEY_CIPHER` varchar(400) DEFAULT NULL COMMENT 'AES-CBC 密钥密文',
   `DEFAULT_MODEL` varchar(128) DEFAULT NULL COMMENT '默认模型',
-  `MODELS_JSON` varchar(4000) DEFAULT NULL COMMENT '可选模型 JSON 数组',
+  `MODELS_JSON` varchar(4000) DEFAULT NULL COMMENT '模型清单 JSON 数组',
+  `IS_DEFAULT` tinyint(1) NOT NULL DEFAULT 0 COMMENT '1 为该租户默认，同租户至多一条',
   `LAST_UPDATOR` varchar(32) DEFAULT NULL COMMENT '最后更新人',
   `LAST_UPDATE_TIME` datetime NOT NULL COMMENT '最后更新时间',
-  PRIMARY KEY (`CONFIG_ID`),
-  UNIQUE KEY `uk_llm_top_unit` (`TOP_UNIT`)
+  PRIMARY KEY (`TOP_UNIT`, `PROVIDER`),
+  CONSTRAINT `ck_llm_api_format` CHECK (`API_FORMAT` IN ('openai', 'anthropic'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

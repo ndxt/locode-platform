@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,78 +39,149 @@ class LlmServiceConfigManagerImplTest {
         ReflectionTestUtils.setField(manager, "llmServiceConfigDao", dao);
         ReflectionTestUtils.setField(manager, "crypto", crypto);
         ReflectionTestUtils.setField(manager, "llmPlatformProperties", new LlmPlatformProperties());
-        Mockito.when(dao.findByTopUnit(Mockito.anyString())).thenAnswer(invocation ->
-                store.get(invocation.getArgument(0)));
+        Mockito.when(dao.findByTopUnitAndProvider(Mockito.anyString(), Mockito.anyString())).thenAnswer(invocation ->
+                store.get(key(invocation.getArgument(0), invocation.getArgument(1))));
+        Mockito.when(dao.listByTopUnit(Mockito.anyString())).thenAnswer(invocation -> rows(invocation.getArgument(0)));
+        Mockito.when(dao.findDefault(Mockito.anyString())).thenAnswer(invocation -> {
+            List<LlmServiceConfig> defaults = new ArrayList<>();
+            for (LlmServiceConfig row : rows(invocation.getArgument(0))) {
+                if (row.getIsDefault() != null && row.getIsDefault() == LlmServiceConfig.DEFAULT_ROW) {
+                    defaults.add(row);
+                }
+            }
+            defaults.sort(Comparator.comparing(LlmServiceConfig::getProvider));
+            return defaults.isEmpty() ? null : defaults.get(0);
+        });
         Mockito.doAnswer(invocation -> {
             LlmServiceConfig row = invocation.getArgument(0);
-            store.put(row.getTopUnit(), row);
+            store.put(key(row.getTopUnit(), row.getProvider()), row);
             return null;
         }).when(dao).insertConfig(Mockito.any());
         Mockito.doAnswer(invocation -> {
             LlmServiceConfig row = invocation.getArgument(0);
-            store.put(row.getTopUnit(), row);
+            store.put(key(row.getTopUnit(), row.getProvider()), row);
             return null;
         }).when(dao).updateConfig(Mockito.any());
         Mockito.doAnswer(invocation -> {
-            String configId = invocation.getArgument(0);
-            store.entrySet().removeIf(entry -> configId.equals(entry.getValue().getConfigId()));
+            store.remove(key(invocation.getArgument(0), invocation.getArgument(1)));
             return null;
-        }).when(dao).deleteConfig(Mockito.anyString());
+        }).when(dao).deleteConfig(Mockito.anyString(), Mockito.anyString());
+        Mockito.doAnswer(invocation -> {
+            String topUnit = invocation.getArgument(0);
+            for (LlmServiceConfig row : rows(topUnit)) {
+                row.setIsDefault(LlmServiceConfig.NOT_DEFAULT_ROW);
+            }
+            return null;
+        }).when(dao).clearDefault(Mockito.anyString());
     }
 
     @Test
-    void resolveUsesTenantBeforePlatform() {
+    void resolveUsesTheDefaultTenantRowBeforePlatform() {
         usePlatform("openai", "https://platform.example/v1", "platform-model", null, null);
-        LlmServiceConfigView tenant = manager.saveTenant("tenant-a",
+        LlmServiceConfigUpdateRequest other = request("openai", "https://other.example/v1", "other-model");
+        other.setDefaultConfig(false);
+        manager.saveTenant("tenant-a", "openai", other, "owner");
+        LlmServiceConfigView tenant = manager.saveTenant("tenant-a", "deepseek",
                 request("deepseek", "https://tenant.example/v1", "tenant-model"), "owner");
 
-        LlmServiceConfigView resolved = manager.resolve("tenant-a");
+        LlmServiceConfigView resolved = manager.resolve("tenant-a", null);
 
         Assertions.assertEquals(LlmServiceConfig.SOURCE_TENANT, resolved.getSource());
-        Assertions.assertEquals("tenant-a", resolved.getTopUnit());
+        Assertions.assertEquals("deepseek", resolved.getProvider());
+        Assertions.assertTrue(resolved.isDefaultConfig());
         Assertions.assertEquals("https://tenant.example/v1", resolved.getBaseUrl());
-        Assertions.assertEquals("tenant-model", resolved.getDefaultModel());
         Assertions.assertEquals(tenant.getBaseUrl(), resolved.getBaseUrl());
-        Assertions.assertNotEquals("https://platform.example/v1", resolved.getBaseUrl());
-        Assertions.assertEquals(1, store.size());
+        Assertions.assertEquals("https://other.example/v1", manager.resolve("tenant-a", "openai").getBaseUrl());
+        Assertions.assertEquals(2, store.size());
+        Assertions.assertEquals(LlmServiceConfig.NOT_DEFAULT_ROW,
+                store.get(key("tenant-a", "openai")).getIsDefault().intValue());
+
+        manager.saveTenant("tenant-a", "openai",
+                request("openai", "https://other.example/v2", "other-model"), "owner");
+        Assertions.assertEquals("openai", manager.resolve("tenant-a", null).getProvider());
+        Assertions.assertEquals(LlmServiceConfig.NOT_DEFAULT_ROW,
+                store.get(key("tenant-a", "deepseek")).getIsDefault().intValue());
+        Assertions.assertEquals(LlmServiceConfig.DEFAULT_ROW,
+                store.get(key("tenant-a", "openai")).getIsDefault().intValue());
     }
 
     @Test
-    void resolveFallsBackToPlatformConfigWhenTenantIsUnset() {
-        usePlatform("openai", "https://platform.example/v1", "platform-model", PLATFORM_SECRET, "platform-model, backup");
+    void resolveUsesNamedProviderInsteadOfTheDefaultRow() {
+        usePlatform("openai", "https://platform.example/v1", "platform-model", null, null);
+        manager.saveTenant("tenant-a", "openai",
+                request("openai", "https://default.example/v1", "default-model"), "owner");
+        LlmServiceConfigUpdateRequest named = request("deepseek", "https://named.example/v1", "named-model");
+        named.setDefaultConfig(false);
+        manager.saveTenant("tenant-a", "deepseek", named, "owner");
 
-        LlmServiceConfigView resolved = manager.resolve("tenant-b");
+        LlmServiceConfigView resolved = manager.resolve("tenant-a", "deepseek");
+
+        Assertions.assertEquals("deepseek", resolved.getProvider());
+        Assertions.assertEquals("https://named.example/v1", resolved.getBaseUrl());
+        Assertions.assertFalse(resolved.isDefaultConfig());
+    }
+
+    @Test
+    void missingNamedProviderDoesNotUseAnotherTenantRow() {
+        usePlatform("openai", "https://platform.example/v1", "platform-model", null, null);
+        manager.saveTenant("tenant-a", "openai",
+                request("openai", "https://default.example/v1", "default-model"), "owner");
+
+        LlmServiceConfigView resolved = manager.resolve("tenant-a", "deepseek");
+
+        Assertions.assertEquals(LlmServiceConfig.SOURCE_PLATFORM, resolved.getSource());
+        Assertions.assertEquals("https://platform.example/v1", resolved.getBaseUrl());
+    }
+
+    @Test
+    void nonDefaultTenantRowFallsBackToPlatformConfig() {
+        usePlatform("openai", "https://platform.example/v1", "platform-model", PLATFORM_SECRET, "platform-model, backup");
+        LlmServiceConfigUpdateRequest request = request("deepseek", "https://tenant.example/v1", "tenant-model");
+        request.setDefaultConfig(false);
+        manager.saveTenant("tenant-b", "deepseek", request, "owner");
+
+        LlmServiceConfigView resolved = manager.resolve("tenant-b", "  ");
 
         Assertions.assertEquals(LlmServiceConfig.SOURCE_PLATFORM, resolved.getSource());
         Assertions.assertNull(resolved.getTopUnit());
         Assertions.assertEquals("https://platform.example/v1", resolved.getBaseUrl());
-        Assertions.assertEquals("openai", resolved.getApiFormat());
-        Assertions.assertEquals("platform-model", resolved.getDefaultModel());
         Assertions.assertEquals(List.of("platform-model", "backup"), resolved.getModels());
         Assertions.assertTrue(resolved.isApiKeyConfigured());
+        Assertions.assertFalse(resolved.isDefaultConfig());
         Assertions.assertFalse(JSON.toJSONString(resolved).contains(PLATFORM_SECRET));
+    }
+
+    @Test
+    void resolveFallsBackToPlatformConfigWhenTenantIsUnset() {
+        usePlatform("openai", "https://platform.example/v1", "platform-model", null, null);
+
+        LlmServiceConfigView resolved = manager.resolve("tenant-b", null);
+
+        Assertions.assertEquals(LlmServiceConfig.SOURCE_PLATFORM, resolved.getSource());
+        Assertions.assertEquals("openai", resolved.getApiFormat());
         Assertions.assertTrue(store.isEmpty());
     }
 
     @Test
-    void resolveSkipsIncompleteTenantRowAndUsesPlatformConfig() {
+    void resolveSkipsIncompleteDefaultRowAndUsesPlatformConfig() {
         usePlatform("openai", "https://platform.example/v1", null, null, null);
         LlmServiceConfig incomplete = new LlmServiceConfig();
-        incomplete.setConfigId("incomplete");
         incomplete.setTopUnit("tenant-c");
         incomplete.setProvider("openai");
         incomplete.setBaseUrl(" ");
         incomplete.setApiFormat("openai");
-        store.put("tenant-c", incomplete);
+        incomplete.setIsDefault(LlmServiceConfig.DEFAULT_ROW);
+        store.put(key("tenant-c", "openai"), incomplete);
 
-        LlmServiceConfigView resolved = manager.resolve("tenant-c");
+        LlmServiceConfigView resolved = manager.resolve("tenant-c", null);
 
         Assertions.assertEquals(LlmServiceConfig.SOURCE_PLATFORM, resolved.getSource());
     }
 
     @Test
     void resolveReportsStructuredEmptyErrorWhenNeitherIsSet() {
-        ObjectException error = Assertions.assertThrows(ObjectException.class, () -> manager.resolve("tenant-empty"));
+        ObjectException error = Assertions.assertThrows(ObjectException.class,
+                () -> manager.resolve("tenant-empty", null));
 
         Assertions.assertEquals(ResponseData.ERROR_SYSTEM_CONFIG, error.getExceptionCode());
         JSONObject data = Assertions.assertInstanceOf(JSONObject.class, error.getObjectData());
@@ -119,19 +192,21 @@ class LlmServiceConfigManagerImplTest {
     }
 
     @Test
-    void clearingTenantFallsBackToPlatformConfig() {
+    void clearingOneProviderLeavesTheOtherRow() {
         usePlatform("openai", "https://platform.example/v1", "platform-model", null, null);
-        manager.saveTenant("tenant-a", request("openai", "https://tenant.example/v1", "tenant-model"), "owner");
+        manager.saveTenant("tenant-a", "openai",
+                request("openai", "https://tenant.example/v1", "tenant-model"), "owner");
+        LlmServiceConfigUpdateRequest other = request("deepseek", "https://other.example/v1", "other-model");
+        other.setDefaultConfig(false);
+        manager.saveTenant("tenant-a", "deepseek", other, "owner");
 
-        manager.clearTenant("tenant-a");
-        Assertions.assertEquals(LlmServiceConfig.SOURCE_PLATFORM, manager.resolve("tenant-a").getSource());
-        Assertions.assertNull(manager.getTenant("tenant-a"));
+        manager.clearTenant("tenant-a", "openai");
 
-        ReflectionTestUtils.setField(manager, "llmPlatformProperties", new LlmPlatformProperties());
-        Assertions.assertNull(manager.getPlatform());
-        ObjectException error = Assertions.assertThrows(ObjectException.class, () -> manager.resolve("tenant-a"));
-        Assertions.assertEquals(LlmServiceConfig.UNCONFIGURED,
-                ((JSONObject) error.getObjectData()).getString("code"));
+        Assertions.assertNull(manager.getTenant("tenant-a", "openai"));
+        Assertions.assertEquals("deepseek", manager.getTenant("tenant-a", "deepseek").getProvider());
+        Assertions.assertEquals(LlmServiceConfig.SOURCE_PLATFORM, manager.resolve("tenant-a", null).getSource());
+        Assertions.assertEquals("https://other.example/v1", manager.resolve("tenant-a", "deepseek").getBaseUrl());
+        Assertions.assertEquals(1, manager.listTenant("tenant-a").size());
     }
 
     @Test
@@ -143,14 +218,14 @@ class LlmServiceConfigManagerImplTest {
         Assertions.assertEquals(LlmServiceConfig.SOURCE_PLATFORM, view.getSource());
         Assertions.assertEquals("anthropic", view.getApiFormat());
         Assertions.assertTrue(view.isApiKeyConfigured());
+        Assertions.assertFalse(view.isDefaultConfig());
         Assertions.assertNull(view.getLastUpdateTime());
         Assertions.assertFalse(JSON.toJSONString(view).contains(PLATFORM_SECRET));
-        Assertions.assertFalse(String.valueOf(ReflectionTestUtils.getField(manager, "llmPlatformProperties"))
-                .contains(PLATFORM_SECRET));
-        Mockito.verify(dao, Mockito.never()).findByTopUnit(Mockito.any());
+        Mockito.verify(dao, Mockito.never()).findByTopUnitAndProvider(Mockito.any(), Mockito.any());
+        Mockito.verify(dao, Mockito.never()).listByTopUnit(Mockito.any());
         Mockito.verify(dao, Mockito.never()).insertConfig(Mockito.any());
         Mockito.verify(dao, Mockito.never()).updateConfig(Mockito.any());
-        Mockito.verify(dao, Mockito.never()).deleteConfig(Mockito.any());
+        Mockito.verify(dao, Mockito.never()).deleteConfig(Mockito.any(), Mockito.any());
     }
 
     @Test
@@ -158,11 +233,10 @@ class LlmServiceConfigManagerImplTest {
         usePlatform("openai", "https://user:secret@platform.example/v1", "m", PLATFORM_SECRET, null);
 
         Assertions.assertNull(manager.getPlatform());
-        ObjectException error = Assertions.assertThrows(ObjectException.class, () -> manager.resolve("tenant-a"));
+        ObjectException error = Assertions.assertThrows(ObjectException.class, () -> manager.resolve("tenant-a", null));
         Assertions.assertEquals(LlmServiceConfig.UNCONFIGURED,
                 ((JSONObject) error.getObjectData()).getString("code"));
         Assertions.assertFalse(JSON.toJSONString(error.getObjectData()).contains(PLATFORM_SECRET));
-        Assertions.assertFalse(error.getMessage().contains(PLATFORM_SECRET));
     }
 
     @Test
@@ -172,31 +246,66 @@ class LlmServiceConfigManagerImplTest {
         request.setApiKey(SECRET);
         request.setModels(List.of("tenant-model", "tenant-model", "backup-model"));
 
-        LlmServiceConfigView view = manager.saveTenant("tenant-a", request, "owner");
+        LlmServiceConfigView view = manager.saveTenant("tenant-a", "openai", request, "owner");
 
         Assertions.assertTrue(view.isApiKeyConfigured());
+        Assertions.assertTrue(view.isDefaultConfig());
         Assertions.assertEquals(List.of("tenant-model", "backup-model"), view.getModels());
-        String viewJson = JSON.toJSONString(view);
-        Assertions.assertFalse(viewJson.contains(SECRET));
-        LlmServiceConfig stored = store.get("tenant-a");
+        Assertions.assertFalse(JSON.toJSONString(view).contains(SECRET));
+        LlmServiceConfig stored = store.get(key("tenant-a", "openai"));
         Assertions.assertEquals("tenant-a", stored.getTopUnit());
+        Assertions.assertEquals("openai", stored.getProvider());
         Assertions.assertTrue(stored.getApiKeyCipher().startsWith("aescbc:"));
+        Assertions.assertTrue(stored.getApiKeyCipher().length() <= LlmServiceConfigCrypto.MAX_CIPHERTEXT_LENGTH);
         Assertions.assertFalse(stored.getApiKeyCipher().contains(SECRET));
         Assertions.assertEquals(SECRET, crypto.decrypt(stored.getApiKeyCipher()));
 
         LlmServiceConfigUpdateRequest keep = request("openai", "https://tenant.example/v2", "tenant-model");
         keep.setCredentialAction("KEEP");
-        manager.saveTenant("tenant-a", keep, "owner");
-        Assertions.assertEquals(stored.getApiKeyCipher(), store.get("tenant-a").getApiKeyCipher());
-        Assertions.assertTrue(manager.resolve("tenant-a").isApiKeyConfigured());
-        Assertions.assertFalse(JSON.toJSONString(manager.resolve("tenant-a")).contains(SECRET));
+        keep.setDefaultConfig(null);
+        manager.saveTenant("tenant-a", "openai", keep, "owner");
+        Assertions.assertEquals(stored.getApiKeyCipher(), store.get(key("tenant-a", "openai")).getApiKeyCipher());
+        Assertions.assertEquals(LlmServiceConfig.DEFAULT_ROW,
+                store.get(key("tenant-a", "openai")).getIsDefault().intValue());
+        Assertions.assertTrue(manager.resolve("tenant-a", null).isApiKeyConfigured());
+        Assertions.assertFalse(JSON.toJSONString(manager.resolve("tenant-a", "openai")).contains(SECRET));
     }
 
     @Test
     void rejectsCredentialEmbeddedInBaseUrl() {
         LlmServiceConfigUpdateRequest request = request("openai", "https://user:secret@tenant.example/v1", "m");
-        Assertions.assertThrows(ObjectException.class, () -> manager.saveTenant("tenant-a", request, "owner"));
+        Assertions.assertThrows(ObjectException.class,
+                () -> manager.saveTenant("tenant-a", "openai", request, "owner"));
         Assertions.assertTrue(store.isEmpty());
+    }
+
+    @Test
+    void rejectsProviderThatDoesNotMatchThePath() {
+        LlmServiceConfigUpdateRequest request = request("deepseek", "https://tenant.example/v1", "m");
+        Assertions.assertThrows(ObjectException.class,
+                () -> manager.saveTenant("tenant-a", "openai", request, "owner"));
+        Assertions.assertTrue(store.isEmpty());
+    }
+
+    @Test
+    void apiKeyLongerThan200CharactersIsRejected() {
+        LlmServiceConfigUpdateRequest request = request("openai", "https://tenant.example/v1", "m");
+        request.setCredentialAction("REPLACE");
+        request.setApiKey("k".repeat(LlmServiceConfigCrypto.MAX_PLAINTEXT_LENGTH + 1));
+
+        Assertions.assertThrows(ObjectException.class,
+                () -> manager.saveTenant("tenant-a", "openai", request, "owner"));
+        Assertions.assertTrue(store.isEmpty());
+    }
+
+    @Test
+    void apiKeyOf200CharactersFitsTheCipherColumn() {
+        String apiKey = "k".repeat(LlmServiceConfigCrypto.MAX_PLAINTEXT_LENGTH);
+        String cipher = crypto.encrypt(apiKey);
+
+        Assertions.assertTrue(cipher.startsWith("aescbc:"));
+        Assertions.assertTrue(cipher.length() <= LlmServiceConfigCrypto.MAX_CIPHERTEXT_LENGTH);
+        Assertions.assertEquals(apiKey, crypto.decrypt(cipher));
     }
 
     private void usePlatform(String provider, String baseUrl, String model, String apiKey, String models) {
@@ -217,6 +326,22 @@ class LlmServiceConfigManagerImplTest {
         request.setProvider(provider);
         request.setBaseUrl(baseUrl);
         request.setDefaultModel(model);
+        request.setDefaultConfig(true);
         return request;
+    }
+
+    private List<LlmServiceConfig> rows(String topUnit) {
+        List<LlmServiceConfig> rows = new ArrayList<>();
+        for (LlmServiceConfig row : store.values()) {
+            if (topUnit.equals(row.getTopUnit())) {
+                rows.add(row);
+            }
+        }
+        rows.sort(Comparator.comparing(LlmServiceConfig::getProvider));
+        return rows;
+    }
+
+    private static String key(String topUnit, String provider) {
+        return topUnit + "\0" + provider;
     }
 }

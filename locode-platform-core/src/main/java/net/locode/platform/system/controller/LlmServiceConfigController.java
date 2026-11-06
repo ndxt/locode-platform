@@ -29,7 +29,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
-@Tag(name = "大模型服务配置", description = "租户级大模型服务保存在数据库。平台级只读取应用配置或环境变量，不提供数据库写入。个人密钥只留在本机进程，不通过这些接口上传。")
+import java.util.List;
+
+@Tag(name = "大模型服务配置", description = "租户级大模型服务按租户和供应商保存在数据库。平台级只读取应用配置或环境变量，不提供数据库写入。个人密钥只留在本机进程，不通过这些接口上传。")
 @Controller
 @RequestMapping("/sys/llm")
 public class LlmServiceConfigController extends BaseController {
@@ -45,49 +47,65 @@ public class LlmServiceConfigController extends BaseController {
         return llmServiceConfigManager.getPlatform();
     }
 
-    @Operation(summary = "读取租户级大模型服务", description = "未配置时 data 为空。租户管理员或系统管理员可读取。不返回密钥。")
+    @Operation(summary = "列出租户级大模型服务", description = "按租户列出已保存的供应商配置。不返回密钥。")
     @GetMapping("/tenant/{topUnit}")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit")
-    public LlmServiceConfigView getTenant(@PathVariable String topUnit, HttpServletRequest request) {
+    public List<LlmServiceConfigView> listTenant(@PathVariable String topUnit, HttpServletRequest request) {
         assertTenantAdmin(topUnit, request);
-        return llmServiceConfigManager.getTenant(topUnit);
+        return llmServiceConfigManager.listTenant(topUnit);
     }
 
-    @Operation(summary = "保存租户级大模型服务", description = "只保存该租户的服务地址与密钥密文。平台级配置不走此接口。个人本机配置不走此接口。")
-    @PutMapping("/tenant/{topUnit}")
+    @Operation(summary = "读取一条租户级大模型服务", description = "按租户和供应商定位。未配置时 data 为空。不返回密钥。")
+    @GetMapping("/tenant/{topUnit}/{provider}")
+    @WrapUpResponseBody
+    @CertificateFilter(topUnit = "topUnit")
+    public LlmServiceConfigView getTenant(@PathVariable String topUnit,
+                                          @PathVariable String provider,
+                                          HttpServletRequest request) {
+        assertTenantAdmin(topUnit, request);
+        return llmServiceConfigManager.getTenant(topUnit, provider);
+    }
+
+    @Operation(summary = "保存租户级大模型服务", description = "按租户和供应商保存服务地址与密钥密文。defaultConfig 为 true 时将该行设为租户默认，并取消同租户其他默认。平台级配置不走此接口。")
+    @PutMapping("/tenant/{topUnit}/{provider}")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit")
     public LlmServiceConfigView saveTenant(@PathVariable String topUnit,
+                                           @PathVariable String provider,
                                            @RequestBody LlmServiceConfigUpdateRequest request,
                                            HttpServletRequest httpRequest) {
         UserInfo user = assertTenantAdmin(topUnit, httpRequest);
-        return llmServiceConfigManager.saveTenant(topUnit, request, user.getUserCode());
+        return llmServiceConfigManager.saveTenant(topUnit, provider, request, user.getUserCode());
     }
 
-    @Operation(summary = "清除租户级大模型服务", description = "删除后，解析接口回退到应用配置或环境变量中的平台级服务。")
-    @DeleteMapping("/tenant/{topUnit}")
+    @Operation(summary = "清除一条租户级大模型服务", description = "删除该供应商的行。解析未指定供应商时，若默认行已删除则回退到应用配置或环境变量中的平台级服务。")
+    @DeleteMapping("/tenant/{topUnit}/{provider}")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit")
-    public void clearTenant(@PathVariable String topUnit, HttpServletRequest request) {
+    public void clearTenant(@PathVariable String topUnit,
+                            @PathVariable String provider,
+                            HttpServletRequest request) {
         assertTenantAdmin(topUnit, request);
-        llmServiceConfigManager.clearTenant(topUnit);
+        llmServiceConfigManager.clearTenant(topUnit, provider);
     }
 
-    @Operation(summary = "解析可用的大模型服务", description = "按租户上下文解析：已配置的租户级服务优先，否则使用应用配置或环境变量中的平台级服务。两者都未配置时返回错误码 712，data.object.code 为 LLM_SERVICE_UNCONFIGURED。响应不含密钥。")
+    @Operation(summary = "解析可用的大模型服务", description = "指定 provider 时使用该租户的对应行；未指定时使用 IS_DEFAULT=1 的行。该行不可用时使用应用配置或环境变量中的平台级服务。仍未配置时返回错误码 712，data.object.code 为 LLM_SERVICE_UNCONFIGURED。响应不含密钥。")
     @GetMapping("/resolve")
     @WrapUpResponseBody
     @CertificateFilter
     public LlmServiceConfigView resolve(
             @Parameter(description = "租户代码；缺省时使用当前登录租户")
             @RequestParam(required = false) String topUnit,
+            @Parameter(description = "供应商标识；缺省时使用该租户的默认行")
+            @RequestParam(required = false) String provider,
             HttpServletRequest request) {
         UserInfo user = SessionDataUtils.assertGetSessionUser(request);
         String tenant = tenantContext(topUnit, request);
         if (!SecurityMetadata.isSystemAdmin(user.getUserCode())) {
             SecurityMetadata.assertTenantUser(tenant, user.getUserCode());
         }
-        return llmServiceConfigManager.resolve(tenant);
+        return llmServiceConfigManager.resolve(tenant, provider);
     }
 
     private UserInfo assertPlatformAdmin(HttpServletRequest request) {

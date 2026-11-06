@@ -2,7 +2,6 @@ package net.locode.platform.system.service.impl;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.config.LlmPlatformProperties;
 import net.locode.platform.framework.common.I18nSupport;
@@ -41,25 +40,48 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
 
     @Override
     @Transactional(readOnly = true)
-    public LlmServiceConfigView getTenant(String topUnit) {
-        return toView(llmServiceConfigDao.findByTopUnit(LlmServiceConfigRules.requireTenantId(topUnit)));
-    }
-
-    @Override
-    public LlmServiceConfigView saveTenant(String topUnit, LlmServiceConfigUpdateRequest request, String userCode) {
-        return save(LlmServiceConfigRules.requireTenantId(topUnit), request, userCode);
-    }
-
-    @Override
-    public void clearTenant(String topUnit) {
-        clear(LlmServiceConfigRules.requireTenantId(topUnit));
+    public List<LlmServiceConfigView> listTenant(String topUnit) {
+        String tenant = LlmServiceConfigRules.requireTenantId(topUnit);
+        List<LlmServiceConfigView> views = new ArrayList<>();
+        for (LlmServiceConfig row : llmServiceConfigDao.listByTopUnit(tenant)) {
+            LlmServiceConfigView view = toView(row);
+            if (view != null) {
+                views.add(view);
+            }
+        }
+        return views;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public LlmServiceConfigView resolve(String topUnit) {
+    public LlmServiceConfigView getTenant(String topUnit, String provider) {
         String tenant = LlmServiceConfigRules.requireTenantId(topUnit);
-        LlmServiceConfig tenantConfig = llmServiceConfigDao.findByTopUnit(tenant);
+        String providerId = LlmServiceConfigRules.provider(provider);
+        return toView(llmServiceConfigDao.findByTopUnitAndProvider(tenant, providerId));
+    }
+
+    @Override
+    public LlmServiceConfigView saveTenant(String topUnit, String provider,
+                                           LlmServiceConfigUpdateRequest request, String userCode) {
+        return save(LlmServiceConfigRules.requireTenantId(topUnit),
+                LlmServiceConfigRules.provider(provider), request, userCode);
+    }
+
+    @Override
+    public void clearTenant(String topUnit, String provider) {
+        String tenant = LlmServiceConfigRules.requireTenantId(topUnit);
+        String providerId = LlmServiceConfigRules.provider(provider);
+        llmServiceConfigDao.deleteConfig(tenant, providerId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public LlmServiceConfigView resolve(String topUnit, String provider) {
+        String tenant = LlmServiceConfigRules.requireTenantId(topUnit);
+        String named = StringUtils.trimToNull(provider);
+        LlmServiceConfig tenantConfig = named == null
+                ? llmServiceConfigDao.findDefault(tenant)
+                : llmServiceConfigDao.findByTopUnitAndProvider(tenant, LlmServiceConfigRules.provider(named));
         if (isUsable(tenantConfig)) {
             return toView(tenantConfig);
         }
@@ -75,17 +97,21 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
                 I18nSupport.getMessage("error.712.llm_service_unconfigured"));
     }
 
-    private LlmServiceConfigView save(String topUnit, LlmServiceConfigUpdateRequest request, String userCode) {
+    private LlmServiceConfigView save(String topUnit, String provider,
+                                      LlmServiceConfigUpdateRequest request, String userCode) {
         if (request == null) {
             throw LlmServiceConfigRules.invalid("error.611.llm_config_invalid");
         }
-        LlmServiceConfig current = llmServiceConfigDao.findByTopUnit(topUnit);
+        if (StringUtils.isNotBlank(request.getProvider())
+                && !provider.equals(LlmServiceConfigRules.provider(request.getProvider()))) {
+            throw LlmServiceConfigRules.invalid("error.611.llm_provider_invalid");
+        }
+        LlmServiceConfig current = llmServiceConfigDao.findByTopUnitAndProvider(topUnit, provider);
         LlmServiceConfig target = current == null ? new LlmServiceConfig() : current;
         if (current == null) {
-            target.setConfigId(UuidOpt.getUuidAsString22());
             target.setTopUnit(topUnit);
+            target.setProvider(provider);
         }
-        target.setProvider(LlmServiceConfigRules.provider(request.getProvider()));
         target.setBaseUrl(LlmServiceConfigRules.baseUrl(request.getBaseUrl()));
         target.setApiFormat(LlmServiceConfigRules.apiFormat(request.getApiFormat()));
         target.setDefaultModel(LlmServiceConfigRules.optionalModel(request.getDefaultModel()));
@@ -93,19 +119,21 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
         target.setApiKeyCipher(resolveCipher(current, request));
         target.setLastUpdator(StringUtils.trimToNull(userCode));
         target.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        boolean makeDefault = Boolean.TRUE.equals(request.getDefaultConfig());
+        if (makeDefault) {
+            llmServiceConfigDao.clearDefault(topUnit);
+            target.setIsDefault(LlmServiceConfig.DEFAULT_ROW);
+        } else if (request.getDefaultConfig() != null || current == null) {
+            target.setIsDefault(LlmServiceConfig.NOT_DEFAULT_ROW);
+        } else if (target.getIsDefault() == null) {
+            target.setIsDefault(LlmServiceConfig.NOT_DEFAULT_ROW);
+        }
         if (current == null) {
             llmServiceConfigDao.insertConfig(target);
         } else {
             llmServiceConfigDao.updateConfig(target);
         }
         return toView(target);
-    }
-
-    private void clear(String topUnit) {
-        LlmServiceConfig current = llmServiceConfigDao.findByTopUnit(topUnit);
-        if (current != null && StringUtils.isNotBlank(current.getConfigId())) {
-            llmServiceConfigDao.deleteConfig(current.getConfigId());
-        }
     }
 
     private String resolveCipher(LlmServiceConfig current, LlmServiceConfigUpdateRequest request) {
@@ -152,6 +180,7 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
         view.setDefaultModel(row.getDefaultModel());
         view.setModels(LlmServiceConfigRules.readModels(row.getModelsJson()));
         view.setApiKeyConfigured(crypto.isCiphertext(row.getApiKeyCipher()));
+        view.setDefaultConfig(row.getIsDefault() != null && row.getIsDefault() == LlmServiceConfig.DEFAULT_ROW);
         view.setLastUpdateTime(row.getLastUpdateTime());
         return view;
     }
@@ -173,6 +202,7 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
             view.setDefaultModel(LlmServiceConfigRules.optionalModel(llmPlatformProperties.getDefaultModel()));
             view.setModels(platformModels(llmPlatformProperties.getModels()));
             view.setApiKeyConfigured(StringUtils.isNotBlank(llmPlatformProperties.getApiKey()));
+            view.setDefaultConfig(false);
             return view;
         } catch (ObjectException ignored) {
             return null;
