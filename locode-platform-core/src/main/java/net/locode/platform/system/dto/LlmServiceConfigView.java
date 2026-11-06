@@ -15,7 +15,7 @@ public class LlmServiceConfigView implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    @Schema(title = "配置来源", description = "PLATFORM 或 TENANT")
+    @Schema(title = "配置来源", description = "PLATFORM 为应用配置或环境变量，TENANT 为租户表行")
     private String source;
 
     @Schema(title = "租户代码", description = "平台级配置为空")

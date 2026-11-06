@@ -9,7 +9,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.util.List;
 
-/** 保存平台或租户大模型服务。个人直连密钥不允许通过此请求上传到解析结果之外的浏览器路径。 */
+/** 保存租户大模型服务。平台级配置不接受此请求。个人直连密钥不允许通过此请求上传。 */
 @Data
 @Schema(title = "大模型服务配置保存请求")
 public class LlmServiceConfigUpdateRequest implements Serializable {

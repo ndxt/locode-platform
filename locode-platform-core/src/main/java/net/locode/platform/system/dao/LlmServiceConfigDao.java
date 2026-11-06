@@ -9,10 +9,10 @@ import java.util.List;
 @Repository("llmServiceConfigDao")
 public class LlmServiceConfigDao extends BaseDaoImpl<LlmServiceConfig, String> {
 
-    public LlmServiceConfig findByScopeAndOwner(String configScope, String topUnit) {
+    public LlmServiceConfig findByTopUnit(String topUnit) {
         List<LlmServiceConfig> found = super.listObjectsByFilter(
-                " where CONFIG_SCOPE = ? and TOP_UNIT = ?",
-                new Object[]{configScope, topUnit});
+                " where TOP_UNIT = ?",
+                new Object[]{topUnit});
         if (found == null || found.isEmpty()) {
             return null;
         }

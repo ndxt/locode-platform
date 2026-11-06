@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Base64;
 
-/** 平台和租户密钥使用框架 AES-CBC 密文保存。明文不写入响应。 */
+/** 租户密钥使用框架 AES-CBC 密文保存。平台密钥留在应用配置或环境变量，不经过本类入库。明文不写入响应。 */
 @Component
 public class LlmServiceConfigCrypto {
     public static final String ENCRYPTION_VERSION = "CENTIT_AES_CBC_V1";

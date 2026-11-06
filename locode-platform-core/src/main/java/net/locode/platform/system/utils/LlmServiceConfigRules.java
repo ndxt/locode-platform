@@ -5,7 +5,6 @@ import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.system.po.LlmServiceConfig;
 import org.apache.commons.lang3.StringUtils;
 
 import java.net.URI;
@@ -29,7 +28,7 @@ public final class LlmServiceConfigRules {
         if (text == null) {
             throw invalid("error.611.llm_tenant_required");
         }
-        if (text.length() > 32 || containsControl(text) || LlmServiceConfig.PLATFORM_OWNER.equals(text)) {
+        if (text.length() > 32 || containsControl(text)) {
             throw invalid("error.611.llm_tenant_invalid");
         }
         return text;

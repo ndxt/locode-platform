@@ -14,21 +14,17 @@ import java.io.Serializable;
 import java.util.Date;
 
 /**
- * 平台或租户的大模型服务配置。个人密钥不进入本表。
- * 平台级使用固定归属 {@link #PLATFORM_OWNER}，与系统租户 {@code system} 的租户级配置分开。
+ * 租户的大模型服务配置。一行对应一个租户。
+ * 平台级配置只来自应用配置文件或环境变量，不进入本表。个人密钥不进入本表。
  */
 @Data
 @Entity
 @Table(name = "F_LLM_SERVICE_CONFIG")
-@Schema(title = "大模型服务配置")
+@Schema(title = "租户大模型服务配置")
 public class LlmServiceConfig implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    public static final String SCOPE_PLATFORM = "P";
-    public static final String SCOPE_TENANT = "T";
-    /** 平台级行的归属占位。不是租户代码，不能当作 topUnit 传入租户接口。 */
-    public static final String PLATFORM_OWNER = "PLATFORM";
     public static final String SOURCE_PLATFORM = "PLATFORM";
     public static final String SOURCE_TENANT = "TENANT";
     public static final String UNCONFIGURED = "LLM_SERVICE_UNCONFIGURED";
@@ -38,12 +34,8 @@ public class LlmServiceConfig implements Serializable {
     @Schema(title = "配置ID")
     private String configId;
 
-    @Column(name = "CONFIG_SCOPE", length = 1)
-    @Schema(title = "配置范围", description = "P 平台，T 租户")
-    private String configScope;
-
     @Column(name = "TOP_UNIT", length = 32)
-    @Schema(title = "归属", description = "租户代码；平台级固定为 PLATFORM")
+    @Schema(title = "租户代码")
     private String topUnit;
 
     @Column(name = "PROVIDER", length = 64)

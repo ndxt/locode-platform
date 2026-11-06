@@ -29,39 +29,20 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
-@Tag(name = "大模型服务配置", description = "平台级与租户级大模型服务。个人密钥只留在本机进程，不通过这些接口上传。")
+@Tag(name = "大模型服务配置", description = "租户级大模型服务保存在数据库。平台级只读取应用配置或环境变量，不提供数据库写入。个人密钥只留在本机进程，不通过这些接口上传。")
 @Controller
 @RequestMapping("/sys/llm")
 public class LlmServiceConfigController extends BaseController {
     @Autowired
     private LlmServiceConfigManager llmServiceConfigManager;
 
-    @Operation(summary = "读取平台级大模型服务", description = "未配置时 data 为空。不返回密钥，只标明是否已保存密钥。")
+    @Operation(summary = "读取平台级大模型服务", description = "读取应用配置或环境变量。未配置或配置不可用时 data 为空。不读取、不写入数据库。不返回密钥，只标明环境中是否设置了密钥。")
     @GetMapping("/platform")
     @WrapUpResponseBody
     @CertificateFilter
     public LlmServiceConfigView getPlatform(HttpServletRequest request) {
         assertPlatformAdmin(request);
         return llmServiceConfigManager.getPlatform();
-    }
-
-    @Operation(summary = "保存平台级大模型服务", description = "provider 与 baseUrl 必填。apiFormat 缺省为 openai。credentialAction 取 KEEP、REPLACE 或 CLEAR；缺省时传入 apiKey 则替换，否则保留原密钥。")
-    @PutMapping("/platform")
-    @WrapUpResponseBody
-    @CertificateFilter
-    public LlmServiceConfigView savePlatform(@RequestBody LlmServiceConfigUpdateRequest request,
-                                             HttpServletRequest httpRequest) {
-        UserInfo user = assertPlatformAdmin(httpRequest);
-        return llmServiceConfigManager.savePlatform(request, user.getUserCode());
-    }
-
-    @Operation(summary = "清除平台级大模型服务", description = "删除平台级配置，不影响各租户自己的配置。")
-    @DeleteMapping("/platform")
-    @WrapUpResponseBody
-    @CertificateFilter
-    public void clearPlatform(HttpServletRequest request) {
-        assertPlatformAdmin(request);
-        llmServiceConfigManager.clearPlatform();
     }
 
     @Operation(summary = "读取租户级大模型服务", description = "未配置时 data 为空。租户管理员或系统管理员可读取。不返回密钥。")
@@ -73,7 +54,7 @@ public class LlmServiceConfigController extends BaseController {
         return llmServiceConfigManager.getTenant(topUnit);
     }
 
-    @Operation(summary = "保存租户级大模型服务", description = "只保存该租户的服务地址与密钥密文。个人本机配置不走此接口。")
+    @Operation(summary = "保存租户级大模型服务", description = "只保存该租户的服务地址与密钥密文。平台级配置不走此接口。个人本机配置不走此接口。")
     @PutMapping("/tenant/{topUnit}")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit")
@@ -84,7 +65,7 @@ public class LlmServiceConfigController extends BaseController {
         return llmServiceConfigManager.saveTenant(topUnit, request, user.getUserCode());
     }
 
-    @Operation(summary = "清除租户级大模型服务", description = "删除后，解析接口回退到平台级配置。")
+    @Operation(summary = "清除租户级大模型服务", description = "删除后，解析接口回退到应用配置或环境变量中的平台级服务。")
     @DeleteMapping("/tenant/{topUnit}")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit")
@@ -93,7 +74,7 @@ public class LlmServiceConfigController extends BaseController {
         llmServiceConfigManager.clearTenant(topUnit);
     }
 
-    @Operation(summary = "解析可用的大模型服务", description = "按租户上下文解析：已配置的租户级服务优先，否则使用平台级服务。两者都未配置时返回错误码 712，data.object.code 为 LLM_SERVICE_UNCONFIGURED。响应不含密钥。")
+    @Operation(summary = "解析可用的大模型服务", description = "按租户上下文解析：已配置的租户级服务优先，否则使用应用配置或环境变量中的平台级服务。两者都未配置时返回错误码 712，data.object.code 为 LLM_SERVICE_UNCONFIGURED。响应不含密钥。")
     @GetMapping("/resolve")
     @WrapUpResponseBody
     @CertificateFilter

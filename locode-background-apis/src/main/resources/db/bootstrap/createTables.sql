@@ -897,12 +897,12 @@ CREATE TABLE `f_im_message` (
 
 
 -- f_llm_service_config definition
--- 平台级与租户级大模型服务。个人密钥不入库。不挂在 f_tenant_info 上：平台配置不是租户行。
+-- 租户级大模型服务。平台级只来自应用配置或环境变量，不入库。个人密钥不入库。
+-- 不挂在 f_tenant_info 上：密钥列不应进入每条租户主数据。
 
 CREATE TABLE `f_llm_service_config` (
   `CONFIG_ID` char(22) NOT NULL COMMENT '配置ID',
-  `CONFIG_SCOPE` char(1) NOT NULL COMMENT 'P平台 T租户',
-  `TOP_UNIT` varchar(32) NOT NULL COMMENT '租户代码；平台级固定 PLATFORM',
+  `TOP_UNIT` varchar(32) NOT NULL COMMENT '租户代码',
   `PROVIDER` varchar(64) NOT NULL COMMENT '供应商标识',
   `BASE_URL` varchar(512) NOT NULL COMMENT '服务根地址',
   `API_FORMAT` varchar(16) NOT NULL COMMENT 'openai 或 anthropic',
@@ -912,7 +912,7 @@ CREATE TABLE `f_llm_service_config` (
   `LAST_UPDATOR` varchar(32) DEFAULT NULL COMMENT '最后更新人',
   `LAST_UPDATE_TIME` datetime NOT NULL COMMENT '最后更新时间',
   PRIMARY KEY (`CONFIG_ID`),
-  UNIQUE KEY `uk_llm_scope_owner` (`CONFIG_SCOPE`,`TOP_UNIT`)
+  UNIQUE KEY `uk_llm_top_unit` (`TOP_UNIT`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 

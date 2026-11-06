@@ -5,7 +5,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.session.SessionDataUtils;
-import net.locode.platform.system.dto.LlmServiceConfigUpdateRequest;
 import net.locode.platform.system.dto.LlmServiceConfigView;
 import net.locode.platform.system.po.LlmServiceConfig;
 import net.locode.platform.system.po.LoginInfo;
@@ -70,17 +69,34 @@ class LlmServiceConfigControllerTest {
     }
 
     @Test
-    void platformSaveRequiresSystemAdmin() {
+    void platformReadRequiresSystemAdmin() {
         try (MockedStatic<SessionDataUtils> session = Mockito.mockStatic(SessionDataUtils.class);
              MockedStatic<SecurityMetadata> security = Mockito.mockStatic(SecurityMetadata.class)) {
             session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user);
             security.when(() -> SecurityMetadata.isSystemAdmin("user-1")).thenReturn(false);
 
             ObjectException error = Assertions.assertThrows(ObjectException.class,
-                    () -> controller.savePlatform(new LlmServiceConfigUpdateRequest(), request));
+                    () -> controller.getPlatform(request));
 
             Assertions.assertEquals(ResponseData.ERROR_FORBIDDEN, error.getExceptionCode());
             Mockito.verifyNoInteractions(manager);
+        }
+    }
+
+    @Test
+    void platformReadDelegatesToConfigAndDoesNotSave() {
+        LlmServiceConfigView view = new LlmServiceConfigView();
+        view.setSource(LlmServiceConfig.SOURCE_PLATFORM);
+        Mockito.when(manager.getPlatform()).thenReturn(view);
+
+        try (MockedStatic<SessionDataUtils> session = Mockito.mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = Mockito.mockStatic(SecurityMetadata.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user);
+            security.when(() -> SecurityMetadata.isSystemAdmin("user-1")).thenReturn(true);
+
+            Assertions.assertSame(view, controller.getPlatform(request));
+            Mockito.verify(manager).getPlatform();
+            Mockito.verify(manager, Mockito.never()).saveTenant(Mockito.any(), Mockito.any(), Mockito.any());
         }
     }
 }
