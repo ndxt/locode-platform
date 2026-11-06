@@ -19,7 +19,7 @@ import {
   createIndexedDbStorageAdapter,
   createIndexedDbWorkspaceAdapter,
   createProxyMcpAdapter,
-  createProxyModelAdapter,
+  createAgentModelAdapter,
   createProxyWebFetchServiceFactory,
   getDefaultClaudeWebDatabase,
   runtimeAttachmentFromFile,
@@ -88,7 +88,7 @@ export async function createRuntimeHost(options: RuntimeHostOptions = {}): Promi
       availableModels: options.subagentAvailableModels,
     },
     adapters: {
-      model: createProxyModelAdapter({
+      model: createAgentModelAdapter({
         provider: options.provider,
         model: options.model,
       }),

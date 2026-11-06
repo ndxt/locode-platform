@@ -1561,3 +1561,19 @@ CREATE TABLE `f_call_api_log` (
     KEY `idx_apilog_api_time` (`OPT_API_ID`,`RUN_BEGIN_TIME`),
     KEY `idx_apilog_run_id`   (`RUN_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE `f_llm_service_config` (
+  `CONFIG_ID` char(22) NOT NULL COMMENT '配置ID',
+  `CONFIG_SCOPE` char(1) NOT NULL COMMENT 'P平台 T租户',
+  `TOP_UNIT` varchar(32) NOT NULL COMMENT '租户代码；平台级固定 PLATFORM',
+  `PROVIDER` varchar(64) NOT NULL COMMENT '供应商标识',
+  `BASE_URL` varchar(512) NOT NULL COMMENT '服务根地址',
+  `API_FORMAT` varchar(16) NOT NULL COMMENT 'openai 或 anthropic',
+  `API_KEY_CIPHER` text COMMENT 'AES-CBC 密钥密文，可空',
+  `DEFAULT_MODEL` varchar(128) DEFAULT NULL COMMENT '默认模型',
+  `MODELS_JSON` varchar(4000) DEFAULT NULL COMMENT '可选模型 JSON 数组',
+  `LAST_UPDATOR` varchar(32) DEFAULT NULL COMMENT '最后更新人',
+  `LAST_UPDATE_TIME` datetime NOT NULL COMMENT '最后更新时间',
+  PRIMARY KEY (`CONFIG_ID`),
+  UNIQUE KEY `uk_llm_scope_owner` (`CONFIG_SCOPE`,`TOP_UNIT`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

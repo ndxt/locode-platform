@@ -249,6 +249,11 @@ Mini 保留自身更早的压缩策略。模型预算和 API 格式参与宿主�
 
 IDE 与 AgentBubble 属性面板从同一个 `/api/agent/model/options` 读取模型目录。
 目录由 Agent 服务加载工作区根目录 `locode-www/.env.local` 生成，浏览器不读取模型密钥。
+
+模型传输由 `packages/web` 的 `LlmProvider` 选择。未提供个人本机代理时使用 `Via3100Provider`，
+仍请求 `/api/agent/model/stream`，请求体、流式解析和错误映射与原先的代理适配器相同。
+个人直连只保留 `DirectLlmProvider` 缝隙：它拒绝携带密钥，且不会把请求发给 3100 或供应商。
+租户级优先于平台级的解析在 Java `/sys/llm/resolve`，本切片不改变 3100 读取环境变量的方式。
 IDE 在目录加载失败或结构无效时显示失败状态与重试入口，保持已保存模型偏好，
 不使用占位模型初始化运行时或覆盖偏好。只有成功加载真实目录后才恢复偏好并初始化运行时。
 

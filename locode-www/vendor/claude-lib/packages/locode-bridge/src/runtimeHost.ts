@@ -34,7 +34,7 @@ import {
   createProxyMcpAdapter,
   createProxySkillProvider,
   createProxySkillResourceProvider,
-  createProxyModelAdapter,
+  createAgentModelAdapter,
   createProxyWebFetchServiceFactory,
   runtimeAttachmentFromFile,
   type ModelPricingMetadata,
@@ -469,7 +469,7 @@ export async function createLocodeRuntimeHost(
     },
     toolRegistry: instrumentLocodeToolRegistry(baseToolRegistry, runtimeIdentity),
     adapters: {
-      model: createProxyModelAdapter({
+      model: createAgentModelAdapter({
         endpoint: resolveAgentApiPath('/api/agent/model/stream'),
         provider: options.provider,
         apiFormat: options.apiFormat,
