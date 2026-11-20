@@ -24,6 +24,44 @@ export interface PersonalDirectLlmConfig {
   proxyOrigin: string;
 }
 
+export interface PersonalModelTransport {
+  baseUrl: string;
+  endpoint: string;
+  provider: string;
+  apiFormat: 'openai' | 'anthropic';
+  model: string;
+  fetch: typeof fetch;
+}
+
+export function createPersonalModelAdapter(
+  transport: PersonalModelTransport | null,
+  options: ProxyModelAdapterOptions = {},
+): ModelAdapter {
+  if (!transport) {
+    return {
+      async *stream() {
+        yield {
+          type: 'error',
+          error: createStructuredModelError({
+            code: 'PERSONAL_MODEL_UNAVAILABLE',
+            message: 'Unlock personal model settings or select an available model.',
+            source: 'transport',
+            retryable: false,
+          }),
+        };
+      },
+    };
+  }
+  return createProxyModelAdapter({
+    ...options,
+    endpoint: transport.endpoint,
+    provider: transport.provider,
+    apiFormat: transport.apiFormat,
+    model: transport.model,
+    fetchImpl: transport.fetch,
+  });
+}
+
 export interface LlmRouteInput {
   personalDirect?: PersonalDirectLlmConfig | null;
 }

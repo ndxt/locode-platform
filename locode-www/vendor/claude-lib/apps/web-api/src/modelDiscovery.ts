@@ -26,7 +26,7 @@ function discoveryError(code: string, message: string): LocodeModelConfigError {
   return new LocodeModelConfigError(`LLM_DISCOVERY_${code}`, message);
 }
 
-function catalogRequest(value: unknown) {
+function catalogRequest(value: unknown, maxKeyLength = 200) {
   if (!value || typeof value !== 'object') {
     throw discoveryError('INVALID', 'Enter the service address and API format first.');
   }
@@ -39,7 +39,7 @@ function catalogRequest(value: unknown) {
     (apiFormat !== 'openai' && apiFormat !== 'anthropic') ||
     (credential !== 'draft' && credential !== 'stored' && credential !== 'none') ||
     (credential === 'draft'
-      ? typeof apiKey !== 'string' || !/^[\x21-\x7E]{1,200}$/.test(apiKey)
+      ? typeof apiKey !== 'string' || apiKey.length > maxKeyLength || !/^[\x21-\x7E]+$/.test(apiKey)
       : apiKey !== undefined)
   ) {
     throw discoveryError('INVALID', 'Enter a valid provider, service address and API key.');
@@ -47,7 +47,7 @@ function catalogRequest(value: unknown) {
   return {
     provider,
     baseUrl,
-    apiFormat,
+    apiFormat: apiFormat as 'openai' | 'anthropic',
     credential,
     apiKey: typeof apiKey === 'string' ? apiKey : undefined,
   };
@@ -63,7 +63,10 @@ async function authorizedModelTarget(input: TenantModelRequest) {
     useStoredKey: draft.credential === 'stored',
   });
   const key = draft.credential === 'stored' ? auth.apiKey : draft.apiKey;
-  const anthropic = draft.apiFormat === 'anthropic';
+  return modelTarget(url, draft.apiFormat === 'anthropic', key);
+}
+
+function modelTarget(url: URL, anthropic: boolean, key?: string) {
   const headers = new Headers({ Accept: 'application/json' });
   if (anthropic) {
     headers.set('anthropic-version', '2023-06-01');
@@ -74,10 +77,38 @@ async function authorizedModelTarget(input: TenantModelRequest) {
   return { url, headers, anthropic };
 }
 
+export function parsePersonalModelTarget(value: unknown, tenantOrigins: string | undefined) {
+  const body = value as { apiKey?: unknown } | null;
+  const draft = catalogRequest(
+    { ...body, credential: body?.apiKey === undefined ? 'none' : 'draft' },
+    512,
+  );
+  const url = assertModelOrigin(draft.baseUrl, true, tenantOrigins);
+  if (url.protocol !== 'https:' || url.pathname.includes('%') || url.pathname.includes('//')) {
+    throw new LocodeModelConfigError(
+      'LLM_UPSTREAM_NOT_ALLOWED',
+      'Use an approved HTTPS model service address.',
+    );
+  }
+  return {
+    provider: draft.provider,
+    baseURL: url.href.replace(/\/+$/, ''),
+    apiFormat: draft.apiFormat,
+    apiKey: draft.apiKey,
+    target: modelTarget(url, draft.apiFormat === 'anthropic', draft.apiKey),
+  };
+}
+
 export async function discoverTenantModels(
   input: TenantModelRequest,
 ): Promise<{ models: DiscoveredModel[]; truncated: boolean }> {
-  const { url, headers, anthropic } = await authorizedModelTarget(input);
+  return discoverModels(await authorizedModelTarget(input), input.signal);
+}
+
+export async function discoverModels(
+  { url, headers, anthropic }: ReturnType<typeof modelTarget>,
+  requestSignal: AbortSignal,
+): Promise<{ models: DiscoveredModel[]; truncated: boolean }> {
   const prefix = url.pathname.replace(/\/+$/, '');
   if (anthropic) {
     url.pathname = `${prefix.replace(/\/v1$/, '')}/v1/models`;
@@ -88,7 +119,7 @@ export async function discoverTenantModels(
     url.pathname = `${prefix}/models`;
   }
   const timeout = AbortSignal.timeout(12_000);
-  const signal = AbortSignal.any([input.signal, timeout]);
+  const signal = AbortSignal.any([requestSignal, timeout]);
   const models = new Map<string, DiscoveredModel>();
   let remainingBytes = CATALOG_BYTES;
   let truncated = false;
@@ -157,10 +188,21 @@ export async function discoverTenantModels(
 }
 
 export async function testTenantModel(input: TenantModelRequest): Promise<{ ok: true }> {
-  const model = (input.body as { model?: unknown } | null)?.model;
+  const model = validateDiscoveryModel((input.body as { model?: unknown } | null)?.model);
+  return testModel(await authorizedModelTarget(input), model, input.signal);
+}
+
+export function validateDiscoveryModel(model: unknown): string {
   if (typeof model !== 'string' || !model.trim() || model.length > 128 || /\p{Cc}/u.test(model))
     throw discoveryError('INVALID', 'Enter a valid model ID.');
-  const { url, headers, anthropic } = await authorizedModelTarget(input);
+  return model.trim();
+}
+
+export async function testModel(
+  { url, headers, anthropic }: ReturnType<typeof modelTarget>,
+  model: string,
+  signal: AbortSignal,
+): Promise<{ ok: true }> {
   const prefix = url.pathname.replace(/\/+$/, '');
   url.pathname = anthropic
     ? prefix.endsWith('/messages')
@@ -176,7 +218,7 @@ export async function testTenantModel(input: TenantModelRequest): Promise<{ ok: 
       method: 'POST',
       headers,
       redirect: 'error',
-      signal: AbortSignal.any([input.signal, timeout]),
+      signal: AbortSignal.any([signal, timeout]),
       body: JSON.stringify({
         model: model.trim(),
         messages: [{ role: 'user', content: 'Reply with OK.' }],

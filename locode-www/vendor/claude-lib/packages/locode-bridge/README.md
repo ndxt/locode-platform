@@ -252,7 +252,9 @@ IDE 与 AgentBubble 属性面板从同一个 `/api/agent/model/options` 读取�
 
 模型传输由 `packages/web` 的 `LlmProvider` 选择。未提供个人本机代理时使用 `Via3100Provider`，
 仍请求 `/api/agent/model/stream`，请求体、流式解析和错误映射与原先的代理适配器相同。
-个人直连只保留 `DirectLlmProvider` 缝隙：它拒绝携带密钥，且不会把请求发给 3100 或供应商。
+IDE 的「配置大模型」入口用于个人模型。个人配置由浏览器自动生成的不可导出密钥加密并保存在 IndexedDB。浏览器刷新后自动加载个人模型，已选模型随会话恢复。旧版口令配置可用原口令一次性迁移。拉取、测试和聊天使用 3100 的 `/api/agent/model/personal/*` 接口，校验账号、应用权限和供应商地址后转发。个人 Key 只随请求使用，3100 不写入配置库或请求追踪。自定义供应商需要使用 HTTPS，并通过 `LOCODE_LLM_TENANT_ORIGINS` 放行。
+
+`DirectLlmProvider` 仍是原有本机直连接口的预留实现。
 Locode 应用的模型列表、聊天和会话标题请求携带应用 ID 和当前登录会话。Java 从应用确定租户，IDE 会话可以选择所属租户的供应商、应用全局供应商和生效的部署兜底，菜单标明各项来源。新会话和业务助手采用租户默认、应用全局默认、部署兜底的顺序。模型凭据仅经 Java 到 3100 的服务端连接传递。独立 Web Agent 继续读取自身环境变量。部署设置见 [Agent API](../../apps/web-api/README.md#locode-application-model-routing)。
 IDE 在目录加载失败或结构无效时显示失败状态与重试入口，保持已保存模型偏好，
 不使用占位模型初始化运行时或覆盖偏好。只有成功加载真实目录后才恢复偏好并初始化运行时。

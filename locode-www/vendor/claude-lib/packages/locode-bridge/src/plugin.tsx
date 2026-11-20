@@ -4,6 +4,7 @@ import { Bot } from 'lucide-react';
 import type { VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import type { AgentEngineId } from '@shenbi/agent-runtime';
 import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
+import type { PersonalModelIntegration } from './personalModels.js';
 import { LocodeAgentPanel } from './LocodeAgentPanel.js';
 import { publishLocodeAgentCompose } from './composeBridge.js';
 import type { LocodeWorkspaceChange } from './locodeWorkspaceAdapter.js';
@@ -41,6 +42,7 @@ export interface CreateLocodeAgentPluginOptions {
     | undefined;
   enabledAgentEngines?: AgentEngineId[] | undefined;
   defaultAgentEngineId?: AgentEngineId | undefined;
+  personalModels?: PersonalModelIntegration | undefined;
   headerTrailingActionSlot?: React.ReactNode | undefined;
 }
 

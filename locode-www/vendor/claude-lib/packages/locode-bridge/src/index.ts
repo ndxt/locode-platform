@@ -9,6 +9,8 @@ export {
   type CreateLocodeAgentPluginOptions,
   type LocodeAgentContext,
 } from './plugin.js';
+export type { PersonalModelConnection, PersonalModelIntegration } from './personalModels.js';
+export { readLocodeAccessToken } from './locodeBrowserArtifactService.js';
 
 export {
   createLocodeWorkspaceAdapter,

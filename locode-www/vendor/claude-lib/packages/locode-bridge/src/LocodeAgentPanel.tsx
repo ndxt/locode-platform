@@ -125,6 +125,7 @@ import {
 } from './permissionEvents.js';
 import { resolveAgentApiPath, resolveApplicationAgentApiPath } from './agentApi.js';
 import { EMPTY_AGENT_MODEL_OPTIONS, useAgentModelOptions } from './useAgentModelOptions.js';
+import { isPersonalModel, usePersonalModelOptions } from './personalModels.js';
 import { filterLocodeUserSessions } from './locodeSessionOwner.js';
 import {
   forgetCurrentSession,
@@ -365,14 +366,37 @@ export function LocodeAgentPanel({
   const [host, setHost] = useState<LocodeRuntimeHost>();
   const [hostStatus, setHostStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const {
-    options: modelOptions,
-    status: modelOptionsStatus,
-    ready: modelOptionsLoaded,
+    options: sharedModelOptions,
+    status: sharedModelOptionsStatus,
+    ready: sharedModelOptionsLoaded,
     retry: retryModelOptions,
   } = useAgentModelOptions(
     resolveApplicationAgentApiPath('/api/agent/model/options', applicationId),
     Boolean(applicationId),
   );
+  const personalIntegration = options.personalModels;
+  const personalConnection = useMemo(
+    () =>
+      applicationId && nativeUserCode
+        ? personalIntegration?.connect(nativeUserCode, applicationId)
+        : undefined,
+    [personalIntegration, applicationId, nativeUserCode],
+  );
+  const [personalSettingsOpen, setPersonalSettingsOpen] = useState(false);
+  useEffect(() => {
+    setPersonalSettingsOpen(false);
+    return () => personalConnection?.lock();
+  }, [personalConnection]);
+  const personalOptions = usePersonalModelOptions(personalConnection);
+  const modelOptions = useMemo(
+    () => ({
+      ...sharedModelOptions,
+      providers: [...sharedModelOptions.providers, ...personalOptions],
+    }),
+    [sharedModelOptions, personalOptions],
+  );
+  const modelOptionsLoaded = sharedModelOptionsLoaded || personalOptions.length > 0;
+  const modelOptionsStatus = modelOptionsLoaded ? 'ready' : sharedModelOptionsStatus;
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [runtimePreferencesReady, setRuntimePreferencesReady] = useState(false);
   const [storedPreferences, setStoredPreferences] = useState<AgentRuntimePreferences>();
@@ -848,6 +872,10 @@ export function LocodeAgentPanel({
     const apiFormat = modelOptions.providers.find(
       (provider) => provider.provider === appliedRuntimeConfig.modelSelection.provider,
     )?.apiFormat;
+    const selected = appliedRuntimeConfig.modelSelection;
+    const personalModel = isPersonalModel(selected.provider)
+      ? (personalConnection?.transport(selected.provider, selected.model) ?? null)
+      : undefined;
     const configurationKey = runtimeHostConfigurationKey(
       projectId,
       appliedRuntimeConfig,
@@ -855,7 +883,14 @@ export function LocodeAgentPanel({
       apiFormat,
       locodeContext?.userCode,
     );
-    const intent = { configurationKey, workspace, sessionTarget: currentSessionTarget };
+    const intent = {
+      configurationKey:
+        personalModel !== undefined
+          ? JSON.stringify([configurationKey, personalModel?.baseUrl])
+          : configurationKey,
+      workspace,
+      sessionTarget: currentSessionTarget,
+    };
     const currentHost = hostRef.current;
     const currentCached = hostCacheRef.current.get(appliedRuntimeConfig.engineId);
     if (
@@ -900,6 +935,7 @@ export function LocodeAgentPanel({
         workspace,
         provider: appliedRuntimeConfig.modelSelection.provider,
         apiFormat,
+        personalModel,
         model: appliedRuntimeConfig.modelSelection.model,
         ...requestedSession,
         chatMode: appliedRuntimeConfig.chatMode,
@@ -1088,6 +1124,7 @@ export function LocodeAgentPanel({
     modelOptions,
     modelOptionsLoaded,
     nativeUserCode,
+    personalConnection,
     projectId,
 
     runtimePreferencesReady,
@@ -1959,15 +1996,17 @@ export function LocodeAgentPanel({
         provider: selection.provider,
         model: selection.model,
       });
-      const title = await requestGeneratedSessionTitle(
-        {
-          prompt: userPrompt,
-          provider: selection.provider,
-          model: selection.model,
-          sessionId,
-        },
-        applicationId,
-      );
+      const title = isPersonalModel(selection.provider)
+        ? Array.from(userPrompt.trim().replace(/\s+/g, ' ')).slice(0, 32).join('')
+        : await requestGeneratedSessionTitle(
+            {
+              prompt: userPrompt,
+              provider: selection.provider,
+              model: selection.model,
+              sessionId,
+            },
+            applicationId,
+          );
       if (!title) return;
       const latest = await nextHost.db.sessions.get(sessionId);
       if (!latest || !canApplyAutoSessionTitle(latest, promptHash)) return;
@@ -3541,8 +3580,14 @@ export function LocodeAgentPanel({
           canManageSessions: Boolean(host && !running && !hasActiveSubagentRuns(subagentRuns)),
         }}
         onRetryModelOptions={retryModelOptions}
+        onOpenModelSettings={personalConnection ? () => setPersonalSettingsOpen(true) : undefined}
         headerTrailingActionSlot={options.headerTrailingActionSlot}
       />
+      {personalSettingsOpen &&
+        personalConnection &&
+        personalIntegration?.renderSettings(personalConnection, () =>
+          setPersonalSettingsOpen(false),
+        )}
     </div>
   );
 }

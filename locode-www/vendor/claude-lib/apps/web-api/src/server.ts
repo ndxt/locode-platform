@@ -70,6 +70,7 @@ import {
   resolveLocodeModelConnection,
 } from './locodeModelConfig.js';
 import { discoverTenantModels, testTenantModel } from './modelDiscovery.js';
+import { registerPersonalModelRoutes } from './personalModelRoutes.js';
 import { attachMobileAgentWebSocket, registerMobileAgentPairingRoutes } from './mobilePairing.js';
 import { resolveModelAdmissionEnvironment } from './modelAdmissionScheduler.js';
 import {
@@ -381,6 +382,12 @@ app.post('/api/agent/model/discover', bodyLimit({ maxSize: 8192 }), (context) =>
 app.post('/api/agent/model/test', bodyLimit({ maxSize: 8192 }), (context) =>
   handleTenantModelRequest(context, testTenantModel),
 );
+
+registerPersonalModelRoutes(app, {
+  authenticate: createLocodeIdentityVerifier({ baseUrl: resolveLocodeApiBaseUrlFromEnv }),
+  authorizeScope: createLocodeScopeAuthorizer({ baseUrl: resolveLocodeApiBaseUrlFromEnv }),
+  allowedOrigins: () => optionalEnv('LOCODE_LLM_TENANT_ORIGINS'),
+});
 
 async function handleTenantModelRequest(
   context: Context,

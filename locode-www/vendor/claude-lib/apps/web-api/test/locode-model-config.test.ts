@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Hono } from 'hono';
+import { registerPersonalModelRoutes } from '../src/personalModelRoutes.js';
+import { RuntimeIdentityError } from '../src/runtimeIdentity.js';
+import { RuntimeScopeError } from '../src/runtimeScope.js';
 import {
   loadApplicationModelCatalog,
   resolveLocodeModelConnection,
@@ -7,6 +11,138 @@ import {
 import { discoverTenantModels, testTenantModel } from '../src/modelDiscovery.js';
 
 const endpoint = 'http://backend.example/apis/sys/llm/internal/agent-connection';
+
+test('personal model requests use the caller key for discovery, testing and streaming', async (t) => {
+  const app = new Hono();
+  const origins = { openai: 'https://openai.mock', anthropic: 'https://anthropic.mock' };
+  registerPersonalModelRoutes(app, {
+    allowedOrigins: () => Object.values(origins).join(','),
+    authenticate: async (headers) => {
+      if (headers.get('x-auth-token') !== 'personal-test-token')
+        throw new RuntimeIdentityError(401);
+      return { userId: 'personal-user' };
+    },
+    authorizeScope: async ({ applicationId, manage }) => {
+      assert.equal(manage, true);
+      if (applicationId !== 'allowed') throw new RuntimeScopeError(403);
+      return { applicationId, topUnit: 'unit' };
+    },
+  });
+  const upstream = t.mock.method(
+    globalThis,
+    'fetch',
+    async (input: RequestInfo | URL, init: RequestInit) => {
+      const url = new URL(String(input));
+      const anthropic = url.origin === origins.anthropic;
+      const headers = new Headers(init.headers);
+      const key = anthropic ? headers.get('x-api-key') : headers.get('authorization');
+      assert.equal(headers.get('x-auth-token'), null);
+      assert.equal(init.redirect, 'error');
+      if (key === 'Bearer revoked-secret') {
+        return Response.json({ error: { message: 'revoked-secret is invalid' } }, { status: 401 });
+      }
+      assert.equal(key, anthropic ? 'anthropic-secret' : 'Bearer openai-secret');
+      if (url.pathname.endsWith('/models')) {
+        return Response.json({
+          data: [{ id: 'personal-model', name: 'Personal model', display_name: 'Personal model' }],
+        });
+      }
+      assert.equal(url.pathname, anthropic ? '/v1/messages' : '/v1/chat/completions');
+      const payload = JSON.parse(String(init.body));
+      assert.equal(payload.model, 'personal-model');
+      if (!payload.stream) {
+        return Response.json(
+          anthropic ? { content: [{ text: 'OK' }] } : { choices: [{ message: { content: 'OK' } }] },
+        );
+      }
+      const body = anthropic
+        ? [
+            { type: 'message_start', message: { id: 'msg', model: 'personal-model', content: [] } },
+            { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+            {
+              type: 'content_block_delta',
+              index: 0,
+              delta: { type: 'text_delta', text: 'personal reply' },
+            },
+            { type: 'content_block_stop', index: 0 },
+            { type: 'message_delta', delta: { stop_reason: 'end_turn' } },
+            { type: 'message_stop' },
+          ]
+            .map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+            .join('')
+        : [
+            { choices: [{ index: 0, delta: { content: 'personal reply' }, finish_reason: null }] },
+            { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+          ]
+            .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+            .join('') + 'data: [DONE]\n\n';
+      return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+    },
+  );
+  const send = (
+    operation: string,
+    body: object,
+    applicationId = 'allowed',
+    token = 'personal-test-token',
+  ) =>
+    app.request(`/api/agent/model/personal/${operation}?applicationId=${applicationId}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-auth-token': token },
+      body: JSON.stringify({ userCode: 'personal-user', ...body }),
+    });
+  const model = 'personal-model';
+  const request = {
+    model,
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }],
+    tools: [],
+  };
+  for (const apiFormat of ['openai', 'anthropic'] as const) {
+    const connection = {
+      provider: 'mock',
+      baseUrl: origins[apiFormat] + '/v1',
+      apiFormat,
+      apiKey: apiFormat + '-secret',
+    };
+    assert.deepEqual((await (await send('discover', { connection })).json()).models, [
+      { id: model, name: 'Personal model' },
+    ]);
+    assert.deepEqual(await (await send('test', { connection, model })).json(), { ok: true });
+    const inference = await send('stream', { connection, request });
+    assert.equal(inference.headers.get('cache-control'), 'no-store');
+    const events = (await inference.text())
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    assert.ok(
+      events.some((event) => event.type === 'text_delta' && event.text === 'personal reply'),
+    );
+    assert.equal(events.at(-1).type, 'message_stop');
+    assert.ok(!JSON.stringify(events).includes(connection.apiKey));
+  }
+
+  const calls = upstream.mock.callCount();
+  assert.equal((await send('discover', {}, 'allowed', 'invalid')).status, 401);
+  assert.equal((await send('discover', { userCode: 'someone-else' })).status, 403);
+  assert.equal((await send('discover', {}, 'other-app')).status, 403);
+  const denied = await send('discover', {
+    connection: { provider: 'mock', baseUrl: 'http://unapproved.mock', apiFormat: 'openai' },
+  });
+  assert.equal((await denied.json()).code, 'LLM_UPSTREAM_NOT_ALLOWED');
+  assert.equal(upstream.mock.callCount(), calls);
+
+  const rejected = await send('stream', {
+    connection: {
+      provider: 'mock',
+      baseUrl: origins.openai + '/v1',
+      apiFormat: 'openai',
+      apiKey: 'revoked-secret',
+    },
+    request,
+  });
+  const error = await rejected.text();
+  assert.match(error, /LLM_DISCOVERY_AUTH/);
+  assert.ok(!error.includes('revoked-secret'));
+});
 const row = {
   source: 'TENANT',
   provider: 'internal',

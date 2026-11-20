@@ -1,4 +1,23 @@
 {
+  "personalModels": {
+    "title": "个人模型设置",
+    "hint": "Key 加密保存在当前浏览器。拉取、测试和聊天时会经平台 Agent 转发，服务端不保存 Key。",
+    "legacyHint": "输入旧版口令以保留之前保存的模型配置。导入只需一次。",
+    "passphrase": "旧版口令",
+    "passphraseRequired": "请输入旧版口令",
+    "unlock": "导入旧配置",
+    "errors": {
+      "VAULT_UNSUPPORTED": "个人模型需要通过 HTTPS 或本机地址访问 IDE，并允许浏览器存储。",
+      "VAULT_LOCKED": "请在个人模型设置中导入旧配置。",
+      "VAULT_CHANGED": "个人配置已在另一个页面更新。请刷新后继续。",
+      "PASSPHRASE_INCORRECT": "口令不正确，或本机加密配置已损坏。",
+      "NEW_KEY_REQUIRED": "请为当前服务地址和接口格式重新输入 Key。",
+      "KEY_INVALID": "请输入有效的 API Key。",
+      "PROVIDER_DENIED": "请检查 HTTPS 服务地址和模型配置。",
+      "LLM_CONFIG_FORBIDDEN": "请重新登录，并确认你有当前应用的开发权限。",
+      "generic": "个人模型操作失败，请检查配置后重试。"
+    }
+  },
   "retryWait": {
     "countdown": "请求暂时失败，{{seconds}} 秒后自动重试（第 {{attempt}} 次）。",
     "retrying": "正在重试（第 {{attempt}} 次）…",
@@ -447,6 +466,8 @@
     "loadFailed": "模型配置加载失败",
     "choose": "请选择模型",
     "reselect": "原模型已不可用，请重新选择",
+    "configure": "配置大模型",
+    "personalProvider": "个人 · {{provider}}",
     "tenantProvider": "租户 · {{provider}}",
     "platformProvider": "应用全局 · {{provider}}",
     "deploymentProvider": "部署兜底 · {{provider}}",

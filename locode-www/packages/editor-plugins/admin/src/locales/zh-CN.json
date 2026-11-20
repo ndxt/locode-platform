@@ -1,4 +1,8 @@
 {
+  "personalModelEmpty": "暂无个人模型，添加供应商后可在 IDE 会话中选择。",
+  "personalModelUseAsDefault": "设为个人默认供应商",
+  "personalModelDeleteConfirm": "删除个人供应商 {{provider}}？",
+  "personalModelDeviceKey": "已加密保存到本机，留空会保留现有 Key",
   "tenantModelPreset": "供应商预设",
   "tenantModelPresetHint": "选择供应商预设",
   "tenantModelPreset.deepseek": "DeepSeek",

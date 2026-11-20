@@ -35,6 +35,8 @@ import {
   createProxySkillProvider,
   createProxySkillResourceProvider,
   createAgentModelAdapter,
+  createPersonalModelAdapter,
+  type PersonalModelTransport,
   createProxyWebFetchServiceFactory,
   runtimeAttachmentFromFile,
   type ModelPricingMetadata,
@@ -210,6 +212,7 @@ export interface LocodeRuntimeHost {
 }
 
 export interface LocodeRuntimeHostOptions {
+  personalModel?: PersonalModelTransport | null | undefined;
   readFileProblems?: LocodeFileProblemsReader | undefined;
   /** Explicit typed creation; never changes ordinary Markdown Write defaults. */
   createPlanDocument?: LocodePlanDocumentCreator | undefined;
@@ -470,35 +473,38 @@ export async function createLocodeRuntimeHost(
     },
     toolRegistry: instrumentLocodeToolRegistry(baseToolRegistry, runtimeIdentity),
     adapters: {
-      model: createAgentModelAdapter({
-        endpoint: resolveApplicationAgentApiPath(
-          '/api/agent/model/stream',
-          options.locodeContext?.applicationId,
-        ),
-        headers: (): Record<string, string> => {
-          const token = readLocodeAccessToken();
-          return token ? { 'x-auth-token': token } : {};
-        },
-        provider: options.provider,
-        apiFormat: options.apiFormat,
-        model: options.model,
-        networkRetryPolicy: 'continuous-5-10-20',
-        traceRecorder,
-        traceLevel: options.traceLevel,
-        usageLog: {
-          db,
-          projectId: options.projectId,
-          applicationId: options.locodeContext?.applicationId,
-          applicationName: options.locodeContext?.applicationName ?? options.applicationName,
-          userCode: options.locodeContext?.userCode,
-          userName: options.locodeContext?.userName,
-          sessionId: () => activeSessionId,
-          cwd: options.workspace.cwd(),
-          engineId,
-          creditMultiplier: options.creditMultiplier ?? 1,
-          pricing: options.pricing,
-        },
-      }),
+      model:
+        options.personalModel !== undefined
+          ? createPersonalModelAdapter(options.personalModel)
+          : createAgentModelAdapter({
+              endpoint: resolveApplicationAgentApiPath(
+                '/api/agent/model/stream',
+                options.locodeContext?.applicationId,
+              ),
+              headers: (): Record<string, string> => {
+                const token = readLocodeAccessToken();
+                return token ? { 'x-auth-token': token } : {};
+              },
+              provider: options.provider,
+              apiFormat: options.apiFormat,
+              model: options.model,
+              networkRetryPolicy: 'continuous-5-10-20',
+              traceRecorder,
+              traceLevel: options.traceLevel,
+              usageLog: {
+                db,
+                projectId: options.projectId,
+                applicationId: options.locodeContext?.applicationId,
+                applicationName: options.locodeContext?.applicationName ?? options.applicationName,
+                userCode: options.locodeContext?.userCode,
+                userName: options.locodeContext?.userName,
+                sessionId: () => activeSessionId,
+                cwd: options.workspace.cwd(),
+                engineId,
+                creditMultiplier: options.creditMultiplier ?? 1,
+                pricing: options.pricing,
+              },
+            }),
       workspace: options.workspace,
       trace: traceRecorder,
       permissions: permissionAdapter,

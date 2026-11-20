@@ -36,6 +36,7 @@ export function ChatPanel({
   headerTrailingActionSlot,
   headerActionsContainer,
   onRetryModelOptions,
+  onOpenModelSettings,
   showContextSummary = true,
   showEventCount = true,
   workspaceRoot,
@@ -45,6 +46,7 @@ export function ChatPanel({
   headerTrailingActionSlot?: ReactNode;
   headerActionsContainer?: HTMLElement | null | undefined;
   onRetryModelOptions?(): void;
+  onOpenModelSettings?(): void;
   showContextSummary?: boolean;
   showEventCount?: boolean;
   workspaceRoot?: string;
@@ -59,6 +61,7 @@ export function ChatPanel({
       headerTrailingActionSlot={headerTrailingActionSlot}
       headerActionsContainer={headerActionsContainer}
       onRetryModelOptions={onRetryModelOptions}
+      onOpenModelSettings={onOpenModelSettings}
       showContextSummary={showContextSummary}
       showEventCount={showEventCount}
       workspaceRoot={workspaceRoot}
@@ -170,6 +173,7 @@ export function ChatPanelView({
   onEngineChange,
   onModelSelectionChange,
   onRetryModelOptions,
+  onOpenModelSettings,
   onSubagentsEnabledChange,
   onSubagentRoleModelChange,
   onOpenSubagent,
@@ -212,6 +216,7 @@ export function ChatPanelView({
   onEngineChange(engineId: ChatSnapshot['engineId']): void;
   onModelSelectionChange(selection: ModelSelection): void;
   onRetryModelOptions?(): void;
+  onOpenModelSettings?(): void;
   onSubagentsEnabledChange(enabled: boolean): void;
   onSubagentRoleModelChange(
     role: import('./chatPanelTypes.js').AgentSubagentRole,
@@ -319,6 +324,7 @@ export function ChatPanelView({
         canManageSessions={canManageSessions}
         onModelSelectionChange={onModelSelectionChange}
         onRetryModelOptions={onRetryModelOptions}
+        onOpenModelSettings={onOpenModelSettings}
         onEngineChange={onEngineChange}
         onSubagentsEnabledChange={onSubagentsEnabledChange}
         onThinkingEnabledChange={onThinkingEnabledChange}

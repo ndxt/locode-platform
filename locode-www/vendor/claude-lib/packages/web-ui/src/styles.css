@@ -3687,6 +3687,32 @@ button:disabled {
   gap: 8px;
 }
 
+.chat-model-controls {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chat-model-controls > .model-selector {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-model-settings {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  padding: 0;
+  border: 1px solid var(--border, #d5cec2);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
 .chat-header .chat-title-row > div {
   min-width: 0;
   display: flex;

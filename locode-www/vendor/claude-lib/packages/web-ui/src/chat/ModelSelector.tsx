@@ -9,6 +9,14 @@ import {
   type ModelSelection,
 } from './modelOptions.js';
 
+const providerSourceOrder: ModelProviderOption['source'][] = [
+  'PERSONAL',
+  'TENANT',
+  'PLATFORM',
+  'DEPLOYMENT',
+  undefined,
+];
+
 export function ModelSelector({
   options,
   selection,
@@ -40,6 +48,8 @@ export function ModelSelector({
   function providerLabel(provider: ModelProviderOption): string {
     const values = { provider: provider.label ?? provider.provider };
     switch (provider.source) {
+      case 'PERSONAL':
+        return t('model.personalProvider', values);
       case 'TENANT':
         return t('model.tenantProvider', values);
       case 'PLATFORM':
@@ -148,18 +158,23 @@ export function ModelSelector({
               onApply={applySelection}
             />
           )}
-          {options.providers.map((provider) => (
-            <ModelSelectorGroup
-              key={provider.provider}
-              label={providerLabel(provider)}
-              selection={{ provider: provider.provider, model: '' }}
-              selectedValue={value}
-              models={provider.models}
-              modelLabels={provider.modelLabels}
-              options={options}
-              onApply={applySelection}
-            />
-          ))}
+          {[...options.providers]
+            .sort(
+              (a, b) =>
+                providerSourceOrder.indexOf(a.source) - providerSourceOrder.indexOf(b.source),
+            )
+            .map((provider) => (
+              <ModelSelectorGroup
+                key={provider.provider}
+                label={providerLabel(provider)}
+                selection={{ provider: provider.provider, model: '' }}
+                selectedValue={value}
+                models={provider.models}
+                modelLabels={provider.modelLabels}
+                options={options}
+                onApply={applySelection}
+              />
+            ))}
         </div>
       )}
     </div>

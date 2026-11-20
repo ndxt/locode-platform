@@ -1,4 +1,8 @@
 {
+  "personalModelEmpty": "No personal models. Add a provider to select a model in IDE sessions.",
+  "personalModelUseAsDefault": "Set as my default provider",
+  "personalModelDeleteConfirm": "Delete personal provider {{provider}}?",
+  "personalModelDeviceKey": "Saved encrypted on this device. Leave blank to keep the current key.",
   "tenantModelPreset": "Provider preset",
   "tenantModelPresetHint": "Choose a provider preset",
   "tenantModelPreset.deepseek": "DeepSeek",

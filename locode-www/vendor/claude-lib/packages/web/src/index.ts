@@ -122,6 +122,8 @@ export {
 export {
   createAgentModelAdapter,
   createDirectLlmProvider,
+  createPersonalModelAdapter,
+  type PersonalModelTransport,
   createLlmProvider,
   createVia3100Provider,
   DIRECT_LLM_PROVIDER_NOT_READY,

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   App,
@@ -22,9 +22,10 @@ import type { FormInstance } from 'antd';
 import { tenantModelPresets } from '@shenbi/schema';
 import { invokeAdminHostAction } from '../admin-host';
 import { adminText, useAdminLocale } from '../i18n';
-import type { AdminCurrentTenantViewProps } from '../types';
+import type { AdminCurrentTenantViewProps, AdminHostInvokeResult } from '../types';
 
-interface TenantModel {
+export interface ModelSettingsProvider {
+  id?: string;
   provider: string;
   baseUrl: string;
   apiFormat: 'openai' | 'anthropic';
@@ -34,6 +35,8 @@ interface TenantModel {
   defaultConfig: boolean;
   apiKeyConfigured: boolean;
 }
+
+type TenantModel = ModelSettingsProvider;
 
 interface TenantModelForm extends Omit<TenantModel, 'models' | 'modelLabels' | 'apiKeyConfigured'> {
   apiKey?: string;
@@ -84,11 +87,41 @@ function savedModelIds(model?: TenantModel | null): string[] {
   );
 }
 
+export type ModelSettingsAction =
+  | 'listTenantModels'
+  | 'saveTenantModel'
+  | 'deleteTenantModel'
+  | 'setTenantModelDefault'
+  | 'discoverTenantModels'
+  | 'testTenantModel';
+
+export interface ModelSettingsAdapter {
+  invoke(
+    action: ModelSettingsAction,
+    params?: Record<string, unknown>,
+  ): Promise<AdminHostInvokeResult>;
+}
+
 export function AdminTenantModelSettingsView({
   pageModule,
   pluginContext,
   platform,
 }: AdminCurrentTenantViewProps & { platform: boolean }) {
+  useAdminLocale();
+  const invoke = useCallback<ModelSettingsAdapter['invoke']>(
+    (action, params) => invokeAdminHostAction(pluginContext, pageModule, action, params),
+    [pageModule, pluginContext],
+  );
+  return <ModelSettingsForm invoke={invoke} scope={platform ? 'platform' : 'tenant'} />;
+}
+
+export function ModelSettingsForm({
+  invoke,
+  scope,
+}: ModelSettingsAdapter & { scope: 'tenant' | 'platform' | 'personal' }) {
+  const platform = scope === 'platform';
+  const personal = scope === 'personal';
+  const modelPageSize = personal ? 4 : 8;
   useAdminLocale();
   const { message, modal } = App.useApp();
   const [form] = Form.useForm<TenantModelForm>();
@@ -150,11 +183,16 @@ export function AdminTenantModelSettingsView({
 
   useEffect(() => {
     let active = true;
-    void invokeAdminHostAction(pluginContext, pageModule, 'listTenantModels')
+    void invoke('listTenantModels')
       .then((result) => {
         if (!active) return;
         if (!result.ok) throw new Error(result.reason ?? adminText('tenantModelsLoadFailed'));
-        setModels(Array.isArray(result.data) ? result.data : []);
+        const rows = Array.isArray(result.data) ? result.data : [];
+        setModels(rows);
+        if (personal && rows.length === 0) {
+          setEditing(null);
+          setModelForm(form, undefined, true);
+        }
       })
       .catch((failure: unknown) => {
         if (active)
@@ -170,7 +208,7 @@ export function AdminTenantModelSettingsView({
       discoveryGeneration.current++;
       modelCheckGeneration.current++;
     };
-  }, [pageModule, pluginContext]);
+  }, [form, invoke, personal]);
 
   function edit(model?: TenantModel) {
     resetDiscovery();
@@ -231,17 +269,15 @@ export function AdminTenantModelSettingsView({
     setDiscoveryError(undefined);
     setFetching(true);
     try {
-      const result = await invokeAdminHostAction(
-        pluginContext,
-        pageModule,
-        'discoverTenantModels',
-        target,
-      );
+      const result = await invoke('discoverTenantModels', target);
       if (generation !== discoveryGeneration.current) return;
       const data = result.data as DiscoveryResult | undefined;
       if (!result.ok || !Array.isArray(data?.models)) {
         const code = data?.code as keyof typeof discoveryMessages | undefined;
-        setDiscoveryError(adminText((code && discoveryMessages[code]) || 'tenantModelFetchFailed'));
+        const key = code && discoveryMessages[code];
+        setDiscoveryError(
+          key ? adminText(key) : (personal && result.reason) || adminText('tenantModelFetchFailed'),
+        );
         return;
       }
       if (!data.models.length) {
@@ -273,7 +309,7 @@ export function AdminTenantModelSettingsView({
     try {
       const target = await modelRequestTarget();
       if (!target || generation !== modelCheckGeneration.current) return;
-      const result = await invokeAdminHostAction(pluginContext, pageModule, 'testTenantModel', {
+      const result = await invoke('testTenantModel', {
         ...target,
         model,
       });
@@ -282,13 +318,15 @@ export function AdminTenantModelSettingsView({
         report({ ok: true });
       } else {
         const code = data?.code;
-        const errorKey = testMessages[code as keyof typeof testMessages] ?? 'tenantModelTestFailed';
+        const errorKey = testMessages[code as keyof typeof testMessages];
         report({
           ok: false,
           error:
             code === 'LLM_MODEL_CHECK_REJECTED' && /^\d{3}$/.test(data?.error ?? '')
               ? adminText('tenantModelTestRejected', { status: data?.error })
-              : adminText(errorKey),
+              : errorKey
+                ? adminText(errorKey)
+                : (personal && result.reason) || adminText('tenantModelTestFailed'),
         });
       }
     } catch {
@@ -343,7 +381,7 @@ export function AdminTenantModelSettingsView({
     );
     setSaving(true);
     try {
-      const result = await invokeAdminHostAction(pluginContext, pageModule, 'saveTenantModel', {
+      const result = await invoke('saveTenantModel', {
         ...model,
         provider,
         models: selectedModels,
@@ -381,15 +419,10 @@ export function AdminTenantModelSettingsView({
   async function updateDefault(row: TenantModel) {
     setSaving(true);
     try {
-      const result = await invokeAdminHostAction(
-        pluginContext,
-        pageModule,
-        'setTenantModelDefault',
-        {
-          provider: row.provider,
-          enabled: !row.defaultConfig,
-        },
-      );
+      const result = await invoke('setTenantModelDefault', {
+        provider: row.provider,
+        enabled: !row.defaultConfig,
+      });
       if (!result.ok || !result.data)
         throw new Error(result.reason ?? adminText('tenantModelDefaultFailed'));
       const saved = result.data as TenantModel;
@@ -414,12 +447,19 @@ export function AdminTenantModelSettingsView({
 
   function remove(model: TenantModel) {
     modal.confirm({
-      title: adminText(platform ? 'platformModelDeleteConfirm' : 'tenantModelDeleteConfirm', {
-        provider: model.provider,
-      }),
+      title: adminText(
+        personal
+          ? 'personalModelDeleteConfirm'
+          : platform
+            ? 'platformModelDeleteConfirm'
+            : 'tenantModelDeleteConfirm',
+        {
+          provider: model.provider,
+        },
+      ),
       okButtonProps: { danger: true },
       async onOk() {
-        const result = await invokeAdminHostAction(pluginContext, pageModule, 'deleteTenantModel', {
+        const result = await invoke('deleteTenantModel', {
           provider: model.provider,
         });
         if (!result.ok) {
@@ -435,19 +475,28 @@ export function AdminTenantModelSettingsView({
   }
 
   return (
-    <section className="admin-page admin-management-page">
-      <div className="admin-catalog-list" style={{ overflow: 'auto', padding: 24 }}>
-        <Space direction="vertical" size={16} style={{ width: '100%', maxWidth: 760 }}>
-          <div className="admin-section-title">
-            <Space wrap size={12}>
-              <span>{adminText(platform ? 'platformModelSettings' : 'tenantModelSettings')}</span>
-              {platform && (
-                <span className="text-sm font-normal text-text-muted">
-                  {adminText('platformModelSettingsHint')}
-                </span>
-              )}
-            </Space>
-          </div>
+    <section className={personal ? undefined : 'admin-page admin-management-page'}>
+      <div
+        className={personal ? undefined : 'admin-catalog-list'}
+        style={personal ? undefined : { overflow: 'auto', padding: 24 }}
+      >
+        <Space
+          direction="vertical"
+          size={personal ? 8 : 16}
+          style={{ width: '100%', maxWidth: 760 }}
+        >
+          {!personal && (
+            <div className="admin-section-title">
+              <Space wrap size={12}>
+                <span>{adminText(platform ? 'platformModelSettings' : 'tenantModelSettings')}</span>
+                {platform && (
+                  <span className="text-sm font-normal text-text-muted">
+                    {adminText('platformModelSettingsHint')}
+                  </span>
+                )}
+              </Space>
+            </div>
+          )}
           {error && <Alert type="error" showIcon message={error} />}
           <Spin spinning={loading}>
             <Space wrap>
@@ -477,7 +526,13 @@ export function AdminTenantModelSettingsView({
           {!loading && !error && editing === undefined && models.length === 0 && (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={adminText(platform ? 'platformModelEmpty' : 'tenantModelEmpty')}
+              description={adminText(
+                personal
+                  ? 'personalModelEmpty'
+                  : platform
+                    ? 'platformModelEmpty'
+                    : 'tenantModelEmpty',
+              )}
             />
           )}
           <Card size="small" style={{ display: editing === undefined ? 'none' : undefined }}>
@@ -487,6 +542,14 @@ export function AdminTenantModelSettingsView({
               disabled={saving}
               onFinish={save}
               onValuesChange={(changed) => {
+                if (
+                  personal &&
+                  ['provider', 'baseUrl', 'apiFormat'].some((field) =>
+                    Object.hasOwn(changed, field),
+                  )
+                ) {
+                  form.setFieldValue('apiKey', '');
+                }
                 if (
                   ['provider', 'baseUrl', 'apiFormat', 'apiKey', 'clearKey'].some((field) =>
                     Object.hasOwn(changed, field),
@@ -498,6 +561,7 @@ export function AdminTenantModelSettingsView({
               {editing === null && (
                 <Form.Item label={adminText('tenantModelPreset')}>
                   <Select
+                    aria-label={adminText('tenantModelPreset')}
                     value={preset}
                     placeholder={adminText('tenantModelPresetHint')}
                     onChange={applyPreset}
@@ -538,24 +602,34 @@ export function AdminTenantModelSettingsView({
                   </Form.Item>
                 </Col>
               </Row>
-              <Form.Item
-                label={adminText('tenantModelBaseUrl')}
-                name="baseUrl"
-                rules={[{ required: true, type: 'url' }]}
-              >
-                <Input maxLength={512} placeholder="https://api.openai.com/v1" />
-              </Form.Item>
-              <Form.Item
-                label="API Key"
-                name="apiKey"
-                extra={editing?.apiKeyConfigured ? adminText('tenantModelKeySaved') : undefined}
-              >
-                <Input.Password
-                  autoComplete="new-password"
-                  maxLength={200}
-                  disabled={Boolean(clearKey)}
-                />
-              </Form.Item>
+              <Row gutter={16}>
+                <Col xs={24} sm={personal ? 12 : 24}>
+                  <Form.Item
+                    label={adminText('tenantModelBaseUrl')}
+                    name="baseUrl"
+                    rules={[{ required: true, type: 'url' }]}
+                  >
+                    <Input maxLength={512} placeholder="https://api.openai.com/v1" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={personal ? 12 : 24}>
+                  <Form.Item
+                    label="API Key"
+                    name="apiKey"
+                    extra={
+                      editing?.apiKeyConfigured
+                        ? adminText(personal ? 'personalModelDeviceKey' : 'tenantModelKeySaved')
+                        : undefined
+                    }
+                  >
+                    <Input.Password
+                      autoComplete={personal ? 'off' : 'new-password'}
+                      maxLength={personal ? 512 : 200}
+                      disabled={Boolean(clearKey)}
+                    />
+                  </Form.Item>
+                </Col>
+              </Row>
               <Space direction="vertical" size={8} style={{ width: '100%' }}>
                 <Space wrap>
                   <Button loading={fetching} onClick={() => void fetchModels()}>
@@ -598,8 +672,11 @@ export function AdminTenantModelSettingsView({
                     rowKey="id"
                     size="small"
                     dataSource={visibleModels}
+                    {...(personal ? { locale: { emptyText: adminText('none') } } : {})}
                     pagination={
-                      modelRows.size > 8 ? { pageSize: 8, hideOnSinglePage: true } : false
+                      modelRows.size > modelPageSize
+                        ? { pageSize: modelPageSize, hideOnSinglePage: true }
+                        : false
                     }
                     scroll={{ x: 540 }}
                     columns={[
@@ -657,7 +734,11 @@ export function AdminTenantModelSettingsView({
                     <Form.Item name="defaultConfig" valuePropName="checked">
                       <Checkbox>
                         {adminText(
-                          platform ? 'platformModelUseAsDefault' : 'tenantModelUseAsDefault',
+                          personal
+                            ? 'personalModelUseAsDefault'
+                            : platform
+                              ? 'platformModelUseAsDefault'
+                              : 'tenantModelUseAsDefault',
                         )}
                       </Checkbox>
                     </Form.Item>

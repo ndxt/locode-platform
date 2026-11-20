@@ -46,3 +46,9 @@ export {
   ApplicationResourcesSection,
   normalizeApplicationResource,
 } from './components/ApplicationResourcesSection';
+export {
+  ModelSettingsForm,
+  type ModelSettingsAction,
+  type ModelSettingsAdapter,
+  type ModelSettingsProvider,
+} from './components/AdminTenantModelSettingsView';

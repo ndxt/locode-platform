@@ -1,4 +1,23 @@
 {
+  "personalModels": {
+    "title": "Personal model settings",
+    "hint": "Keys are stored encrypted in this browser. The platform Agent relays model discovery, tests, and chat without saving them.",
+    "legacyHint": "Enter your previous passphrase to keep the models you saved. This is a one-time import.",
+    "passphrase": "Previous passphrase",
+    "passphraseRequired": "Enter your previous passphrase",
+    "unlock": "Import saved settings",
+    "errors": {
+      "VAULT_UNSUPPORTED": "Open the IDE over HTTPS or localhost and allow browser storage.",
+      "VAULT_LOCKED": "Import your saved settings from personal model settings.",
+      "VAULT_CHANGED": "Personal settings changed in another tab. Refresh to continue.",
+      "PASSPHRASE_INCORRECT": "The passphrase is incorrect or the encrypted settings are damaged.",
+      "NEW_KEY_REQUIRED": "Enter a key for the current service address and API format.",
+      "KEY_INVALID": "Enter a valid API key.",
+      "PROVIDER_DENIED": "Check the HTTPS service address and model settings.",
+      "LLM_CONFIG_FORBIDDEN": "Sign in again and check your development permissions for this application.",
+      "generic": "The personal model operation failed. Check the configuration and try again."
+    }
+  },
   "retryWait": {
     "countdown": "Request temporarily failed. Retrying in {{seconds}}s (attempt {{attempt}}).",
     "retrying": "Retrying (attempt {{attempt}})…",
@@ -450,6 +469,8 @@
     "loadFailed": "Model configuration unavailable",
     "choose": "Choose a model",
     "reselect": "Previous model unavailable. Choose again.",
+    "configure": "Configure models",
+    "personalProvider": "Personal · {{provider}}",
     "tenantProvider": "Tenant · {{provider}}",
     "platformProvider": "Shared across apps · {{provider}}",
     "deploymentProvider": "Deployment fallback · {{provider}}",

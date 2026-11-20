@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Bug, Eraser, History, Plus, Trash2 } from 'lucide-react';
+import { Bug, Eraser, History, Plus, Settings, Trash2 } from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
 import type { ChatContextUsage, ChatEngineOption, ChatSessionSummary } from './chatPanelTypes.js';
 import { ModelSelector } from './ModelSelector.js';
@@ -49,6 +49,7 @@ export function ChatHeader({
   canManageSessions,
   onModelSelectionChange,
   onRetryModelOptions,
+  onOpenModelSettings,
   onEngineChange,
   onSubagentsEnabledChange,
   onThinkingEnabledChange,
@@ -87,6 +88,7 @@ export function ChatHeader({
   canManageSessions: boolean;
   onModelSelectionChange(selection: ModelSelection): void;
   onRetryModelOptions?(): void;
+  onOpenModelSettings?(): void;
   onEngineChange(engineId: AgentEngineId): void;
   onSubagentsEnabledChange(enabled: boolean): void;
   onThinkingEnabledChange(enabled: boolean): void;
@@ -207,15 +209,28 @@ export function ChatHeader({
           disabled={controlsDisabled}
           onChange={onEngineChange}
         />
-        <ModelSelector
-          disabled={controlsDisabled}
-          options={modelOptions}
-          status={modelOptionsStatus}
-          selection={modelSelection}
-          focusToken={modelSelectorFocusToken}
-          onApply={onModelSelectionChange}
-          onRetry={onRetryModelOptions}
-        />
+        <div className="chat-model-controls">
+          {onOpenModelSettings && (
+            <button
+              className="chat-model-settings"
+              type="button"
+              onClick={onOpenModelSettings}
+              aria-label={t('model.configure')}
+              title={t('model.configure')}
+            >
+              <Settings size={16} aria-hidden />
+            </button>
+          )}
+          <ModelSelector
+            disabled={controlsDisabled}
+            options={modelOptions}
+            status={modelOptionsStatus}
+            selection={modelSelection}
+            focusToken={modelSelectorFocusToken}
+            onApply={onModelSelectionChange}
+            onRetry={onRetryModelOptions}
+          />
+        </div>
         <ContextUsageRing usage={contextUsage} />
         <RuntimeControls
           hostStatus={hostStatus}

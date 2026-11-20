@@ -26,7 +26,7 @@ export interface ModelPricingMetadata extends Partial<ModelPricingRate> {
 export interface ModelProviderOption {
   provider: string;
   label?: string;
-  source?: 'TENANT' | 'PLATFORM' | 'DEPLOYMENT';
+  source?: 'TENANT' | 'PLATFORM' | 'DEPLOYMENT' | 'PERSONAL';
   apiFormat?: 'openai' | 'anthropic';
   models: string[];
   modelLabels?: Record<string, string>;
