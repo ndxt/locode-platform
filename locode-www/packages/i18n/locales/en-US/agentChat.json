@@ -450,7 +450,9 @@
     "loadFailed": "Model configuration unavailable",
     "choose": "Choose a model",
     "reselect": "Previous model unavailable. Choose again.",
-    "platformProvider": "Platform · {{provider}}",
+    "tenantProvider": "Tenant · {{provider}}",
+    "platformProvider": "Shared across apps · {{provider}}",
+    "deploymentProvider": "Deployment fallback · {{provider}}",
     "retry": "Retry model configuration"
   },
   "status": {

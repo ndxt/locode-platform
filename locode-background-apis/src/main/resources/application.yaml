@@ -40,8 +40,8 @@ platform:
     flow-data-cleanup-cron: "${PLATFORM_FLOW_DATA_CLEANUP_CRON:0 40 2 * * *}"
     # 流程终态实例归档（标记式，保留期常量 180 天），夜间低峰
     flow-archive-cron: "${PLATFORM_FLOW_ARCHIVE_CRON:0 50 2 * * *}"
-  # 平台级大模型服务。只来自本配置或环境变量，不写入 f_llm_service_config。
-  # 解析顺序：可用租户行，然后本配置，都没有则 712 LLM_SERVICE_UNCONFIGURED。
+  # 平台部署级大模型兜底。优先使用租户默认，再使用页面配置的平台全局默认。
+  # 都没有时读取本配置，仍未配置则返回 712 LLM_SERVICE_UNCONFIGURED。
   # 密钥放 PLATFORM_LLM_API_KEY。接口只返回是否已配置，不回显密钥。
   # models 为逗号分隔的模型名。api-format 留空时按 openai。
   llm:

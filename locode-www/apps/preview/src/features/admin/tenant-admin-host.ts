@@ -10,10 +10,11 @@ import { adminText, adminHostText } from './i18n';
  *   delete:  POST /apis/sys/tenant/blankOut
  */
 
-import type {
-  AdminHostAdapter,
-  AdminHostAdapterContext,
-  AdminHostInvokeResult,
+import {
+  isPlatformModelSettings,
+  type AdminHostAdapter,
+  type AdminHostAdapterContext,
+  type AdminHostInvokeResult,
 } from '@shenbi/editor-plugin-admin';
 import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from './application-admin-host';
 import { LOCODE_ADMIN_USER_COMMAND_IDS } from './user-admin-host';
@@ -150,6 +151,7 @@ export function createLocodeTenantAdminHostAdapter({
           const data = await executeCommand(MODEL_COMMANDS[request.action], {
             ...request.params,
             topUnit,
+            scope: isPlatformModelSettings(runtimeContext) ? 'platform' : 'tenant',
           });
           return { ok: true, data };
         }

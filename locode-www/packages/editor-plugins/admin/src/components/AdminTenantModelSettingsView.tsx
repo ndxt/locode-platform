@@ -79,15 +79,16 @@ function setModelForm(form: FormInstance<TenantModelForm>, model?: TenantModel, 
 }
 
 function savedModelIds(model?: TenantModel | null): string[] {
-  return [...new Set([model?.defaultModel, ...(model?.models ?? [])])].filter(
-    (id): id is string => Boolean(id),
+  return [...new Set([model?.defaultModel, ...(model?.models ?? [])])].filter((id): id is string =>
+    Boolean(id),
   );
 }
 
 export function AdminTenantModelSettingsView({
   pageModule,
   pluginContext,
-}: AdminCurrentTenantViewProps) {
+  platform,
+}: AdminCurrentTenantViewProps & { platform: boolean }) {
   useAdminLocale();
   const { message, modal } = App.useApp();
   const [form] = Form.useForm<TenantModelForm>();
@@ -413,7 +414,9 @@ export function AdminTenantModelSettingsView({
 
   function remove(model: TenantModel) {
     modal.confirm({
-      title: adminText('tenantModelDeleteConfirm', { provider: model.provider }),
+      title: adminText(platform ? 'platformModelDeleteConfirm' : 'tenantModelDeleteConfirm', {
+        provider: model.provider,
+      }),
       okButtonProps: { danger: true },
       async onOk() {
         const result = await invokeAdminHostAction(pluginContext, pageModule, 'deleteTenantModel', {
@@ -436,7 +439,14 @@ export function AdminTenantModelSettingsView({
       <div className="admin-catalog-list" style={{ overflow: 'auto', padding: 24 }}>
         <Space direction="vertical" size={16} style={{ width: '100%', maxWidth: 760 }}>
           <div className="admin-section-title">
-            <span>{adminText('tenantModelSettings')}</span>
+            <Space wrap size={12}>
+              <span>{adminText(platform ? 'platformModelSettings' : 'tenantModelSettings')}</span>
+              {platform && (
+                <span className="text-sm font-normal text-text-muted">
+                  {adminText('platformModelSettingsHint')}
+                </span>
+              )}
+            </Space>
           </div>
           {error && <Alert type="error" showIcon message={error} />}
           <Spin spinning={loading}>
@@ -453,7 +463,7 @@ export function AdminTenantModelSettingsView({
                 </Button>
               ))}
               <Button disabled={loading || saving || Boolean(error)} onClick={() => edit()}>
-                {adminText('tenantModelAdd')}
+                {adminText(platform ? 'platformModelAdd' : 'tenantModelAdd')}
               </Button>
               {editing && (
                 <Button disabled={saving} onClick={() => void updateDefault(editing)}>
@@ -467,7 +477,7 @@ export function AdminTenantModelSettingsView({
           {!loading && !error && editing === undefined && models.length === 0 && (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={adminText('tenantModelEmpty')}
+              description={adminText(platform ? 'platformModelEmpty' : 'tenantModelEmpty')}
             />
           )}
           <Card size="small" style={{ display: editing === undefined ? 'none' : undefined }}>
@@ -645,7 +655,11 @@ export function AdminTenantModelSettingsView({
                 {!editing && (
                   <Col xs={24} sm={12}>
                     <Form.Item name="defaultConfig" valuePropName="checked">
-                      <Checkbox>{adminText('tenantModelUseAsDefault')}</Checkbox>
+                      <Checkbox>
+                        {adminText(
+                          platform ? 'platformModelUseAsDefault' : 'tenantModelUseAsDefault',
+                        )}
+                      </Checkbox>
                     </Form.Item>
                   </Col>
                 )}

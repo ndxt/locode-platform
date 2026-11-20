@@ -68,9 +68,15 @@ test('uses an operator-configured platform service when the backend falls back',
   assert.equal(result.apiKey, undefined);
 });
 
-test('rejects an unapproved tenant upstream and a backend response without model configuration', async (t) => {
+test('rejects unapproved managed upstreams and a backend response without model configuration', async (t) => {
   const fetchMock = t.mock.method(globalThis, 'fetch', async () =>
     Response.json({ code: 0, data: { config: row } }),
+  );
+  await assert.rejects(resolveLocodeModelConnection({ ...request(), tenantOrigins: undefined }), {
+    code: 'LLM_UPSTREAM_NOT_ALLOWED',
+  });
+  fetchMock.mock.mockImplementation(async () =>
+    Response.json({ code: 0, data: { config: { ...row, source: 'PLATFORM', managed: true } } }),
   );
   await assert.rejects(resolveLocodeModelConnection({ ...request(), tenantOrigins: undefined }), {
     code: 'LLM_UPSTREAM_NOT_ALLOWED',
@@ -114,13 +120,65 @@ test('keeps same-named tenant and platform suppliers distinct in a scoped catalo
     }),
   );
   const result = await loadApplicationModelCatalog(request());
-  assert.equal(result.defaultProvider, 'platform:internal');
+  assert.equal(result.defaultProvider, 'deployment:internal');
   assert.deepEqual(
     result.providers.map((item) => item.provider),
-    ['tenant:internal', 'platform:internal'],
+    ['tenant:internal', 'deployment:internal'],
   );
   assert.ok(result.providers.every((item) => !('apiKey' in item)));
   assert.deepEqual(result.providers[0]?.modelLabels, { 'tenant-default': 'Tenant Chat' });
+});
+
+test('lists all application-global suppliers alongside the tenant default', async (t) => {
+  const global = { ...row, source: 'PLATFORM', managed: true, defaultModel: 'global-default' };
+  const backup = { ...global, provider: 'global-backup', defaultModel: 'global-backup-model' };
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({
+      code: 0,
+      data: {
+        tenant: [{ ...row, defaultConfig: true }],
+        platformProviders: [global, backup],
+        platform: global,
+      },
+    }),
+  );
+  const result = await loadApplicationModelCatalog(request());
+  assert.equal(result.defaultProvider, 'tenant:internal');
+  assert.deepEqual(
+    result.providers.map(({ provider, source }) => ({ provider, source })),
+    [
+      { provider: 'tenant:internal', source: 'TENANT' },
+      { provider: 'platform:internal', source: 'PLATFORM' },
+      { provider: 'platform:global-backup', source: 'PLATFORM' },
+    ],
+  );
+});
+
+test('keeps deployment and saved global choices distinct when their supplier IDs match', async (t) => {
+  const global = { ...row, source: 'PLATFORM', managed: true, defaultModel: 'global-model' };
+  const deployment = { ...global, managed: false, defaultModel: 'deployment-default' };
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    if (!url.searchParams.has('source')) {
+      return Response.json({
+        code: 0,
+        data: { platformProviders: [global], platform: deployment },
+      });
+    }
+    assert.equal(url.searchParams.get('source'), 'DEPLOYMENT');
+    return Response.json({ code: 0, data: { config: deployment, apiKey: 'test-deployment-key' } });
+  });
+  const result = await loadApplicationModelCatalog(request());
+  assert.equal(result.defaultProvider, 'deployment:internal');
+  assert.deepEqual(
+    result.providers.map(({ provider }) => provider),
+    ['platform:internal', 'deployment:internal'],
+  );
+  const resolved = await resolveLocodeModelConnection({
+    ...request(),
+    selectedProvider: 'deployment:internal',
+    requestedModel: 'deployment-default',
+  });
+  assert.equal(resolved.apiKey, 'test-deployment-key');
 });
 
 function discovery(credential: 'draft' | 'stored' = 'draft') {

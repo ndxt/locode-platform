@@ -41,13 +41,14 @@ import java.util.List;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
-@Tag(name = "大模型服务配置", description = "租户级大模型服务按租户和供应商保存在数据库。平台级只读取应用配置或环境变量，不提供数据库写入。个人密钥只留在本机进程，不通过这些接口上传。")
+@Tag(name = "大模型服务配置", description = "支持租户配置和平台全局配置。租户默认优先，平台全局配置兜底。")
 @Controller
 @RequestMapping("/sys/llm")
 public class LlmServiceConfigController extends BaseController {
     private static final String BRIDGE_HEADER = "X-Locode-Llm-Bridge";
 
-    public record AgentCatalog(List<LlmServiceConfigView> tenant, LlmServiceConfigView platform) {}
+    public record AgentCatalog(List<LlmServiceConfigView> tenant, List<LlmServiceConfigView> platformProviders,
+                               LlmServiceConfigView platform) {}
 
     public record DiscoveryTarget(String provider, String baseUrl, String apiFormat, boolean useStoredKey) {}
     @Autowired
@@ -57,13 +58,52 @@ public class LlmServiceConfigController extends BaseController {
     @Autowired
     private LlmPlatformProperties llmPlatformProperties;
 
-    @Operation(summary = "读取平台级大模型服务", description = "读取应用配置或环境变量。未配置或配置不可用时 data 为空。不读取、不写入数据库。不返回密钥，只标明环境中是否设置了密钥。")
+    @Operation(summary = "读取生效的平台级大模型服务", description = "平台全局默认优先，其次读取部署配置。不返回密钥。")
     @GetMapping("/platform")
     @WrapUpResponseBody
     @CertificateFilter
     public LlmServiceConfigView getPlatform(HttpServletRequest request) {
         assertPlatformAdmin(request);
         return llmServiceConfigManager.getPlatform();
+    }
+
+    @Operation(summary = "列出页面管理的平台全局供应商")
+    @GetMapping("/platform/providers")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public List<LlmServiceConfigView> listPlatform(HttpServletRequest request) {
+        assertPlatformAdmin(request);
+        return llmServiceConfigManager.listPlatform();
+    }
+
+    @Operation(summary = "保存平台全局供应商")
+    @PutMapping("/platform/providers/{provider}")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public LlmServiceConfigView savePlatform(@PathVariable String provider,
+                                             @RequestBody LlmServiceConfigUpdateRequest body,
+                                             HttpServletRequest request) {
+        UserInfo user = assertPlatformAdmin(request);
+        return llmServiceConfigManager.savePlatform(provider, body, user.getUserCode());
+    }
+
+    @Operation(summary = "设置或取消平台全局默认供应商")
+    @PutMapping("/platform/providers/{provider}/default")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public LlmServiceConfigView setPlatformDefault(@PathVariable String provider,
+                                                    @RequestParam boolean enabled, HttpServletRequest request) {
+        UserInfo user = assertPlatformAdmin(request);
+        return llmServiceConfigManager.setPlatformDefault(provider, enabled, user.getUserCode());
+    }
+
+    @Operation(summary = "删除平台全局供应商")
+    @DeleteMapping("/platform/providers/{provider}")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public void clearPlatform(@PathVariable String provider, HttpServletRequest request) {
+        assertPlatformAdmin(request);
+        llmServiceConfigManager.clearPlatform(provider);
     }
 
     @Operation(summary = "列出租户级大模型服务", description = "按租户列出已保存的供应商配置。不返回密钥。")
@@ -108,7 +148,7 @@ public class LlmServiceConfigController extends BaseController {
         return llmServiceConfigManager.setTenantDefault(topUnit, provider, enabled, user.getUserCode());
     }
 
-    @Operation(summary = "清除一条租户级大模型服务", description = "删除该供应商的行。解析未指定供应商时，若默认行已删除则回退到应用配置或环境变量中的平台级服务。")
+    @Operation(summary = "清除一条租户级大模型服务", description = "删除该供应商的行。若租户默认行已删除，则使用平台级兜底配置。")
     @DeleteMapping("/tenant/{topUnit}/{provider}")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit")
@@ -119,7 +159,7 @@ public class LlmServiceConfigController extends BaseController {
         llmServiceConfigManager.clearTenant(topUnit, provider);
     }
 
-    @Operation(summary = "解析可用的大模型服务", description = "指定 provider 时使用该租户的对应行；未指定时使用 IS_DEFAULT=1 的行。该行不可用时使用应用配置或环境变量中的平台级服务。仍未配置时返回错误码 712，data.object.code 为 LLM_SERVICE_UNCONFIGURED。响应不含密钥。")
+    @Operation(summary = "解析可用的大模型服务", description = "指定 provider 时使用该租户的对应行；未指定时读取租户默认行。该行不可用时使用平台级兜底配置。仍未配置时返回错误码 712，data.object.code 为 LLM_SERVICE_UNCONFIGURED。响应不含密钥。")
     @GetMapping("/resolve")
     @WrapUpResponseBody
     @CertificateFilter
@@ -162,7 +202,8 @@ public class LlmServiceConfigController extends BaseController {
                                       HttpServletRequest request, HttpServletResponse response) {
         assertBridge(bridgeToken, response);
         String topUnit = assertApplicationAccess(applicationId, false, request);
-        return new AgentCatalog(llmServiceConfigManager.listTenant(topUnit), llmServiceConfigManager.getPlatform());
+        return new AgentCatalog(llmServiceConfigManager.listTenant(topUnit),
+                llmServiceConfigManager.listPlatform(), llmServiceConfigManager.getPlatform());
     }
 
     @Hidden
@@ -176,6 +217,19 @@ public class LlmServiceConfigController extends BaseController {
         assertTenantAdmin(topUnit, request);
         String key = target.useStoredKey() ? llmServiceConfigManager.discoveryKey(
                 topUnit, target.provider(), target.baseUrl(), target.apiFormat()) : null;
+        return new LlmAgentConnection(null, key);
+    }
+
+    @Hidden
+    @PostMapping("/internal/platform-discovery")
+    @WrapUpResponseBody
+    public LlmAgentConnection platformDiscoveryAccess(
+            @RequestHeader(name = BRIDGE_HEADER, required = false) String bridgeToken,
+            @RequestBody DiscoveryTarget target, HttpServletRequest request, HttpServletResponse response) {
+        assertBridge(bridgeToken, response);
+        assertPlatformAdmin(request);
+        String key = target.useStoredKey() ? llmServiceConfigManager.platformDiscoveryKey(
+                target.provider(), target.baseUrl(), target.apiFormat()) : null;
         return new LlmAgentConnection(null, key);
     }
 

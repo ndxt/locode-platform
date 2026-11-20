@@ -22,6 +22,9 @@ public class LlmServiceConfigView implements Serializable {
     @Schema(title = "租户代码", description = "平台级配置为空")
     private String topUnit;
 
+    @Schema(title = "是否由页面管理", description = "通过模型设置保存的配置为 true，部署配置为 false")
+    private boolean managed;
+
     @Schema(title = "供应商标识")
     private String provider;
 
@@ -43,7 +46,7 @@ public class LlmServiceConfigView implements Serializable {
     @Schema(title = "是否已保存密钥", description = "不返回密钥本身")
     private boolean apiKeyConfigured;
 
-    @Schema(title = "是否为该租户默认服务", description = "对应 IS_DEFAULT。平台级配置为 false")
+    @Schema(title = "是否为当前作用范围的默认服务", description = "对应 IS_DEFAULT。部署配置为 false")
     private boolean defaultConfig;
 
     @Schema(title = "最后更新时间")

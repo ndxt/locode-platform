@@ -6,6 +6,7 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.config.LlmPlatformProperties;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.dao.LlmServiceConfigDao;
 import net.locode.platform.system.dto.LlmServiceConfigUpdateRequest;
 import net.locode.platform.system.dto.LlmServiceConfigView;
@@ -26,6 +27,7 @@ import java.util.Locale;
 @Service("llmServiceConfigManager")
 @Transactional
 public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
+    private static final String PLATFORM_SCOPE = LlmServiceConfigRules.PLATFORM_STORAGE_SCOPE;
     @Autowired
     private LlmServiceConfigDao llmServiceConfigDao;
     @Autowired
@@ -36,15 +38,40 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
     @Override
     @Transactional(readOnly = true)
     public LlmServiceConfigView getPlatform() {
-        return platformView();
+        LlmServiceConfigView saved = toView(llmServiceConfigDao.findDefault(PLATFORM_SCOPE));
+        return saved == null ? deploymentPlatformView() : saved;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<LlmServiceConfigView> listPlatform() {
+        return list(PLATFORM_SCOPE);
+    }
+
+    @Override
+    public LlmServiceConfigView savePlatform(String provider, LlmServiceConfigUpdateRequest request, String userCode) {
+        return save(PLATFORM_SCOPE, LlmServiceConfigRules.provider(provider), request, userCode);
+    }
+
+    @Override
+    public void clearPlatform(String provider) {
+        clear(PLATFORM_SCOPE, LlmServiceConfigRules.provider(provider));
+    }
+
+    @Override
+    public LlmServiceConfigView setPlatformDefault(String provider, boolean enabled, String userCode) {
+        return setDefault(PLATFORM_SCOPE, LlmServiceConfigRules.provider(provider), enabled, userCode);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<LlmServiceConfigView> listTenant(String topUnit) {
-        String tenant = LlmServiceConfigRules.requireTenantId(topUnit);
+        return list(LlmServiceConfigRules.requireTenantId(topUnit));
+    }
+
+    private List<LlmServiceConfigView> list(String scope) {
         List<LlmServiceConfigView> views = new ArrayList<>();
-        for (LlmServiceConfig row : llmServiceConfigDao.listByTopUnit(tenant)) {
+        for (LlmServiceConfig row : llmServiceConfigDao.listByTopUnit(scope)) {
             LlmServiceConfigView view = toView(row);
             if (view != null) {
                 views.add(view);
@@ -70,23 +97,28 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
 
     @Override
     public void clearTenant(String topUnit, String provider) {
-        String tenant = LlmServiceConfigRules.requireTenantId(topUnit);
-        String providerId = LlmServiceConfigRules.provider(provider);
-        llmServiceConfigDao.lockTenant(tenant);
-        llmServiceConfigDao.deleteConfig(tenant, providerId);
+        clear(LlmServiceConfigRules.requireTenantId(topUnit), LlmServiceConfigRules.provider(provider));
+    }
+
+    private void clear(String scope, String provider) {
+        lockScope(scope);
+        llmServiceConfigDao.deleteConfig(scope, provider);
     }
 
     @Override
     public LlmServiceConfigView setTenantDefault(String topUnit, String provider, boolean enabled, String userCode) {
-        String tenant = LlmServiceConfigRules.requireTenantId(topUnit);
-        String providerId = LlmServiceConfigRules.provider(provider);
-        llmServiceConfigDao.lockTenant(tenant);
-        LlmServiceConfig row = llmServiceConfigDao.findByTopUnitAndProvider(tenant, providerId);
+        return setDefault(LlmServiceConfigRules.requireTenantId(topUnit),
+                LlmServiceConfigRules.provider(provider), enabled, userCode);
+    }
+
+    private LlmServiceConfigView setDefault(String scope, String provider, boolean enabled, String userCode) {
+        lockScope(scope);
+        LlmServiceConfig row = llmServiceConfigDao.findByTopUnitAndProvider(scope, provider);
         if (!isUsable(row)) {
             throw providerUnavailable();
         }
         if (enabled) {
-            llmServiceConfigDao.clearDefault(tenant);
+            llmServiceConfigDao.clearDefault(scope);
         }
         row.setIsDefault(enabled ? LlmServiceConfig.DEFAULT_ROW : LlmServiceConfig.NOT_DEFAULT_ROW);
         row.setLastUpdator(userCode);
@@ -98,9 +130,19 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
     @Override
     @Transactional(readOnly = true)
     public String discoveryKey(String topUnit, String provider, String baseUrl, String apiFormat) {
+        return discoveryKeyForScope(LlmServiceConfigRules.requireTenantId(topUnit), provider, baseUrl, apiFormat);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String platformDiscoveryKey(String provider, String baseUrl, String apiFormat) {
+        return discoveryKeyForScope(PLATFORM_SCOPE, provider, baseUrl, apiFormat);
+    }
+
+    private String discoveryKeyForScope(String scope, String provider, String baseUrl, String apiFormat) {
         String url = LlmServiceConfigRules.baseUrl(baseUrl);
         String format = LlmServiceConfigRules.apiFormat(apiFormat);
-        LlmServiceConfig row = findTenantConfiguration(topUnit, LlmServiceConfigRules.provider(provider));
+        LlmServiceConfig row = llmServiceConfigDao.findByTopUnitAndProvider(scope, LlmServiceConfigRules.provider(provider));
         if (!isUsable(row) || !StringUtils.equals(StringUtils.stripEnd(row.getBaseUrl(), "/"), StringUtils.stripEnd(url, "/"))
                 || !StringUtils.equals(row.getApiFormat(), format)) {
             JSONObject error = new JSONObject();
@@ -125,7 +167,11 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
         if (isUsable(tenantConfig)) {
             return new LlmAgentConnection(toView(tenantConfig), decryptKey(tenantConfig));
         }
-        return new LlmAgentConnection(requirePlatformConfiguration(), llmPlatformProperties.getApiKey());
+        LlmAgentConnection platform = platformDefaultConnection();
+        if (platform == null) {
+            throw unconfigured();
+        }
+        return platform;
     }
 
     @Override
@@ -137,10 +183,15 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
             if (isUsable(row)) {
                 return new LlmAgentConnection(toView(row), decryptKey(row));
             }
-        } else if ("PLATFORM".equals(source) && !isUsable(findTenantConfiguration(topUnit, null))) {
-            LlmServiceConfigView platform = platformView();
-            if (platform != null && providerId.equals(platform.getProvider())) {
-                return new LlmAgentConnection(platform, llmPlatformProperties.getApiKey());
+        } else if ("PLATFORM".equals(source)) {
+            LlmServiceConfig row = llmServiceConfigDao.findByTopUnitAndProvider(PLATFORM_SCOPE, providerId);
+            if (isUsable(row)) {
+                return new LlmAgentConnection(toView(row), decryptKey(row));
+            }
+        } else if ("DEPLOYMENT".equals(source) && !isUsable(llmServiceConfigDao.findDefault(PLATFORM_SCOPE))) {
+            LlmAgentConnection deployment = deploymentConnection(providerId);
+            if (deployment != null) {
+                return deployment;
             }
         }
         throw providerUnavailable();
@@ -167,16 +218,38 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
     }
 
     private LlmServiceConfigView requirePlatformConfiguration() {
-        LlmServiceConfigView platform = platformView();
+        LlmServiceConfigView platform = getPlatform();
         if (platform != null) {
             return platform;
         }
+        throw unconfigured();
+    }
+
+    private LlmAgentConnection platformDefaultConnection() {
+        LlmServiceConfig row = llmServiceConfigDao.findDefault(PLATFORM_SCOPE);
+        if (isUsable(row)) {
+            return new LlmAgentConnection(toView(row), decryptKey(row));
+        }
+        return deploymentConnection(null);
+    }
+
+    private LlmAgentConnection deploymentConnection(String provider) {
+        LlmServiceConfigView deployment = deploymentPlatformView();
+        return deployment != null && (provider == null || provider.equals(deployment.getProvider()))
+                ? new LlmAgentConnection(deployment, llmPlatformProperties.getApiKey()) : null;
+    }
+
+    private ObjectException unconfigured() {
         JSONObject data = new JSONObject();
         data.put("code", LlmServiceConfig.UNCONFIGURED);
         data.put("tenantConfigured", false);
         data.put("platformConfigured", false);
-        throw new ObjectException(data, ResponseData.ERROR_SYSTEM_CONFIG,
+        return new ObjectException(data, ResponseData.ERROR_SYSTEM_CONFIG,
                 I18nSupport.getMessage("error.712.llm_service_unconfigured"));
+    }
+
+    private void lockScope(String scope) {
+        llmServiceConfigDao.lockTenant(PLATFORM_SCOPE.equals(scope) ? ConstValueRepo.SYSTEM_TENANT_TOP_UNIT : scope);
     }
 
     private LlmServiceConfigView save(String topUnit, String provider,
@@ -188,7 +261,11 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
                 && !provider.equals(LlmServiceConfigRules.provider(request.getProvider()))) {
             throw LlmServiceConfigRules.invalid("error.611.llm_provider_invalid");
         }
-        llmServiceConfigDao.lockTenant(topUnit);
+        String defaultModel = LlmServiceConfigRules.optionalModel(request.getDefaultModel());
+        if (PLATFORM_SCOPE.equals(topUnit) && defaultModel == null) {
+            throw LlmServiceConfigRules.invalid("error.611.llm_model_invalid");
+        }
+        lockScope(topUnit);
         LlmServiceConfig current = llmServiceConfigDao.findByTopUnitAndProvider(topUnit, provider);
         LlmServiceConfig target = current == null ? new LlmServiceConfig() : current;
         if (current == null) {
@@ -197,7 +274,7 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
         }
         target.setBaseUrl(LlmServiceConfigRules.baseUrl(request.getBaseUrl()));
         target.setApiFormat(LlmServiceConfigRules.apiFormat(request.getApiFormat()));
-        target.setDefaultModel(LlmServiceConfigRules.optionalModel(request.getDefaultModel()));
+        target.setDefaultModel(defaultModel);
         target.setModelsJson(LlmServiceConfigRules.modelsJson(request.getModels(), request.getModelLabels()));
         target.setApiKeyCipher(resolveCipher(current, request));
         target.setLastUpdator(StringUtils.trimToNull(userCode));
@@ -255,8 +332,10 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
             return null;
         }
         LlmServiceConfigView view = new LlmServiceConfigView();
-        view.setSource(LlmServiceConfig.SOURCE_TENANT);
-        view.setTopUnit(row.getTopUnit());
+        boolean platform = PLATFORM_SCOPE.equals(row.getTopUnit());
+        view.setSource(platform ? LlmServiceConfig.SOURCE_PLATFORM : LlmServiceConfig.SOURCE_TENANT);
+        view.setTopUnit(platform ? null : row.getTopUnit());
+        view.setManaged(true);
         view.setProvider(row.getProvider());
         view.setBaseUrl(row.getBaseUrl());
         view.setApiFormat(row.getApiFormat());
@@ -274,7 +353,7 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
      * 平台级服务来自配置。字段不完整或地址不合法时视为未配置，解析继续落到 712。
      * 不返回密钥。
      */
-    private LlmServiceConfigView platformView() {
+    private LlmServiceConfigView deploymentPlatformView() {
         if (llmPlatformProperties == null) {
             return null;
         }

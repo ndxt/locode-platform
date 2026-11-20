@@ -10,6 +10,7 @@ import net.locode.platform.system.dto.LlmServiceConfigUpdateRequest;
 import net.locode.platform.system.dto.LlmServiceConfigView;
 import net.locode.platform.system.po.LlmServiceConfig;
 import net.locode.platform.system.utils.LlmServiceConfigCrypto;
+import net.locode.platform.system.utils.LlmServiceConfigRules;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -104,6 +105,50 @@ class LlmServiceConfigManagerImplTest {
                 () -> manager.discoveryKey("tenant-a", "openai", "https://model.example/v2", "openai"));
         Assertions.assertThrows(ObjectException.class,
                 () -> manager.discoveryKey("tenant-b", "openai", "https://model.example/v1", "openai"));
+    }
+
+    @Test
+    void managesGlobalDefaultsSeparatelyFromTenantDefaultsAndDeployment() {
+        usePlatform("openai", "https://deployment.example/v1", "deployment-model", PLATFORM_SECRET, null);
+        manager.saveTenant("system", "openai", request("openai", "https://system.example/v1", "system-model"), "owner");
+        Assertions.assertEquals("deployment-model", manager.resolve("tenant-b", null).getDefaultModel());
+
+        var global = request("deepseek", "https://api.deepseek.com", "global-model");
+        global.setApiKey(SECRET);
+        var saved = manager.savePlatform("deepseek", global, "owner");
+        Assertions.assertEquals(LlmServiceConfig.SOURCE_PLATFORM, saved.getSource());
+        Assertions.assertNull(saved.getTopUnit());
+        Assertions.assertTrue(saved.isManaged());
+        Assertions.assertEquals("global-model", manager.getPlatform().getDefaultModel());
+        Assertions.assertEquals(SECRET, manager.resolveAgentConnection("tenant-b", null).getApiKey());
+        Assertions.assertEquals(SECRET, manager.resolveSelectedAgentConnection("tenant-b", "deepseek", "PLATFORM").getApiKey());
+        Assertions.assertEquals(SECRET, manager.resolveSelectedAgentConnection("system", "deepseek", "PLATFORM").getApiKey());
+        Assertions.assertEquals(SECRET, manager.platformDiscoveryKey("deepseek", "https://api.deepseek.com/", "openai"));
+        Assertions.assertEquals("system-model", manager.resolve("system", null).getDefaultModel());
+        Assertions.assertThrows(ObjectException.class,
+                () -> manager.listTenant(LlmServiceConfigRules.PLATFORM_STORAGE_SCOPE));
+        Mockito.verify(dao, Mockito.atLeastOnce()).lockTenant("system");
+
+        manager.setPlatformDefault("deepseek", false, "owner");
+        Assertions.assertEquals(PLATFORM_SECRET, manager.resolveAgentConnection("tenant-b", null).getApiKey());
+        Assertions.assertEquals("global-model", manager.listPlatform().get(0).getDefaultModel());
+    }
+
+    @Test
+    void distinguishesExplicitGlobalAndDeploymentSelectionsWithTheSameProvider() {
+        usePlatform("openai", "https://deployment.example/v1", "deployment-model", PLATFORM_SECRET, null);
+        var saved = request("openai", "https://api.openai.com/v1", "global-model");
+        saved.setDefaultConfig(false);
+        saved.setApiKey(SECRET);
+        manager.savePlatform("openai", saved, "owner");
+        manager.saveTenant("tenant-a", "openai", request("openai", "https://tenant.example/v1", "tenant-model"), "owner");
+
+        Assertions.assertEquals("tenant-model", manager.resolveAgentConnection("tenant-a", null).getConfig().getDefaultModel());
+        Assertions.assertEquals(SECRET, manager.resolveSelectedAgentConnection("tenant-a", "openai", "PLATFORM").getApiKey());
+        Assertions.assertEquals(PLATFORM_SECRET, manager.resolveSelectedAgentConnection("tenant-a", "openai", "DEPLOYMENT").getApiKey());
+        manager.clearPlatform("openai");
+        Assertions.assertThrows(ObjectException.class,
+                () -> manager.resolveSelectedAgentConnection("tenant-a", "openai", "PLATFORM"));
     }
 
     @Test

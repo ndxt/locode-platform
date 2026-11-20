@@ -37,6 +37,7 @@ interface CatalogRow {
   defaultModel?: string;
   models?: string[];
   modelLabels?: Record<string, string>;
+  managed?: boolean;
   defaultConfig?: boolean;
 }
 
@@ -111,7 +112,7 @@ const presetOrigins = tenantModelPresets.map(({ baseUrl }) => new URL(baseUrl).o
 
 export function assertModelOrigin(
   baseUrl: string,
-  tenant: boolean,
+  requireAllowlist: boolean,
   extraOrigins: string | undefined,
 ): URL {
   const url = URL.parse(baseUrl);
@@ -126,7 +127,7 @@ export function assertModelOrigin(
     url.password ||
     url.hash ||
     url.search ||
-    (tenant && !approved.includes(url.origin))
+    (requireAllowlist && !approved.includes(url.origin))
   ) {
     throw new LocodeModelConfigError(
       'LLM_UPSTREAM_NOT_ALLOWED',
@@ -161,9 +162,9 @@ function rowModels(row: CatalogRow): string[] {
 
 function selectedProvider(selection: string | undefined) {
   if (!selection) return undefined;
-  const parsed = /^(tenant|platform):([A-Za-z0-9][A-Za-z0-9._-]{0,63})$/.exec(selection);
+  const parsed = /^(tenant|platform|deployment):([A-Za-z0-9][A-Za-z0-9._-]{0,63})$/.exec(selection);
   if (!parsed) return undefined;
-  return { source: parsed[1] === 'tenant' ? 'TENANT' : 'PLATFORM', provider: parsed[2]! };
+  return { source: parsed[1]!.toUpperCase(), provider: parsed[2]! };
 }
 
 export async function resolveLocodeModelConnection(
@@ -193,13 +194,21 @@ export async function resolveLocodeModelConnection(
       'The resolved model configuration is invalid.',
     );
   }
-  if (selection && (config.source !== selection.source || config.provider !== selection.provider)) {
-    throw new LocodeModelConfigError(
-      'LLM_PROVIDER_UNAVAILABLE',
-      'The selected provider is unavailable. Choose another model.',
-    );
+  if (selection) {
+    const source =
+      config.source === 'PLATFORM' && config.managed !== true ? 'DEPLOYMENT' : config.source;
+    if (source !== selection.source || config.provider !== selection.provider) {
+      throw new LocodeModelConfigError(
+        'LLM_PROVIDER_UNAVAILABLE',
+        'The selected provider is unavailable. Choose another model.',
+      );
+    }
   }
-  assertModelOrigin(config.baseUrl, config.source === 'TENANT', input.tenantOrigins);
+  assertModelOrigin(
+    config.baseUrl,
+    config.source === 'TENANT' || config.managed === true,
+    input.tenantOrigins,
+  );
   const models = rowModels(config);
   if (selection && (!input.requestedModel || !models.includes(input.requestedModel))) {
     throw new LocodeModelConfigError(
@@ -236,24 +245,44 @@ export async function loadApplicationModelCatalog(
 ) {
   const url = new URL(input.endpoint);
   url.searchParams.set('applicationId', input.applicationId);
-  const data = await requestLocodeLlmBridge<{ tenant?: CatalogRow[]; platform?: CatalogRow }>(
-    input,
-    url,
-  );
-  const tenants = Array.isArray(data.tenant) ? data.tenant.filter(validateRow) : [];
+  const data = await requestLocodeLlmBridge<{
+    tenant?: CatalogRow[];
+    platformProviders?: CatalogRow[];
+    platform?: CatalogRow;
+  }>(input, url);
+  const tenants = Array.isArray(data.tenant)
+    ? data.tenant.filter((row) => validateRow(row) && row.source === 'TENANT')
+    : [];
+  const platformProviders = Array.isArray(data.platformProviders)
+    ? data.platformProviders.filter((row) => validateRow(row) && row.source === 'PLATFORM')
+    : [];
+  const platform =
+    validateRow(data.platform) && data.platform.source === 'PLATFORM' ? data.platform : undefined;
+  const deployment = platform?.managed === true ? undefined : platform;
+  const savedPlatformDefault =
+    platform?.managed === true
+      ? platformProviders.find((row) => row.provider === platform.provider)
+      : undefined;
   const tenantDefault = tenants.find((row) => row.defaultConfig);
-  const defaultRow = tenantDefault ?? (validateRow(data.platform) ? data.platform : undefined);
-  const rows = tenantDefault || !defaultRow ? tenants : [...tenants, defaultRow];
+  const defaultRow = tenantDefault ?? savedPlatformDefault ?? platform;
+  const rows = [...tenants, ...platformProviders];
+  if (platform && !savedPlatformDefault) rows.push(platform);
   const providers = rows.flatMap((row) => {
     const models = rowModels(row);
     if (!models.length) return [];
     try {
-      assertModelOrigin(row.baseUrl, row.source === 'TENANT', input.tenantOrigins);
+      assertModelOrigin(
+        row.baseUrl,
+        row.source === 'TENANT' || row.managed === true,
+        input.tenantOrigins,
+      );
     } catch {
       return [];
     }
     const label =
       tenantModelPresets.find((preset) => preset.provider === row.provider)?.label ?? row.provider;
+    const isDeployment = row === deployment;
+    const namespace = isDeployment ? 'deployment' : row.source.toLowerCase();
     const modelLabels = Object.fromEntries(
       models.flatMap((id) => {
         const name = row.modelLabels?.[id];
@@ -262,10 +291,10 @@ export async function loadApplicationModelCatalog(
     );
     return [
       {
-        provider: `${row.source.toLowerCase()}:${row.provider}`,
+        provider: `${namespace}:${row.provider}`,
         upstreamProvider: row.provider,
         label,
-        source: row.source,
+        source: isDeployment ? 'DEPLOYMENT' : row.source,
         apiFormat: row.apiFormat,
         models,
         ...(Object.keys(modelLabels).length ? { modelLabels } : {}),

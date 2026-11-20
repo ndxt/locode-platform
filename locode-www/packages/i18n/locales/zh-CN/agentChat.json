@@ -447,7 +447,9 @@
     "loadFailed": "模型配置加载失败",
     "choose": "请选择模型",
     "reselect": "原模型已不可用，请重新选择",
-    "platformProvider": "平台 · {{provider}}",
+    "tenantProvider": "租户 · {{provider}}",
+    "platformProvider": "应用全局 · {{provider}}",
+    "deploymentProvider": "部署兜底 · {{provider}}",
     "retry": "重试加载模型配置"
   },
   "status": {

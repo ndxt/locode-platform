@@ -15,14 +15,14 @@ import java.io.Serializable;
 import java.util.Date;
 
 /**
- * 租户的大模型服务配置。同一租户可按供应商存多行，主键为租户 + 供应商。
- * 平台级配置只来自应用配置文件或环境变量，不进入本表。个人密钥不进入本表。
+ * 大模型服务配置。主键为租户或平台保留范围加供应商标识。
+ * 部署配置和个人密钥不进入本表。
  */
 @Data
 @Entity
 @Table(name = "F_LLM_SERVICE_CONFIG")
 @IdClass(LlmServiceConfigId.class)
-@Schema(title = "租户大模型服务配置")
+@Schema(title = "大模型服务配置")
 public class LlmServiceConfig implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;

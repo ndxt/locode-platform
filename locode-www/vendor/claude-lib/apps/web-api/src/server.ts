@@ -387,7 +387,13 @@ async function handleTenantModelRequest(
   operation: (input: Parameters<typeof discoverTenantModels>[0]) => Promise<object>,
 ) {
   const topUnit = context.req.query('topUnit')?.trim();
-  if (!topUnit || topUnit.length > 32 || /\p{Cc}/u.test(topUnit)) {
+  const platform = context.req.query('scope') === 'platform';
+  if (
+    !topUnit ||
+    topUnit.length > 32 ||
+    /\p{Cc}/u.test(topUnit) ||
+    (platform && topUnit !== 'system')
+  ) {
     return context.json(
       { code: 'LLM_DISCOVERY_INVALID', error: 'A valid tenant is required.' },
       400,
@@ -397,7 +403,9 @@ async function handleTenantModelRequest(
   try {
     const body: unknown = await context.req.json().catch(() => null);
     const options = locodeModelBridgeOptions(
-      `/sys/llm/internal/tenant-discovery/${encodeURIComponent(topUnit)}`,
+      platform
+        ? '/sys/llm/internal/platform-discovery'
+        : `/sys/llm/internal/tenant-discovery/${encodeURIComponent(topUnit)}`,
       context.req.raw.headers,
       context.req.raw.signal,
     );

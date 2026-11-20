@@ -6,6 +6,7 @@ import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LlmServiceConfigView;
+import net.locode.platform.system.dto.LlmServiceConfigUpdateRequest;
 import net.locode.platform.system.po.LlmServiceConfig;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -85,7 +86,26 @@ class LlmServiceConfigControllerTest {
     }
 
     @Test
-    void platformReadDelegatesToConfigAndDoesNotSave() {
+    void platformWriteRequiresSystemAdmin() {
+        var body = new LlmServiceConfigUpdateRequest();
+        try (MockedStatic<SessionDataUtils> session = Mockito.mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = Mockito.mockStatic(SecurityMetadata.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user);
+            security.when(() -> SecurityMetadata.isSystemAdmin("user-1")).thenReturn(false);
+
+            ObjectException error = Assertions.assertThrows(ObjectException.class,
+                    () -> controller.savePlatform("openai", body, request));
+            Assertions.assertEquals(ResponseData.ERROR_FORBIDDEN, error.getExceptionCode());
+            Mockito.verifyNoInteractions(manager);
+
+            security.when(() -> SecurityMetadata.isSystemAdmin("user-1")).thenReturn(true);
+            controller.savePlatform("openai", body, request);
+            Mockito.verify(manager).savePlatform("openai", body, "user-1");
+        }
+    }
+
+    @Test
+    void platformReadReturnsEffectiveConfigWithoutSaving() {
         LlmServiceConfigView view = new LlmServiceConfigView();
         view.setSource(LlmServiceConfig.SOURCE_PLATFORM);
         Mockito.when(manager.getPlatform()).thenReturn(view);

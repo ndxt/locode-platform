@@ -5,6 +5,7 @@ import {
   modelContextForSelection,
   type ModelContextMetadata,
   type ModelOptions,
+  type ModelProviderOption,
   type ModelSelection,
 } from './modelOptions.js';
 
@@ -36,6 +37,19 @@ export function ModelSelector({
   );
   const hasCurrentOption = Boolean(selectedProvider?.models.includes(selection.model));
   const modelLabel = selectedProvider?.modelLabels?.[selection.model];
+  function providerLabel(provider: ModelProviderOption): string {
+    const values = { provider: provider.label ?? provider.provider };
+    switch (provider.source) {
+      case 'TENANT':
+        return t('model.tenantProvider', values);
+      case 'PLATFORM':
+        return t('model.platformProvider', values);
+      case 'DEPLOYMENT':
+        return t('model.deploymentProvider', values);
+      default:
+        return values.provider;
+    }
+  }
   const label =
     status === 'loading'
       ? t('model.loading')
@@ -43,7 +57,7 @@ export function ModelSelector({
         ? t('model.loadFailed')
         : options.scoped && !hasCurrentOption
           ? t(selection.model ? 'model.reselect' : 'model.choose')
-          : `${selectedProvider?.label ?? selection.provider}/${typeof modelLabel === 'string' ? modelLabel : selection.model}`;
+          : `${selectedProvider ? providerLabel(selectedProvider) : selection.provider}/${typeof modelLabel === 'string' ? modelLabel : selection.model}`;
   const unavailable = disabled || status !== 'ready';
   const selectedMetadata = modelContextForSelection(options, selection);
 
@@ -137,11 +151,7 @@ export function ModelSelector({
           {options.providers.map((provider) => (
             <ModelSelectorGroup
               key={provider.provider}
-              label={
-                provider.source === 'PLATFORM'
-                  ? t('model.platformProvider', { provider: provider.label ?? provider.provider })
-                  : (provider.label ?? provider.provider)
-              }
+              label={providerLabel(provider)}
               selection={{ provider: provider.provider, model: '' }}
               selectedValue={value}
               models={provider.models}

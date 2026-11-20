@@ -510,9 +510,10 @@ function resolveAgentKnowledgeBaseOptionsUrl(applicationId: string | undefined):
 }
 
 async function requestTenantModelAction(action: 'discover' | 'test', payload: unknown) {
-  const { topUnit, ...body } = payload as { topUnit: string } & Record<string, unknown>;
+  const { topUnit, scope, ...body } = payload as ModelSettingsTarget & Record<string, unknown>;
   const token = getAccessToken();
-  const response = await fetch(resolveAgentApiUrl(`/model/${action}`, { topUnit }), {
+  const query = { topUnit, ...(scope === 'platform' ? { scope } : {}) };
+  const response = await fetch(resolveAgentApiUrl(`/model/${action}`, query), {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -526,6 +527,14 @@ async function requestTenantModelAction(action: 'discover' | 'test', payload: un
     };
   }
   return response.json().catch(() => ({ code: 'LLM_BRIDGE_UNAVAILABLE' }));
+}
+
+type ModelSettingsTarget = { topUnit: string; scope?: 'platform' | 'tenant' | undefined };
+
+function modelSettingsPath({ topUnit, scope }: ModelSettingsTarget): string {
+  return scope === 'platform'
+    ? '/sys/llm/platform/providers'
+    : `/sys/llm/tenant/${encodeURIComponent(topUnit)}`;
 }
 
 function resolveAgentApiUrl(path: string, query?: Record<string, string>): string {
@@ -2034,34 +2043,32 @@ export function createLocodeAdminCommandBindings({
       return await attachLogoPreviewUrl(result);
     },
     [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.listModels]: (payload: unknown) => {
-      const { topUnit } = payload as { topUnit: string };
-      return locodeDatabaseApiClient!.request(`/sys/llm/tenant/${encodeURIComponent(topUnit)}`);
+      return locodeDatabaseApiClient!.request(modelSettingsPath(payload as ModelSettingsTarget));
     },
     [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.saveModel]: (payload: unknown) => {
-      const { topUnit, provider, ...body } = payload as Record<string, unknown> & {
-        topUnit: string;
-        provider: string;
-      };
+      const { topUnit, scope, provider, ...body } = payload as Record<string, unknown> &
+        ModelSettingsTarget & {
+          provider: string;
+        };
       return locodeDatabaseApiClient!.request(
-        `/sys/llm/tenant/${encodeURIComponent(topUnit)}/${encodeURIComponent(provider)}`,
+        `${modelSettingsPath({ topUnit, scope })}/${encodeURIComponent(provider)}`,
         { method: 'PUT', body },
       );
     },
     [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.deleteModel]: (payload: unknown) => {
-      const { topUnit, provider } = payload as { topUnit: string; provider: string };
+      const target = payload as ModelSettingsTarget & { provider: string };
       return locodeDatabaseApiClient!.request(
-        `/sys/llm/tenant/${encodeURIComponent(topUnit)}/${encodeURIComponent(provider)}`,
+        `${modelSettingsPath(target)}/${encodeURIComponent(target.provider)}`,
         { method: 'DELETE' },
       );
     },
     [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.setDefaultModelProvider]: (payload: unknown) => {
-      const { topUnit, provider, enabled } = payload as {
-        topUnit: string;
+      const target = payload as ModelSettingsTarget & {
         provider: string;
         enabled: boolean;
       };
       return locodeDatabaseApiClient!.request(
-        `/sys/llm/tenant/${encodeURIComponent(topUnit)}/${encodeURIComponent(provider)}/default?enabled=${enabled}`,
+        `${modelSettingsPath(target)}/${encodeURIComponent(target.provider)}/default?enabled=${target.enabled}`,
         { method: 'PUT' },
       );
     },

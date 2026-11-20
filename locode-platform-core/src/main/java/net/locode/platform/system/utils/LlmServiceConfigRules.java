@@ -20,6 +20,7 @@ import java.util.regex.Pattern;
 
 /** 大模型服务配置的字段校验。错误信息走 i18n，不在这里写死中文。 */
 public final class LlmServiceConfigRules {
+    public static final String PLATFORM_STORAGE_SCOPE = "!locode-platform";
     private static final Pattern PROVIDER = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
     private static final int MAX_MODELS = 32;
     private static final int MAX_MODEL_LENGTH = 128;
@@ -36,7 +37,7 @@ public final class LlmServiceConfigRules {
         if (text == null) {
             throw invalid("error.611.llm_tenant_required");
         }
-        if (text.length() > 32 || containsControl(text)) {
+        if (text.length() > 32 || containsControl(text) || PLATFORM_STORAGE_SCOPE.equalsIgnoreCase(text)) {
             throw invalid("error.611.llm_tenant_invalid");
         }
         return text;

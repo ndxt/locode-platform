@@ -38,6 +38,8 @@ export declare function getAdminViewPermissionDenialReason(
   runtimeContext?: AdminHostRuntimeContext | undefined,
 ): string | undefined;
 
+export declare function isPlatformModelSettings(runtimeContext?: AdminHostRuntimeContext): boolean;
+
 export declare const ADMIN_VIEW_IDS: readonly AdminViewId[];
 
 export {
