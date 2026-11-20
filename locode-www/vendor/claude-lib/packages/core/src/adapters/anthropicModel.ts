@@ -62,6 +62,7 @@ export interface AnthropicCompatibleModelAdapterOptions extends ModelDebugOption
   maxTokens?: number;
   toolChoice?: unknown;
   maxRetries?: number;
+  redirect?: RequestRedirect;
   retryBaseDelayMs?: number;
   retryMaxDelayMs?: number;
   retryStatusCodes?: number[];
@@ -940,6 +941,7 @@ async function fetchAnthropicResponse(input: {
       }
       const response = await fetch(input.url, {
         method: 'POST',
+        ...(input.options.redirect ? { redirect: input.options.redirect } : {}),
         headers: {
           'content-type': 'application/json',
           'anthropic-version': input.options.anthropicVersion ?? DEFAULT_ANTHROPIC_VERSION,

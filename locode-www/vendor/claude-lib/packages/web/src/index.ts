@@ -120,6 +120,29 @@ export {
 } from './proxyModel.js';
 
 export {
+  createAgentModelAdapter,
+  createDirectLlmProvider,
+  createPersonalModelAdapter,
+  type PersonalModelTransport,
+  createLlmProvider,
+  createVia3100Provider,
+  DIRECT_LLM_PROVIDER_NOT_READY,
+  isLoopbackProxyOrigin,
+  LLM_ROUTE_DIRECT,
+  LLM_ROUTE_VIA_3100,
+  LlmRouteError,
+  PERSONAL_DIRECT_CONFIG_INVALID,
+  PERSONAL_LLM_KEY_REJECTED,
+  resolveLlmStreamEndpoint,
+  selectLlmRoute,
+  type LlmProvider,
+  type LlmRoute,
+  type LlmRouteDecision,
+  type LlmRouteInput,
+  type PersonalDirectLlmConfig,
+} from './llmProvider.js';
+
+export {
   createProxyWebFetchServiceFactory,
   ProxyWebFetchService,
   type ProxyWebFetchServiceOptions,

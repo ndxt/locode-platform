@@ -276,3 +276,15 @@ pnpm --filter @local/claude-code-agent-web-app dev
 ```
 
 The optional Agent web app uses `AGENT_WEB_PORT` (default `5173`). Its `/api/*` proxy uses `WEB_API_ORIGIN` or the shared `LOCODE_DEV_HOST` and `WEB_API_PORT` (default `localhost:3100`). Choose a separate `AGENT_WEB_PORT` when running it alongside the editor.
+
+### Locode application model routing
+
+- Apply the [tenant model migration](../../../../../locode-background-apis/deploy/sql/20261106_llm_service_config_schema.sql) to an existing MySQL database. On a new installation the bootstrap schema includes the table.
+- Set the same secret `LOCODE_LLM_BRIDGE_TOKEN` in Java and the Agent service. Set `LOCODE_API_BASE_URL` to the trusted Java API or its internal proxy. The connection endpoint also checks the user session and application scope.
+- Tenant administrators set the default tenant provider under **Tenant information → Model settings**. System administrators use the same entry in the `system` tenant to manage the global default. An application uses its tenant default, then the saved global default, then the Java deployment variables `PLATFORM_LLM_PROVIDER`, `PLATFORM_LLM_BASE_URL`, `PLATFORM_LLM_DEFAULT_MODEL` and `PLATFORM_LLM_API_KEY`.
+- List operator-approved origins for additional model services managed in the console in the Agent's `LOCODE_LLM_TENANT_ORIGINS`, separated by commas. An origin is the scheme, host and optional port, without the API path. The built-in provider presets use approved origins.
+- Tenant model discovery uses `POST /api/agent/model/discover?topUnit=...`. Java authorizes the tenant administrator before 3100 sends a bounded model-list request to the provider. The active application model catalog uses scope-qualified provider IDs so a tenant and the platform can have the same provider ID.
+- Per-model checks use `POST /api/agent/model/test?topUnit=...` with a model ID and the same draft or stored credential rules as discovery. Each check sends a short chat request and returns its status without saving the form.
+- Global discovery and testing use `topUnit=system&scope=platform`. Java grants access to system administrators and reuses a stored global key only for its saved provider endpoint and API format.
+- Scoped model options can include display names in each provider's `modelLabels` map. Model selection and upstream calls use the model IDs.
+- The IDE catalog lists tenant and shared application providers together with the active deployment fallback. Users can select any listed provider for the current session. New IDE sessions and business assistants keep the configured default order.

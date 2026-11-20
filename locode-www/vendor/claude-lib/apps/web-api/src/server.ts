@@ -32,6 +32,7 @@ import {
 } from '../../../../../scripts/locode-dev-config.mjs';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import type { Context } from 'hono';
 import { cors } from 'hono/cors';
 import TurndownService from 'turndown';
@@ -63,6 +64,13 @@ import {
   type WebFetchResult,
 } from '@local/claude-code-agent-runtime/node';
 import { parseModelEntry, resolveModelOptions } from './modelOptions.js';
+import {
+  loadApplicationModelCatalog,
+  LocodeModelConfigError,
+  resolveLocodeModelConnection,
+} from './locodeModelConfig.js';
+import { discoverTenantModels, testTenantModel } from './modelDiscovery.js';
+import { registerPersonalModelRoutes } from './personalModelRoutes.js';
 import { attachMobileAgentWebSocket, registerMobileAgentPairingRoutes } from './mobilePairing.js';
 import { resolveModelAdmissionEnvironment } from './modelAdmissionScheduler.js';
 import {
@@ -95,7 +103,7 @@ import {
   createResearchMcpTraceObserver,
   selectResearchSearchProvider,
 } from './researchSearch.js';
-import { compileAgentForm, validateAgentFormValues } from '@shenbi/schema';
+import { compileAgentForm, tenantModelPresets, validateAgentFormValues } from '@shenbi/schema';
 import {
   assertLocodeToolScope,
   createLocodeScopeAuthorizer,
@@ -338,9 +346,83 @@ app.get('/api/agent/health', (context) =>
 
 app.get('/api/agent/instructions', listAgentInstructionsResponse);
 
-app.get('/api/agent/model/options', (context) => {
-  return context.json(resolveModelOptions(process.env));
+app.get('/api/agent/model/options', async (context) => {
+  const applicationId = context.req.query('applicationId')?.trim();
+  const catalog = resolveModelOptions(process.env);
+  if (!applicationId) return context.json(catalog);
+  try {
+    const result = await loadApplicationModelCatalog({
+      ...locodeModelBridgeOptions(
+        '/sys/llm/internal/agent-catalog',
+        context.req.raw.headers,
+        context.req.raw.signal,
+      ),
+      applicationId,
+    });
+    context.header('Cache-Control', 'no-store');
+    return context.json({
+      ...result,
+      scoped: true,
+      providers: result.providers.map(({ upstreamProvider, ...provider }) => ({
+        ...catalog.providers.find((option) => option.provider === upstreamProvider),
+        ...provider,
+      })),
+    });
+  } catch (error) {
+    if (!(error instanceof LocodeModelConfigError)) throw error;
+    return context.json({ code: error.code, error: error.message }, 422);
+  }
 });
+
+app.get('/api/agent/model/provider-presets', (context) => context.json(tenantModelPresets));
+
+app.post('/api/agent/model/discover', bodyLimit({ maxSize: 8192 }), (context) =>
+  handleTenantModelRequest(context, discoverTenantModels),
+);
+app.post('/api/agent/model/test', bodyLimit({ maxSize: 8192 }), (context) =>
+  handleTenantModelRequest(context, testTenantModel),
+);
+
+registerPersonalModelRoutes(app, {
+  authenticate: createLocodeIdentityVerifier({ baseUrl: resolveLocodeApiBaseUrlFromEnv }),
+  authorizeScope: createLocodeScopeAuthorizer({ baseUrl: resolveLocodeApiBaseUrlFromEnv }),
+  allowedOrigins: () => optionalEnv('LOCODE_LLM_TENANT_ORIGINS'),
+});
+
+async function handleTenantModelRequest(
+  context: Context,
+  operation: (input: Parameters<typeof discoverTenantModels>[0]) => Promise<object>,
+) {
+  const topUnit = context.req.query('topUnit')?.trim();
+  const platform = context.req.query('scope') === 'platform';
+  if (
+    !topUnit ||
+    topUnit.length > 32 ||
+    /\p{Cc}/u.test(topUnit) ||
+    (platform && topUnit !== 'system')
+  ) {
+    return context.json(
+      { code: 'LLM_DISCOVERY_INVALID', error: 'A valid tenant is required.' },
+      400,
+    );
+  }
+  context.header('Cache-Control', 'no-store');
+  try {
+    const body: unknown = await context.req.json().catch(() => null);
+    const options = locodeModelBridgeOptions(
+      platform
+        ? '/sys/llm/internal/platform-discovery'
+        : `/sys/llm/internal/tenant-discovery/${encodeURIComponent(topUnit)}`,
+      context.req.raw.headers,
+      context.req.raw.signal,
+    );
+    return context.json(await operation({ ...options, body }));
+  } catch (error) {
+    if (!(error instanceof LocodeModelConfigError)) throw error;
+    const status = error.code === 'LLM_CONFIG_FORBIDDEN' ? 403 : 422;
+    return context.json({ code: error.code, error: error.message }, status);
+  }
+}
 
 registerMobileAgentPairingRoutes(app);
 
@@ -1408,7 +1490,32 @@ async function streamModelResponse(context: Context) {
     model?: string;
     request: Omit<ModelRequest, 'signal'>;
   }>();
-  const config = resolveModelConfig(body.provider, body.model ?? body.request.model);
+  const requestedModel = body.model ?? body.request.model;
+  const applicationId = context.req.query('applicationId')?.trim();
+  let config: RuntimeModelConfig & { source?: 'TENANT' | 'PLATFORM'; redirect?: RequestRedirect };
+  try {
+    config = applicationId
+      ? await resolveApplicationModelConfig(
+          applicationId,
+          requestedModel,
+          context.req.raw.headers,
+          context.req.raw.signal,
+          false,
+          body.provider,
+        )
+      : resolveModelConfig(body.provider, requestedModel);
+  } catch (error) {
+    if (!(error instanceof LocodeModelConfigError)) throw error;
+    return context.body(
+      JSON.stringify({
+        type: 'error',
+        error: { code: error.code, message: error.message, source: 'model', retryable: false },
+      }) + '\n',
+      200,
+      { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' },
+    );
+  }
+  const model = applicationId ? config.model : (body.request.model ?? config.model);
   const traceRequest = resolveAgentTraceRequest(
     context.req.raw.headers,
     agentTraceConfig,
@@ -1488,7 +1595,8 @@ async function streamModelResponse(context: Context) {
       name: 'model.proxy.started',
       data: {
         provider: config.provider,
-        model: body.request.model ?? config.model,
+        model,
+        configurationSource: config.source,
         route: context.req.path,
         method: context.req.method,
         messageCount: Array.isArray(body.request.messages) ? body.request.messages.length : 0,
@@ -1520,7 +1628,7 @@ async function streamModelResponse(context: Context) {
       try {
         const request: ModelRequest = {
           ...body.request,
-          model: body.request.model ?? config.model,
+          model,
           thinking: mergeThinkingConfig(config.thinking, body.request.thinking),
           metadata: {
             ...(body.request.metadata ?? {}),
@@ -1695,7 +1803,7 @@ async function streamModelResponse(context: Context) {
           durationMs,
           data: {
             provider: config.provider,
-            model: body.request.model ?? config.model,
+            model,
             transportEnd,
             protocolOutcome,
             streamEvents,
@@ -2197,12 +2305,24 @@ async function generateAgentSessionTitleResponse(context: Context) {
   if (!prompt) return context.json({ title: '' });
 
   try {
-    const title = await generateAgentSessionTitle({
-      prompt,
-      provider: body.provider,
-      model: body.model,
-      sessionId: body.sessionId,
-    });
+    const applicationId = context.req.query('applicationId')?.trim();
+    const config = applicationId
+      ? await resolveApplicationModelConfig(
+          applicationId,
+          body.model,
+          context.req.raw.headers,
+          context.req.raw.signal,
+          false,
+          body.provider,
+        )
+      : resolveModelConfig(body.provider, body.model);
+    const title = await generateAgentSessionTitle(
+      {
+        prompt,
+        sessionId: body.sessionId,
+      },
+      config,
+    );
     return context.json({ title });
   } catch (error) {
     return context.json({ title: '', error: errorToMessage(error) }, 500);
@@ -2270,7 +2390,16 @@ async function* streamRuntimeAgentModel(
   input: RuntimeAgentStreamInput,
 ): AsyncIterable<RuntimeAgentModelStreamChunk> {
   await revalidateRuntimeHistory(input);
-  const config = resolveRuntimeAgentModelConfig(input.profile.modelProvider, input.profile.model);
+  const config = {
+    ...(await resolveApplicationModelConfig(
+      input.session.applicationId,
+      input.profile.model,
+      input.requestHeaders,
+      input.signal,
+      true,
+    )),
+    webSearch: resolveRuntimeAgentWebSearchConfig(),
+  };
   const adapter = createModelAdapter(config);
   const prepared = await prepareRuntimeAgentTools(input);
   yield* streamRuntimeAgentModelWithAdapter(
@@ -2840,17 +2969,6 @@ export async function revalidateRuntimeHistory(
 
 type RuntimeModelConfig = ReturnType<typeof resolveModelConfig>;
 
-function resolveRuntimeAgentModelConfig(
-  providerArg: string | undefined,
-  modelArg: string | undefined,
-): RuntimeModelConfig {
-  const config = resolveModelConfig(providerArg, modelArg);
-  return {
-    ...config,
-    webSearch: resolveRuntimeAgentWebSearchConfig(),
-  };
-}
-
 function resolveRuntimeAgentWebSearchConfig(): RuntimeModelConfig['webSearch'] {
   const modeValue = optionalEnv('AGENT_RUNTIME_WEB_SEARCH');
   if (!modeValue || isOffValue(modeValue)) return undefined;
@@ -3036,7 +3154,7 @@ export async function* streamRuntimeAgentModelWithAdapter(
       });
     const requestTools = toolBindings.schemas;
     for await (const event of adapter.stream({
-      model: input.profile.model || config.model,
+      model: config.model,
       system: buildRuntimeAgentSystemPrompt(input.profile),
       messages,
       tools: requestTools,
@@ -3463,17 +3581,17 @@ function safeRuntimeToolName(value: unknown): string | undefined {
   return typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,256}$/.test(value) ? value : undefined;
 }
 
-async function generateAgentSessionTitle(input: {
-  prompt: string;
-  provider?: string;
-  model?: string;
-  sessionId?: string;
-}): Promise<string> {
-  const config = resolveModelConfig(input.provider, input.model);
+async function generateAgentSessionTitle(
+  input: {
+    prompt: string;
+    sessionId?: string;
+  },
+  config: RuntimeModelConfig,
+): Promise<string> {
   const adapter = createModelAdapter(config);
   let text = '';
   for await (const event of adapter.stream({
-    model: input.model ?? config.model,
+    model: config.model,
     system: 'You generate concise chat session titles. Return only the title text.',
     messages: buildSessionTitleMessages(input.prompt),
     tools: [],
@@ -3775,6 +3893,41 @@ function isInsideOrSame(root: string, candidate: string): boolean {
 
 function stringValue(value: unknown): string | undefined {
   return typeof value === 'string' && value ? value : undefined;
+}
+
+async function resolveApplicationModelConfig(
+  applicationId: string | undefined,
+  requestedModel: string | undefined,
+  headers: Headers | undefined,
+  signal: AbortSignal,
+  runtime = false,
+  selectedProvider?: string,
+) {
+  if (!applicationId) {
+    throw new LocodeModelConfigError(
+      'LLM_CONFIG_FORBIDDEN',
+      'A Locode application is required to resolve model configuration.',
+    );
+  }
+  const connection = await resolveLocodeModelConnection({
+    ...locodeModelBridgeOptions('/sys/llm/internal/agent-connection', headers, signal),
+    applicationId,
+    requestedModel,
+    runtime,
+    selectedProvider,
+  });
+  const defaults = resolveModelConfig(connection.provider, connection.model);
+  return { ...defaults, ...connection, redirect: 'error' as const };
+}
+
+function locodeModelBridgeOptions(path: string, headers: Headers | undefined, signal: AbortSignal) {
+  return {
+    endpoint: buildLocodeApiUrl(normalizeLocodeApiBaseUrl(resolveLocodeApiBaseUrlFromEnv()), path),
+    bridgeToken: optionalEnv('LOCODE_LLM_BRIDGE_TOKEN'),
+    tenantOrigins: optionalEnv('LOCODE_LLM_TENANT_ORIGINS'),
+    headers: buildForwardedLocodeHeaders(headers),
+    signal,
+  };
 }
 
 function resolveModelConfig(providerArg: string | undefined, modelArg: string | undefined) {

@@ -896,6 +896,28 @@ CREATE TABLE `f_im_message` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 
+-- f_llm_service_config definition
+-- 租户级大模型服务。同一租户按供应商多行，主键 (TOP_UNIT, PROVIDER)。
+-- 平台级只来自应用配置或环境变量，不入库。个人密钥不入库。
+-- 不挂在 f_tenant_info 上：密钥列不应进入每条租户主数据。
+-- IS_DEFAULT 同租户至多一条为 1，由应用层保证，不另建索引。
+
+CREATE TABLE `f_llm_service_config` (
+  `TOP_UNIT` varchar(32) NOT NULL COMMENT '租户编码',
+  `PROVIDER` varchar(64) NOT NULL COMMENT '供应商标识',
+  `BASE_URL` varchar(512) NOT NULL COMMENT '服务基址',
+  `API_FORMAT` varchar(16) NOT NULL COMMENT 'openai 或 anthropic',
+  `API_KEY_CIPHER` varchar(400) DEFAULT NULL COMMENT 'AES-CBC 密钥密文',
+  `DEFAULT_MODEL` varchar(128) DEFAULT NULL COMMENT '默认模型',
+  `MODELS_JSON` varchar(4000) DEFAULT NULL COMMENT '模型清单 JSON 数组',
+  `IS_DEFAULT` tinyint(1) NOT NULL DEFAULT 0 COMMENT '1 为该租户默认，同租户至多一条',
+  `LAST_UPDATOR` varchar(32) DEFAULT NULL COMMENT '最后更新人',
+  `LAST_UPDATE_TIME` datetime NOT NULL COMMENT '最后更新时间',
+  PRIMARY KEY (`TOP_UNIT`, `PROVIDER`),
+  CONSTRAINT `ck_llm_api_format` CHECK (`API_FORMAT` IN ('openai', 'anthropic'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+
 -- f_login_info definition
 
 CREATE TABLE `f_login_info` (

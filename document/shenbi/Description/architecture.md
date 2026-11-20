@@ -15,7 +15,7 @@
 | 共用通用机制  | `vendor/claude-lib/packages/core` 的工具准入、ToolSearch、Skills、PermissionChannel、ToolLoopGuard、任务账本、输入队列、子代理协调与请求投影；Mini 直接复用其中的实现 |
 | Locode 适配   | `vendor/claude-lib/packages/locode-bridge` 把宿主命令、读取、原生身份和验收接入运行时                                                                                 |
 | 共用领域工具  | `vendor/claude-lib/packages/locode-mcp` 的定义/校验/handler/services；外部 stdio 与 Browser 共用领域语义                                                              |
-| Node sidecar  | `vendor/claude-lib/apps/web-api` 的模型代理、Skill 资源、上下文状态与应用业务助手服务                                                                                 |
+| Node sidecar  | `vendor/claude-lib/apps/web-api` 的模型代理、Skill 资源、上下文状态与应用业务助手服务。浏览器模型传输经 `LlmProvider`；未配置个人本机代理时 `Via3100Provider` 仍请求 3100，行为与原先代理适配器相同 |
 | Java          | 原生应用/资源/页面/DDE/流程权限、草稿与正式对象、事务和运行结果                                                                                                       |
 
 浏览器开发 Agent 直接调用注册的 RuntimeTool，外部 MCP 使用 stdio 协议；工具名相似不表示浏览器经 stdio 转发。`/api/agent/mcp/resources` 是 Skill facade，`/dde/meta/mcp-tools` 是已发布业务 API 描述，两者也不是开发 stdio transport。

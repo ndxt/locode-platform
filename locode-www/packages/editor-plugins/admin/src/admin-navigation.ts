@@ -56,6 +56,9 @@ export const ADMIN_VIEW_LABELS: Record<AdminViewId, string> = {
   get 'admin.tenant.current'() {
     return adminText('currentTenant');
   },
+  get 'admin.tenant.models'() {
+    return adminText('tenantModelSettings');
+  },
   get 'admin.tenant'() {
     return adminText('tenant');
   },
@@ -206,6 +209,17 @@ export const ADMIN_NAVIGATION_GROUPS: AdminNavigationGroup[] = [
         },
         authorizationScope: 'admin',
         icon: Contact,
+      },
+      {
+        id: 'admin.tenant.models',
+        get label() {
+          return ADMIN_VIEW_LABELS['admin.tenant.models'];
+        },
+        get description() {
+          return adminText('tenantModelSettingsDescription');
+        },
+        authorizationScope: 'admin',
+        icon: Cog,
       },
       {
         id: 'admin.tenant',

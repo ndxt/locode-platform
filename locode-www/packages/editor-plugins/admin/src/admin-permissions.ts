@@ -43,7 +43,11 @@ import { adminText } from './i18n';
  * 后续角色策略变更也只需要修改一个地方。
  */
 
-import type { AdminNavigationGroup, AdminViewPermissionLevel } from './types';
+import type {
+  AdminHostRuntimeContext,
+  AdminNavigationGroup,
+  AdminViewPermissionLevel,
+} from './types';
 
 export const ADMIN_APP_DETAIL_VISIBLE_ROLES = new Set([
   'tenantOwner',
@@ -55,12 +59,17 @@ export const ADMIN_EDITABLE_ROLES = new Set(['tenantOwner', 'tenantAdmin', 'reso
 
 export const ADMIN_NAVIGATION_ADMIN_ROLES = new Set(['tenantOwner', 'tenantAdmin']);
 
+export function isPlatformModelSettings(context?: AdminHostRuntimeContext): boolean {
+  return context?.topUnit === 'system' && context.isSystemAdmin === true;
+}
+
 const PERMISSION_REQUIRED_VIEWS: Record<string, AdminViewPermissionLevel> = {
   'admin.dept.unit': 'orgAdmin',
   'admin.dept.user': 'orgAdmin',
   'admin.application.authorization': 'admin',
   'admin.application.apk': 'admin',
   'admin.tenant.current': 'admin',
+  'admin.tenant.models': 'admin',
 };
 
 export function canViewAdminApplicationDetail(

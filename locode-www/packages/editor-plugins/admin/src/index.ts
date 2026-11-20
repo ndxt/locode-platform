@@ -5,7 +5,11 @@ export * from './admin-host-adapter';
 export * from './admin-page-modules';
 export * from './admin-navigation';
 export * from './types';
-export { canAccessAdminView, getAdminViewPermissionDenialReason } from './admin-permissions';
+export {
+  canAccessAdminView,
+  getAdminViewPermissionDenialReason,
+  isPlatformModelSettings,
+} from './admin-permissions';
 export { AdminDictListBlock } from './block/AdminDictListBlock';
 export { AdminDictsBlock } from './block/AdminDictsBlock';
 export { AdminRolesBlock } from './block/AdminRolesBlock';
@@ -20,3 +24,9 @@ export {
   ApplicationResourcesSection,
   normalizeApplicationResource,
 } from './components/ApplicationResourcesSection';
+export {
+  ModelSettingsForm,
+  type ModelSettingsAction,
+  type ModelSettingsAdapter,
+  type ModelSettingsProvider,
+} from './components/AdminTenantModelSettingsView';

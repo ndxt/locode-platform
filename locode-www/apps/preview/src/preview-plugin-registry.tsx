@@ -37,6 +37,7 @@ import { createProjectStatsPlugin } from '@shenbi/editor-plugin-project-stats';
 import { createRuntimeMonitorPlugin } from '@shenbi/editor-plugin-runtime-monitor';
 import { createMcpActivityPlugin } from '@shenbi/editor-plugin-mcp-activity';
 import { createLocodeAgentPlugin } from '@shenbi/editor-plugin-agent';
+import { personalModelsIntegration } from './features/personal-models/personal-models';
 import {
   ClaudeWebDatabase,
   listAiRequestLogs,
@@ -607,6 +608,7 @@ function createLocodeAgentManifest(context: PreviewPluginFactoryContext) {
     refreshWorkspace: () => context.workspace.refreshFsTree(),
     subscribeWorkspaceChanges: context.workspaceEvents?.subscribeWorkspaceChanges,
     headerTrailingActionSlot: context.agentHeaderTrailingActionSlot,
+    personalModels: personalModelsIntegration,
   });
 }
 

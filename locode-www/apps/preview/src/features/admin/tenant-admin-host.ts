@@ -10,10 +10,11 @@ import { adminText, adminHostText } from './i18n';
  *   delete:  POST /apis/sys/tenant/blankOut
  */
 
-import type {
-  AdminHostAdapter,
-  AdminHostAdapterContext,
-  AdminHostInvokeResult,
+import {
+  isPlatformModelSettings,
+  type AdminHostAdapter,
+  type AdminHostAdapterContext,
+  type AdminHostInvokeResult,
 } from '@shenbi/editor-plugin-admin';
 import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from './application-admin-host';
 import { LOCODE_ADMIN_USER_COMMAND_IDS } from './user-admin-host';
@@ -44,9 +45,27 @@ export const LOCODE_ADMIN_TENANT_COMMAND_IDS = {
   removeAdmin: 'locode.admin.tenant.removeAdmin',
   transferOwner: 'locode.admin.tenant.transferOwner',
   configQuota: 'locode.admin.tenant.configQuota',
+  listModels: 'locode.admin.tenant.listModels',
+  saveModel: 'locode.admin.tenant.saveModel',
+  deleteModel: 'locode.admin.tenant.deleteModel',
+  setDefaultModelProvider: 'locode.admin.tenant.setDefaultModelProvider',
+  discoverModels: 'locode.admin.tenant.discoverModels',
+  testModel: 'locode.admin.tenant.testModel',
 } as const;
 
+const MODEL_COMMANDS = {
+  listTenantModels: LOCODE_ADMIN_TENANT_COMMAND_IDS.listModels,
+  saveTenantModel: LOCODE_ADMIN_TENANT_COMMAND_IDS.saveModel,
+  deleteTenantModel: LOCODE_ADMIN_TENANT_COMMAND_IDS.deleteModel,
+  setTenantModelDefault: LOCODE_ADMIN_TENANT_COMMAND_IDS.setDefaultModelProvider,
+  discoverTenantModels: LOCODE_ADMIN_TENANT_COMMAND_IDS.discoverModels,
+  testTenantModel: LOCODE_ADMIN_TENANT_COMMAND_IDS.testModel,
+};
+
 function supportsTenantAction(context: AdminHostAdapterContext): boolean {
+  if (context.pageModule.viewId === 'admin.tenant.models') {
+    return Object.hasOwn(MODEL_COMMANDS, context.request.action);
+  }
   return (
     (context.pageModule.viewId === 'admin.tenant.current' ||
       context.pageModule.viewId === 'admin.tenant') &&
@@ -120,6 +139,22 @@ export function createLocodeTenantAdminHostAdapter({
       const topUnit = runtimeContext.topUnit as string | undefined;
 
       switch (request.action) {
+        case 'listTenantModels':
+        case 'saveTenantModel':
+        case 'setTenantModelDefault':
+        case 'discoverTenantModels':
+        case 'testTenantModel':
+        case 'deleteTenantModel': {
+          if (!topUnit) {
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          }
+          const data = await executeCommand(MODEL_COMMANDS[request.action], {
+            ...request.params,
+            topUnit,
+            scope: isPlatformModelSettings(runtimeContext) ? 'platform' : 'tenant',
+          });
+          return { ok: true, data };
+        }
         case 'list':
         case 'refresh': {
           if (pageModule.viewId === 'admin.tenant.current') {

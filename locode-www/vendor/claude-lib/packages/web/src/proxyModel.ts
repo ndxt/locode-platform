@@ -55,7 +55,8 @@ export interface ProxyModelAdapterOptions {
   provider?: string;
   model?: string;
   apiFormat?: 'openai' | 'anthropic';
-  headers?: Record<string, string>;
+  headers?: Record<string, string> | (() => Record<string, string>);
+  fetchImpl?: typeof fetch;
   usageLog?: ProxyModelUsageLogOptions;
   trace?: AgentTraceSinkLike;
   /** Alias used by browser hosts that expose the recorder as a concrete service. */
@@ -121,11 +122,11 @@ function createSingleProxyModelAdapter(options: ProxyModelAdapterOptions): Model
       });
       let response: Response;
       try {
-        response = await fetch(endpoint, {
+        response = await (options.fetchImpl ?? fetch)(endpoint, {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
-            ...(options.headers ?? {}),
+            ...(typeof options.headers === 'function' ? options.headers() : options.headers),
             'x-locode-agent-trace-id': trace.traceId,
             'x-locode-agent-run-id': trace.runId,
             'x-locode-model-request-id': requestId,

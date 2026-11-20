@@ -5,8 +5,17 @@ import {
   modelContextForSelection,
   type ModelContextMetadata,
   type ModelOptions,
+  type ModelProviderOption,
   type ModelSelection,
 } from './modelOptions.js';
+
+const providerSourceOrder: ModelProviderOption['source'][] = [
+  'PERSONAL',
+  'TENANT',
+  'PLATFORM',
+  'DEPLOYMENT',
+  undefined,
+];
 
 export function ModelSelector({
   options,
@@ -31,18 +40,36 @@ export function ModelSelector({
   const menuId = useId();
   const [open, setOpen] = useState(false);
   const value = modelSelectionKey(selection);
+  const selectedProvider = options.providers.find(
+    (provider) => provider.provider === selection.provider,
+  );
+  const hasCurrentOption = Boolean(selectedProvider?.models.includes(selection.model));
+  const modelLabel = selectedProvider?.modelLabels?.[selection.model];
+  function providerLabel(provider: ModelProviderOption): string {
+    const values = { provider: provider.label ?? provider.provider };
+    switch (provider.source) {
+      case 'PERSONAL':
+        return t('model.personalProvider', values);
+      case 'TENANT':
+        return t('model.tenantProvider', values);
+      case 'PLATFORM':
+        return t('model.platformProvider', values);
+      case 'DEPLOYMENT':
+        return t('model.deploymentProvider', values);
+      default:
+        return values.provider;
+    }
+  }
   const label =
     status === 'loading'
       ? t('model.loading')
       : status === 'error'
         ? t('model.loadFailed')
-        : `${selection.provider}/${selection.model}`;
+        : options.scoped && !hasCurrentOption
+          ? t(selection.model ? 'model.reselect' : 'model.choose')
+          : `${selectedProvider ? providerLabel(selectedProvider) : selection.provider}/${typeof modelLabel === 'string' ? modelLabel : selection.model}`;
   const unavailable = disabled || status !== 'ready';
   const selectedMetadata = modelContextForSelection(options, selection);
-  const hasCurrentOption = options.providers.some(
-    (provider) =>
-      provider.provider === selection.provider && provider.models.includes(selection.model),
-  );
 
   useEffect(() => {
     if (focusToken > 0 && !unavailable) triggerRef.current?.focus();
@@ -121,7 +148,7 @@ export function ModelSelector({
           role="listbox"
           aria-label={t('model.label')}
         >
-          {!hasCurrentOption && (
+          {!options.scoped && !hasCurrentOption && (
             <ModelSelectorGroup
               label={t('model.current')}
               selection={selection}
@@ -131,17 +158,23 @@ export function ModelSelector({
               onApply={applySelection}
             />
           )}
-          {options.providers.map((provider) => (
-            <ModelSelectorGroup
-              key={provider.provider}
-              label={provider.provider}
-              selection={{ provider: provider.provider, model: '' }}
-              selectedValue={value}
-              models={provider.models}
-              options={options}
-              onApply={applySelection}
-            />
-          ))}
+          {[...options.providers]
+            .sort(
+              (a, b) =>
+                providerSourceOrder.indexOf(a.source) - providerSourceOrder.indexOf(b.source),
+            )
+            .map((provider) => (
+              <ModelSelectorGroup
+                key={provider.provider}
+                label={providerLabel(provider)}
+                selection={{ provider: provider.provider, model: '' }}
+                selectedValue={value}
+                models={provider.models}
+                modelLabels={provider.modelLabels}
+                options={options}
+                onApply={applySelection}
+              />
+            ))}
         </div>
       )}
     </div>
@@ -153,6 +186,7 @@ function ModelSelectorGroup({
   selection,
   selectedValue,
   models,
+  modelLabels,
   options,
   onApply,
 }: {
@@ -160,6 +194,7 @@ function ModelSelectorGroup({
   selection: ModelSelection;
   selectedValue: string;
   models: string[];
+  modelLabels?: Record<string, string> | undefined;
   options: ModelOptions;
   onApply(selection: ModelSelection): void;
 }) {
@@ -171,6 +206,7 @@ function ModelSelectorGroup({
         const optionValue = modelSelectionKey(optionSelection);
         const selected = optionValue === selectedValue;
         const metadata = modelContextForSelection(options, optionSelection);
+        const name = modelLabels?.[model];
         return (
           <button
             key={optionValue}
@@ -182,7 +218,7 @@ function ModelSelectorGroup({
           >
             <span className="model-selector-option-main">
               <ModelModalityIcon metadata={metadata} />
-              <span>{model}</span>
+              <span>{typeof name === 'string' ? `${name} (${model})` : model}</span>
             </span>
             {selected && <Check size={14} aria-hidden="true" />}
           </button>

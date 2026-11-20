@@ -13,7 +13,7 @@ import type {
   RuntimeAttachment,
   ThinkingRuntimeOptions,
 } from '@local/claude-code-agent-runtime/browser'
-import type { WebAttachmentRecord } from '@local/claude-code-agent-web'
+import { resolveLlmStreamEndpoint, type WebAttachmentRecord } from '@local/claude-code-agent-web'
 import {
   applyCommandSuggestionText,
   buildAtSuggestions,
@@ -1837,7 +1837,7 @@ async function requestGeneratedSessionTitle(input: {
   messages: RuntimeMessage[]
 }): Promise<string | undefined> {
   const assistantText = input.messages.find(message => message.role === 'assistant')?.content ?? ''
-  const response = await fetch('/api/model/stream', {
+  const response = await fetch(resolveLlmStreamEndpoint(), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
