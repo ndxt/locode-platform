@@ -51,6 +51,7 @@ platform:
     api-key: ${PLATFORM_LLM_API_KEY:}
     default-model: ${PLATFORM_LLM_DEFAULT_MODEL:}
     models: ${PLATFORM_LLM_MODELS:}
+    agent-bridge-token: ${LOCODE_LLM_BRIDGE_TOKEN:}
 
 # swagger文档分组展示
 springdoc:

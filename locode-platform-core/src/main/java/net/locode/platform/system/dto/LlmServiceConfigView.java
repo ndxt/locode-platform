@@ -7,6 +7,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 /** 对外可见的大模型服务配置。密钥只以是否已配置的布尔值出现。 */
 @Data
@@ -35,6 +36,9 @@ public class LlmServiceConfigView implements Serializable {
 
     @Schema(title = "可选模型")
     private List<String> models;
+
+    @Schema(title = "模型显示名称", description = "按模型 ID 索引")
+    private Map<String, String> modelLabels;
 
     @Schema(title = "是否已保存密钥", description = "不返回密钥本身")
     private boolean apiKeyConfigured;

@@ -61,6 +61,7 @@ const PERMISSION_REQUIRED_VIEWS: Record<string, AdminViewPermissionLevel> = {
   'admin.application.authorization': 'admin',
   'admin.application.apk': 'admin',
   'admin.tenant.current': 'admin',
+  'admin.tenant.models': 'admin',
 };
 
 export function canViewAdminApplicationDetail(

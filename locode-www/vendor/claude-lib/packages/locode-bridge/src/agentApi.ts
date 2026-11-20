@@ -30,6 +30,13 @@ export function resolveAgentApiPath(path: string): string {
   return normalizedPath;
 }
 
+export function resolveApplicationAgentApiPath(path: string, applicationId?: string): string {
+  const endpoint = resolveAgentApiPath(path);
+  return applicationId
+    ? `${endpoint}?applicationId=${encodeURIComponent(applicationId)}`
+    : endpoint;
+}
+
 function resolveConfiguredAgentPrefix(): string | undefined {
   const configuredPrefix =
     (import.meta as ImportMetaWithOptionalEnv).env?.VITE_LOCODE_AGENT_PREFIX ??

@@ -1,10 +1,15 @@
 package net.locode.platform.system.controller;
 
 import com.centit.support.common.ObjectException;
+import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.config.LlmPlatformProperties;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -14,6 +19,7 @@ import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LlmServiceConfigUpdateRequest;
 import net.locode.platform.system.dto.LlmServiceConfigView;
+import net.locode.platform.system.dto.LlmAgentConnection;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.LlmServiceConfigManager;
@@ -24,19 +30,32 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 
 @Tag(name = "大模型服务配置", description = "租户级大模型服务按租户和供应商保存在数据库。平台级只读取应用配置或环境变量，不提供数据库写入。个人密钥只留在本机进程，不通过这些接口上传。")
 @Controller
 @RequestMapping("/sys/llm")
 public class LlmServiceConfigController extends BaseController {
+    private static final String BRIDGE_HEADER = "X-Locode-Llm-Bridge";
+
+    public record AgentCatalog(List<LlmServiceConfigView> tenant, LlmServiceConfigView platform) {}
+
+    public record DiscoveryTarget(String provider, String baseUrl, String apiFormat, boolean useStoredKey) {}
     @Autowired
     private LlmServiceConfigManager llmServiceConfigManager;
+    @Autowired
+    private ApplicationManager applicationManager;
+    @Autowired
+    private LlmPlatformProperties llmPlatformProperties;
 
     @Operation(summary = "读取平台级大模型服务", description = "读取应用配置或环境变量。未配置或配置不可用时 data 为空。不读取、不写入数据库。不返回密钥，只标明环境中是否设置了密钥。")
     @GetMapping("/platform")
@@ -79,6 +98,16 @@ public class LlmServiceConfigController extends BaseController {
         return llmServiceConfigManager.saveTenant(topUnit, provider, request, user.getUserCode());
     }
 
+    @Operation(summary = "设置或取消租户默认供应商")
+    @PutMapping("/tenant/{topUnit}/{provider}/default")
+    @WrapUpResponseBody
+    @CertificateFilter(topUnit = "topUnit")
+    public LlmServiceConfigView setDefault(@PathVariable String topUnit, @PathVariable String provider,
+                                            @RequestParam boolean enabled, HttpServletRequest request) {
+        UserInfo user = assertTenantAdmin(topUnit, request);
+        return llmServiceConfigManager.setTenantDefault(topUnit, provider, enabled, user.getUserCode());
+    }
+
     @Operation(summary = "清除一条租户级大模型服务", description = "删除该供应商的行。解析未指定供应商时，若默认行已删除则回退到应用配置或环境变量中的平台级服务。")
     @DeleteMapping("/tenant/{topUnit}/{provider}")
     @WrapUpResponseBody
@@ -106,6 +135,74 @@ public class LlmServiceConfigController extends BaseController {
             SecurityMetadata.assertTenantUser(tenant, user.getUserCode());
         }
         return llmServiceConfigManager.resolve(tenant, provider);
+    }
+
+    @Hidden
+    @PostMapping("/internal/agent-connection")
+    @WrapUpResponseBody
+    public LlmAgentConnection resolveAgentConnection(
+            @RequestHeader(name = BRIDGE_HEADER, required = false) String bridgeToken,
+            @RequestParam String applicationId,
+            @RequestParam(required = false) String provider,
+            @RequestParam(required = false) String source,
+            @RequestParam(defaultValue = "false") boolean runtime,
+            HttpServletRequest request, HttpServletResponse response) {
+        assertBridge(bridgeToken, response);
+        String topUnit = assertApplicationAccess(applicationId, runtime, request);
+        return source == null || runtime
+                ? llmServiceConfigManager.resolveAgentConnection(topUnit, provider)
+                : llmServiceConfigManager.resolveSelectedAgentConnection(topUnit, provider, source);
+    }
+
+    @Hidden
+    @PostMapping("/internal/agent-catalog")
+    @WrapUpResponseBody
+    public AgentCatalog agentCatalog(@RequestHeader(name = BRIDGE_HEADER, required = false) String bridgeToken,
+                                      @RequestParam String applicationId,
+                                      HttpServletRequest request, HttpServletResponse response) {
+        assertBridge(bridgeToken, response);
+        String topUnit = assertApplicationAccess(applicationId, false, request);
+        return new AgentCatalog(llmServiceConfigManager.listTenant(topUnit), llmServiceConfigManager.getPlatform());
+    }
+
+    @Hidden
+    @PostMapping("/internal/tenant-discovery/{topUnit}")
+    @WrapUpResponseBody
+    public LlmAgentConnection tenantDiscoveryAccess(
+            @RequestHeader(name = BRIDGE_HEADER, required = false) String bridgeToken,
+            @PathVariable String topUnit, @RequestBody DiscoveryTarget target,
+            HttpServletRequest request, HttpServletResponse response) {
+        assertBridge(bridgeToken, response);
+        assertTenantAdmin(topUnit, request);
+        String key = target.useStoredKey() ? llmServiceConfigManager.discoveryKey(
+                topUnit, target.provider(), target.baseUrl(), target.apiFormat()) : null;
+        return new LlmAgentConnection(null, key);
+    }
+
+    private void assertBridge(String bridgeToken, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        String expected = llmPlatformProperties.getAgentBridgeToken();
+        if (StringUtils.isBlank(expected) || bridgeToken == null || !MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8), bridgeToken.getBytes(StandardCharsets.UTF_8))) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.llm_platform_admin_required"));
+        }
+    }
+
+    private String assertApplicationAccess(String applicationId, boolean runtime, HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo application = runtime
+                ? applicationManager.getAppRunningInfoById(applicationId)
+                : applicationManager.getApplicationInfoById(applicationId);
+        if (application == null) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        String topUnit = application.getTopUnit();
+        if (runtime) {
+            SecurityMetadata.assertTenantUser(topUnit, user.getUserCode());
+        } else {
+            SecurityMetadata.assertAdminOrDeveloper(topUnit, applicationId, user.getUserCode());
+        }
+        return topUnit;
     }
 
     private UserInfo assertPlatformAdmin(HttpServletRequest request) {

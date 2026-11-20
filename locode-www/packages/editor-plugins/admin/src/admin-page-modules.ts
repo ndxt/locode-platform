@@ -12,6 +12,60 @@ import type {
 import { ADMIN_NAVIGATION_GROUPS, findAdminNavigationItem } from './admin-navigation';
 
 const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
+  setTenantModelDefault: {
+    action: 'setTenantModelDefault',
+    get label() {
+      return adminText('tenantModelUseAsDefault');
+    },
+    get description() {
+      return adminText('tenantModelSettingsDescription');
+    },
+  },
+  discoverTenantModels: {
+    action: 'discoverTenantModels',
+    get label() {
+      return adminText('tenantModelFetch');
+    },
+    get description() {
+      return adminText('tenantModelSettingsDescription');
+    },
+  },
+  testTenantModel: {
+    action: 'testTenantModel',
+    get label() {
+      return adminText('tenantModelTest');
+    },
+    get description() {
+      return adminText('tenantModelTestHint');
+    },
+  },
+  listTenantModels: {
+    action: 'listTenantModels',
+    get label() {
+      return adminText('tenantModelSettings');
+    },
+    get description() {
+      return adminText('tenantModelSettingsDescription');
+    },
+  },
+  saveTenantModel: {
+    action: 'saveTenantModel',
+    get label() {
+      return adminText('tenantModelSave');
+    },
+    get description() {
+      return adminText('tenantModelSettingsDescription');
+    },
+  },
+  deleteTenantModel: {
+    action: 'deleteTenantModel',
+    get label() {
+      return adminText('tenantModelDelete');
+    },
+    get description() {
+      return adminText('tenantModelSettingsDescription');
+    },
+  },
   resourceState: {
     action: 'resourceState',
     label: '读取资源编辑基线',
@@ -1522,6 +1576,22 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
     primaryKey: 'id',
     queryFields: APK_QUERY_FIELDS,
     columns: APK_TABLE_COLUMNS,
+  },
+  'admin.tenant.models': {
+    businessDomain: 'tenant',
+    hostNamespace: 'admin.tenant.models',
+    capabilityActions: [
+      'listTenantModels',
+      'saveTenantModel',
+      'deleteTenantModel',
+      'setTenantModelDefault',
+      'discoverTenantModels',
+      'testTenantModel',
+    ],
+    boundaryNotes: ADMIN_BOUNDARY_NOTES,
+    primaryKey: 'provider',
+    queryFields: [],
+    columns: [],
   },
   'admin.tenant.current': {
     businessDomain: 'tenant',

@@ -31,18 +31,21 @@ export function ModelSelector({
   const menuId = useId();
   const [open, setOpen] = useState(false);
   const value = modelSelectionKey(selection);
+  const selectedProvider = options.providers.find(
+    (provider) => provider.provider === selection.provider,
+  );
+  const hasCurrentOption = Boolean(selectedProvider?.models.includes(selection.model));
+  const modelLabel = selectedProvider?.modelLabels?.[selection.model];
   const label =
     status === 'loading'
       ? t('model.loading')
       : status === 'error'
         ? t('model.loadFailed')
-        : `${selection.provider}/${selection.model}`;
+        : options.scoped && !hasCurrentOption
+          ? t(selection.model ? 'model.reselect' : 'model.choose')
+          : `${selectedProvider?.label ?? selection.provider}/${typeof modelLabel === 'string' ? modelLabel : selection.model}`;
   const unavailable = disabled || status !== 'ready';
   const selectedMetadata = modelContextForSelection(options, selection);
-  const hasCurrentOption = options.providers.some(
-    (provider) =>
-      provider.provider === selection.provider && provider.models.includes(selection.model),
-  );
 
   useEffect(() => {
     if (focusToken > 0 && !unavailable) triggerRef.current?.focus();
@@ -121,7 +124,7 @@ export function ModelSelector({
           role="listbox"
           aria-label={t('model.label')}
         >
-          {!hasCurrentOption && (
+          {!options.scoped && !hasCurrentOption && (
             <ModelSelectorGroup
               label={t('model.current')}
               selection={selection}
@@ -134,10 +137,15 @@ export function ModelSelector({
           {options.providers.map((provider) => (
             <ModelSelectorGroup
               key={provider.provider}
-              label={provider.provider}
+              label={
+                provider.source === 'PLATFORM'
+                  ? t('model.platformProvider', { provider: provider.label ?? provider.provider })
+                  : (provider.label ?? provider.provider)
+              }
               selection={{ provider: provider.provider, model: '' }}
               selectedValue={value}
               models={provider.models}
+              modelLabels={provider.modelLabels}
               options={options}
               onApply={applySelection}
             />
@@ -153,6 +161,7 @@ function ModelSelectorGroup({
   selection,
   selectedValue,
   models,
+  modelLabels,
   options,
   onApply,
 }: {
@@ -160,6 +169,7 @@ function ModelSelectorGroup({
   selection: ModelSelection;
   selectedValue: string;
   models: string[];
+  modelLabels?: Record<string, string> | undefined;
   options: ModelOptions;
   onApply(selection: ModelSelection): void;
 }) {
@@ -171,6 +181,7 @@ function ModelSelectorGroup({
         const optionValue = modelSelectionKey(optionSelection);
         const selected = optionValue === selectedValue;
         const metadata = modelContextForSelection(options, optionSelection);
+        const name = modelLabels?.[model];
         return (
           <button
             key={optionValue}
@@ -182,7 +193,7 @@ function ModelSelectorGroup({
           >
             <span className="model-selector-option-main">
               <ModelModalityIcon metadata={metadata} />
-              <span>{model}</span>
+              <span>{typeof name === 'string' ? `${name} (${model})` : model}</span>
             </span>
             {selected && <Check size={14} aria-hidden="true" />}
           </button>

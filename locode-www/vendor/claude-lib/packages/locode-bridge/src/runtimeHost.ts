@@ -80,7 +80,8 @@ import {
   createLocodeArtifactRuntimeTools,
   type LocodeArtifactStageScope,
 } from '@local/claude-code-agent-locode-mcp/runtime-tools';
-import { resolveAgentApiPath } from './agentApi.js';
+import { resolveAgentApiPath, resolveApplicationAgentApiPath } from './agentApi.js';
+import { readLocodeAccessToken } from './locodeBrowserArtifactService.js';
 import { withSessionRunOwnership } from './sessionRunOwnership.js';
 import { withUncertainArtifactWriteProtection } from './nativeWriteProtection.js';
 import { createLocodeBrowserResearchSourceService } from './locodeResearchSourceService.js';
@@ -470,7 +471,14 @@ export async function createLocodeRuntimeHost(
     toolRegistry: instrumentLocodeToolRegistry(baseToolRegistry, runtimeIdentity),
     adapters: {
       model: createAgentModelAdapter({
-        endpoint: resolveAgentApiPath('/api/agent/model/stream'),
+        endpoint: resolveApplicationAgentApiPath(
+          '/api/agent/model/stream',
+          options.locodeContext?.applicationId,
+        ),
+        headers: (): Record<string, string> => {
+          const token = readLocodeAccessToken();
+          return token ? { 'x-auth-token': token } : {};
+        },
         provider: options.provider,
         apiFormat: options.apiFormat,
         model: options.model,

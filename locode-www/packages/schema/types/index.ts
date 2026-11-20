@@ -7,6 +7,7 @@ export * from './database-field-type';
 export * from './action';
 export * from './action-contract';
 export * from './agent-form';
+export * from './tenant-model-presets';
 export * from './node';
 export * from './page';
 export * from './page-root';

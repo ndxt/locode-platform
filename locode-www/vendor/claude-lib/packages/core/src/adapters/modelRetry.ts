@@ -174,6 +174,7 @@ export async function fetchModelResponse(input: {
       }
       const response = await fetch(input.url, {
         method: 'POST',
+        ...(input.options.redirect ? { redirect: input.options.redirect } : {}),
         headers: {
           'content-type': 'application/json',
           ...(input.options.apiKey ? { authorization: `Bearer ${input.options.apiKey}` } : {}),

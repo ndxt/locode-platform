@@ -25,8 +25,11 @@ export interface ModelPricingMetadata extends Partial<ModelPricingRate> {
 
 export interface ModelProviderOption {
   provider: string;
+  label?: string;
+  source?: 'TENANT' | 'PLATFORM';
   apiFormat?: 'openai' | 'anthropic';
   models: string[];
+  modelLabels?: Record<string, string>;
   defaultModel: string;
   contextWindowTokens?: number;
   outputReserveTokens?: number;
@@ -38,6 +41,7 @@ export interface ModelOptions {
   defaultProvider: string;
   defaultModel: string;
   providers: ModelProviderOption[];
+  scoped?: boolean;
 }
 
 export interface ModelSelection {
@@ -52,6 +56,9 @@ export function normalizeModelOptions(value: unknown): ModelOptions {
         .map(normalizeProviderOption)
         .filter((option): option is ModelProviderOption => Boolean(option))
     : [];
+  if (input?.scoped === true && input.defaultProvider === '' && input.defaultModel === '') {
+    return { defaultProvider: '', defaultModel: '', providers, scoped: true };
+  }
   const defaultProvider = stringValue(input?.defaultProvider) ?? providers[0]?.provider ?? 'openai';
   const defaultModel =
     stringValue(input?.defaultModel) ??
@@ -61,7 +68,12 @@ export function normalizeModelOptions(value: unknown): ModelOptions {
   if (!providers.some((option) => option.provider === defaultProvider)) {
     providers.unshift({ provider: defaultProvider, models: [defaultModel], defaultModel });
   }
-  return { defaultProvider, defaultModel, providers };
+  return {
+    defaultProvider,
+    defaultModel,
+    providers,
+    ...(input?.scoped === true ? { scoped: true } : {}),
+  };
 }
 
 export function providerModels(options: ModelOptions, provider: string): string[] {
@@ -100,13 +112,16 @@ export function normalizeSelection(
       ? requestedProvider
       : options.defaultProvider;
   const models = providerModels(options, provider);
+  const providerDefault = options.providers.find(
+    (option) => option.provider === provider,
+  )?.defaultModel;
   const requestedModel = selection.model?.trim();
   return {
     provider,
     model:
       requestedModel && models.includes(requestedModel)
         ? requestedModel
-        : models[0] || options.defaultModel,
+        : providerDefault || models[0] || options.defaultModel,
   };
 }
 
@@ -116,12 +131,23 @@ function normalizeProviderOption(value: unknown): ModelProviderOption | undefine
   if (!provider) return undefined;
   const models = Array.isArray(input?.models) ? unique(input.models.map(stringValue)) : [];
   const defaultModel = stringValue(input?.defaultModel) ?? models[0] ?? 'gpt-4.1-mini';
+  const label = stringValue(input?.label);
+  const labels = asRecord(input?.modelLabels);
+  const modelLabels = Object.fromEntries(
+    models.flatMap((id) => {
+      const name = stringValue(labels?.[id]);
+      return name ? [[id, name]] : [];
+    }),
+  );
   return {
     provider,
+    ...(label ? { label } : {}),
+    ...(input?.source === 'TENANT' || input?.source === 'PLATFORM' ? { source: input.source } : {}),
     ...(input?.apiFormat === 'openai' || input?.apiFormat === 'anthropic'
       ? { apiFormat: input.apiFormat }
       : {}),
     models: models.length > 0 ? models : [defaultModel],
+    ...(Object.keys(modelLabels).length ? { modelLabels } : {}),
     defaultModel,
     ...normalizeContextMetadata(input),
     modelContexts: normalizeModelContexts(input?.modelContexts),

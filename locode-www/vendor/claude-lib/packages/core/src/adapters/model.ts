@@ -80,6 +80,7 @@ export interface OpenAICompatibleModelAdapterOptions {
   toolChoice?: unknown;
   includeUsage?: boolean;
   maxRetries?: number;
+  redirect?: RequestRedirect;
   retryBaseDelayMs?: number;
   retryMaxDelayMs?: number;
   retryStatusCodes?: number[];

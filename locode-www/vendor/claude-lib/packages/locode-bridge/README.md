@@ -253,7 +253,7 @@ IDE 与 AgentBubble 属性面板从同一个 `/api/agent/model/options` 读取�
 模型传输由 `packages/web` 的 `LlmProvider` 选择。未提供个人本机代理时使用 `Via3100Provider`，
 仍请求 `/api/agent/model/stream`，请求体、流式解析和错误映射与原先的代理适配器相同。
 个人直连只保留 `DirectLlmProvider` 缝隙：它拒绝携带密钥，且不会把请求发给 3100 或供应商。
-租户级优先于平台级的解析在 Java `/sys/llm/resolve`：指定供应商时用该行，否则用该租户 `IS_DEFAULT=1` 的行，再否则使用应用配置或环境变量中的平台级服务。平台配置不入库。本切片不改变 3100 读取环境变量的方式。
+Locode 应用的模型列表、聊天和会话标题请求携带应用 ID 和当前登录会话。Java 从应用确定租户，IDE 会话可以在该租户的供应商之间切换。新会话采用租户默认供应商或平台兜底，业务助手也采用这套默认顺序。模型凭据仅经 Java 到 3100 的服务端连接传递。独立 Web Agent 继续读取自身环境变量。部署设置见 [Agent API](../../apps/web-api/README.md#locode-application-model-routing)。
 IDE 在目录加载失败或结构无效时显示失败状态与重试入口，保持已保存模型偏好，
 不使用占位模型初始化运行时或覆盖偏好。只有成功加载真实目录后才恢复偏好并初始化运行时。
 

@@ -38,6 +38,7 @@ export type AdminViewId =
   | 'admin.application.authorization'
   | 'admin.application.apk'
   | 'admin.tenant.current'
+  | 'admin.tenant.models'
   | 'admin.tenant'
   | 'admin.resource.database'
   | 'admin.resource.dictionary'
@@ -65,6 +66,12 @@ export interface AdminTreeNode extends Record<string, unknown> {
 }
 
 export type AdminHostAction =
+  | 'listTenantModels'
+  | 'saveTenantModel'
+  | 'deleteTenantModel'
+  | 'setTenantModelDefault'
+  | 'discoverTenantModels'
+  | 'testTenantModel'
   | 'resourceState'
   | 'list'
   | 'listAll'

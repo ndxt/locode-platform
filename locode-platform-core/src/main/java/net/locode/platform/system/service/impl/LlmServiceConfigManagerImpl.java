@@ -9,6 +9,7 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.dao.LlmServiceConfigDao;
 import net.locode.platform.system.dto.LlmServiceConfigUpdateRequest;
 import net.locode.platform.system.dto.LlmServiceConfigView;
+import net.locode.platform.system.dto.LlmAgentConnection;
 import net.locode.platform.system.po.LlmServiceConfig;
 import net.locode.platform.system.service.LlmServiceConfigManager;
 import net.locode.platform.system.utils.LlmServiceConfigCrypto;
@@ -71,20 +72,101 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
     public void clearTenant(String topUnit, String provider) {
         String tenant = LlmServiceConfigRules.requireTenantId(topUnit);
         String providerId = LlmServiceConfigRules.provider(provider);
+        llmServiceConfigDao.lockTenant(tenant);
         llmServiceConfigDao.deleteConfig(tenant, providerId);
+    }
+
+    @Override
+    public LlmServiceConfigView setTenantDefault(String topUnit, String provider, boolean enabled, String userCode) {
+        String tenant = LlmServiceConfigRules.requireTenantId(topUnit);
+        String providerId = LlmServiceConfigRules.provider(provider);
+        llmServiceConfigDao.lockTenant(tenant);
+        LlmServiceConfig row = llmServiceConfigDao.findByTopUnitAndProvider(tenant, providerId);
+        if (!isUsable(row)) {
+            throw providerUnavailable();
+        }
+        if (enabled) {
+            llmServiceConfigDao.clearDefault(tenant);
+        }
+        row.setIsDefault(enabled ? LlmServiceConfig.DEFAULT_ROW : LlmServiceConfig.NOT_DEFAULT_ROW);
+        row.setLastUpdator(userCode);
+        row.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        llmServiceConfigDao.updateConfig(row);
+        return toView(row);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String discoveryKey(String topUnit, String provider, String baseUrl, String apiFormat) {
+        String url = LlmServiceConfigRules.baseUrl(baseUrl);
+        String format = LlmServiceConfigRules.apiFormat(apiFormat);
+        LlmServiceConfig row = findTenantConfiguration(topUnit, LlmServiceConfigRules.provider(provider));
+        if (!isUsable(row) || !StringUtils.equals(StringUtils.stripEnd(row.getBaseUrl(), "/"), StringUtils.stripEnd(url, "/"))
+                || !StringUtils.equals(row.getApiFormat(), format)) {
+            JSONObject error = new JSONObject();
+            error.put("code", "LLM_DISCOVERY_KEY_ENDPOINT_CHANGED");
+            throw new ObjectException(error, ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.llm_discovery_key_endpoint_changed"));
+        }
+        return decryptKey(row);
     }
 
     @Override
     @Transactional(readOnly = true)
     public LlmServiceConfigView resolve(String topUnit, String provider) {
+        LlmServiceConfig tenantConfig = findTenantConfiguration(topUnit, provider);
+        return isUsable(tenantConfig) ? toView(tenantConfig) : requirePlatformConfiguration();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public LlmAgentConnection resolveAgentConnection(String topUnit, String provider) {
+        LlmServiceConfig tenantConfig = findTenantConfiguration(topUnit, provider);
+        if (isUsable(tenantConfig)) {
+            return new LlmAgentConnection(toView(tenantConfig), decryptKey(tenantConfig));
+        }
+        return new LlmAgentConnection(requirePlatformConfiguration(), llmPlatformProperties.getApiKey());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public LlmAgentConnection resolveSelectedAgentConnection(String topUnit, String provider, String source) {
+        String providerId = LlmServiceConfigRules.provider(provider);
+        if ("TENANT".equals(source)) {
+            LlmServiceConfig row = findTenantConfiguration(topUnit, providerId);
+            if (isUsable(row)) {
+                return new LlmAgentConnection(toView(row), decryptKey(row));
+            }
+        } else if ("PLATFORM".equals(source) && !isUsable(findTenantConfiguration(topUnit, null))) {
+            LlmServiceConfigView platform = platformView();
+            if (platform != null && providerId.equals(platform.getProvider())) {
+                return new LlmAgentConnection(platform, llmPlatformProperties.getApiKey());
+            }
+        }
+        throw providerUnavailable();
+    }
+
+    private ObjectException providerUnavailable() {
+        JSONObject error = new JSONObject();
+        error.put("code", "LLM_PROVIDER_UNAVAILABLE");
+        return new ObjectException(error, ResponseData.ERROR_SYSTEM_CONFIG,
+                I18nSupport.getMessage("error.712.llm_provider_unavailable"));
+    }
+
+    private String decryptKey(LlmServiceConfig row) {
+        String ciphertext = row.getApiKeyCipher();
+        return StringUtils.isBlank(ciphertext) ? null : crypto.decrypt(ciphertext);
+    }
+
+    private LlmServiceConfig findTenantConfiguration(String topUnit, String provider) {
         String tenant = LlmServiceConfigRules.requireTenantId(topUnit);
         String named = StringUtils.trimToNull(provider);
-        LlmServiceConfig tenantConfig = named == null
+        return named == null
                 ? llmServiceConfigDao.findDefault(tenant)
                 : llmServiceConfigDao.findByTopUnitAndProvider(tenant, LlmServiceConfigRules.provider(named));
-        if (isUsable(tenantConfig)) {
-            return toView(tenantConfig);
-        }
+    }
+
+    private LlmServiceConfigView requirePlatformConfiguration() {
         LlmServiceConfigView platform = platformView();
         if (platform != null) {
             return platform;
@@ -106,6 +188,7 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
                 && !provider.equals(LlmServiceConfigRules.provider(request.getProvider()))) {
             throw LlmServiceConfigRules.invalid("error.611.llm_provider_invalid");
         }
+        llmServiceConfigDao.lockTenant(topUnit);
         LlmServiceConfig current = llmServiceConfigDao.findByTopUnitAndProvider(topUnit, provider);
         LlmServiceConfig target = current == null ? new LlmServiceConfig() : current;
         if (current == null) {
@@ -115,7 +198,7 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
         target.setBaseUrl(LlmServiceConfigRules.baseUrl(request.getBaseUrl()));
         target.setApiFormat(LlmServiceConfigRules.apiFormat(request.getApiFormat()));
         target.setDefaultModel(LlmServiceConfigRules.optionalModel(request.getDefaultModel()));
-        target.setModelsJson(LlmServiceConfigRules.modelsJson(request.getModels()));
+        target.setModelsJson(LlmServiceConfigRules.modelsJson(request.getModels(), request.getModelLabels()));
         target.setApiKeyCipher(resolveCipher(current, request));
         target.setLastUpdator(StringUtils.trimToNull(userCode));
         target.setLastUpdateTime(DatetimeOpt.currentUtilDate());
@@ -178,7 +261,9 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
         view.setBaseUrl(row.getBaseUrl());
         view.setApiFormat(row.getApiFormat());
         view.setDefaultModel(row.getDefaultModel());
-        view.setModels(LlmServiceConfigRules.readModels(row.getModelsJson()));
+        LlmServiceConfigRules.Models models = LlmServiceConfigRules.readModels(row.getModelsJson());
+        view.setModels(models.ids());
+        view.setModelLabels(models.labels());
         view.setApiKeyConfigured(crypto.isCiphertext(row.getApiKeyCipher()));
         view.setDefaultConfig(row.getIsDefault() != null && row.getIsDefault() == LlmServiceConfig.DEFAULT_ROW);
         view.setLastUpdateTime(row.getLastUpdateTime());
@@ -223,7 +308,7 @@ public class LlmServiceConfigManagerImpl implements LlmServiceConfigManager {
         if (models.isEmpty()) {
             return null;
         }
-        return LlmServiceConfigRules.readModels(LlmServiceConfigRules.modelsJson(models));
+        return LlmServiceConfigRules.readModels(LlmServiceConfigRules.modelsJson(models, null)).ids();
     }
 
     static boolean isUsable(LlmServiceConfig row) {

@@ -55,7 +55,7 @@ export interface ProxyModelAdapterOptions {
   provider?: string;
   model?: string;
   apiFormat?: 'openai' | 'anthropic';
-  headers?: Record<string, string>;
+  headers?: Record<string, string> | (() => Record<string, string>);
   usageLog?: ProxyModelUsageLogOptions;
   trace?: AgentTraceSinkLike;
   /** Alias used by browser hosts that expose the recorder as a concrete service. */
@@ -125,7 +125,7 @@ function createSingleProxyModelAdapter(options: ProxyModelAdapterOptions): Model
           method: 'POST',
           headers: {
             'content-type': 'application/json',
-            ...(options.headers ?? {}),
+            ...(typeof options.headers === 'function' ? options.headers() : options.headers),
             'x-locode-agent-trace-id': trace.traceId,
             'x-locode-agent-run-id': trace.runId,
             'x-locode-model-request-id': requestId,

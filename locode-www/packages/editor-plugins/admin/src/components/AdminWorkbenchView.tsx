@@ -24,6 +24,7 @@ import { AdminSystemLogView } from './AdminSystemLogView';
 import { AdminSystemUnitView } from './AdminSystemUnitView';
 import { AdminSystemUserView } from './AdminSystemUserView';
 import { AdminTenantView } from './AdminTenantView';
+import { AdminTenantModelSettingsView } from './AdminTenantModelSettingsView';
 import { AdminValidationRuleView } from './AdminValidationRuleView';
 
 export function AdminWorkbenchView({
@@ -154,6 +155,10 @@ export function AdminWorkbenchView({
 
     if (viewId === 'admin.tenant.current') {
       return <AdminCurrentTenantView {...viewProps} />;
+    }
+
+    if (viewId === 'admin.tenant.models') {
+      return <AdminTenantModelSettingsView key={runtimeContext?.topUnit} {...viewProps} />;
     }
 
     if (viewId === 'admin.tenant') {

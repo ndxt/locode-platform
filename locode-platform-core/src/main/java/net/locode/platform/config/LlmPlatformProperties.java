@@ -19,6 +19,8 @@ public class LlmPlatformProperties {
     private String apiFormat;
     @ToString.Exclude
     private String apiKey;
+    @ToString.Exclude
+    private String agentBridgeToken;
     private String defaultModel;
     /** 逗号分隔的模型名。 */
     private String models;

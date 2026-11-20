@@ -1,4 +1,5 @@
 import type { AgentEngineId } from '@local/claude-code-agent-runtime/browser';
+import type { ModelSelection } from '@local/claude-code-agent-web-ui';
 import { resolveLocodeSessionResearchOwner } from './locodeSessionOwner.js';
 
 export interface CurrentSessionScope {
@@ -48,6 +49,57 @@ function storageKey(scope: CurrentSessionScope): string | undefined {
     'locode.agent.currentSession:' +
     encodeURIComponent(JSON.stringify([user, scope.projectId, scope.engineId]))
   );
+}
+
+function modelStorageKey(scope: CurrentSessionScope, sessionId: string): string | undefined {
+  const key = storageKey(scope);
+  return key && sessionId ? `${key}:model:${encodeURIComponent(sessionId)}` : undefined;
+}
+
+const memoryModels = new Map<string, ModelSelection>();
+
+export function readSessionModel(
+  scope: CurrentSessionScope,
+  sessionId: string,
+): ModelSelection | undefined {
+  const key = modelStorageKey(scope, sessionId);
+  if (!key) return undefined;
+  try {
+    const storage = globalThis.localStorage;
+    if (!storage) return memoryModels.get(key);
+    const value = JSON.parse(storage.getItem(key) ?? 'null') as Partial<ModelSelection> | null;
+    return value && typeof value.provider === 'string' && typeof value.model === 'string'
+      ? { provider: value.provider, model: value.model }
+      : undefined;
+  } catch {
+    return memoryModels.get(key);
+  }
+}
+
+export function rememberSessionModel(
+  scope: CurrentSessionScope,
+  sessionId: string,
+  selection: ModelSelection,
+): void {
+  const key = modelStorageKey(scope, sessionId);
+  if (!key) return;
+  memoryModels.set(key, selection);
+  try {
+    globalThis.localStorage?.setItem(key, JSON.stringify(selection));
+  } catch {
+    // Model selection remains available to the live session when storage is disabled.
+  }
+}
+
+export function forgetSessionModel(scope: CurrentSessionScope, sessionId: string): void {
+  const key = modelStorageKey(scope, sessionId);
+  if (!key) return;
+  memoryModels.delete(key);
+  try {
+    globalThis.localStorage?.removeItem(key);
+  } catch {
+    // History deletion can proceed independently of browser preferences.
+  }
 }
 
 export function readCurrentSessionId(scope: CurrentSessionScope): string | undefined {

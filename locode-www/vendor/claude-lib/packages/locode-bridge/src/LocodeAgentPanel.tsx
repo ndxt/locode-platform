@@ -123,12 +123,16 @@ import {
   type PermissionRunIdentity,
   type RuntimePermissionEvent,
 } from './permissionEvents.js';
-import { resolveAgentApiPath } from './agentApi.js';
+import { resolveAgentApiPath, resolveApplicationAgentApiPath } from './agentApi.js';
 import { EMPTY_AGENT_MODEL_OPTIONS, useAgentModelOptions } from './useAgentModelOptions.js';
 import { filterLocodeUserSessions } from './locodeSessionOwner.js';
 import {
   forgetCurrentSession,
+  forgetSessionModel,
+  readCurrentSessionId,
+  readSessionModel,
   rememberCurrentSession,
+  rememberSessionModel,
   scopedSessionTarget,
   sessionInitializationRequest,
   type ScopedSessionTarget,
@@ -203,7 +207,6 @@ const TITLE_METADATA_KEY = 'locodeAgentTitle';
 const TITLE_SOURCE_METADATA_KEY = 'locodeAgentTitleSource';
 const TITLE_PROMPT_HASH_METADATA_KEY = 'locodeAgentTitlePromptHash';
 const SUBAGENT_ROLES: AgentSubagentRole[] = ['analyze', 'implement', 'verify'];
-const SESSION_TITLE_ENDPOINT = resolveAgentApiPath('/api/agent/session/title');
 const HIDDEN_DATABASE_CONTEXT_PROMPT_HINT =
   'activeFileDbContext: DB resource or hidden DB AI context; read by activeFilePath or activeFileId even if workspace listings omit hidden DB files';
 const LOCODE_WORKFLOW_PROMPT_HINT =
@@ -314,7 +317,9 @@ export function LocodeAgentPanel({
   const bus = useMemo(() => createWebUiEventBus(), []);
   const stageRepository = useMemo(() => new IndexedDbStageRepository(), []);
   const projectId = options.getProjectId();
-  const nativeUserCode = options.getLocodeContext?.()?.userCode;
+  const currentLocodeContext = options.getLocodeContext?.();
+  const nativeUserCode = currentLocodeContext?.userCode;
+  const applicationId = currentLocodeContext?.applicationId;
   const workspaceReady = options.isWorkspaceReady?.() ?? true;
   const enabledAgentEngineIds = useMemo(
     () => resolveEnabledAgentEngines(options.enabledAgentEngines),
@@ -364,7 +369,10 @@ export function LocodeAgentPanel({
     status: modelOptionsStatus,
     ready: modelOptionsLoaded,
     retry: retryModelOptions,
-  } = useAgentModelOptions(resolveAgentApiPath('/api/agent/model/options'));
+  } = useAgentModelOptions(
+    resolveApplicationAgentApiPath('/api/agent/model/options', applicationId),
+    Boolean(applicationId),
+  );
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [runtimePreferencesReady, setRuntimePreferencesReady] = useState(false);
   const [storedPreferences, setStoredPreferences] = useState<AgentRuntimePreferences>();
@@ -376,9 +384,10 @@ export function LocodeAgentPanel({
     const selection = normalizeSelection({}, EMPTY_AGENT_MODEL_OPTIONS);
     return { claude: selection, pi: selection };
   });
-  const [modelSelection, setModelSelection] = useState<ModelSelection>(() =>
+  const [legacyModelSelection, setModelSelection] = useState<ModelSelection>(() =>
     normalizeSelection({}, EMPTY_AGENT_MODEL_OPTIONS),
   );
+  const [modelChoiceRevision, setModelChoiceRevision] = useState(0);
   const [modelSelectorFocusToken, setModelSelectorFocusToken] = useState(0);
   const [chatMode, setChatMode] = useState<ChatModeOption>(DEFAULT_CHAT_MODE);
   const [subagentsEnabled, setSubagentsEnabled] = useState(false);
@@ -454,6 +463,39 @@ export function LocodeAgentPanel({
     projectId: projectId ?? '',
     engineId: appliedRuntimeConfig?.engineId ?? activeEngineId,
   });
+  const modelScope = useMemo(
+    () => ({
+      userCode: nativeUserCode,
+      projectId: projectId ?? '',
+      engineId: activeEngineId,
+    }),
+    [nativeUserCode, projectId, activeEngineId],
+  );
+  const modelTarget = scopedSessionTarget(sessionTarget, modelScope);
+  const currentModelSession =
+    modelTarget.resume === false &&
+    modelTarget !== publishedHostIntentRef.current?.sessionTarget &&
+    !modelTarget.sessionId
+      ? undefined
+      : (modelTarget.sessionId ?? readCurrentSessionId(modelScope));
+  const modelSelection = useMemo(() => {
+    if (!applicationId) return legacyModelSelection;
+    const saved = currentModelSession
+      ? readSessionModel(modelScope, currentModelSession)
+      : undefined;
+    return saved ?? normalizeSelection({}, modelOptions);
+  }, [
+    applicationId,
+    currentModelSession,
+    legacyModelSelection,
+    modelScope,
+    modelOptions,
+    modelChoiceRevision,
+  ]);
+  const modelReady =
+    !applicationId ||
+    (modelOptionsLoaded &&
+      providerModels(modelOptions, modelSelection.provider).includes(modelSelection.model));
 
   hostRef.current = host;
   attachmentsRef.current = attachments;
@@ -714,8 +756,7 @@ export function LocodeAgentPanel({
     persistRuntimePreferences(
       {
         activeEngineId,
-        modelSelectionByEngine,
-        modelSelection,
+        ...(!applicationId ? { modelSelectionByEngine, modelSelection } : {}),
         chatMode,
         subagentsEnabled,
         subagentRoleModelsByEngine,
@@ -728,6 +769,7 @@ export function LocodeAgentPanel({
     );
   }, [
     activeEngineId,
+    applicationId,
     chatMode,
     modelSelection,
     modelSelectionByEngine,
@@ -1917,12 +1959,15 @@ export function LocodeAgentPanel({
         provider: selection.provider,
         model: selection.model,
       });
-      const title = await requestGeneratedSessionTitle({
-        prompt: userPrompt,
-        provider: selection.provider,
-        model: selection.model,
-        sessionId,
-      });
+      const title = await requestGeneratedSessionTitle(
+        {
+          prompt: userPrompt,
+          provider: selection.provider,
+          model: selection.model,
+          sessionId,
+        },
+        applicationId,
+      );
       if (!title) return;
       const latest = await nextHost.db.sessions.get(sessionId);
       if (!latest || !canApplyAutoSessionTitle(latest, promptHash)) return;
@@ -2099,6 +2144,10 @@ export function LocodeAgentPanel({
         return;
       case 'chat.model.select':
         if (running || hasActiveSubagentRuns(subagentRuns)) return;
+        if (applicationId) {
+          applySessionModel(event.selection);
+          return;
+        }
         {
           const nextSelection = normalizeSelection(event.selection, modelOptions);
           debugAgentPreferences('event model select', {
@@ -2330,6 +2379,14 @@ export function LocodeAgentPanel({
     try {
       const command = parseWebCommand(text);
       if (queuedInputSubmittingRef.current && command.type === 'message') return;
+      if (
+        command.type === 'message' &&
+        applicationId &&
+        (!modelReady ||
+          hostRef.current?.provider !== modelSelection.provider ||
+          hostRef.current?.model !== modelSelection.model)
+      )
+        return;
       if (command.type === 'message' && (running || isUnconfirmedSupplement(text))) {
         await queuePrompt(text);
         return;
@@ -2464,6 +2521,14 @@ export function LocodeAgentPanel({
   ) {
     const nextHost = hostRef.current;
     if (!nextHost || running) return;
+    if (
+      applicationId &&
+      (!modelReady ||
+        nextHost.provider !== modelSelection.provider ||
+        nextHost.model !== modelSelection.model)
+    ) {
+      return;
+    }
     const finishConsumer = runtimeLifecycleRef.current.beginConsumer(nextHost);
     if (!finishConsumer) return;
     const scope = new LocodeSubmissionScope();
@@ -3191,6 +3256,7 @@ export function LocodeAgentPanel({
 
   async function createNewSession(previousTitle?: string) {
     if (running) return;
+    if (applicationId) retryModelOptions();
     const previousHost = hostRef.current;
     if (previousTitle && previousHost) {
       await renameSession(previousHost.session.id, previousTitle);
@@ -3241,8 +3307,10 @@ export function LocodeAgentPanel({
     if (!nextHost) return;
     const deletedSessionIds = await nextHost.db.deleteSessionTree(sessionId);
     for (const engineId of ['claude', 'pi'] as const) {
-      for (const deletedId of deletedSessionIds)
+      for (const deletedId of deletedSessionIds) {
         forgetCurrentSession({ ...nextHost, engineId }, deletedId);
+        forgetSessionModel({ ...nextHost, engineId }, deletedId);
+      }
     }
     if (deletedSessionIds.includes(nextHost.session.id)) {
       await createNewSession();
@@ -3289,6 +3357,25 @@ export function LocodeAgentPanel({
     await pluginContext.commands?.execute?.('tab.open', { fileId });
   }
 
+  function applySessionModel(selection: ModelSelection) {
+    const nextSelection = normalizeSelection(selection, modelOptions);
+    if (!applicationId) {
+      setModelSelection(nextSelection);
+      return;
+    }
+    const current = hostRef.current;
+    if (
+      !current ||
+      current.projectId !== projectId ||
+      current.userCode !== nativeUserCode ||
+      current.engineId !== activeEngineId ||
+      !providerModels(modelOptions, selection.provider).includes(selection.model)
+    )
+      return;
+    rememberSessionModel(modelScope, current.session.id, selection);
+    setModelChoiceRevision((revision) => revision + 1);
+  }
+
   function createCommandRunnerContext() {
     const nextHost = hostRef.current;
     return {
@@ -3318,8 +3405,7 @@ export function LocodeAgentPanel({
           setTimelineItems((current) => appendLocalContextTimelineItem(current, usage)),
         addRuntimeEvent,
         startNewSession: createNewSession,
-        applyModelSelection: (selection: ModelSelection) =>
-          setModelSelection(normalizeSelection(selection, modelOptions)),
+        applyModelSelection: applySessionModel,
         openModelSelector: () => setModelSelectorFocusToken((value) => value + 1),
         openFile: openWorkspaceFile,
       },
@@ -3330,11 +3416,18 @@ export function LocodeAgentPanel({
     const text = prompt.trim();
     if (!text) return false;
     const parsed = parseWebCommand(text);
-    if (parsed.type === 'message') return Boolean(host && !queuedInputSubmitting);
+    if (parsed.type === 'message')
+      return Boolean(
+        host &&
+        !queuedInputSubmitting &&
+        modelReady &&
+        (!applicationId ||
+          (host.provider === modelSelection.provider && host.model === modelSelection.model)),
+      );
     if (parsed.type === 'unknown') return true;
     if (parsed.definition.runPolicy === 'idle') return Boolean(host && !running);
     return true;
-  }, [host, prompt, running, queuedInputSubmitting]);
+  }, [host, prompt, running, queuedInputSubmitting, applicationId, modelReady, modelSelection]);
   const contextUsage = latestContextUsage;
   const currentSessionTitle = host ? titleFromSessionId(host.session.id, sessions) : '';
 
@@ -4008,17 +4101,24 @@ function sessionTitleSource(record: WebSessionRecord): 'auto' | 'manual' | undef
   return value === 'auto' || value === 'manual' ? value : undefined;
 }
 
-async function requestGeneratedSessionTitle(input: {
-  prompt: string;
-  provider?: string;
-  model?: string;
-  sessionId?: string;
-}): Promise<string> {
-  const response = await fetch(SESSION_TITLE_ENDPOINT, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(input),
-  });
+async function requestGeneratedSessionTitle(
+  input: {
+    prompt: string;
+    provider?: string;
+    model?: string;
+    sessionId?: string;
+  },
+  applicationId?: string,
+): Promise<string> {
+  const token = applicationId ? readLocodeAccessToken() : undefined;
+  const response = await fetch(
+    resolveApplicationAgentApiPath('/api/agent/session/title', applicationId),
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(token ? { 'x-auth-token': token } : {}) },
+      body: JSON.stringify(input),
+    },
+  );
   const payload = (await response.json().catch(() => ({}))) as {
     title?: unknown;
     error?: unknown;

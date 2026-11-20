@@ -448,6 +448,9 @@
     "current": "Current",
     "loading": "Loading model configuration…",
     "loadFailed": "Model configuration unavailable",
+    "choose": "Choose a model",
+    "reselect": "Previous model unavailable. Choose again.",
+    "platformProvider": "Platform · {{provider}}",
     "retry": "Retry model configuration"
   },
   "status": {

@@ -8,6 +8,7 @@ import lombok.ToString;
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.List;
+import java.util.Map;
 
 /** 保存租户大模型服务。平台级配置不接受此请求。个人直连密钥不允许通过此请求上传。 */
 @Data
@@ -30,6 +31,9 @@ public class LlmServiceConfigUpdateRequest implements Serializable {
 
     @Schema(title = "可选模型")
     private List<String> models;
+
+    @Schema(title = "模型显示名称", description = "仅保存配置中包含的模型 ID 对应的名称")
+    private Map<String, String> modelLabels;
 
     @Schema(title = "是否设为该租户默认服务", description = "true 时取消同租户其他默认。缺省时新建为 false，更新则保持原值")
     private Boolean defaultConfig;

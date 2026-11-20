@@ -76,6 +76,53 @@ class LlmServiceConfigManagerImplTest {
     }
 
     @Test
+    void setsDefaultIndependentlyAndSerializesTenantUpdates() {
+        manager.saveTenant("tenant-a", "openai", request("openai", "https://one.example", "one"), "owner");
+        var other = request("deepseek", "https://two.example", "two");
+        other.setDefaultConfig(false);
+        manager.saveTenant("tenant-a", "deepseek", other, "owner");
+        Mockito.clearInvocations(dao);
+        manager.setTenantDefault("tenant-a", "deepseek", true, "owner");
+        var order = Mockito.inOrder(dao);
+        order.verify(dao).lockTenant("tenant-a");
+        order.verify(dao).findByTopUnitAndProvider("tenant-a", "deepseek");
+        order.verify(dao).clearDefault("tenant-a");
+        order.verify(dao).updateConfig(Mockito.any());
+        Assertions.assertEquals("deepseek", manager.resolve("tenant-a", null).getProvider());
+        Assertions.assertFalse(manager.getTenant("tenant-a", "openai").isDefaultConfig());
+        manager.setTenantDefault("tenant-a", "deepseek", false, "owner");
+        Assertions.assertThrows(ObjectException.class, () -> manager.resolve("tenant-a", null));
+    }
+
+    @Test
+    void reusesDiscoveryKeyOnlyForSameTenantProviderAndEndpoint() {
+        var config = request("openai", "https://model.example/v1", "one");
+        config.setApiKey(SECRET);
+        manager.saveTenant("tenant-a", "openai", config, "owner");
+        Assertions.assertEquals(SECRET, manager.discoveryKey("tenant-a", "openai", "https://model.example/v1/", "openai"));
+        Assertions.assertThrows(ObjectException.class,
+                () -> manager.discoveryKey("tenant-a", "openai", "https://model.example/v2", "openai"));
+        Assertions.assertThrows(ObjectException.class,
+                () -> manager.discoveryKey("tenant-b", "openai", "https://model.example/v1", "openai"));
+    }
+
+    @Test
+    void savesModelDisplayNamesAndStillReadsExistingModelIds() {
+        var config = request("openai", "https://model.example/v1", "model-1");
+        config.setModels(List.of("model-1", "model-2"));
+        manager.saveTenant("tenant-a", "openai", config, "owner");
+        Assertions.assertEquals(List.of("model-1", "model-2"), manager.getTenant("tenant-a", "openai").getModels());
+        Assertions.assertTrue(manager.getTenant("tenant-a", "openai").getModelLabels().isEmpty());
+
+        config.setModelLabels(Map.of("model-1", "日常助手", "unused-model", "不在列表中"));
+        manager.saveTenant("tenant-a", "openai", config, "owner");
+        var saved = manager.resolve("tenant-a", "openai");
+        Assertions.assertEquals(List.of("model-1", "model-2"), saved.getModels());
+        Assertions.assertEquals("model-1", saved.getDefaultModel());
+        Assertions.assertEquals(Map.of("model-1", "日常助手"), saved.getModelLabels());
+    }
+
+    @Test
     void resolveUsesTheDefaultTenantRowBeforePlatform() {
         usePlatform("openai", "https://platform.example/v1", "platform-model", null, null);
         LlmServiceConfigUpdateRequest other = request("openai", "https://other.example/v1", "other-model");
