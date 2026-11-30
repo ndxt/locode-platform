@@ -163,6 +163,7 @@ export function MaintenanceList() {
   return (
     <>
       <PageTitle title="维护工作台" />
+      <h1>维护工作台</h1>
       {user.id && user.actions.includes('operation_read') ? (
         <OperationReceipt userId={user.id}>{tools}</OperationReceipt>
       ) : (
@@ -236,36 +237,47 @@ export function MaintenanceList() {
           ) : !records.data.items.length ? (
             <p className="empty">没有符合条件的维护记录。</p>
           ) : (
-            <ul className="items">
-              {records.data.items.map((item) => (
-                <li key={item.candidateId} className="item">
-                  <a className="item-title" href={maintenanceUrl({ candidate: item.candidateId })}>
-                    {item.entry.title}
-                  </a>
-                  <p>
-                    <code>
-                      {item.entry.entryId}@{item.entry.version}
-                    </code>
-                  </p>
-                  <div className="meta">
-                    <span className="chip">{statuses[item.status]}</span>
-                    <small>修订 {item.revision}</small>
-                    <small>
-                      {item.updatedAt == null ? (
-                        '更新时间未知'
-                      ) : (
-                        <>
-                          更新于{' '}
+            <div className="maintenance-table-wrap">
+              <table className="maintenance-table">
+                <thead>
+                  <tr>
+                    <th>条目名称</th>
+                    <th>版本</th>
+                    <th>状态</th>
+                    <th>修订</th>
+                    <th>更新时间</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {records.data.items.map((item) => (
+                    <tr key={item.candidateId}>
+                      <th scope="row">
+                        <a href={maintenanceUrl({ candidate: item.candidateId })}>
+                          {item.entry.title}
+                        </a>
+                        <small>{item.entry.entryId}</small>
+                      </th>
+                      <td>{item.entry.version}</td>
+                      <td>
+                        <span className="chip" data-status={item.status}>
+                          {statuses[item.status]}
+                        </span>
+                      </td>
+                      <td>{item.revision}</td>
+                      <td>
+                        {item.updatedAt == null ? (
+                          '更新时间未知'
+                        ) : (
                           <time dateTime={new Date(item.updatedAt).toISOString()}>
                             {dateFormat.format(item.updatedAt)}
                           </time>
-                        </>
-                      )}
-                    </small>
-                  </div>
-                </li>
-              ))}
-            </ul>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           {last > 1 && page <= last && (
             <nav aria-label="维护记录分页" className="actions">

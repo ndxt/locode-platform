@@ -468,252 +468,263 @@ function DraftForm({
     }
   }
   return (
-    <form className="panel edit specialty-editor-form" onSubmit={submit} onChange={onChange}>
-      <h2>拟公开条目</h2>
-      <div className="form-grid">
-        <Input
-          title="条目标识"
-          name="entryId"
-          defaultValue={entryId}
-          placeholder="office.intake-time"
-        />
-        <Input title="目标版本" name="version" defaultValue={version} placeholder="1.0.0" />
-      </div>
-      <Input title="标题" name="title" defaultValue={title} />
-      <Area name="summary" title="摘要" value={summary} />
-      <Area name="body" title="公开正文" value={bodyMarkdown} rows={5} />
-      <div className="form-grid">
-        <Input
-          title="行业标签（以逗号分隔）"
-          name="industry"
-          defaultValue={tags.industry.join(', ')}
-        />
-        <Input
-          title="业务标签（以逗号分隔）"
-          name="business"
-          defaultValue={tags.business.join(', ')}
-        />
-      </div>
-      <Input
-        title="来源地区"
-        name="sourceRegion"
-        defaultValue={sourceRegion}
-        placeholder="如 江苏省/南京市"
-        maxLength={161}
-        required={false}
-      />
-      <CustomerFields initial={customerContext} onChange={onChange} />
-      <Input
-        title="拟修订的基准引用（新增时留空）"
-        name="baseRef"
-        defaultValue={initial.baseRef || ''}
-        required={false}
-      />
-      {basic ? (
-        <>
-          <Area
-            name="definition"
-            title="术语定义"
-            value={String(attributes.details.definition ?? '')}
+    <div className="knowledge-reading">
+      <nav className="knowledge-index" aria-label="草稿目录">
+        <a href="#draft-entry">拟公开条目</a>
+        <a href="#draft-sources">公开来源卡</a>
+        <a href="#draft-record">维护记录</a>
+        <a href="#draft-evidence">受限依据</a>
+      </nav>
+      <form className="panel edit specialty-editor-form" onSubmit={submit} onChange={onChange}>
+        <h2 id="draft-entry">拟公开条目</h2>
+        <div className="form-grid">
+          <Input
+            title="条目标识"
+            name="entryId"
+            defaultValue={entryId}
+            placeholder="office.intake-time"
           />
-          <Area
-            name="guidance"
-            title="需求编写说明"
-            value={attributes.generationGuidance.requirement}
+          <Input title="目标版本" name="version" defaultValue={version} placeholder="1.0.0" />
+        </div>
+        <Input title="标题" name="title" defaultValue={title} />
+        <Area name="summary" title="摘要" value={summary} />
+        <Area name="body" title="公开正文" value={bodyMarkdown} rows={5} />
+        <div className="form-grid">
+          <Input
+            title="行业标签（以逗号分隔）"
+            name="industry"
+            defaultValue={tags.industry.join(', ')}
           />
-          <h3>公开来源卡</h3>
-          <div className="form-grid">
-            <div className="draft-source-kind">
-              <label htmlFor="draft-source-kind">来源性质</label>
-              <Select
-                id="draft-source-kind"
-                ref={sourceKindSelect}
-                allowClear
-                aria-required
-                aria-invalid={missingSourceKind}
-                aria-describedby={missingSourceKind ? 'draft-source-kind-error' : undefined}
-                status={missingSourceKind ? 'error' : ''}
-                placeholder="选择来源性质"
-                value={sourceKind || undefined}
-                onChange={(value) => {
-                  setSourceKind(value ?? '');
-                  onChange();
-                }}
-                options={[
-                  { value: 'legislation', label: '法律法规' },
-                  { value: 'policy', label: '政策' },
-                  { value: 'standard', label: '标准' },
-                  { value: 'project-experience', label: '项目经验' },
-                  { value: 'synthetic-example', label: '合成示例' },
-                ]}
-              />
-              {missingSourceKind && (
-                <span className="notice error" id="draft-source-kind-error" role="alert">
-                  请选择来源性质。
-                </span>
-              )}
-            </div>
-            <Input title="公开来源标题" name="cardTitle" defaultValue={first.title} />
-            <Input title="公开来源标识" name="cardId" defaultValue={first.sourceId} />
-            <Input title="来源版本" name="cardVersion" defaultValue={first.version} />
-          </div>
-          {['policy', 'legislation', 'standard'].includes(sourceKind) && (
+          <Input
+            title="业务标签（以逗号分隔）"
+            name="business"
+            defaultValue={tags.business.join(', ')}
+          />
+        </div>
+        <Input
+          title="来源地区"
+          name="sourceRegion"
+          defaultValue={sourceRegion}
+          placeholder="如 江苏省/南京市"
+          maxLength={161}
+          required={false}
+        />
+        <CustomerFields initial={customerContext} onChange={onChange} />
+        <Input
+          title="拟修订的基准引用（新增时留空）"
+          name="baseRef"
+          defaultValue={initial.baseRef || ''}
+          required={false}
+        />
+        {basic ? (
+          <>
+            <Area
+              name="definition"
+              title="术语定义"
+              value={String(attributes.details.definition ?? '')}
+            />
+            <Area
+              name="guidance"
+              title="需求编写说明"
+              value={attributes.generationGuidance.requirement}
+            />
+            <h3 id="draft-sources">公开来源卡</h3>
             <div className="form-grid">
-              <Input title="发布机构" name="issuer" defaultValue={first.issuer} />
-              {['legislation', 'policy'].includes(sourceKind) && (
-                <Checkbox
-                  checked={unnumbered}
-                  onChange={(e) => {
-                    setUnnumbered(e.target.checked);
+              <div className="draft-source-kind">
+                <label htmlFor="draft-source-kind">来源性质</label>
+                <Select
+                  id="draft-source-kind"
+                  ref={sourceKindSelect}
+                  allowClear
+                  aria-required
+                  aria-invalid={missingSourceKind}
+                  aria-describedby={missingSourceKind ? 'draft-source-kind-error' : undefined}
+                  status={missingSourceKind ? 'error' : ''}
+                  placeholder="选择来源性质"
+                  value={sourceKind || undefined}
+                  onChange={(value) => {
+                    setSourceKind(value ?? '');
                     onChange();
                   }}
-                >
-                  官方文件未编文号
-                </Checkbox>
-              )}
-              {(!unnumbered || sourceKind === 'standard') && (
-                <Input
-                  title="文号或正式版本"
-                  name="documentNumber"
-                  defaultValue={first.documentNumber}
+                  options={[
+                    { value: 'legislation', label: '法律法规' },
+                    { value: 'policy', label: '政策' },
+                    { value: 'standard', label: '标准' },
+                    { value: 'project-experience', label: '项目经验' },
+                    { value: 'synthetic-example', label: '合成示例' },
+                  ]}
                 />
-              )}
-              <Input
-                title="公布日期"
-                name="publishedOn"
-                type="date"
-                defaultValue={first.publishedOn}
-              />
-              <Input
-                title="官方出处"
-                name="officialUrl"
-                type="url"
-                defaultValue={first.officialUrl}
-              />
+                {missingSourceKind && (
+                  <span className="notice error" id="draft-source-kind-error" role="alert">
+                    请选择来源性质。
+                  </span>
+                )}
+              </div>
+              <Input title="公开来源标题" name="cardTitle" defaultValue={first.title} />
+              <Input title="公开来源标识" name="cardId" defaultValue={first.sourceId} />
+              <Input title="来源版本" name="cardVersion" defaultValue={first.version} />
             </div>
-          )}
-          <Area title="公开出处定位" name="cardLocator" value={first.anchors[0]?.locator} />
-          <Area
-            title="可公开摘录（选填）"
-            name="cardText"
-            value={first.anchors[0]?.text}
-            required={false}
-          />
-          <h3>这处引用支持的结论</h3>
-          <Area title="结论" name="claim" value={link?.claim} rows={2} />
-          <label>
-            依据作用
-            <select name="sourceRole" defaultValue={link?.role ?? ''} required>
-              <option value="">请选择</option>
-              {Object.entries(sourceRoles).map(([v, label]) => (
-                <option key={v} value={v}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Area
-            title="适用对象（每行一项）"
-            name="subjects"
-            value={link?.subjects?.join('\n')}
-            rows={2}
-          />
-          <Area
-            title={'支持的条目字段（每行一个 JSON 指针，整条填写 ""）'}
-            name="supports"
-            value={link?.supports?.map((path) => path || '""').join('\n')}
-            rows={2}
-          />
-          <label>
-            结论适用期
-            <select required value={validityMode} onChange={(e) => setValidityMode(e.target.value)}>
-              <option value="">请选择</option>
-              <option value="period">有适用时段</option>
-              <option value="reference">参考方法，无固定适用期</option>
-              <option value="unknown">适用期待核实</option>
-            </select>
-          </label>
-          {validityMode === 'period' && (
-            <div className="form-grid">
-              <Input
-                title="结论起始日期"
-                type="date"
-                name="refFrom"
-                defaultValue={link?.validity?.from}
-              />
-              <Input
-                title="结论截止日期（不含当日）"
-                type="date"
-                name="refUntil"
-                defaultValue={link?.validity?.until}
-                required={false}
-              />
-            </div>
-          )}
-          <Button
-            onClick={(event) => {
-              const form = event.currentTarget.closest('form');
-              if (form) advanced(form);
-            }}
-          >
-            切换到完整结构（其他类型和用途）
-          </Button>
-        </>
-      ) : (
-        <>
-          <label>
-            条目结构（JSON）
-            <textarea
-              required
-              rows={10}
-              value={struct}
-              onChange={(e) => setStruct(e.target.value)}
+            {['policy', 'legislation', 'standard'].includes(sourceKind) && (
+              <div className="form-grid">
+                <Input title="发布机构" name="issuer" defaultValue={first.issuer} />
+                {['legislation', 'policy'].includes(sourceKind) && (
+                  <Checkbox
+                    checked={unnumbered}
+                    onChange={(e) => {
+                      setUnnumbered(e.target.checked);
+                      onChange();
+                    }}
+                  >
+                    官方文件未编文号
+                  </Checkbox>
+                )}
+                {(!unnumbered || sourceKind === 'standard') && (
+                  <Input
+                    title="文号或正式版本"
+                    name="documentNumber"
+                    defaultValue={first.documentNumber}
+                  />
+                )}
+                <Input
+                  title="公布日期"
+                  name="publishedOn"
+                  type="date"
+                  defaultValue={first.publishedOn}
+                />
+                <Input
+                  title="官方出处"
+                  name="officialUrl"
+                  type="url"
+                  defaultValue={first.officialUrl}
+                />
+              </div>
+            )}
+            <Area title="公开出处定位" name="cardLocator" value={first.anchors[0]?.locator} />
+            <Area
+              title="可公开摘录（选填）"
+              name="cardText"
+              value={first.anchors[0]?.text}
+              required={false}
             />
-          </label>
-          <label>
-            公开来源卡数组（JSON）
-            <textarea required rows={8} value={cards} onChange={(e) => setCards(e.target.value)} />
-          </label>
-        </>
-      )}
-      <details>
-        <summary>标签名称与同义词</summary>
-        <Area
-          name="tagDefinitions"
-          title="词表建议（dimension、tagId、label、aliases）"
-          value={format(initial.tagDefinitions || [])}
-          rows={4}
-        />
-      </details>
-      <h2>维护记录</h2>
-      <Area name="rationale" title="整理或修订理由" value={initial.rationale} />
-      <details>
-        <summary>逐条整编建议</summary>
-        <Area
-          name="suggestions"
-          title="建议数组（field、sourceRef、anchor、change、reason）"
-          value={format(initial.suggestions || [])}
-          rows={4}
-        />
-      </details>
-      {savedId && (
-        <>
-          <p>
-            已登记来源 <code>{savedId}</code>
-          </p>
-          <p>{initial.evidence.locator}</p>
-          {initial.evidence.excerpt && <p className="prose">{initial.evidence.excerpt}</p>}
-          <Checkbox
-            checked={replaceEvidence}
-            onChange={(e) => setReplaceEvidence(e.target.checked)}
-          >
-            用新修订的证据替换此来源
-          </Checkbox>
-        </>
-      )}
-      {(!savedId || replaceEvidence) && <EvidenceFields initial={initial.evidence} />}
-      {operation.error && <Alert>{operation.error}</Alert>}
-      <EditorFooter submitLabel="保存草稿" busy={operation.busy} returnHref={returnHref} />
-    </form>
+            <h3>这处引用支持的结论</h3>
+            <Area title="结论" name="claim" value={link?.claim} rows={2} />
+            <label>
+              依据作用
+              <select name="sourceRole" defaultValue={link?.role ?? ''} required>
+                <option value="">请选择</option>
+                {Object.entries(sourceRoles).map(([v, label]) => (
+                  <option key={v} value={v}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Area
+              title="适用对象（每行一项）"
+              name="subjects"
+              value={link?.subjects?.join('\n')}
+              rows={2}
+            />
+            <Area
+              title={'支持的条目字段（每行一个 JSON 指针，整条填写 ""）'}
+              name="supports"
+              value={link?.supports?.map((path) => path || '""').join('\n')}
+              rows={2}
+            />
+            <label>
+              结论适用期
+              <select required value={validityMode} onChange={(e) => setValidityMode(e.target.value)}>
+                <option value="">请选择</option>
+                <option value="period">有适用时段</option>
+                <option value="reference">参考方法，无固定适用期</option>
+                <option value="unknown">适用期待核实</option>
+              </select>
+            </label>
+            {validityMode === 'period' && (
+              <div className="form-grid">
+                <Input
+                  title="结论起始日期"
+                  type="date"
+                  name="refFrom"
+                  defaultValue={link?.validity?.from}
+                />
+                <Input
+                  title="结论截止日期（不含当日）"
+                  type="date"
+                  name="refUntil"
+                  defaultValue={link?.validity?.until}
+                  required={false}
+                />
+              </div>
+            )}
+            <Button
+              onClick={(event) => {
+                const form = event.currentTarget.closest('form');
+                if (form) advanced(form);
+              }}
+            >
+              切换到完整结构（其他类型和用途）
+            </Button>
+          </>
+        ) : (
+          <>
+            <label>
+              条目结构（JSON）
+              <textarea
+                required
+                rows={10}
+                value={struct}
+                onChange={(e) => setStruct(e.target.value)}
+              />
+            </label>
+            <label id="draft-sources">
+              公开来源卡数组（JSON）
+              <textarea required rows={8} value={cards} onChange={(e) => setCards(e.target.value)} />
+            </label>
+          </>
+        )}
+        <details>
+          <summary>标签名称与同义词</summary>
+          <Area
+            name="tagDefinitions"
+            title="词表建议（dimension、tagId、label、aliases）"
+            value={format(initial.tagDefinitions || [])}
+            rows={4}
+          />
+        </details>
+        <h2 id="draft-record">维护记录</h2>
+        <Area name="rationale" title="整理或修订理由" value={initial.rationale} />
+        <details>
+          <summary>逐条整编建议</summary>
+          <Area
+            name="suggestions"
+            title="建议数组（field、sourceRef、anchor、change、reason）"
+            value={format(initial.suggestions || [])}
+            rows={4}
+          />
+        </details>
+        <fieldset className="restricted-evidence" id="draft-evidence">
+          <legend>受限依据</legend>
+          {savedId && (
+            <>
+              <p>
+                已登记来源 <code>{savedId}</code>
+              </p>
+              <p>{initial.evidence.locator}</p>
+              {initial.evidence.excerpt && <p className="prose">{initial.evidence.excerpt}</p>}
+              <Checkbox
+                checked={replaceEvidence}
+                onChange={(e) => setReplaceEvidence(e.target.checked)}
+              >
+                用新修订的证据替换此来源
+              </Checkbox>
+            </>
+          )}
+          {(!savedId || replaceEvidence) && <EvidenceFields initial={initial.evidence} />}
+        </fieldset>
+        {operation.error && <Alert>{operation.error}</Alert>}
+        <EditorFooter submitLabel="保存草稿" busy={operation.busy} returnHref={returnHref} />
+      </form>
+    </div>
   );
 }

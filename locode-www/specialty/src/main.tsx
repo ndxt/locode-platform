@@ -78,6 +78,39 @@ function SpecialtyCenter({ host }: { host: Host }) {
   const activeNav = Object.entries(nav).find(
     ([page]) => path === url(page) || (path === url('entry') && page === 'search'),
   );
+  const navigation = (
+    <nav className="specialty-nav" aria-label="领域导航">
+      <div className="specialty-nav-segments">
+        {Object.entries(nav).map(([page, label]) => (
+          <a
+            key={page}
+            href={url(page)}
+            aria-current={page === activeNav?.[0] ? 'page' : undefined}
+          >
+            {label}
+          </a>
+        ))}
+      </div>
+      {user.id && (
+        <div ref={setImSlot}>
+          <Suspense fallback={null}>
+            <Chat
+              key={user.id}
+              ref={chat}
+              {...host.im}
+              currentUserCode={user.id}
+              currentUserName={
+                portalUser?.userCode === user.id ? portalUser.displayName : undefined
+              }
+              placement="header"
+              headerContainer={imSlot}
+              showWorkGroups
+            />
+          </Suspense>
+        </div>
+      )}
+    </nav>
+  );
   return (
     <HostContext.Provider value={host}>
       <Account.Provider value={user}>
@@ -90,38 +123,17 @@ function SpecialtyCenter({ host }: { host: Host }) {
           onLogout={returnToSpecialtyHome}
         >
           <div className="specialty">
-            <nav className="specialty-nav" aria-label="领域导航">
-              <div className="specialty-nav-segments">
-                {Object.entries(nav).map(([page, label]) => (
-                  <a
-                    key={page}
-                    href={url(page)}
-                    aria-current={page === activeNav?.[0] ? 'page' : undefined}
-                  >
-                    {label}
-                  </a>
-                ))}
-              </div>
-              {user.id && (
-                <div ref={setImSlot}>
-                  <Suspense fallback={null}>
-                    <Chat
-                      key={user.id}
-                      ref={chat}
-                      {...host.im}
-                      currentUserCode={user.id}
-                      currentUserName={
-                        portalUser?.userCode === user.id ? portalUser.displayName : undefined
-                      }
-                      placement="header"
-                      headerContainer={imSlot}
-                      showWorkGroups
-                    />
-                  </Suspense>
+            <main className="portal-content" aria-label={activeNav?.[1] ?? '领域中心'}>
+              {activeNav?.[0] && (
+                <div className="knowledge-topline">
+                  <nav className="portal-crumb" aria-label="面包屑">
+                    <a href={url()}>领域中心</a>
+                    <span aria-hidden="true">›</span>
+                    <span>{activeNav[1]}</span>
+                  </nav>
+                  {path !== url('categories') && navigation}
                 </div>
               )}
-            </nav>
-            <main aria-label={activeNav?.[1] ?? '领域中心'}>
               {onMaintenancePage ? (
                 !canMaintain ? (
                   <Loading error={account?.error} />
@@ -138,7 +150,7 @@ function SpecialtyCenter({ host }: { host: Host }) {
                   />
                 )
               ) : path === url('categories') ? (
-                <Categories />
+                <Categories navigation={navigation} />
               ) : path === url('search') ? (
                 <ConfigProvider theme={filterSelectTheme}>
                   <Search />
@@ -146,7 +158,7 @@ function SpecialtyCenter({ host }: { host: Host }) {
               ) : path === url('entry') ? (
                 <EntryPage />
               ) : (
-                <Home />
+                <Home navigation={navigation} />
               )}
             </main>
           </div>

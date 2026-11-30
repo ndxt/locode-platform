@@ -202,13 +202,13 @@ test('匿名用户可从领域首页分类检索、查看知识并返回首页',
   await expect(currentTab).toHaveText('首页');
   await expect(main.getByRole('searchbox', { name: '在领域中心搜索' })).toBeVisible();
   await expect(page.getByRole('button', { name: '打开聊天' })).toHaveCount(0);
-  await expect(main.locator('h1')).toHaveCount(0);
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('领域中心');
   await page.getByRole('link', { name: '全部分类' }).click();
   await expect(currentTab).toHaveText('知识分类');
-  await expect(main.locator('h1')).toHaveCount(0);
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('知识分类');
   await page.locator('a[href*="industry=office"]').click();
   await expect(currentTab).toHaveText('知识检索');
-  await expect(main.locator('h1')).toHaveCount(0);
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('知识检索');
   const industry = page.locator('.ant-select').filter({
     has: page.getByRole('combobox', { name: '行业标签', exact: true }),
   });
@@ -219,7 +219,7 @@ test('匿名用户可从领域首页分类检索、查看知识并返回首页',
   await expect(page.getByRole('heading', { name: '公开条目（1）' })).toBeVisible();
   await expect(page.getByRole('navigation').getByRole('link', { name: '知识浏览' })).toHaveCount(0);
   const searchedUrl = new URL(page.url());
-  await expect(main.locator('h1')).toHaveCount(0);
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('知识检索');
   await page.getByRole('link', { name: sample.entry.title }).click();
   await expect(page).toHaveURL(/\/specialty\/entry\?entryId=/);
   await page.reload();
@@ -951,8 +951,8 @@ test('从本地 JSON 核对候选后另行保存，具名发布者可直接发�
     '/specialty/entry?entryId=' + entryId,
   );
   await page.getByLabel('撤回原因').fill('演练结束');
-  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: '撤回此版本' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '确认撤回' }).click();
   await expect(page.getByRole('status')).toContainText('已撤回此版本。');
   await expect(page.getByRole('button', { name: '直接发布' })).toHaveCount(0);
   const deleteEntry = page.getByRole('button', { name: '删除知识' });

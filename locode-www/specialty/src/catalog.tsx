@@ -5,7 +5,7 @@ import LoadingOutlined from '@ant-design/icons/LoadingOutlined';
 import ReadOutlined from '@ant-design/icons/ReadOutlined';
 import SearchOutlined from '@ant-design/icons/SearchOutlined';
 import { Button, Input } from 'antd';
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CustomerFields } from './customer-fields';
 import { EntryClassificationEditor } from './entry-classification-editor';
 import { FacetTagSelect } from './facet-tag-select';
@@ -107,7 +107,7 @@ function Results({
   empty = '暂无已发布的知识条目。',
 }: {
   items: Summary[];
-  empty?: string;
+  empty?: ReactNode;
 }) {
   if (!items.length) return <p className="empty">{empty}</p>;
   return (
@@ -175,7 +175,7 @@ function FacetList({ dimension, items }: { dimension: FacetKey; items: Facets[Fa
     </ul>
   );
 }
-export function Home() {
+export function Home({ navigation }: { navigation: ReactNode }) {
   const host = useHost();
   const result = useQuery('home', (signal) =>
     Promise.all([
@@ -188,6 +188,7 @@ export function Home() {
       <section className="hero">
         <div>
           <PageTitle title="领域中心" />
+          <h1>领域中心</h1>
           <p>查阅跨项目共享的领域知识、适用条件与公开依据。</p>
           <form className="hero-search" action={url('search')}>
             <label className="sr-only" htmlFor="home-query">
@@ -202,12 +203,8 @@ export function Home() {
             <button>搜索知识</button>
           </form>
         </div>
-        <div className="archive" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </div>
       </section>
+      {navigation}
       {result?.data ? (
         <div className="home-layout">
           <section>
@@ -303,7 +300,7 @@ function FacetBrowser({
   );
 }
 
-export function Categories() {
+export function Categories({ navigation }: { navigation: ReactNode }) {
   const host = useHost();
   const result = useQuery('facets', (s) => host.request<Facets>('facets', {}, s));
   const [expanded, setExpanded] = useState<BrowsableCategory | null>(null);
@@ -319,6 +316,10 @@ export function Categories() {
   return (
     <>
       <PageTitle title="知识分类" />
+      <div hidden={!!expanded}>
+        <h1>知识分类</h1>
+        {navigation}
+      </div>
       {facets ? (
         <>
           <div className="facet-groups" hidden={!!expanded}>
@@ -457,8 +458,9 @@ export function Search() {
   return (
     <>
       <PageTitle title="知识检索" />
+      <h1>知识检索</h1>
       <form
-        className="panel knowledge-search"
+        className="knowledge-search"
         action={url('search')}
         onSubmit={(event) => {
           event.preventDefault();
@@ -527,7 +529,7 @@ export function Search() {
                 name={key}
                 label={label}
                 placeholder={`选择${label}`}
-                size="small"
+                size="middle"
                 initial={(params.get(key) || '').split(/[,，\s]+/u).filter(Boolean)}
                 items={facets?.data?.[key]}
                 loading={!facets}
@@ -587,7 +589,7 @@ export function Search() {
                 toLabel="业务结束日期"
                 initialFrom={params.get('dateFrom') || ''}
                 initialTo={params.get('dateTo') || ''}
-                size="small"
+                size="middle"
               />
             </div>
             <label className="source-match-filter">
@@ -616,11 +618,15 @@ export function Search() {
           <Results
             items={result.data.items}
             empty={
-              page > 1
-                ? '本页暂无条目。'
-                : Object.keys(criteria).length
-                  ? '没有符合当前筛选条件的条目。'
-                  : '暂无已发布的知识条目。'
+              page > 1 ? (
+                '本页暂无条目。'
+              ) : Object.keys(criteria).length ? (
+                <>
+                  未找到匹配条目。 <a href={url('search')}>重置筛选</a>
+                </>
+              ) : (
+                '暂无已发布的知识条目。'
+              )
             }
           />
           {(last > 1 || page > 1) && (
@@ -657,7 +663,7 @@ function Scope({ entry }: { entry: Entry }) {
   const { conditions, exceptions, validity } = entry.applicability;
   return (
     <section>
-      <h2>适用范围</h2>
+      <h2 id="knowledge-scope">适用范围</h2>
       <p>{validityText(validity)}</p>
       {conditions.map((c, i) => (
         <p key={i}>条件 · {c}</p>
@@ -671,94 +677,103 @@ function Scope({ entry }: { entry: Entry }) {
 export function RecordBody({ record }: { record: PublicRecord }) {
   const { entry, sources } = record;
   return (
-    <article className="panel">
-      <Tags record={record} />
-      <p>{entry.summary}</p>
-      {entry.sourceRegion && (
-        <p>
-          来源地区{' '}
-          <a href={url('search', { sourceRegion: entry.sourceRegion })}>
-            {entry.sourceRegion.replace('/', ' · ')}
-          </a>
-        </p>
-      )}
-      {entry.customerContext && <CustomerDetails context={entry.customerContext} />}
-      <section>
-        <h2>正文</h2>
-        <p className="prose">{entry.bodyMarkdown}</p>
-      </section>
-      <Scope entry={entry} />
-      <section>
-        <h2>公开依据</h2>
-        {sources.map((source) => (
-          <section key={source.sourceId + '@' + source.version}>
-            <h3>{source.title}</h3>
-            <code>
-              {source.sourceId}@{source.version}
-            </code>
-            <p>
-              {[
-                source.issuer,
-                source.documentNumberStatus === 'unnumbered'
-                  ? '官方文件未编文号'
-                  : source.documentNumber,
-                source.publishedOn,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-            <SafeHttpLink value={source.officialUrl} />
-            {entry.sourceRefs
-              .filter((citation) => citation.ref === source.sourceId + '@' + source.version)
-              .map((citation, i) => {
-                const anchor = source.anchors.find((item) => item.id === citation.anchor);
-                return (
-                  <div key={i}>
-                    <small>
-                      {citation.anchor} · {anchor?.locator}
-                    </small>
-                    {anchor?.text && <p className="prose">{anchor.text}</p>}
-                    <Citation citation={citation} />
-                  </div>
-                );
-              })}
-          </section>
-        ))}
-      </section>
-      <section>
-        <h2>使用说明</h2>
-        {entry.generationTargets.map((t) => (
-          <div key={t}>
-            <h3>{targets[t]}</h3>
-            <p>{entry.generationGuidance[t]}</p>
-          </div>
-        ))}
-        {entry.openQuestions.map((q, i) => (
-          <p key={i}>待确认 · {q}</p>
-        ))}
-      </section>
-      {!!entry.relations.length && (
+    <div className="knowledge-reading">
+      <nav className="knowledge-index" aria-label="条目目录">
+        <a href="#knowledge-body">正文</a>
+        <a href="#knowledge-scope">适用范围</a>
+        <a href="#knowledge-sources">公开依据</a>
+        <a href="#knowledge-usage">使用说明</a>
+        {entry.relations.length > 0 && <a href="#knowledge-related">关联条目</a>}
+      </nav>
+      <article className="panel">
+        <Tags record={record} />
+        <p>{entry.summary}</p>
+        {entry.sourceRegion && (
+          <p>
+            来源地区{' '}
+            <a href={url('search', { sourceRegion: entry.sourceRegion })}>
+              {entry.sourceRegion.replace('/', ' · ')}
+            </a>
+          </p>
+        )}
+        {entry.customerContext && <CustomerDetails context={entry.customerContext} />}
         <section>
-          <h2>关联条目</h2>
-          {entry.relations.map((r, i) => (
-            <p key={i}>
-              {r.type} · {r.ref} · <a href={entryUrl(r.ref.split('@')[0]!)}>查看当前条目</a>
-            </p>
+          <h2 id="knowledge-body">正文</h2>
+          <p className="prose">{entry.bodyMarkdown}</p>
+        </section>
+        <Scope entry={entry} />
+        <section>
+          <h2 id="knowledge-sources">公开依据</h2>
+          {sources.map((source) => (
+            <section key={source.sourceId + '@' + source.version}>
+              <h3>{source.title}</h3>
+              <code>
+                {source.sourceId}@{source.version}
+              </code>
+              <p>
+                {[
+                  source.issuer,
+                  source.documentNumberStatus === 'unnumbered'
+                    ? '官方文件未编文号'
+                    : source.documentNumber,
+                  source.publishedOn,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+              <SafeHttpLink value={source.officialUrl} />
+              {entry.sourceRefs
+                .filter((citation) => citation.ref === source.sourceId + '@' + source.version)
+                .map((citation, i) => {
+                  const anchor = source.anchors.find((item) => item.id === citation.anchor);
+                  return (
+                    <div key={i}>
+                      <small>
+                        {citation.anchor} · {anchor?.locator}
+                      </small>
+                      {anchor?.text && <p className="prose">{anchor.text}</p>}
+                      <Citation citation={citation} />
+                    </div>
+                  );
+                })}
+            </section>
           ))}
         </section>
-      )}
-      <details>
-        <summary>结构化内容与引用</summary>
-        <pre>
-          {format({
-            ref: record.ref,
-            contentHash: record.contentHash,
-            details: entry.details,
-            sourceRefs: entry.sourceRefs,
-          })}
-        </pre>
-      </details>
-    </article>
+        <section>
+          <h2 id="knowledge-usage">使用说明</h2>
+          {entry.generationTargets.map((t) => (
+            <div key={t}>
+              <h3>{targets[t]}</h3>
+              <p>{entry.generationGuidance[t]}</p>
+            </div>
+          ))}
+          {entry.openQuestions.map((q, i) => (
+            <p key={i}>待确认 · {q}</p>
+          ))}
+        </section>
+        {!!entry.relations.length && (
+          <section>
+            <h2 id="knowledge-related">关联条目</h2>
+            {entry.relations.map((r, i) => (
+              <p key={i}>
+                {r.type} · {r.ref} · <a href={entryUrl(r.ref.split('@')[0]!)}>查看当前条目</a>
+              </p>
+            ))}
+          </section>
+        )}
+        <details>
+          <summary>结构化内容与引用</summary>
+          <pre>
+            {format({
+              ref: record.ref,
+              contentHash: record.contentHash,
+              details: entry.details,
+              sourceRefs: entry.sourceRefs,
+            })}
+          </pre>
+        </details>
+      </article>
+    </div>
   );
 }
 function CustomerDetails({ context }: { context: CustomerContext }) {

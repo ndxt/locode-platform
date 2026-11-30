@@ -1,3 +1,4 @@
+import { Modal } from 'antd';
 import { useContext, useState } from 'react';
 import { CandidateEditor, RegisterSource } from './candidate-editor';
 import { RecordBody } from './catalog';
@@ -25,7 +26,7 @@ function CandidatePage({ id, edit }: { id: string; edit: boolean }) {
   const [epoch, setEpoch] = useState(0);
   const [note, setNote] = useState('');
   const [status, setStatus] = useState('');
-  const [confirmAction, setConfirmAction] = useState<'publish' | 'delete'>();
+  const [confirmAction, setConfirmAction] = useState<'publish' | 'delete' | 'withdraw'>();
   const op = useWrite();
   const result = useQuery<{ c: Candidate; preview?: Diff; previewError?: string }>(
     id + '@' + epoch,
@@ -103,7 +104,7 @@ function CandidatePage({ id, edit }: { id: string; edit: boolean }) {
           tagDefinitions: c.tagDefinitions || [],
         }}
       />
-      <section className="panel section">
+      <section className="panel section restricted-evidence">
         <h2>受限依据和整理理由</h2>
         <small>{c.evidence.locator}</small>
         {c.evidence.excerpt && <p className="prose">{c.evidence.excerpt}</p>}
@@ -190,14 +191,7 @@ function CandidatePage({ id, edit }: { id: string; edit: boolean }) {
               <button
                 className="danger"
                 disabled={op.busy || !note.trim()}
-                onClick={() => {
-                  if (window.confirm('确认撤回 ' + ref + '？此版本将停止公开供应。'))
-                    run(
-                      'release_withdraw',
-                      { ref, expectedHash: c.contentHash, reason: note.trim() },
-                      '已撤回此版本。',
-                    );
-                }}
+                onClick={() => setConfirmAction('withdraw')}
               >
                 撤回此版本
               </button>
@@ -223,7 +217,31 @@ function CandidatePage({ id, edit }: { id: string; edit: boolean }) {
               </button>
             )}
           </div>
-          {confirmAction && (
+          {canWithdraw && confirmAction === 'withdraw' && (
+            <Modal
+              open
+              title="撤回此版本？"
+              okText="确认撤回"
+              cancelText="取消"
+              okButtonProps={{ danger: true, disabled: !note.trim() }}
+              confirmLoading={op.busy}
+              onCancel={() => setConfirmAction(undefined)}
+              onOk={() => {
+                setConfirmAction(undefined);
+                run(
+                  'release_withdraw',
+                  { ref, expectedHash: c.contentHash, reason: note.trim() },
+                  '已撤回此版本。',
+                );
+              }}
+            >
+              <p>
+                「{entry.title}」的版本 {ref} 将停止公开供应。
+              </p>
+              <p>撤回原因：{note}</p>
+            </Modal>
+          )}
+          {confirmAction && confirmAction !== 'withdraw' && (
             <div>
               <p>
                 {confirmAction === 'delete' ? '确认删除草稿' : '确认向所有人发布'} {ref}（修订{' '}
