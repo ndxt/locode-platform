@@ -32,8 +32,9 @@ platform rules, Form B for flow-local one-off checks.
 - Platform rules are tenant-scoped at the SQL layer (`listRulesByIdsForExecution(ruleIds, topUnit)`):
   a tenant may execute its own rules and `system` public rules; it cannot read other tenants' rule
   formulas or params.
-- The platform default rules come from `document/initData.sql`. Custom rule ids are allowed only
-  when the current application/rule resources really contain that rule.
+- The bootstrap seed for platform default rules is
+  `locode-background-apis/src/main/resources/db/bootstrap/referenceData.sql`. Use a custom rule id
+  only when the current application or rule resources contain it.
 - Rules execute in a single pass over the data: each rule is evaluated once per row, simultaneously
   producing per-rule error details and applying any `appendResult`/`appendMsg` tags. A row that
   violates rule 1 but passes rules 2/3 is reported only for rule 1.

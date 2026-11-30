@@ -14,7 +14,7 @@ export const userRoleMProps: ContractProps = [
   propEntry(
     'userRole',
     variableProp(
-      '用户角色关系（userCode, roleCode）；create 保存已有关系时可更新 changeDesc 并保留原创建人、创建时间；delete 撤销不存在的关系时不报错',
+      '用户角色关系（userCode, roleCode）。人员须为应用所属租户的有效成员，角色须为当前执行应用的专属业务角色。create 可更新已有关系的 changeDesc 并保留原创建人和时间；delete 可重复撤销。',
       {
         setter: typedValueSetter({ valueKinds: ['variable', 'template'] }),
       },

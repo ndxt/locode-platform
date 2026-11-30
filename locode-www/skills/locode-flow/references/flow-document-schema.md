@@ -169,6 +169,8 @@ with its JSON pointer before any draft write. Custom node labels use the current
 the native JSON. A field the current transport cannot preserve is retained in author intent
 and rejected with its pointer before saving, rather than dropped to make readback match. Open attrs and declared groups/stages/roles/organizes/variables
 remain in flowJsonDesc even when layout is absent. Null, blank, false and zero are supplied values.
+A stored node with a missing or null `nodeCode` has no business code. Preserve that on read and save
+so its runtime variable names stay stable.
 
 Root name is the business name authority and a title edit updates name and attrs.flowName
 together. The workspace filename/path is separate: ordinary save preserves it, and an explicit

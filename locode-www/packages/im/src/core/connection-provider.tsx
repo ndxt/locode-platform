@@ -31,6 +31,11 @@ declare global {
 const ConnectionContext = React.createContext<ConnectionContextValue | undefined>(undefined);
 const SEND_CONFIRM_TIMEOUT = 8000;
 
+function sendFeedbackKey({ groupId, receiver }: Message): string | undefined {
+  if (groupId) return `G:${groupId}`;
+  return receiver ? `C:${receiver}` : undefined;
+}
+
 function normalizeConversation(conversation: Conversation): Conversation {
   const raw = conversation as Record<string, unknown>;
   const field = (key: keyof Conversation) => raw[key] ?? raw[key.toLowerCase()];
@@ -90,7 +95,9 @@ function ConnectionSession({
   const aliveRef = React.useRef(false);
   const revisionRef = React.useRef(0);
   const refreshIdRef = React.useRef(0);
-  const timersRef = React.useRef(new Set<ReturnType<typeof setTimeout>>());
+  const pendingSendsRef = React.useRef(
+    new Map<string, { conversationKey: string; timer: ReturnType<typeof setTimeout> }>(),
+  );
   const readRequestsRef = React.useRef(new Set<string>());
   const readAgainRef = React.useRef(new Set<string>());
   const reconcileTimerRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -206,18 +213,53 @@ function ConnectionSession({
     [markRead],
   );
 
+  const takePendingSend = React.useCallback(
+    (message: Message, conversationKey: string | undefined) => {
+      const clientMsgId = getMessageClientId(message);
+      if (!clientMsgId || !conversationKey) return undefined;
+      const pending = pendingSendsRef.current.get(clientMsgId);
+      if (pending?.conversationKey !== conversationKey) return undefined;
+      clearTimeout(pending.timer);
+      pendingSendsRef.current.delete(clientMsgId);
+      return clientMsgId;
+    },
+    [],
+  );
+
+  const finishSend = React.useCallback(
+    (clientMsgId: string, msgId?: string) => {
+      update((previous) => {
+        const pending = previous.messages.find(
+          (message) => message.pending && getMessageClientId(message) === clientMsgId,
+        );
+        if (!pending) return previous;
+        return {
+          ...previous,
+          messages: uniqueMessages([
+            ...previous.messages,
+            { ...pending, ...(msgId ? { msgId } : {}), pending: false, failed: !msgId },
+          ]),
+        };
+      });
+    },
+    [update],
+  );
+
   // Only history hydration calls this public method. It never changes unread counts.
   const mergeMessages = React.useCallback(
     (messages: Message[]) => {
       if (!aliveRef.current) return;
-      for (const message of messages)
+      for (const message of messages) {
+        if (message.sender === currentUserCode)
+          takePendingSend(message, getConversationKey(message, currentUserCode));
         for (const alias of getMessageAliases(message)) seenRef.current.add(alias);
+      }
       update((previous) => ({
         ...previous,
         messages: uniqueMessages([...previous.messages, ...messages]),
       }));
     },
-    [update],
+    [currentUserCode, takePendingSend, update],
   );
 
   const receiveMessage = React.useCallback(
@@ -229,6 +271,7 @@ function ConnectionSession({
       const duplicate = aliases.some((alias) => seenRef.current.has(alias));
       aliases.forEach((alias) => seenRef.current.add(alias));
       const self = message.sender === currentUserCode;
+      if (self && !message.pending) takePendingSend(message, key);
       const reading = isReading(key);
       const increment = !duplicate && !self && !reading ? 1 : 0;
       revisionRef.current += 1;
@@ -279,7 +322,15 @@ function ConnectionSession({
         void refreshConversations();
       }, 200);
     },
-    [currentUserCode, isReading, markRead, onIncomingMessage, refreshConversations, update],
+    [
+      currentUserCode,
+      isReading,
+      markRead,
+      onIncomingMessage,
+      refreshConversations,
+      takePendingSend,
+      update,
+    ],
   );
 
   const handleSocketEvent = React.useEffectEvent((event: SocketEvent) => {
@@ -291,10 +342,27 @@ function ConnectionSession({
     } else if (event.type === 'disconnected') {
       setConnected(false);
     } else if (event.type === 'error') {
-      setError(event.payload.content || imText('theChatServiceEncounteredAnError'));
+      const reason = event.payload.content || imText('theChatServiceEncounteredAnError');
+      if (!getMessageClientId(event.payload)) {
+        setError(reason);
+      } else {
+        const clientMsgId = takePendingSend(event.payload, sendFeedbackKey(event.payload));
+        if (clientMsgId) {
+          finishSend(clientMsgId);
+          setError(reason);
+        }
+      }
     } else if (event.type === 'message' || event.type === 'receipt') {
-      if (event.payload.msgType === 'R') void refreshConversations();
-      else receiveMessage(event.payload, event.type === 'message');
+      if (event.payload.msgType === 'R') {
+        const msgId = event.payload.msgId;
+        if (msgId) {
+          const clientMsgId = takePendingSend(event.payload, sendFeedbackKey(event.payload));
+          if (clientMsgId) finishSend(clientMsgId, msgId);
+        }
+        void refreshConversations();
+      } else {
+        receiveMessage(event.payload, event.type === 'message');
+      }
     }
   });
   const getToken = React.useEffectEvent(() => tokenProvider?.());
@@ -329,8 +397,8 @@ function ConnectionSession({
       socketRef.current = null;
       document.removeEventListener('visibilitychange', visible);
       window.removeEventListener('focus', visible);
-      timersRef.current.forEach(clearTimeout);
-      timersRef.current.clear();
+      pendingSendsRef.current.forEach(({ timer }) => clearTimeout(timer));
+      pendingSendsRef.current.clear();
       clearTimeout(reconcileTimerRef.current);
       readRequestsRef.current.clear();
       readAgainRef.current.clear();
@@ -363,7 +431,7 @@ function ConnectionSession({
         false,
       );
       const timer = setTimeout(() => {
-        timersRef.current.delete(timer);
+        pendingSendsRef.current.delete(clientMsgId);
         if (
           !aliveRef.current ||
           !stateRef.current.messages.some(
@@ -371,20 +439,13 @@ function ConnectionSession({
           )
         )
           return;
-        update((previous) => ({
-          ...previous,
-          messages: previous.messages.map((message) =>
-            getMessageClientId(message) === clientMsgId && message.pending
-              ? { ...message, pending: false, failed: true }
-              : message,
-          ),
-        }));
+        finishSend(clientMsgId);
         setError(imText('theServerDidNotConfirmTheMessage'));
       }, SEND_CONFIRM_TIMEOUT);
-      timersRef.current.add(timer);
+      pendingSendsRef.current.set(clientMsgId, { conversationKey: `${type}:${target}`, timer });
       return true;
     },
-    [currentUserCode, receiveMessage, update],
+    [currentUserCode, finishSend, receiveMessage],
   );
   const sendPrivateMessage = React.useCallback(
     (target: string, content: string, contentType?: string) =>

@@ -60,6 +60,7 @@ class ProjectGitManagerTest {
         ApplicationInfoDao applications = Mockito.mock(ApplicationInfoDao.class);
         Mockito.when(applications.getObjectById(app.getApplicationId())).thenReturn(app);
         Mockito.when(snapshots.capture(Mockito.anyString(), Mockito.any(), Mockito.any())).thenAnswer(call -> archive);
+        Mockito.when(snapshots.captureForObjectCommit(Mockito.anyString(), Mockito.any())).thenAnswer(call -> archive);
         manager = new ProjectGitManagerImpl();
         ReflectionTestUtils.setField(manager, "applicationInfoDao", applications);
         ReflectionTestUtils.setField(manager, "snapshotManager", snapshots); ReflectionTestUtils.setField(manager, "gitRepoManager", repository);
@@ -286,12 +287,36 @@ class ProjectGitManagerTest {
     @Test
     void aFullSnapshotAfterObjectCommitRestoresFullScope() throws Exception {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
-            manager.commitObject(app.getApplicationId(), objectCommand("document", "doc-plan", "object-key"), user);
+            JSONObject partialReceipt = manager.commitObject(app.getApplicationId(), objectCommand("document", "doc-plan", "object-key"), user);
+            String partialCommit = partialReceipt.getJSONObject("result").getString("commitId");
             JSONObject receipt = manager.snapshot(app.getApplicationId(), command(manager.snapshotPlan(app.getApplicationId(), user)), user);
             Assertions.assertEquals("SUCCEEDED", receipt.getString("state"));
-            ProjectArchivePackage saved = ProjectArchiveIO.readTree(repository.readCommit(app, receipt.getJSONObject("result").getString("commitId")));
+            Mockito.clearInvocations(snapshots, journal);
+            String fullCommit = receipt.getJSONObject("result").getString("commitId");
+            ProjectArchivePackage saved = ProjectArchiveIO.readZip(manager.commitArchive(app.getApplicationId(), fullCommit, user));
             Assertions.assertEquals("FULL", saved.manifest().getString("packageScope"));
             Assertions.assertEquals(archive.manifest(), saved.manifest());
+            ProjectArchivePackage previous = ProjectArchiveIO.readZip(manager.commitArchive(app.getApplicationId(), partialCommit, user));
+            Assertions.assertEquals("PARTIAL", previous.manifest().getString("packageScope"));
+            Assertions.assertEquals(ProjectArchiveIO.readTree(repository.readCommit(app, partialCommit)).manifest(), previous.manifest());
+            Mockito.verifyNoInteractions(snapshots, journal);
+        }
+    }
+
+    @Test
+    void commitArchiveRequiresApplicationAccessAndDevelopmentHistory() throws Exception {
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            String appId = app.getApplicationId();
+            Map<String, byte[]> tree = ProjectArchiveIO.treeFiles(archive);
+            String devCommit = repository.createSnapshotCommit(app, tree, GitConfigValidator.DEVELOPMENT_BRANCH, null,
+                    "A".repeat(22), "Development").getString("commitId");
+            String otherCommit = repository.createSnapshotCommit(app, tree, GitConfigValidator.RELEASE_BRANCH, null,
+                    "B".repeat(22), "Other branch").getString("commitId");
+            Assertions.assertThrows(ObjectException.class, () -> manager.commitArchive(appId, otherCommit, user));
+            Assertions.assertThrows(ObjectException.class, () -> manager.commitArchive(appId, devCommit.substring(0, 10), user));
+            security.when(() -> SecurityMetadata.assertAdminOrDeveloper(app.getTopUnit(), appId, user.getUserCode()))
+                    .thenThrow(new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "permission denied"));
+            Assertions.assertThrows(ObjectException.class, () -> manager.commitArchive(appId, devCommit, user));
         }
     }
 

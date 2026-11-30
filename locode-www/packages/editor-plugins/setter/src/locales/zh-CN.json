@@ -224,7 +224,7 @@
     "maxLoopTimes": "最大循环次数",
     "endType": "循环控制方式",
     "agentProfileId": "Agent Profile",
-    "modelSelection": "模型",
+    "modelSelection": "默认模型",
     "knowledgeBaseId": "知识库",
     "knowledgeFileIds": "知识文档范围",
     "toolSetId": "工具集",

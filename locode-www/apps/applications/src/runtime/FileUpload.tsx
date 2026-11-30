@@ -138,7 +138,11 @@ export function FileUpload({
   const accessGuard = useRuntimeAccessGuard();
   const resolvedApiPrefix = apiPrefix ?? runtimeContext.apiPrefix;
   const resolvedApplicationId = applicationId ?? runtimeContext.applicationId;
-  const resolvedTopUnit = topUnit ?? runtimeContext.topUnit;
+  const resolvedTopUnit = runtimeContext.applicationId
+    ? resolvedApplicationId === runtimeContext.applicationId
+      ? runtimeContext.topUnit
+      : undefined
+    : (topUnit ?? runtimeContext.topUnit);
   const resolvedLibraryId = libraryId ?? resolvedApplicationId;
   const resolvedMaxCount = maxCount ?? (multiple ? undefined : 1);
   const controlledAccess = fileAccessMode === 'controlled';

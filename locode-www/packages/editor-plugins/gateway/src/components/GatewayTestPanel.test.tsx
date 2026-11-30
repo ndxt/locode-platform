@@ -1,7 +1,11 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_GATEWAY_DEBUG_DRAFT, useExecutionStore } from '@shenbi/editor-ui';
+import {
+  DEFAULT_GATEWAY_DEBUG_DRAFT,
+  GatewayDebugHistoryScopeContext,
+  useExecutionStore,
+} from '@shenbi/editor-ui';
 import { GatewayTestPanel } from './GatewayTestPanel';
 import type { GatewayHostAdapter } from '../gateway-host-adapter';
 import type { GatewayDocumentSchema } from '../types';
@@ -49,6 +53,52 @@ describe('GatewayTestPanel', () => {
     cleanup();
     window.localStorage.clear();
     resetExecutionStore();
+  });
+
+  it('账号切换后忽略刚返回的单步调试结果', async () => {
+    let current = true;
+    let finish!: (value: { sessionId: string; status: string }) => void;
+    const startDebugSession = vi.fn(
+      () =>
+        new Promise<{ sessionId: string; status: string }>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const document = createDocument();
+    render(
+      <GatewayDebugHistoryScopeContext.Provider
+        value={{
+          environment: '/api',
+          userCode: 'U',
+          topUnit: 'tenant',
+          applicationId: 'A',
+          isCurrent: () => current,
+        }}
+      >
+        <GatewayTestPanel
+          document={document}
+          fileId={document.id}
+          hostAdapter={{
+            fileId: document.id,
+            fileName: document.name,
+            loadDocument: vi.fn(),
+            saveDocument: vi.fn(),
+            notifyError: vi.fn(),
+            startDebugSession,
+            sendDebugCommand: vi.fn(),
+          }}
+          onClose={vi.fn()}
+        />
+      </GatewayDebugHistoryScopeContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '单步' }));
+    expect(startDebugSession).toHaveBeenCalledTimes(1);
+    current = false;
+    await act(async () => {
+      finish({ sessionId: 'U-session', status: 'paused' });
+    });
+    expect(useExecutionStore.getState().lastResult).toBeNull();
+    expect(screen.getByRole('button', { name: '继续' })).toBeDisabled();
   });
 
   it('按新的调试草稿构造 HTTP 请求', async () => {

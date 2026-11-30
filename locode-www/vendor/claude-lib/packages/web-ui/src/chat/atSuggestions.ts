@@ -97,7 +97,7 @@ export function historyRecordToAttachment(record: WebAttachmentRecord): RuntimeA
   }
 }
 
-function fileToSuggestion(file: DirEntry): AtSuggestion {
+export function fileToSuggestion(file: DirEntry): AtSuggestion {
   return {
     id: `file:${file.path}`,
     type: 'workspace_file',

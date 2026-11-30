@@ -5,7 +5,8 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./template-center": "./src/template-center.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -15,6 +16,7 @@
     "@shenbi/engine": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "@shenbi/editor-plugin-api": "workspace:*",
+    "@shenbi/editor-plugin-files": "workspace:*",
     "@shenbi/editor-plugin-gateway": "workspace:*",
     "@shenbi/editor-plugin-workflow": "workspace:*",
     "@shenbi/editor-ui": "workspace:*",
@@ -31,6 +33,7 @@
   "devDependencies": {
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "@locode/specialty": "workspace:*"
   }
 }

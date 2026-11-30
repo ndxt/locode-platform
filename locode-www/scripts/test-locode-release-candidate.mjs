@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -17,6 +18,7 @@ import {
 // LOCODE_MCP_TEST_INSTALL_ROOT=/tmp/locode-candidate node --test scripts/test-locode-release-candidate.mjs
 const applicationId = 'candidate-app';
 const topUnit = 'candidate-tenant';
+const downloadBytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0xff, 0xfe]);
 const tools = {
   context: 'context_get',
   read: 'file_read',
@@ -101,6 +103,7 @@ test('installed release candidates preserve the Workspace V2 contract over real 
       skill.digest,
     );
   }
+  await assertInstalledGatewayContracts(skillsRoot, skillHome, fixtureRoot);
   const artifactRoot = join(fixtureRoot, 'local-artifacts');
   await mkdir(join(artifactRoot, 'API'), { recursive: true });
   const backend = createBackend();
@@ -259,11 +262,10 @@ test('installed release candidates preserve the Workspace V2 contract over real 
   );
   for (const term of ['flow_layout', 'optimize', 'rearrange', 'scope', 'manualRoutes', 'fixed'])
     assert.ok(flowGuide.includes(term), `Layout guidance missing ${term}`);
-  for (const name of ['locode', 'locode-flow']) {
-    const entry = canonicalSkillText(canonicalSkills, name, 'SKILL.md');
-    assert.match(entry, /flow_layout/);
-    assert.match(entry, /rearrange/);
-  }
+  assert.match(canonicalSkillText(canonicalSkills, 'locode', 'SKILL.md'), /`locode-flow`/);
+  const flowEntry = canonicalSkillText(canonicalSkills, 'locode-flow', 'SKILL.md');
+  assert.match(flowEntry, /flow_layout/);
+  assert.match(flowEntry, /references\/layout-workflow\.md/);
   const layoutChecks = await checkPureLayout(rpc, backend);
 
   // Warm context before either write so immediate readback also tests cache invalidation.
@@ -327,6 +329,9 @@ test('installed release candidates preserve the Workspace V2 contract over real 
     const replay = await callTool(rpc, tools.commit, { applicationId, stageId: stage.stageId });
     assert.equal(replay.replayed, true);
     assert.equal(backend.commits.length, countBefore + 1);
+    const draftCallsBefore = backend.requests.filter(
+      (request) => request.path === `/dde/runDraft/${document.id}`,
+    ).length;
     const draft = await callTool(rpc, tools.run, {
       applicationId,
       fileId: `node-${document.id}`,
@@ -346,18 +351,50 @@ test('installed release candidates preserve the Workspace V2 contract over real 
 
     assert.equal(
       backend.requests.filter((request) => request.path === `/dde/runDraft/${document.id}`).length,
-      mode === 'inline' ? 1 : 2,
+      draftCallsBefore + 1,
     );
     assert.equal(
       backend.requests.some((request) => request.path.includes('/dde/runDraft/node-')),
       false,
     );
-    const published = await callTool(rpc, tools.run, { applicationId, fileId: document.id });
+    const defaultDraft = await callTool(rpc, tools.run, { applicationId, fileId: document.id });
+    assert.equal(defaultDraft.status, 200);
+    assert.equal(defaultDraft.executionAttempted, true);
+    assert.deepEqual(defaultDraft.data, { code: 0, data: { endpoint: 'draft' } });
+    assert.equal(
+      backend.requests.filter((request) => request.path === `/dde/runDraft/${document.id}`).length,
+      draftCallsBefore + 2,
+    );
+    const published = await callTool(rpc, tools.run, {
+      applicationId,
+      fileId: document.id,
+      mode: 'published',
+    });
     assert.equal(published.status, 200);
     assert.equal(published.executionAttempted, true);
     assert.equal(published.businessCode, 0);
     assert.deepEqual(published.data, { code: 0, data: { endpoint: 'published' } });
   }
+  const download = await rpc.request('tools/call', {
+    name: tools.run,
+    arguments: {
+      applicationId,
+      fileId: 'candidate-api',
+      mode: 'published',
+      method: 'GET',
+      query: { download: '1' },
+    },
+  });
+  assert.notEqual(download.isError, true);
+  const file = download.structuredContent.result.file;
+  assert.equal(file.fileName, 'fixture.bin');
+  assert.equal(file.mimeType, 'application/octet-stream');
+  assert.equal(file.byteLength, downloadBytes.length);
+  assert.equal(file.sha256, createHash('sha256').update(downloadBytes).digest('hex'));
+  assert.equal(file.encoding, 'base64');
+  assert.deepEqual(Buffer.from(file.base64, 'base64'), downloadBytes);
+  assert.ok(!JSON.stringify(download.content).includes(file.base64));
+  assert.equal(backend.downloads.length, 1);
   assert.deepEqual(
     backend.commits[0].operations.find((entry) => entry.kind === 'upsert').draft.schemaProps,
     backend.commits[1].operations.find((entry) => entry.kind === 'upsert').draft.schemaProps,
@@ -416,8 +453,9 @@ test('installed release candidates preserve the Workspace V2 contract over real 
     ],
   );
   assert.equal(
-    backend.requests.some((request) => request.path.includes('/publish')),
+    backend.requests.some((request) => isMutation(request) && request.path.includes('/publish/')),
     false,
+    'Draft commits and menu changes must not invoke a domain publisher',
   );
   const contractChecks = await checkVersionFourContracts(rpc, backend);
   assert.deepEqual(backend.unexpected, []);
@@ -581,6 +619,68 @@ function canonicalSkillText(bundle, name, path) {
   const file = bundle.filesBySkill.get(name)?.find((entry) => entry.relativePath === path);
   assert.ok(file, `Canonical skill resource missing: ${name}/${path}`);
   return file.content.toString('utf8');
+}
+
+async function assertInstalledGatewayContracts(skillsRoot, skillHome, fixtureRoot) {
+  const nativeReferences = join(skillHome, '.agents/skills/locode-api/references');
+  const definition = await readFile(
+    join(nativeReferences, 'nodes/gateway-data-proc/define-data.md'),
+    'utf8',
+  );
+  const usage = await readFile(
+    join(nativeReferences, 'usage/gateway-data-proc/define-data.md'),
+    'utf8',
+  );
+  assert.match(definition, /`input`: [^\n]*; any/);
+  assert.match(definition, /`output`: [^\n]*; any/);
+  assert.match(usage, /object, array or scalar/);
+  assert.match(usage, /prior node's output to this node's `input`/);
+  assert.equal(
+    existsSync(join(skillsRoot, 'dist/skills/locode-api/scripts/validate-api-json.mjs')),
+    false,
+  );
+
+  const fixture = async (name) =>
+    JSON.parse(
+      await readFile(
+        new URL(`../packages/schema/validation/fixtures/${name}.api.json`, import.meta.url),
+        'utf8',
+      ),
+    );
+  const currentPhase = await fixture('current-phase');
+  const bodyLookup = await fixture('body-lookup');
+  const oldPaging = structuredClone(currentPhase);
+  oldPaging.nodes[1].config.pageNo = { __type__: 'variable', value: '__request_params.current' };
+  const badMap = structuredClone(bodyLookup);
+  badMap.nodes[1].config.queryParams = 'not-a-map';
+  const badTemplate = structuredClone(bodyLookup);
+  badTemplate.nodes[1].config.queryParams.recordCode.value = '=__request_body.[';
+  const cases = [
+    [currentPhase, []],
+    [bodyLookup, []],
+    [oldPaging, ['gateway.paginationPageNoReference']],
+    [badMap, ['gateway.queryParamsObjectRequired']],
+    [badTemplate, ['gateway.parameterExpressionMalformed']],
+  ];
+  const script = join(skillsRoot, 'dist/skills/locode/scripts/validate-locode-json.mjs');
+  for (const [index, [content, codes]] of cases.entries()) {
+    const path = join(fixtureRoot, `installed-validation-${index}.api.json`);
+    await writeFile(path, JSON.stringify(content));
+    const report = JSON.parse(
+      execFileSync(process.execPath, [script, path], {
+        encoding: 'utf8',
+        cwd: fixtureRoot,
+        timeout: 20_000,
+      }),
+    );
+    assert.deepEqual(report.failures, []);
+    assert.equal(report.files, 1);
+    assert.equal(report.issueCount, codes.length);
+    assert.deepEqual(
+      report.reports[0].issues.map((entry) => entry.code),
+      codes,
+    );
+  }
 }
 
 function assertLayoutInputSchema(schema) {
@@ -773,6 +873,7 @@ function isMutation(request) {
 
 function createBackend() {
   const requests = [];
+  const downloads = [];
   const unexpected = [];
   const commits = [];
   const drafts = new Map();
@@ -908,6 +1009,15 @@ function createBackend() {
       response.statusCode = 404;
       return response.end(JSON.stringify({ code: 404, message: 'Unknown draft' }));
     }
+    if (
+      path === '/dde/run/candidate-api' &&
+      new URL(request.url, 'http://localhost').searchParams.get('download') === '1'
+    ) {
+      downloads.push(path);
+      response.setHeader('Content-Type', 'application/octet-stream');
+      response.setHeader('Content-Disposition', 'attachment; filename="fixture.bin"');
+      return response.end(downloadBytes);
+    }
     if (path.startsWith('/dde/runDraft/')) return send({ endpoint: 'draft' });
     if (path.startsWith('/dde/run/')) return send({ endpoint: 'published' });
     if (path.startsWith('/dde/info/') && drafts.has(path.split('/').at(-1)))
@@ -916,7 +1026,7 @@ function createBackend() {
     response.statusCode = 500;
     response.end(JSON.stringify({ code: 500, message: `Unexpected request ${method} ${path}` }));
   });
-  return { server, requests, unexpected, commits, behavior };
+  return { server, requests, downloads, unexpected, commits, behavior };
 }
 
 async function callTool(rpc, name, args) {

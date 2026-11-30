@@ -220,7 +220,7 @@ start_services() {
   for attempt in $(seq 1 60); do
     if dc run --rm --no-deps -T --interactive=false --entrypoint node agent /installer/probe.mjs smoke </dev/null > "$ROOT/state/last-check.jsonl" 2>&1; then
       cat "$ROOT/state/last-check.jsonl"
-      note "INSTALLATION_OK: open http://<server>:${LOCODE_HTTP_PORT}/locode2/; private accounts: state/credentials.json"
+      note "INSTALLATION_OK: open http://<server>:${LOCODE_HTTP_PORT}/home; private accounts: state/credentials.json"
       if test -z "${OPENAI_BASE_URL:-}" || test -z "${OPENAI_MODEL:-}"; then note 'MODEL_NOT_CONFIGURED: configure it later and run check-model.'; fi
       return
     fi

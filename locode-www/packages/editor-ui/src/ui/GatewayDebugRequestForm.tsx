@@ -1,5 +1,5 @@
 import { i18n, useCurrentLocale } from '@shenbi/i18n';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Braces,
   Code2,
@@ -23,8 +23,11 @@ import {
   clearGatewayDebugHistory,
   deleteGatewayDebugHistoryEntry,
   getGatewayDebugHistoryKey,
+  GatewayDebugHistoryScopeContext,
   listGatewayDebugHistory,
+  restoreGatewayHistoryInput,
   saveGatewayDebugHistory,
+  subscribeGatewayDebugHistory,
   type GatewayDebugHistoryEntry,
 } from './gatewayDebugHistory';
 
@@ -62,6 +65,7 @@ export interface GatewayDebugRequestControllerOptions {
 }
 
 export interface GatewayDebugRequestController extends GatewayDebugRequestControllerOptions {
+  historyAvailable: boolean;
   historyEntries: GatewayDebugHistoryEntry[];
   selectedHistoryId: string;
   errors: Record<string, string>;
@@ -505,11 +509,19 @@ export function useGatewayDebugRequestController({
   onRun,
 }: GatewayDebugRequestControllerOptions): GatewayDebugRequestController {
   useCurrentLocale();
-  const historyKey = useMemo(() => getGatewayDebugHistoryKey(target), [target]);
-  const previousHistoryKeyRef = useRef<string | null>(null);
-  const [historyEntries, setHistoryEntries] = useState<GatewayDebugHistoryEntry[]>(() =>
-    listGatewayDebugHistory(target),
-  );
+  const scope = useContext(GatewayDebugHistoryScopeContext);
+  const historyKey = getGatewayDebugHistoryKey(scope, target);
+  const targetKey =
+    historyKey ?? JSON.stringify([target?.fileId, target?.taskType, target?.requestBodyType]);
+  const previousTargetRef = useRef<string | null>(null);
+  const [history, setHistory] = useState<{
+    key: string | undefined;
+    entries: GatewayDebugHistoryEntry[];
+  }>({
+    key: undefined,
+    entries: [],
+  });
+  const historyEntries = historyKey && history.key === historyKey ? history.entries : [];
   const [selectedHistoryId, setSelectedHistoryId] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const fieldGroups = useMemo(() => getFieldGroups(target, draft), [draft, target]);
@@ -529,24 +541,34 @@ export function useGatewayDebugRequestController({
     ? method
     : TASK_TYPE_LABELS[taskType] || taskType;
 
-  useEffect(() => {
-    const nextEntries = listGatewayDebugHistory(target);
-    setHistoryEntries(nextEntries);
+  useLayoutEffect(() => {
+    const previous = previousTargetRef.current;
+    if (previous === targetKey) return;
+    previousTargetRef.current = targetKey;
+    const entries = listGatewayDebugHistory(scope, target);
+    setHistory({ key: historyKey, entries });
     setSelectedHistoryId('');
-
-    const isFirstHistoryKey = previousHistoryKeyRef.current === null;
-    const isChangedHistoryKey =
-      previousHistoryKeyRef.current !== null && previousHistoryKeyRef.current !== historyKey;
-    if (isFirstHistoryKey || isChangedHistoryKey) {
-      previousHistoryKeyRef.current = historyKey;
-      setActiveField(availableFields[0]?.field ?? 'query');
-      if (nextEntries[0]?.draft) {
-        onDraftChange(cloneDraft(nextEntries[0].draft));
-      } else if (isChangedHistoryKey) {
-        onDraftChange(DEFAULT_GATEWAY_DEBUG_DRAFT);
-      }
+    setErrors({});
+    setActiveField(availableFields[0]?.field ?? 'query');
+    const emptyDraft = (Object.keys(DEFAULT_GATEWAY_DEBUG_DRAFT) as DraftField[]).every(
+      (field) => draft[field] === DEFAULT_GATEWAY_DEBUG_DRAFT[field],
+    );
+    if (previous || (emptyDraft && entries[0])) {
+      onDraftChange({
+        ...DEFAULT_GATEWAY_DEBUG_DRAFT,
+        ...(entries[0] ? restoreGatewayHistoryInput(entries[0].input) : {}),
+      });
     }
-  }, [availableFields, historyKey, onDraftChange, target]);
+  }, [availableFields, draft, historyKey, onDraftChange, scope, target, targetKey]);
+
+  useEffect(() => {
+    if (!historyKey) return;
+    return subscribeGatewayDebugHistory(historyKey, () => {
+      const entries = listGatewayDebugHistory(scope, target);
+      setHistory({ key: historyKey, entries });
+      setSelectedHistoryId((id) => (entries.some((entry) => entry.id === id) ? id : ''));
+    });
+  }, [historyKey, scope, target]);
 
   useEffect(() => {
     const firstField = availableFields[0]?.field ?? 'query';
@@ -556,8 +578,8 @@ export function useGatewayDebugRequestController({
     }
   }, [activeField, availableFields]);
 
-  const refreshHistory = (nextEntries?: GatewayDebugHistoryEntry[]) => {
-    setHistoryEntries(nextEntries ?? listGatewayDebugHistory(target));
+  const refreshHistory = (entries: GatewayDebugHistoryEntry[]) => {
+    setHistory({ key: historyKey, entries });
   };
 
   const validateVisibleFields = () => {
@@ -574,26 +596,27 @@ export function useGatewayDebugRequestController({
     if (!validateVisibleFields()) {
       return;
     }
-    const nextEntries = saveGatewayDebugHistory(target, cloneDraft(draft));
+    const nextEntries = saveGatewayDebugHistory(scope, target, draft);
     refreshHistory(nextEntries);
     setSelectedHistoryId(nextEntries[0]?.id ?? '');
   };
 
   const handleRun = () => {
-    if (!validateVisibleFields() || runDisabledReason) {
+    if ((scope && !scope.isCurrent()) || !validateVisibleFields() || runDisabledReason) {
       return;
     }
-    const nextEntries = saveGatewayDebugHistory(target, cloneDraft(draft));
+    const nextEntries = saveGatewayDebugHistory(scope, target, draft);
     refreshHistory(nextEntries);
     setSelectedHistoryId(nextEntries[0]?.id ?? '');
     onRun(cloneDraft(draft));
   };
 
   const handleSelectHistory = (entryId: string) => {
+    if (!scope?.isCurrent()) return;
     setSelectedHistoryId(entryId);
     const entry = historyEntries.find((item) => item.id === entryId);
     if (entry) {
-      onDraftChange(cloneDraft(entry.draft));
+      onDraftChange(restoreGatewayHistoryInput(entry.input));
       setErrors({});
     }
   };
@@ -602,14 +625,14 @@ export function useGatewayDebugRequestController({
     if (!selectedHistoryId) {
       return;
     }
-    const nextEntries = deleteGatewayDebugHistoryEntry(target, selectedHistoryId);
+    const nextEntries = deleteGatewayDebugHistoryEntry(scope, target, selectedHistoryId);
     setSelectedHistoryId('');
     refreshHistory(nextEntries);
   };
 
   const handleClearHistory = () => {
     setSelectedHistoryId('');
-    refreshHistory(clearGatewayDebugHistory(target));
+    refreshHistory(clearGatewayDebugHistory(scope, target));
   };
 
   const handleFormatField = (field: DraftField) => {
@@ -662,6 +685,7 @@ export function useGatewayDebugRequestController({
     onDraftChange,
     onRun,
     historyEntries,
+    historyAvailable: Boolean(historyKey),
     selectedHistoryId,
     errors,
     availableFields,
@@ -731,6 +755,7 @@ export function GatewayDebugRequestToolbar({
             isHeader ? 'h-7 max-w-[260px] flex-[1_1_180px]' : 'h-8 max-w-[320px] flex-[1_1_220px]'
           }`}
           value={controller.selectedHistoryId}
+          disabled={!controller.historyAvailable}
           onChange={(event) => controller.handleSelectHistory(event.target.value)}
         >
           <option value="">
@@ -738,7 +763,9 @@ export function GatewayDebugRequestToolbar({
           </option>
           {controller.historyEntries.map((entry) => (
             <option key={entry.id} value={entry.id}>
-              {entry.label}
+              {controller.targetLabel} {new Date(entry.createdAt).toLocaleTimeString()}
+              {entry.input.pageNo !== undefined ? ` · pageNo=${entry.input.pageNo}` : ''}
+              {entry.input.pageSize !== undefined ? ` · pageSize=${entry.input.pageSize}` : ''}
             </option>
           ))}
         </select>
@@ -765,6 +792,7 @@ export function GatewayDebugRequestToolbar({
         <button
           type="button"
           aria-label={i18n.t('shellChrome.debugRequest.saveHistory', { ns: 'editorUi' })}
+          disabled={!controller.historyAvailable}
           onClick={controller.handleSaveHistory}
           className={`flex shrink-0 items-center justify-center rounded border border-border-ide text-text-secondary transition-colors hover:bg-white/5 hover:text-text-primary ${actionButtonClass}`}
           title={i18n.t('shellChrome.debugRequest.saveHistoryHint', { ns: 'editorUi' })}

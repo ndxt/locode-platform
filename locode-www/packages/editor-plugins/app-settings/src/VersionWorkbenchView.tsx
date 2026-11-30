@@ -25,6 +25,7 @@ import { ChevronDown, RefreshCw } from 'lucide-react';
 import { VERSION_NAVIGATION_ITEMS, type VersionSection } from './version-navigation';
 import {
   PROJECT_VERSION_COMMANDS as COMMANDS,
+  releaseRejection,
   versionImportRebindDiagnostic,
   versionImportUpdateKeys,
   versionRecord,
@@ -40,6 +41,8 @@ import {
   versionSourceObjectKey,
 } from './VersionDiagnostics';
 import { VersionImportSessionPanel } from './VersionImportSessionPanel';
+import { ProjectKnowledgeSubmission } from './ProjectKnowledgeSubmission';
+import { TemplateApplicationButton } from './TemplateApplicationButton';
 import { VersionImportSkipActions, importActionObjects } from './VersionImportSkipActions';
 import { VersionImportDetails } from './VersionImportDetails';
 import { VersionRoleGrantSkips } from './VersionImportRoles';
@@ -325,9 +328,15 @@ function ExportPanel({ invoke, onPlan }: { invoke: Invoke; onPlan: (value: Plan)
 export function VersionWorkbenchView({
   pluginContext,
   section: tab,
+  active = true,
+  initialTemplateId,
+  initialPreparedSource,
 }: {
   pluginContext: PluginContext;
   section: VersionSection;
+  active?: boolean;
+  initialTemplateId?: string | undefined;
+  initialPreparedSource?: VersionRecord | undefined;
 }) {
   useCurrentLocale();
   const [modal, modalContextHolder] = Modal.useModal();
@@ -422,11 +431,12 @@ export function VersionWorkbenchView({
   const gitPage = tab === 'git' || tab === 'releases';
   const [busy, setBusy] = React.useState(false);
   const [label, setLabel] = React.useState('');
+  const versionLabel = label.trim();
   const [previewKind, setPreviewKind] = React.useState<'snapshot' | 'release'>();
   const [note, setNote] = React.useState('');
   const releasePreviewOpen = previewKind === 'release';
-  const readingSnapshot = busy && previewKind === 'snapshot' && !plan;
-  const previewLocked = Boolean(previewKind) && busy && !readingSnapshot;
+  const readingPreview = busy && Boolean(previewKind) && !plan;
+  const previewLocked = Boolean(previewKind) && busy && !readingPreview;
   const [syncSkippedRefs, setSyncSkippedRefs] = React.useState<string[]>([]);
   const [commit, setCommit] = React.useState<VersionRecord>();
   const [filePath, setFilePath] = React.useState<string>();
@@ -459,12 +469,14 @@ export function VersionWorkbenchView({
     try {
       await task(isCurrent);
     } catch (failure) {
-      if (isCurrent())
+      if (isCurrent()) {
+        if (releaseRejection(failure) === 'RELEASE_PLAN_STALE') setPlan(undefined);
         setError(() =>
           failure instanceof Error
             ? failure.message
             : i18n.t('feedback.operationFailed', { ns: 'pluginAppSettings' }),
         );
+      }
     } finally {
       if (isCurrent()) setBusy(false);
     }
@@ -568,25 +580,45 @@ export function VersionWorkbenchView({
     // Commands and application identify one workbench session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appId, invoke, tab]);
-  const openPlan = (kind: 'snapshot' | 'release') =>
+  const readPreview = (kind: 'snapshot' | 'release') =>
     working(async (isCurrent) => {
       const data = versionRecord(
-        await invoke(
-          kind === 'snapshot' ? COMMANDS.snapshotPlan : COMMANDS.releasePlan,
-          kind === 'release' ? { versionLabel: label.trim(), note } : undefined,
-        ),
+        await invoke(kind === 'release' ? COMMANDS.releasePlan : COMMANDS.snapshotPlan),
       );
+      const counts = versionRecord(data.counts);
+      if (
+        !versionString(data.planId) ||
+        typeof data.canExecute !== 'boolean' ||
+        !Number.isSafeInteger(counts.objects) ||
+        !Number.isSafeInteger(counts.files)
+      )
+        throw createDisplayError(() =>
+          i18n.t('version.invalidResponse', { ns: 'pluginAppSettings' }),
+        );
       if (isCurrent()) setPlan({ kind, data });
     });
   const openPreview = (kind: 'snapshot' | 'release') => {
     setPlan(undefined);
-    setError(() => '');
     setPreviewKind(kind);
-    if (kind === 'snapshot') {
-      setNote('');
-      void openPlan(kind);
-    }
+    if (kind === 'snapshot') setNote('');
+    void readPreview(kind);
   };
+  const downloadPreview = (planId: unknown) =>
+    working(async (isCurrent) => {
+      try {
+        await invoke(COMMANDS.download, {
+          kind: releasePreviewOpen ? 'release-preview' : 'snapshot',
+          id: planId,
+        });
+      } catch (failure) {
+        if (isCurrent() && !releasePreviewOpen) setPlan(undefined);
+        throw failure;
+      }
+    });
+  const downloadVersion = (kind: 'commit' | 'release', id: unknown) =>
+    working(async () => {
+      await invoke(COMMANDS.download, { kind, id });
+    });
   const openRestorePlan = (sourceCommitId: unknown) =>
     working(async (isCurrent) => {
       const data = versionRecord(await invoke(COMMANDS.restorePlan, { sourceCommitId }));
@@ -643,7 +675,8 @@ export function VersionWorkbenchView({
         if (isCurrent()) setPlan(undefined);
         return;
       }
-      if (!(await finishSucceededOperation(isCurrent))) return;
+      if (plan.kind === 'release' && !versionLabel) return;
+      if (!(await finishSucceededOperation(isCurrent)) || !isCurrent()) return;
       const command =
         plan.kind === 'snapshot'
           ? COMMANDS.snapshot
@@ -657,7 +690,11 @@ export function VersionWorkbenchView({
       let result: VersionRecord;
       try {
         result = versionRecord(
-          await invoke(command, { plan: plan.data, ...(plan.kind === 'snapshot' ? { note } : {}) }),
+          await invoke(command, {
+            plan: plan.data,
+            ...(plan.kind === 'release' ? { versionLabel } : {}),
+            ...(plan.kind === 'snapshot' || plan.kind === 'release' ? { note } : {}),
+          }),
         );
       } catch (failure) {
         if (plan.kind === 'restore') {
@@ -1207,7 +1244,7 @@ export function VersionWorkbenchView({
             <Table
               rowKey="commitId"
               size="small"
-              scroll={{ x: 640 }}
+              scroll={{ x: 700 }}
               pagination={{ pageSize: 10 }}
               dataSource={history}
               columns={[
@@ -1245,7 +1282,7 @@ export function VersionWorkbenchView({
                   get title() {
                     return i18n.t('version.rowActions', { ns: 'pluginAppSettings' });
                   },
-                  width: 180,
+                  width: 216,
                   render: (_, row) => (
                     <Space>
                       <Button
@@ -1265,6 +1302,14 @@ export function VersionWorkbenchView({
                         }
                       >
                         {i18n.t('version.view', { ns: 'pluginAppSettings' })}
+                      </Button>
+                      <Button
+                        type="link"
+                        size="small"
+                        disabled={busy}
+                        onClick={() => void downloadVersion('commit', row.commitId)}
+                      >
+                        {i18n.t('release.download', { ns: 'pluginAppSettings' })}
                       </Button>
                       <Button
                         type="link"
@@ -1367,13 +1412,28 @@ export function VersionWorkbenchView({
         >
           <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
             {gitDescription}
-            <Button
-              type="primary"
+            <ProjectKnowledgeSubmission
+              key={JSON.stringify([appId, pluginContext.backend?.userCode])}
+              applicationId={appId}
+              active={active}
+              currentUserCode={pluginContext.backend?.userCode?.trim()}
               disabled={busy || blockingOperation}
-              onClick={() => openPreview('release')}
+              invoke={invoke}
             >
-              {i18n.t('release.preview', { ns: 'pluginAppSettings' })}
-            </Button>
+              <Button
+                type="primary"
+                disabled={busy || blockingOperation}
+                onClick={() => openPreview('release')}
+              >
+                {i18n.t('release.preview', { ns: 'pluginAppSettings' })}
+              </Button>
+              <TemplateApplicationButton
+                key={appId}
+                invoke={invoke}
+                disabled={busy || blockingOperation}
+                currentUserCode={pluginContext.backend?.userCode?.trim()}
+              />
+            </ProjectKnowledgeSubmission>
             <Table
               rowKey="versionId"
               size="small"
@@ -1431,15 +1491,8 @@ export function VersionWorkbenchView({
                       <Button
                         type="link"
                         size="small"
-                        disabled={row.state !== 'RELEASED'}
-                        onClick={() =>
-                          void working(async () => {
-                            await invoke(COMMANDS.download, {
-                              kind: 'release',
-                              id: row.versionId,
-                            });
-                          })
-                        }
+                        disabled={busy || row.state !== 'RELEASED'}
+                        onClick={() => void downloadVersion('release', row.versionId)}
                       >
                         {i18n.t('release.download', { ns: 'pluginAppSettings' })}
                       </Button>
@@ -1466,6 +1519,8 @@ export function VersionWorkbenchView({
           invoke={invoke}
           onPlan={setPlan}
           onInvalidatePlan={() => setPlan(undefined)}
+          initialTemplateId={initialTemplateId}
+          initialPreparedSource={initialPreparedSource}
           operation={operation}
           onAbandon={(result) => {
             if (
@@ -1571,12 +1626,10 @@ export function VersionWorkbenchView({
                   ? i18n.t('package.importPreview', { ns: 'pluginAppSettings' })
                   : plan?.kind === 'restore'
                     ? i18n.t('version.restorePreview', { ns: 'pluginAppSettings' })
-                    : plan?.kind === 'release'
-                      ? i18n.t('release.previewTitle', { ns: 'pluginAppSettings' })
-                      : i18n.t('git.savePreview', { ns: 'pluginAppSettings' })
+                    : i18n.t('git.savePreview', { ns: 'pluginAppSettings' })
         }
         onCancel={() => {
-          if (readingSnapshot) {
+          if (readingPreview) {
             // Ignore a pending read when its preview is dismissed.
             requestSequence.current++;
             setBusy(false);
@@ -1588,8 +1641,8 @@ export function VersionWorkbenchView({
         keyboard={!previewLocked}
         cancelButtonProps={{ disabled: previewLocked }}
         okText={
-          previewKind && !plan
-            ? i18n.t('release.previewContent', { ns: 'pluginAppSettings' })
+          releasePreviewOpen
+            ? i18n.t('release.confirmPublish', { ns: 'pluginAppSettings' })
             : plan?.kind === 'sync'
               ? i18n.t('git.confirmSync', { ns: 'pluginAppSettings' })
               : plan?.kind === 'export'
@@ -1598,16 +1651,14 @@ export function VersionWorkbenchView({
                   ? i18n.t('package.confirmAdd', { ns: 'pluginAppSettings' })
                   : plan?.kind === 'restore'
                     ? i18n.t('version.confirmFullRestore', { ns: 'pluginAppSettings' })
-                    : plan?.kind === 'release'
-                      ? i18n.t('release.confirmPublish', { ns: 'pluginAppSettings' })
-                      : i18n.t('git.confirmSave', { ns: 'pluginAppSettings' })
+                    : i18n.t('git.confirmSave', { ns: 'pluginAppSettings' })
         }
-        onOk={() => void (previewKind && !plan ? openPlan(previewKind) : executePlan())}
-        confirmLoading={busy && !readingSnapshot}
+        onOk={() => void executePlan()}
+        confirmLoading={busy && !readingPreview}
         okButtonProps={{
-          loading: busy,
           disabled:
-            (releasePreviewOpen && !label.trim()) ||
+            !plan ||
+            (releasePreviewOpen && !versionLabel) ||
             plan?.data.canExecute === false ||
             skipSelectionDirty ||
             (plan?.kind === 'restore' && (!restoreConfirmed || plan.data.canExecute !== true)) ||
@@ -1617,7 +1668,28 @@ export function VersionWorkbenchView({
       >
         {previewKind && (
           <Form layout="vertical" component="div">
-            {error && <Alert showIcon type="error" title={error} />}
+            <Alert
+              showIcon
+              type="info"
+              style={{ marginBottom: 16 }}
+              title={i18n.t(releasePreviewOpen ? 'release.publishHelp' : 'git.savePreviewHelp', {
+                ns: 'pluginAppSettings',
+              })}
+            />
+            {error && (
+              <Alert
+                showIcon
+                type="error"
+                title={error}
+                action={
+                  !plan && (
+                    <Button size="small" onClick={() => void readPreview(previewKind)}>
+                      {i18n.t('version.retryPreview', { ns: 'pluginAppSettings' })}
+                    </Button>
+                  )
+                }
+              />
+            )}
             {releasePreviewOpen && (
               <Form.Item
                 label={i18n.t('release.version', { ns: 'pluginAppSettings' })}
@@ -1628,11 +1700,10 @@ export function VersionWorkbenchView({
                   id="release-version-label"
                   placeholder={i18n.t('release.versionName', { ns: 'pluginAppSettings' })}
                   value={label}
-                  disabled={busy}
+                  disabled={previewLocked}
                   onChange={(event) => {
                     setLabel(event.target.value);
-                    setPlan(undefined);
-                    setError(() => '');
+                    if (plan) setError(() => '');
                   }}
                   maxLength={200}
                 />
@@ -1656,10 +1727,7 @@ export function VersionWorkbenchView({
                 disabled={previewLocked}
                 onChange={(event) => {
                   setNote(event.target.value);
-                  if (releasePreviewOpen) {
-                    setPlan(undefined);
-                    setError(() => '');
-                  }
+                  if (releasePreviewOpen && plan) setError(() => '');
                 }}
                 maxLength={2000}
                 showCount
@@ -1674,6 +1742,11 @@ export function VersionWorkbenchView({
               value={plan.data.changeCounts ?? plan.data.counts}
               excludeKeepTarget={plan.kind === 'import'}
             />
+            {previewKind && (
+              <Button disabled={busy} onClick={() => void downloadPreview(plan.data.planId)}>
+                {i18n.t('git.downloadPreviewArchive', { ns: 'pluginAppSettings' })}
+              </Button>
+            )}
             {plan.kind === 'import' && (
               <>
                 <VersionImportRetention value={plan.data.retention} source={plan.source} />
@@ -1733,30 +1806,6 @@ export function VersionWorkbenchView({
                 <Button disabled={busy} onClick={() => void openSyncPlan(syncSkippedRefs)}>
                   {i18n.t('git.replanSync', { ns: 'pluginAppSettings' })}
                 </Button>
-              </>
-            )}
-            {plan.kind === 'snapshot' && (
-              <>
-                <Alert
-                  type="info"
-                  title={i18n.t('git.savePreviewHelp', { ns: 'pluginAppSettings' })}
-                  showIcon
-                />
-                {versionString(plan.data.planId) && (
-                  <Button
-                    disabled={busy}
-                    onClick={() =>
-                      void working(async () => {
-                        await invoke(COMMANDS.download, {
-                          kind: 'snapshot',
-                          id: plan.data.planId,
-                        });
-                      })
-                    }
-                  >
-                    {i18n.t('git.downloadPreviewArchive', { ns: 'pluginAppSettings' })}
-                  </Button>
-                )}
               </>
             )}
             {plan.kind === 'import' && (
@@ -2163,11 +2212,14 @@ export function VersionWorkbenchView({
                 />
               </VersionImportDetails>
             )}
-            <p className="version-help">
-              {plan.kind === 'import'
-                ? i18n.t('package.referenceOnlyHelp', { ns: 'pluginAppSettings' })
-                : versionString(plan.data.tagName) || versionString(plan.data.branch)}
-            </p>
+            {releasePreviewOpen && versionLabel && <p className="version-help">V{versionLabel}</p>}
+            {!previewKind && (
+              <p className="version-help">
+                {plan.kind === 'import'
+                  ? i18n.t('package.referenceOnlyHelp', { ns: 'pluginAppSettings' })
+                  : versionString(plan.data.tagName) || versionString(plan.data.branch)}
+              </p>
+            )}
           </Space>
         )}
       </Modal>
@@ -2218,6 +2270,7 @@ export function VersionWorkbenchView({
           <Space direction="vertical" style={{ width: '100%' }}>
             <Select
               showSearch
+              getPopupContainer={(trigger) => trigger.parentElement!}
               value={filePath}
               placeholder={i18n.t('git.selectFile', { ns: 'pluginAppSettings' })}
               style={{ width: '100%' }}

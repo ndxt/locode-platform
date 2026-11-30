@@ -8,6 +8,7 @@ import com.centit.support.database.utils.StrictSqlAccess;
 import com.centit.support.database.utils.StrictSqlFilter;
 import com.centit.support.database.utils.StrictSqlResult;
 import com.centit.support.network.HtmlFormUtils;
+import net.locode.platform.dde.model.DataPowerFilter;
 import net.locode.platform.dde.po.OptDataScope;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.userunitengine.SysUnitFilterEngine;
@@ -52,20 +53,9 @@ public class DataScopeExpressionValidator {
     /** FILTER_CONDITION 列宽（varchar(1024)） */
     private static final int MAX_CONDITION_LENGTH = 1024;
 
-    /**
-     * 内置上下文变量（与 DataScopePowerManagerImpl.createUserDataPowerFilter 的装载一致）。
-     * F_USER_APP_SET_UP 中的自定义键不在清单内，保存时按未知变量放行。
-     */
-    private static final Set<String> BUILTIN_VARS = Set.of(
-        "topUnitCode", "currentUser", "userUnits", "userRanks", "userStations");
-
     /** 集合值内置变量：不允许属性路径（{userUnits.unitCode} 是错误写法） */
     private static final Set<String> BUILTIN_COLLECTION_VARS = Set.of(
         "userUnits", "userRanks", "userStations");
-
-    /** 层级后缀简写：变量名 + ++ / -- / ** / +N / -N */
-    private static final Pattern SHORTHAND_PATTERN =
-        Pattern.compile("^([A-Za-z_]\\w*)(\\+\\+|--|\\*\\*|[+-]\\d+)$");
 
     /** 表名/字段名：标识符（物理表名与 PO 类名风格均合法） */
     private static final Pattern IDENTIFIER_PATTERN =
@@ -229,7 +219,7 @@ public class DataScopeExpressionValidator {
             checkExpressionPlaceholder(paramName);
             return;
         }
-        Matcher shorthand = SHORTHAND_PATTERN.matcher(paramName);
+        Matcher shorthand = DataPowerFilter.HIERARCHY_SHORTHAND.matcher(paramName);
         if (shorthand.matches()) {
             if (!"userUnits".equals(shorthand.group(1))) {
                 throw error(I18nSupport.getMessage(
@@ -268,7 +258,7 @@ public class DataScopeExpressionValidator {
     private void checkPlainVariable(String paramName, String valueDesc) {
         int dot = paramName.indexOf('.');
         String root = dot < 0 ? paramName : paramName.substring(0, dot);
-        if (!BUILTIN_VARS.contains(root)) {
+        if (!DataPowerFilter.SUBJECT_VARIABLES.contains(root)) {
             return;
         }
         if ("currentUser".equals(root)) {
@@ -410,7 +400,7 @@ public class DataScopeExpressionValidator {
 
         @Override
         public LeftRightPair<String, Object> translateParam(String paramName) {
-            if (paramName != null && (paramName.contains("(") || SHORTHAND_PATTERN.matcher(paramName).matches())) {
+            if (paramName != null && (paramName.contains("(") || DataPowerFilter.HIERARCHY_SHORTHAND.matcher(paramName).matches())) {
                 return new LeftRightPair<>(paramName, Set.of("V"));
             }
             return new LeftRightPair<>(paramName, "V");

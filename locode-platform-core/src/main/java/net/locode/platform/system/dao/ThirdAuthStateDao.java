@@ -7,6 +7,8 @@ import com.centit.support.algorithm.DatetimeOpt;
 import net.locode.platform.system.po.ThirdAuthState;
 import org.springframework.stereotype.Repository;
 
+import java.util.Date;
+
 @Repository
 public class ThirdAuthStateDao extends BaseDaoImpl<ThirdAuthState, String> {
 
@@ -58,6 +60,15 @@ public class ThirdAuthStateDao extends BaseDaoImpl<ThirdAuthState, String> {
             "UPDATE F_THIRD_AUTH_STATE SET AUTH_STATUS = ?, LAST_UPDATE_TIME = ? " +
             "WHERE STATE_ID = ? AND AUTH_STATUS = ?",
             new Object[]{status, DatetimeOpt.currentUtilDate(), stateId, expectedStatus});
+    }
+
+    /** 在一次条件更新中消费仍有效的已确认扫码状态。 */
+    public int consumeConfirmedQrCode(String stateId) {
+        Date now = DatetimeOpt.currentUtilDate();
+        return DatabaseOptUtils.doExecuteSql(this,
+            "UPDATE F_THIRD_AUTH_STATE SET AUTH_STATUS = 'U', LAST_UPDATE_TIME = ? " +
+            "WHERE STATE_ID = ? AND AUTH_TYPE = 'SCAN' AND AUTH_STATUS = 'C' AND EXPIRE_TIME > ?",
+            new Object[]{now, stateId, now});
     }
 
     /**

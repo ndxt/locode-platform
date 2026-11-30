@@ -100,6 +100,8 @@ function fixture() {
         }
       } else if (path.endsWith('/dde/info/draft/query')) {
         data = [...drafts.values()].filter((draft) => draft.optApiId);
+      } else if (path.endsWith('/page/info/draft/query')) {
+        data = [...drafts.values()].filter((draft) => draft.pageId);
       } else if (path.endsWith('/dde/info/draft/api1')) {
         if (!drafts.has('api1'))
           return Response.json({ message: 'Native draft not found' }, { status: 404 });
@@ -107,11 +109,20 @@ function fixture() {
       } else if (path.endsWith('/flow/define/draft/new-flow')) {
         return Response.json({ message: 'Native draft not found' }, { status: 404 });
       } else if (path.endsWith('/contents:batch')) {
+        assert.ok(Array.isArray(body));
         data = {
-          items: body.map((item: { remoteId: string }) => ({
-            status: drafts.has(item.remoteId) ? 'ok' : 'not_found',
-            draft: drafts.get(item.remoteId),
-          })),
+          items: body.map((item: { remoteId: string; docType: string }) => {
+            assert.equal('fileType' in item, false, 'Workspace reads use semantic docType only.');
+            assert.equal(typeof item.docType, 'string');
+            const exists = nodes.some(
+              (node) =>
+                node.type === 'file' &&
+                node.remoteId === item.remoteId &&
+                node.docType === item.docType,
+            );
+            const draft = exists ? drafts.get(item.remoteId) : undefined;
+            return { status: draft ? 'ok' : 'not_found', ...(draft ? { draft } : {}) };
+          }),
         };
       } else if (path.endsWith('/commit')) {
         const known = receipts.get(body.operationId);
@@ -191,6 +202,42 @@ function fixture() {
     failInventory() {
       failInventory = true;
     },
+    seedDocument(docType: 'plan' | 'requirement' | 'tableDesign', id: string = docType) {
+      const docContent =
+        docType === 'tableDesign'
+          ? JSON.stringify({ version: 2, tables: [] })
+          : `# ${docType}\nOriginal ${docType} source.\n`;
+      nodes.push({
+        id: `node-${id}`,
+        type: 'file',
+        docType,
+        remoteId: id,
+        name: id,
+        parentId: null,
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      const draft = { docId: id, applicationId: 'app1', docType, docName: id, docContent };
+      drafts.set(id, draft);
+      return draft;
+    },
+    seedFile(docType: 'page' | 'api', id: string) {
+      nodes.push({
+        id: `node-${id}`,
+        type: 'file',
+        docType,
+        remoteId: id,
+        name: id,
+        parentId: null,
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      drafts.set(id, {
+        [docType === 'page' ? 'pageId' : 'optApiId']: id,
+        applicationId: 'app1',
+        [docType === 'page' ? 'pageName' : 'optName']: id,
+      });
+    },
     seedPlan(id = 'plan1') {
       nodes.push({
         id,
@@ -247,7 +294,7 @@ function fixture() {
   };
 }
 
-test('plan documents list as Markdown and can be read by path, ID or explicit file type', async () => {
+test('plan documents list as Markdown and can be read by path, ID or explicit docType', async () => {
   const f = fixture();
   f.seedPlan();
   const context = await f.service.getContext();
@@ -263,6 +310,97 @@ test('plan documents list as Markdown and can be read by path, ID or explicit fi
   }
   assert.equal((await f.service.searchFiles({ docType: 'plan' })).total, 1);
 });
+
+for (const docType of ['plan', 'requirement', 'tableDesign'] as const) {
+  test(`${docType} reads preserve the native document type and complete body by ID and path`, async () => {
+    const f = fixture();
+    const draft = f.seedDocument(docType);
+    const found = (await f.service.searchFiles({ docType })).results[0]!;
+    assert.equal(found.docType, docType);
+    for (const selector of [
+      { fileId: draft.docId },
+      { fileId: draft.docId, docType },
+      { path: found.path },
+    ]) {
+      const read = await f.service.readFile(selector);
+      assert.equal(read.ref.fileId, draft.docId);
+      assert.equal(read.ref.docType, docType);
+      assert.equal(read.ref.raw.applicationId, 'app1');
+      if (docType === 'tableDesign') assert.deepEqual(read.content, JSON.parse(draft.docContent));
+      else assert.equal(read.source, draft.docContent);
+    }
+    const batches = f.requests.filter((request) => request.path.endsWith('/contents:batch'));
+    assert.equal(batches.length, 3);
+    for (const batch of batches) assert.deepEqual(batch.body, [{ remoteId: draft.docId, docType }]);
+    assert.equal(f.writes().length, 0);
+  });
+}
+
+test('a native ER node remains discoverable in every page of a mixed workspace catalog', async () => {
+  const f = fixture();
+  for (const docType of ['plan', 'requirement', 'tableDesign'] as const) f.seedDocument(docType);
+  f.seedFile('page', 'page1');
+  f.seedFile('api', 'api1');
+  const treeIds: string[] = [];
+  let offset: number | null = 0;
+  let revision: string | undefined;
+  while (offset !== null) {
+    const page = await f.service.listFileTree({ offset, limit: 2, expectedRevision: revision });
+    assert.equal(page.nodePage.total, 5);
+    revision ??= page.workspaceSync.revision;
+    assert.equal(page.workspaceSync.revision, revision);
+    treeIds.push(...page.nodes.map((node) => node.remoteId!));
+    offset = page.nodePage.nextOffset;
+  }
+  const searchIds: string[] = [];
+  offset = 0;
+  while (offset !== null) {
+    const page = await f.service.searchFiles({ offset, limit: 2 });
+    assert.equal(page.total, 5);
+    searchIds.push(...page.results.map((file) => file.fileId));
+    offset = page.nextOffset;
+  }
+  const expected = ['api1', 'page1', 'plan', 'requirement', 'tableDesign'];
+  assert.deepEqual(treeIds.sort(), expected);
+  assert.deepEqual(searchIds.sort(), expected);
+  assert.equal(f.writes().length, 0);
+});
+
+test('document selectors reject a mismatched type or missing native ID without a write', async () => {
+  const f = fixture();
+  f.seedDocument('plan');
+  await assert.rejects(
+    f.service.readFile({ fileId: 'plan', docType: 'requirement' }),
+    /type does not match/,
+  );
+  assert.equal(
+    f.requests.some((request) => request.path.endsWith('/contents:batch')),
+    false,
+  );
+  await assert.rejects(
+    f.service.readFile({ fileId: 'missing', docType: 'plan' }),
+    /Document not found/,
+  );
+  assert.equal(f.writes().length, 0);
+});
+
+for (const [field, value] of [
+  ['docId', 'another-document'],
+  ['applicationId', 'another-application'],
+  ['docType', 'requirement'],
+] as const) {
+  test(`document read rejects a returned ${field} mismatch without recreating the artifact`, async () => {
+    const f = fixture();
+    const draft = f.seedDocument('plan');
+    f.drafts.set('plan', { ...draft, [field]: value });
+    await assert.rejects(
+      f.service.readFile({ fileId: 'plan', docType: 'plan' }),
+      /identity, application scope or type differs/,
+    );
+    assert.equal(f.writes().length, 0);
+    assert.equal(f.drafts.size, 1);
+  });
+}
 
 test('plan and requirement staging preserve their explicit document types', async () => {
   const f = fixture();

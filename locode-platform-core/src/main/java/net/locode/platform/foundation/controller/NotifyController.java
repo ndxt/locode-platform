@@ -86,7 +86,7 @@ public class NotifyController extends BaseController {
     @GetMapping("/admin/list")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit", projectId = "applicationId",
-            groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
+            groupRole = ConstValueRepo.GROUP_ROLE_MEMBER)
     public PageQueryResult<SystemNotice> listApplicationNotice(@RequestParam String topUnit,
                                                                 @RequestParam String applicationId,
                                                                 @RequestParam(required = false) String sendType,
@@ -101,7 +101,7 @@ public class NotifyController extends BaseController {
     @DeleteMapping("/admin/delete/{noticeId}/{userCode}")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit", projectId = "applicationId",
-            groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
+            groupRole = ConstValueRepo.GROUP_ROLE_MEMBER)
     public void adminDeleteNotice(@PathVariable String noticeId,
                                    @PathVariable String userCode,
                                    @RequestParam String topUnit,

@@ -80,7 +80,6 @@ function normalizeRow(value: unknown): AdminPermissionExpressionRow | undefined 
     roleFormula: pickString(value, 'roleFormula'),
     formulaDesc: pickString(value, 'formulaDesc'),
     lastUpdateTime: pickString(value, 'lastUpdateTime'),
-    topUnit: pickString(value, 'topUnit'),
     raw: { ...value },
   };
 }
@@ -93,7 +92,6 @@ function createDraftExpression(): AdminPermissionExpressionDraft {
     formulaName: adminText('newPermissionExpression'),
     roleFormula: '',
     formulaDesc: '',
-    topUnit: '',
     raw: {},
   };
 }
@@ -122,7 +120,6 @@ function toFormulaContentValue(
     name: expression.formulaName,
     expression: expression.roleFormula,
     description: expression.formulaDesc,
-    topUnit: expression.topUnit,
   };
 }
 
@@ -156,6 +153,7 @@ export function AdminPermissionExpressionView({
   pluginContextRef.current = pluginContext;
   invokeHostActionRef.current = invokeHostAction;
   const isReadOnly = !canEditAdminSystemResources(runtimeContext?.tenantRole);
+  const topUnit = runtimeContext?.topUnit ?? pluginContext.backend?.topUnit;
 
   const invoke = useCallback(async (action: AdminHostAction, params?: Record<string, unknown>) => {
     if (invokeHostActionRef.current) {
@@ -318,13 +316,17 @@ export function AdminPermissionExpressionView({
       notifyWarning(adminText('enterAnExpression'));
       return;
     }
+    if (!topUnit) {
+      notifyWarning(adminText('noTenantSelected'));
+      return;
+    }
 
     const payload = {
       formulaCode: draft.formulaCode,
       formulaName: name,
       roleFormula: expression,
       formulaDesc: String(values.formulaDesc ?? draft.formulaDesc ?? '').trim(),
-      topUnit: draft.topUnit ?? '',
+      topUnit,
     };
 
     setSaving(true);
@@ -366,6 +368,7 @@ export function AdminPermissionExpressionView({
     notifyWarning,
     pagination,
     saving,
+    topUnit,
   ]);
 
   const removeExpression = useCallback(
@@ -402,7 +405,6 @@ export function AdminPermissionExpressionView({
               formulaName: value.name,
               roleFormula: value.expression,
               formulaDesc: value.description,
-              topUnit: value.topUnit ?? previous.topUnit,
             }
           : previous,
       );
@@ -694,6 +696,7 @@ export function AdminPermissionExpressionView({
                     {isEditing ? (
                       <div className="admin-detail-expression">
                         <FormulaContent
+                          topUnit={topUnit}
                           value={activeFormulaContentValue}
                           open={isEditing}
                           onDraftChange={updateFormulaDraft}

@@ -16,7 +16,9 @@ import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.dde.service.impl.ApiMetaDataServiceImpl;
 import net.locode.platform.dde.service.impl.OptApiInfoManagerImpl;
+import net.locode.platform.dde.utils.ApiDefinitionDigest;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.controller.WrapUpResponseBodyReturnValueHandler;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
@@ -65,7 +67,7 @@ class PublishedApiContractControllerH2Test {
     private McpAccessTokenManager tokens;
     private UserInfo user;
     private boolean tenantMember = true;
-    private String groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP;
+    private String groupRole = ConstValueRepo.GROUP_ROLE_MEMBER;
     private boolean tenantRole;
     private JSONObject publishedContract;
     private JSONObject draftContract;
@@ -161,6 +163,28 @@ class PublishedApiContractControllerH2Test {
     }
 
     @Test
+    void authorizedCatalogAndDdeExecutorHashTheSameDatabaseDefinition() {
+        jdbc.execute("create table f_role_power(role_code varchar(32), opt_api_id varchar(32), power_type varchar(1))");
+        jdbc.update("insert into f_role_power values ('reader', ?, 'A')", API);
+        jdbc.update("update F_OPT_API_INFO set OPT_STATUS='N', TASK_TYPE='G', EXIT_WHEN_ERROR='T', ASYNC_RUN='F',"
+                + " BUFFER_FRESH_PERIOD=15, BUFFER_FRESH_PERIOD_TYPE=1, PUBLISH_TIME=current_timestamp,"
+                + " FAKE_DATA=?, EXT_PROPS=?, SCHEMA_PROPS=? where OPT_API_ID=?",
+            "{\"value\":null}", "{\"x-agent\":{\"execution\":{\"effect\":\"read\"}}}", "{\"kind\":\"query\"}", API);
+        ApiMetaDataServiceImpl metadata = new ApiMetaDataServiceImpl();
+        ReflectionTestUtils.setField(metadata, "optApiInfoDao", published);
+        ApplicationInfoDao apps = new ApplicationInfoDao();
+        apps.setDataSource(source);
+        ReflectionTestUtils.setField(metadata, "applicationInfoDao", apps);
+        try (MockedStatic<SecurityMetadata> roles = Mockito.mockStatic(SecurityMetadata.class)) {
+            roles.when(() -> SecurityMetadata.getUserRolesByTopUnit(TENANT, "business")).thenReturn(List.of("reader"));
+            JSONObject catalog = metadata.getUserApiById(TENANT, "business", APP, API);
+            OptApiInfo snapshot = published.getObjectById(API);
+            Assertions.assertTrue(snapshot.canRunAsPublishedReadQuery());
+            Assertions.assertEquals(catalog.getString("definitionDigest"), ApiDefinitionDigest.compute(snapshot));
+        }
+    }
+
+    @Test
     void browserSessionAndPatReadTheSameNativePublishedBody() throws Exception {
         JSONObject pat = data(get(API, null, null));
         JSONObject browser = data(mvc.perform(MockMvcRequestBuilders.get("/apis/dde/info/published/" + API).contextPath("/apis")
@@ -201,7 +225,7 @@ class PublishedApiContractControllerH2Test {
     @ValueSource(booleans = {false, true})
     void bothApplicationDeveloperAndActualTenantAdministratorMustBeTenantMembers(boolean administrator) throws Exception {
         tenantRole = administrator;
-        groupRole = administrator ? ConstValueRepo.GROUP_ROLE_TENANT_ADMIN : ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP;
+        groupRole = administrator ? ConstValueRepo.GROUP_ROLE_TENANT_ADMIN : ConstValueRepo.GROUP_ROLE_MEMBER;
         SecurityMetadata.evictUserPowerInfo(user.getUserCode());
         Assertions.assertEquals(API, data(get(API, APP, "resource")).getString("optApiId"));
         tenantMember = false;

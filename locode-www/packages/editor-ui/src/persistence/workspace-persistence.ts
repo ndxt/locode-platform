@@ -26,14 +26,6 @@ const LOCODE_COMPACT_CACHE_KEYS = [
   'appState',
   'dark',
 ] as const;
-const LOCODE_CURRENT_APPLICATION_KEYS = [
-  'applicationId',
-  'appName',
-  'topUnit',
-  'tenantName',
-  'appType',
-  'appStatus',
-] as const;
 export const WORKSPACE_LAYOUT_NAMESPACE = 'layout';
 export const WORKSPACE_PREFERENCES_NAMESPACE = 'preferences';
 export const WORKSPACE_WORKBENCH_KEY = 'workbench';
@@ -175,23 +167,11 @@ function pickDefinedFields(
   return picked;
 }
 
-function compactCurrentApplication(value: unknown): Record<string, unknown> | undefined {
-  if (!isPlainRecord(value)) {
-    return undefined;
-  }
-  const compacted = pickDefinedFields(value, LOCODE_CURRENT_APPLICATION_KEYS);
-  return Object.keys(compacted).length > 0 ? compacted : undefined;
-}
-
 function compactLocodeCache(
   cache: Record<string, unknown>,
   workspacePersistence: Record<string, unknown>,
 ): Record<string, unknown> {
   const compacted = pickDefinedFields(cache, LOCODE_COMPACT_CACHE_KEYS);
-  const currentApplication = compactCurrentApplication(cache.currentApplication);
-  if (currentApplication) {
-    compacted.currentApplication = currentApplication;
-  }
   compacted[LOCODE_WORKSPACE_PERSISTENCE_KEY] =
     filterLocodeWorkspacePersistence(workspacePersistence);
   return compacted;

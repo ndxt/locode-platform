@@ -4,11 +4,14 @@ set -euo pipefail
 test "$(uname -m)" = loongarch64
 test -f /home/locode/current/backend.jar
 test -f /home/locode/config/backend.env
+for page in index.html 404.html documents/index.html documents/404.html applications/index.html applications/404.html; do
+  test -s "/home/locode/current/web/$page"
+done
 # The delivered application defaults retain the legacy /locode/logo.png URL.
-if [[ ! -f /home/locode/current/web/locode2/logo.png ]]; then
-  mapfile -t logos < <(find /home/locode/current/web/locode2/assets -maxdepth 1 -name 'locode-logo-*.png' -type f)
+if [[ ! -f /home/locode/current/web/logo.png ]]; then
+  mapfile -t logos < <(find /home/locode/current/web/assets -maxdepth 1 -name 'locode-logo-*.png' -type f)
   test "${#logos[@]}" = 1
-  install -o locode -g locode -m 644 "${logos[0]}" /home/locode/current/web/locode2/logo.png
+  install -o locode -g locode -m 644 "${logos[0]}" /home/locode/current/web/logo.png
 fi
 install -d -o locode -g locode -m 750 /home/locode/{config,data/backend,data/agent,data/redis,logs,backups}
 install -d -o locode -g locode -m 750 /home/locode/data/backend/{temp,files,dbs,repo,logs}

@@ -1,4 +1,5 @@
 import { applicationsText } from '../../i18n';
+import { resolveLocodeApiPrefix } from '../../../../locode-shell/src/locode/client';
 export type ApplicationPageStyle = 'light' | 'side-dark' | 'dark';
 export type ApplicationNavigationMode = 'side' | 'top';
 export type ApplicationContentWidth = 'fluid' | 'fixed';
@@ -34,7 +35,25 @@ export interface ApplicationMenuBackgroundPreset {
   preview: string;
 }
 
-export const APPLICATION_LAYOUT_SETTINGS_STORAGE_KEY = 'locode:applications:layout-settings';
+export function applicationPreferenceKey(
+  preference: 'layout-settings' | 'assistant-split',
+  topUnit: string,
+  userCode: string,
+  applicationId: string,
+) {
+  return (
+    `locode:applications:${preference}:` +
+    JSON.stringify([resolveLocodeApiPrefix(), topUnit, userCode, applicationId])
+  );
+}
+
+export function applicationLayoutSettingsKey(
+  topUnit: string,
+  userCode: string,
+  applicationId: string,
+) {
+  return applicationPreferenceKey('layout-settings', topUnit, userCode, applicationId);
+}
 
 export const DEFAULT_APPLICATION_LAYOUT_SETTINGS: ApplicationLayoutSettings = {
   pageStyle: 'side-dark',
@@ -169,24 +188,9 @@ const NAVIGATION_MODES = new Set<ApplicationNavigationMode>(['side', 'top']);
 const CONTENT_WIDTHS = new Set<ApplicationContentWidth>(['fluid', 'fixed']);
 const THEME_COLORS = new Set(APPLICATION_THEME_COLORS.map((item) => item.color));
 const MENU_BACKGROUNDS = new Set(APPLICATION_MENU_BACKGROUNDS.map((item) => item.value));
-const LEGACY_MENU_BACKGROUND_MAP: Record<string, ApplicationMenuBackground> = {
-  '#020617': '#0f172a',
-  '#1e1b4b': '#312e81',
-  '#172554': '#0f172a',
-};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
-function normalizeMenuBackground(value: unknown): ApplicationMenuBackground {
-  if (MENU_BACKGROUNDS.has(value as ApplicationMenuBackground)) {
-    return value as ApplicationMenuBackground;
-  }
-  if (typeof value === 'string' && value in LEGACY_MENU_BACKGROUND_MAP) {
-    return LEGACY_MENU_BACKGROUND_MAP[value] ?? DEFAULT_APPLICATION_LAYOUT_SETTINGS.menuBackground;
-  }
-  return DEFAULT_APPLICATION_LAYOUT_SETTINGS.menuBackground;
 }
 
 export function normalizeApplicationLayoutSettings(value: unknown): ApplicationLayoutSettings {
@@ -204,7 +208,9 @@ export function normalizeApplicationLayoutSettings(value: unknown): ApplicationL
     navigationMode: NAVIGATION_MODES.has(value.navigationMode as ApplicationNavigationMode)
       ? (value.navigationMode as ApplicationNavigationMode)
       : DEFAULT_APPLICATION_LAYOUT_SETTINGS.navigationMode,
-    menuBackground: normalizeMenuBackground(value.menuBackground),
+    menuBackground: MENU_BACKGROUNDS.has(value.menuBackground as ApplicationMenuBackground)
+      ? (value.menuBackground as ApplicationMenuBackground)
+      : DEFAULT_APPLICATION_LAYOUT_SETTINGS.menuBackground,
     contentWidth: CONTENT_WIDTHS.has(value.contentWidth as ApplicationContentWidth)
       ? (value.contentWidth as ApplicationContentWidth)
       : DEFAULT_APPLICATION_LAYOUT_SETTINGS.contentWidth,
@@ -220,36 +226,25 @@ export function normalizeApplicationLayoutSettings(value: unknown): ApplicationL
 }
 
 export function readApplicationLayoutSettings(
-  storage: Storage | undefined = typeof window !== 'undefined' ? window.localStorage : undefined,
+  storageKey: string | undefined,
 ): ApplicationLayoutSettings {
-  if (!storage) {
-    return { ...DEFAULT_APPLICATION_LAYOUT_SETTINGS };
-  }
-
   try {
-    const storedValue = storage.getItem(APPLICATION_LAYOUT_SETTINGS_STORAGE_KEY);
-    if (!storedValue) {
-      return { ...DEFAULT_APPLICATION_LAYOUT_SETTINGS };
-    }
-    return normalizeApplicationLayoutSettings(JSON.parse(storedValue));
+    const storedValue = storageKey && window.localStorage.getItem(storageKey);
+    return storedValue
+      ? normalizeApplicationLayoutSettings(JSON.parse(storedValue))
+      : { ...DEFAULT_APPLICATION_LAYOUT_SETTINGS };
   } catch {
     return { ...DEFAULT_APPLICATION_LAYOUT_SETTINGS };
   }
 }
 
 export function writeApplicationLayoutSettings(
+  storageKey: string | undefined,
   settings: ApplicationLayoutSettings,
-  storage: Storage | undefined = typeof window !== 'undefined' ? window.localStorage : undefined,
 ): void {
-  if (!storage) {
-    return;
-  }
-
+  if (!storageKey) return;
   try {
-    storage.setItem(
-      APPLICATION_LAYOUT_SETTINGS_STORAGE_KEY,
-      JSON.stringify(normalizeApplicationLayoutSettings(settings)),
-    );
+    window.localStorage.setItem(storageKey, JSON.stringify(settings));
   } catch {
     // Ignore storage failures; the current session can still use in-memory settings.
   }

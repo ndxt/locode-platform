@@ -3,10 +3,18 @@ import type { LocodeArtifactValidationResult } from './types.js';
 import { isRecord } from './utils.js';
 import { validateProjectGeneration } from './projectGeneration.js';
 
+export const SAVED_ARTIFACT_PUBLICATION_DOC_TYPES = [
+  'api',
+  'page',
+  'mobile',
+  'react-page',
+  'flow',
+] as const;
+
 export interface LocodeArtifactPublicationInput {
   /** Native saved resource ID, not a workspace alias or path. */
   fileId: string;
-  docType: 'api' | 'page' | 'mobile' | 'flow';
+  docType: (typeof SAVED_ARTIFACT_PUBLICATION_DOC_TYPES)[number];
   confirmPublish?: boolean;
   expectedDraftDigest?: string;
 }
@@ -52,7 +60,7 @@ export async function publishSavedArtifact(
   if (
     typeof input.fileId !== 'string' ||
     !input.fileId.trim() ||
-    !['api', 'page', 'mobile', 'flow'].includes(input.docType)
+    !SAVED_ARTIFACT_PUBLICATION_DOC_TYPES.includes(input.docType)
   )
     throw new Error('A native saved fileId and supported publication docType are required.');
   if (input.confirmPublish !== undefined && typeof input.confirmPublish !== 'boolean')

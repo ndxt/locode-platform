@@ -15,6 +15,8 @@ import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.CachedDataSupplier;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
 import java.util.*;
@@ -76,6 +78,19 @@ public class SecurityMetadata {
         // invalidate 外层条目（连同内层缓存一并丢弃）；userPowersRepo 为 Caffeine Cache + softValues + maximumSize，
         // 长期不活跃用户由 expireAfterAccess/GC 自动回收，根治内存泄漏（P0-3）。
         userPowersRepo.invalidate(userCode);
+    }
+
+    public static void evictUserPowerInfoAfterCommit(String userCode) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    evictUserPowerInfo(userCode);
+                }
+            });
+        } else {
+            evictUserPowerInfo(userCode);
+        }
     }
 
     public static void evictRolePowerCache(String mapKey){
@@ -190,7 +205,7 @@ public class SecurityMetadata {
     public static boolean isApplicationDeveloper(String topUnit, String applicationId, String userCode){
         String userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userCode, applicationId);
         return Strings.CS.equalsAny(userGroupRole,
-                ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP, ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
+                ConstValueRepo.GROUP_ROLE_MEMBER, ConstValueRepo.GROUP_ROLE_MANAGER);
     }
 
     public static void assertAdminOrDeveloper(String topUnit, String applicationId, String userCode){
@@ -245,12 +260,16 @@ public class SecurityMetadata {
                 I18nSupport.getMessage("error.403.no_organize_admin_power", topUnit));
     }
 
-    public static void assertResourceAdmin(String topUnit, String userCode){
+    public static boolean isResourceAdmin(String topUnit, String userCode) {
         String userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userCode, topUnit);
-        if(Strings.CS.equalsAny(userGroupRole,
+        return Strings.CS.equalsAny(userGroupRole,
                 ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN,
                 ConstValueRepo.GROUP_ROLE_TENANT_ADMIN,
-                ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
+                ConstValueRepo.GROUP_ROLE_TENANT_OWNER);
+    }
+
+    public static void assertResourceAdmin(String topUnit, String userCode){
+        if (isResourceAdmin(topUnit, userCode)) {
             return;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,

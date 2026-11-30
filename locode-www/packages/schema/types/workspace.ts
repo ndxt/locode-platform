@@ -1,3 +1,4 @@
+import { isAssistantFramework, type ApplicationPageReference } from './application-runtime';
 import type { PropValue } from './expression';
 
 export interface WorkspaceNavigation {
@@ -58,6 +59,7 @@ export interface ApplicationWorkspaceConfiguration {
 
 export function readApplicationWorkspaceConfiguration(
   value: unknown,
+  frameworkPage?: ApplicationPageReference,
 ): ApplicationWorkspaceConfiguration {
   const record =
     value && typeof value === 'object' && !Array.isArray(value)
@@ -86,7 +88,7 @@ export function readApplicationWorkspaceConfiguration(
     }
   }
   return {
-    mode: record.mode === 'tabs' ? 'tabs' : 'single',
+    mode: isAssistantFramework(frameworkPage) || record.mode === 'tabs' ? 'tabs' : 'single',
     restoreTabs: record.restoreTabs !== false,
     menuOverrides,
   };

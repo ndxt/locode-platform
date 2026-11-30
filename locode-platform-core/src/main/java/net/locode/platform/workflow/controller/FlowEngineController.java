@@ -396,10 +396,11 @@ public class FlowEngineController extends BaseController {
     public ResponseData deleteFlowWorkTeam(
             @PathVariable String flowInstId,
             @PathVariable String roleCode,
+            @RequestParam(required = false) String runToken,
             HttpServletRequest request) {
         FlowOptAuthUtil.assertAndLogFlowInstance(flowRuntimeQueryService, flowInstId, request, true,
             "workflow", "delete", "删除办件角色，流程实例：" + flowInstId);
-        flowTeamService.deleteFlowWorkTeam(flowInstId, roleCode);
+        flowTeamService.deleteFlowWorkTeam(flowInstId, roleCode, runToken, null);
         return ResponseData.makeSuccessResponse();
     }
 
@@ -410,10 +411,11 @@ public class FlowEngineController extends BaseController {
             @PathVariable String flowInstId,
             @PathVariable String roleCode,
             @PathVariable String userCode,
+            @RequestParam(required = false) String runToken,
             HttpServletRequest request) {
         FlowOptAuthUtil.assertAndLogFlowInstance(flowRuntimeQueryService, flowInstId, request, true,
             "workflow", "delete", "删除办件角色成员，流程实例：" + flowInstId);
-        flowTeamService.deleteFlowWorkTeam(flowInstId, roleCode, userCode);
+        flowTeamService.deleteFlowWorkTeam(flowInstId, roleCode, runToken, userCode);
         return ResponseData.makeSuccessResponse();
     }
 

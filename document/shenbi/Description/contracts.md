@@ -1,6 +1,22 @@
 # 开发任务、验收与恢复契约
 
-所属领域：shenbi。状态：当前源码合同。更新日期/代码核验：2026-10-26 工作区；实际加载和业务验收见 [本批进度](../process/promote/progress.md)。真源：[共享 Runtime](../../../locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeRuntime.ts)、[Mini](../../../locode-www/packages/agent-pi/README.md)、[批次测试](../../../locode-www/vendor/claude-lib/test)。
+所属领域：shenbi。状态：当前源码合同。2026-11-20 核对 IDE 会话存储与恢复，其他条目保留其 2026-10-26 核验基线。实际加载和业务验收见 [本批进度](../process/promote/progress.md)。真源：[共享 Runtime](../../../locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeRuntime.ts)、[Mini](../../../locode-www/packages/agent-pi/README.md)、[批次测试](../../../locode-www/vendor/claude-lib/test)。
+
+## IDE 开发会话的保存与恢复
+
+开发者在 IDE 中使用 ShenBi Max 或 Mini。两种引擎通过同一浏览器存储适配器把会话摘要和消息正文写入当前源、当前浏览器配置文件的项目 IndexedDB。宿主根据规范化后的 `projectId` 生成 `claude-code-agent-locode-` 前缀的库名。`sessions` 存储区以 `sessionId` 为键，每条会话记录的 `messages` 字段保存对话正文。Mini 另在同一库的 `piSessionEntries` 保存引擎条目。附件记录存入 `attachments`，宿主核验当前会话所有者后，按记录关联的会话 ID 读取附件历史。更换设备、浏览器配置文件或前端源后，原环境的本地会话仍须在原环境恢复。服务端可接收运行 Trace 镜像；IDE 历史列表和恢复读取本地会话记录。[IDE 宿主与引擎装配](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src/runtimeHost.ts) · [浏览器会话读写](../../../locode-www/vendor/claude-lib/packages/web/src/storage.ts) · [存储区定义](../../../locode-www/vendor/claude-lib/packages/web/src/database.ts)
+
+同一项目库可包含多个开发者的记录。显示历史标题、时间和消息数之前，宿主核验当前账号的记录归属，筛选当前项目及已启用引擎的可见会话。当前标签把已选会话的 ID 存在 `sessionStorage`，按账号、项目、引擎区分。恢复时校验所有者、项目和原引擎，只接受可见的根会话。指针失效时，可以从仍有权访问的本地历史重新选择。[历史面板](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src/LocodeAgentPanel.tsx) · [所有者校验](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src/locodeSessionOwner.ts) · [当前会话选择](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src/currentSessionSelection.ts)
+
+恢复会话可以阅读已保存的对话。用户继续执行时，宿主争用该会话的运行锁。重新打开时也用同一把锁判定是否可以将遗留子任务标为中断，避免干扰其他标签内的活动运行。已经发出的工件写入按原操作和版本核对。[运行所有权](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src/sessionRunOwnership.ts) · [本机隔离规范](../../platform/Description/browser-storage-isolation.md)
+
+IDE 的「组员交流」打开共享 IM，应用内 AgentBubble 打开服务端的私人业务会话。两类入口的消息归属和恢复路径见 [IM 消息与会话合同](../../im/Description/contracts.md#业务助手私人会话)。
+
+## 领域知识检索与版本投稿
+
+项目开发默认沿用已有工件。生成需求、本体或逻辑表设计时，Max 与 Mini 可以询问本次是否检索领域知识。开发人员明确要求或接受该提示后，两个引擎使用同一组匿名工具查询最新公开条目，以 `entryId` 精读。采用的知识在项目说明中记录 `ref`、`contentHash`、公开来源锚点、适用条件及采用理由。需求、本体和逻辑表的写入各自沿用原有工具。[领域知识设计](../../domain-knowledge/Description/domain-knowledge-design.md#7-第二期-shenbi-如何生成三类项目产物)
+
+用户在消息中要求根据材料生成项目领域知识或修订草稿时，Max 和 Mini 按消息意图选择 [locode-domain-knowledge-curation 技能](../../../locode-www/skills/locode-domain-knowledge-curation/SKILL.md) 整理知识。项目材料选择器向通用输入框追加整理请求和 `@文件路径`。用户可以编辑请求，也可以直接输入同样的要求，随附工作区文件或上传的附件。文件名只用于定位材料，查库意愿以用户发出的要求为准。发送后，助手用平常的文件和附件工具读取材料，按技能中的成条准则比对公开条目。宿主按当前应用 ID 将 `submission_preview` 的结果写回项目已有的本地草稿，可以增加、修订、合并、移出建议，或记录没有可成条内容的具体原因。计划模式支持经用户请求的公开查阅；写回草稿在普通整理模式进行。项目路径、附件名和原文摘录供审核核对。开发人员回到版本页勾选条目并提交，审核人员逐项处理。[运行时工具](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src/locodeSpecialtyTools.ts)
 
 ## 当前任务与真实目标
 
@@ -95,13 +111,7 @@ API/Page 的 `context/read_target/submit/validate/diff` 只对持有对应原生
 
 ## 普通 MD 计划指导与持续开发
 
-当前合同见 [SOP](../../sop/Description/contracts.md)。普通 plan 文档记录目标、工作安排、研发/审核/测试、进度与问题，开发者可以自行执行或明确委托 ShenBi。章节和编号可选，多份计划及正文 ID/链接关联保持；没有绑定、任务摘要校准、自动 MD 进度投影或自动双保存门槛。
-
-Browser 新建计划保留 `mcp__locode_plan_host__create_plan`，提供项目相对 path、普通 MD source、expectedAbsent:true，沿原生许可新增 docType=plan。同路径拒绝覆盖或改型；普通 Write 默认新 MD 为 requirement，不能靠命名改型。只有后台独立读回确认才 saved=true；已 created 但保存待确认时保留原 documentId/操作，不重复创建。已有计划使用普通 Read/Edit/VFS 保存与原生 file_read 读回；外部客户端使用当前 Markdown 工件传输。
-
-仅规划不开始实施。明确委托后沿原 session 及现有 Max/Mini 工具循环持续研发、审核和测试，正常批持久化不是停止命令。进度更新是约定节点的普通文档任务，失败不重做成果或阻止其它授权工作；没有额外阶段政策本身不构成阻塞，实际人工审核约定和原生权限仍遵守。
-
-原会话所有权、执行记录、权限、真实验证、版本/CAS 与未知原操作保护保留。刷新或中断由用户明确继续原身份/应用/引擎/session，只核下一任务相关材料及实际依赖，不要求全计划/完整账本扫描。结果未知只读原 receipt，不清历史、不换 ID 重放。关闭页面后续跑永久不在需求中；历史恢复覆盖限制与业务未验收项继续按 [backlog](../backlog.md) 的原范围记录，不把它们变成生成计划的条件。
+开发者明确委托执行后，ShenBi 在 IDE 打开期间沿原会话持续处理授权的研发、审核和测试，在约定节点更新计划。中断后由用户继续，先读取下一步相关依赖和未确认操作的原回执。计划保存失败时保留已交付工件，重新核对该计划的保存状态。委托、分工及恢复条件由 [SOP 合同](../../app-development/sop/Description/contracts.md#连续执行和恢复)维护，显式创建计划及读回见[工件写入](artifact-lifecycle.md#普通计划指导与连续工件开发)。
 
 ## 无效循环与请求取消
 

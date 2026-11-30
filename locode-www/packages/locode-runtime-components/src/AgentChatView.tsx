@@ -1,6 +1,11 @@
 import { runtimeComponentText } from './i18n';
 import { useCurrentLocale } from '@shenbi/i18n';
 import { MessageTimestamp } from './MessageTimestamp';
+import { AgentConversationDelete, type PrepareConversationDelete } from './AgentConversationDelete';
+import {
+  AgentConversationHeader,
+  type ConversationWorkbenchActions,
+} from './AgentConversationHeader';
 import { useFloatingDrag } from './useFloatingDrag';
 import './agent-chat.css';
 import {
@@ -8,10 +13,11 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ComponentType,
   type ReactNode,
   type HTMLAttributes,
 } from 'react';
-import { Avatar, Button, Drawer, Popconfirm, Tooltip, theme } from 'antd';
+import { Avatar, Button, Drawer, Tooltip, theme } from 'antd';
 import {
   CloseOutlined,
   MenuOutlined,
@@ -103,15 +109,28 @@ export function acceptsAgentFile(file: File, accept: string): boolean {
   );
 }
 
+type AgentConversationSplitPane = ComponentType<{
+  children: ReactNode;
+  className: string;
+  defaultLeftWidth?: number;
+  minLeftWidth?: number;
+  minRightWidth?: number;
+  resizerLabel?: string;
+}>;
+
 interface AgentChatViewProps extends AgentChatOptions {
+  conversationSplitPane?: AgentConversationSplitPane | undefined;
   conversationItems?: Array<{ key: string; label: string; description?: string }>;
   conversationToolbar?: ReactNode;
+  conversationWorkbench?: ConversationWorkbenchActions;
   conversationNotice?: ReactNode;
+  modelPicker?: ReactNode;
+  submitDisabled?: boolean;
   inputDisabled?: boolean;
   activeConversationId?: string | undefined;
   onConversationSelect?: ((id: string) => void) | undefined;
   onNewConversation?: (() => void) | undefined;
-  onDeleteConversation?: (() => void | Promise<void>) | undefined;
+  onPrepareConversationDelete?: PrepareConversationDelete;
   messages: (BubbleItemType & { createdAt?: number | undefined })[];
   input: string;
   requesting?: boolean;
@@ -162,14 +181,18 @@ export function AgentChatView({
   onAttachFiles,
   onRemoveAttachment,
   preview = false,
+  conversationSplitPane,
   conversationItems,
   conversationToolbar,
+  conversationWorkbench,
   conversationNotice,
+  modelPicker,
+  submitDisabled = false,
   inputDisabled = false,
   activeConversationId,
   onConversationSelect,
   onNewConversation,
-  onDeleteConversation,
+  onPrepareConversationDelete,
   className,
   style,
   ...domProps
@@ -197,9 +220,18 @@ export function AgentChatView({
   const minRows = normalizeAgentNumber(inputMinRows, 1, 1, 12);
   const maxRows = Math.max(minRows, normalizeAgentNumber(inputMaxRows, 4, 1, 12));
   const sidebarWidth = normalizeAgentNumber(conversationListWidth, 200, 120, 360);
-  const canUpload = allowUpload && !disabled && !inputDisabled;
+  const canUpload = allowUpload && !disabled && !inputDisabled && !submitDisabled;
   const sidebarVisible =
     showConversationList && !narrow && (!conversationListCollapsible || !collapsed);
+  const ConversationBody = conversationSplitPane ?? 'div';
+  const splitProps = conversationSplitPane
+    ? {
+        defaultLeftWidth: sidebarWidth,
+        minLeftWidth: 144,
+        minRightWidth: 300,
+        resizerLabel: runtimeComponentText('resizeConversationSidebar'),
+      }
+    : {};
   const visible = displayMode === 'inline' || open;
   const fillsParent = displayMode === 'inline' && fillContainer;
   const floatingDrag = useFloatingDrag(
@@ -266,24 +298,34 @@ export function AgentChatView({
 
   const conversations = (
     <>
+      <AgentConversationHeader
+        workbench={conversationWorkbench}
+        disabled={disabled || requesting}
+        onNewConversation={onNewConversation}
+      />
       {conversationToolbar}
-      {onNewConversation && (
-        <Button block disabled={disabled || requesting} onClick={onNewConversation}>
-          {runtimeComponentText('newConversation')}
-        </Button>
-      )}
       <Conversations
+        style={{ padding: 0 }}
+        styles={{ item: { padding: '5px 8px', height: 'auto', minHeight: 0 } }}
+        classNames={{ item: 'locode-agent-chat__conversation-item' }}
         activeKey={activeConversationId ?? 'current'}
         items={
-          conversationItems?.map(({ description, ...item }) => ({
-            ...item,
-            label: description ? (
-              <span>
-                <span style={{ display: 'block' }}>{item.label}</span>
-                <small style={{ display: 'block', opacity: 0.65 }}>{description}</small>
+          conversationItems?.map(({ key, label, description }) => ({
+            key,
+            label: (
+              <span className="locode-agent-chat__conversation-row">
+                <span className="locode-agent-chat__conversation-text">
+                  <span title={label}>{label}</span>
+                  {description && <small>{description}</small>}
+                </span>
+                {onPrepareConversationDelete && (
+                  <AgentConversationDelete
+                    sessionId={key}
+                    prepare={onPrepareConversationDelete}
+                    disabled={disabled || requesting}
+                  />
+                )}
               </span>
-            ) : (
-              item.label
             ),
           })) ?? [{ key: 'current', label: title }]
         }
@@ -291,17 +333,6 @@ export function AgentChatView({
           if (!disabled && !requesting) onConversationSelect?.(key);
         }}
       />
-      {onDeleteConversation && activeConversationId && (
-        <Popconfirm
-          title={runtimeComponentText('deleteTheCurrentConversationAndItsMessages')}
-          onConfirm={onDeleteConversation}
-          disabled={disabled || requesting}
-        >
-          <Button block danger disabled={disabled || requesting}>
-            {runtimeComponentText('deleteCurrentConversation')}
-          </Button>
-        </Popconfirm>
-      )}
     </>
   );
   const sidebarToggle =
@@ -353,6 +384,8 @@ export function AgentChatView({
     <div
       {...domProps}
       className={['locode-agent-chat', className].filter(Boolean).join(' ')}
+      data-agent-bubble-floating={(displayMode === 'floating' && !preview) || undefined}
+      data-agent-bubble-fill={fillsParent || undefined}
       style={
         fillsParent
           ? {
@@ -411,7 +444,7 @@ export function AgentChatView({
               flexDirection: 'column',
               overflow: 'hidden',
               border: `1px solid ${token.colorBorderSecondary}`,
-              borderRadius: token.borderRadiusLG,
+              // borderRadius: token.borderRadiusLG,
               background: token.colorBgContainer,
               color: token.colorText,
               fontFamily: token.fontFamily,
@@ -452,22 +485,42 @@ export function AgentChatView({
                 {closeButton}
               </div>
             )}
-            <div style={{ display: 'flex', flex: 1, minHeight: 0, minWidth: 0 }}>
-              {sidebarVisible && (
+            <ConversationBody
+              {...splitProps}
+              className={
+                conversationSplitPane
+                  ? `locode-agent-chat__split${sidebarVisible ? '' : ' locode-agent-chat__split--collapsed'}`
+                  : 'locode-agent-chat__body'
+              }
+            >
+              {/* Keep both split pane slots mounted so folding the list preserves the composer. */}
+              {(sidebarVisible || conversationSplitPane) && (
                 <aside
                   aria-label={runtimeComponentText('conversationSidebar')}
+                  hidden={!sidebarVisible}
                   style={{
-                    width: sidebarWidth,
+                    width: conversationSplitPane ? undefined : sidebarWidth,
+                    minWidth: 0,
                     flexShrink: 0,
                     overflow: 'auto',
                     padding: token.paddingXS,
-                    borderRight: `1px solid ${token.colorBorderSecondary}`,
+                    borderRight: conversationSplitPane
+                      ? undefined
+                      : `1px solid ${token.colorBorderSecondary}`,
                   }}
                 >
-                  {conversations}
+                  {sidebarVisible && conversations}
                 </aside>
               )}
-              <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+              <div
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  minHeight: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                }}
+              >
                 {conversationNotice && !(showConversationList && narrow && drawerOpen) && (
                   <div style={{ padding: token.paddingSM, flexShrink: 0 }}>
                     {conversationNotice}
@@ -524,12 +577,20 @@ export function AgentChatView({
                         : runtimeComponentText('enterAQuestionShiftEnterAddsA'))
                     }
                     onSubmit={(value) => {
-                      if (!disabled && !inputDisabled) onSubmit(value);
+                      if (!disabled && !inputDisabled && !submitDisabled) onSubmit(value);
                     }}
                     onPasteFile={(files) => {
                       if (allowPasteUpload && canUpload) void attach(Array.from(files));
                     }}
                     prefix={allowUpload ? uploadButton : undefined}
+                    suffix={(actions, { components: { SendButton } }) => (
+                      <>
+                        {modelPicker && (
+                          <span className="locode-agent-model-control">{modelPicker}</span>
+                        )}
+                        {submitDisabled && !requesting ? <SendButton disabled /> : actions}
+                      </>
+                    )}
                     header={
                       allowUpload &&
                       (attachments.length > 0 || attachmentDisplay === 'dropzone' || fileError) ? (
@@ -624,7 +685,7 @@ export function AgentChatView({
                   />
                 </div>
               </div>
-            </div>
+            </ConversationBody>
             <Drawer
               title={runtimeComponentText('currentConversation')}
               placement="left"
@@ -633,6 +694,7 @@ export function AgentChatView({
               onClose={() => setDrawerOpen(false)}
               getContainer={false}
               rootStyle={{ position: 'absolute' }}
+              styles={conversationWorkbench ? { body: { paddingInline: token.paddingXS } } : {}}
             >
               {showConversationList && narrow && drawerOpen && conversationNotice && (
                 <div style={{ marginBottom: token.marginSM }}>{conversationNotice}</div>

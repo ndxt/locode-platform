@@ -1,0 +1,55 @@
+{
+  "entry": {
+    "schemaVersion": "1",
+    "entryId": "approval.amount-boundary",
+    "version": "1.0.0",
+    "kind": "acceptance-method",
+    "title": "分级审批的金额边界如何验收",
+    "aliases": ["金额审批边界", "审批阈值"],
+    "summary": "以三笔测试申请检查阈值两侧和等值处的审批路径，并回读办理状态。",
+    "bodyMarkdown": "先由业务人员确认计价单位、最小精度 δ、阈值 T 及比较符。分别提交金额为 T−δ、T、T+δ 的申请，核对办理角色、流转路径和终态。需要后续审批时，按同一单据标识回读中间状态。",
+    "tags": {"industry": ["government", "office"], "business": ["graded-approval", "rule-change"]},
+    "applicability": {
+      "conditions": ["已确认按金额分级审批"],
+      "exceptions": ["按数量分级的情形需独立确认"],
+      "validity": {"mode": "reference"}
+    },
+    "details": {"cases": [
+      {"given": "金额为 T−δ", "expect": "进入已确认的阈值下方路径"},
+      {"given": "金额恰为 T", "expect": "等值归属与业务确认的比较符一致"},
+      {"given": "金额为 T+δ", "expect": "进入阈值上方路径，能回读后续办理状态"}
+    ]},
+    "generationTargets": ["requirement", "ontology", "table-design"],
+    "generationGuidance": {
+      "requirement": "记录计价单位、比较符及三个边界用例。",
+      "ontology": "将金额属性和审批动作关联到申请，不预设审批角色。",
+      "table-design": "核对金额字段单位及精度，实际阈值由目标单位提供。"
+    },
+    "sourceRefs": [{
+      "ref": "synthetic.approval-boundary@1.0.0",
+      "anchor": "boundary",
+      "supports": ["/details/cases"],
+      "claim": "按金额阈值验证下方、等值、上方三种情形，有后续审批时核对中间状态。",
+      "role": "primary",
+      "subjects": ["金额分级审批"],
+      "validity": {"mode": "reference"}
+    }],
+    "relations": [],
+    "openQuestions": ["等于阈值时应由谁办理？"]
+  },
+  "sources": [{
+    "schemaVersion": "1",
+    "sourceId": "synthetic.approval-boundary",
+    "version": "1.0.0",
+    "sourceKind": "synthetic-example",
+    "title": "办公审批演练材料（自编）",
+    "anchors": [{"id": "boundary", "locator": "演练说明第 1 段", "text": "分别检验金额低于、等于和高于阈值的审批路径，有后续审批时另验中间状态。"}]
+  }],
+  "evidence": {
+    "locator": "自编办公审批演练材料，第 1 段",
+    "excerpt": "分别检验金额低于、等于和高于阈值的审批路径，有后续审批时另验中间状态。",
+    "permission": "合成样例，可供演练人员和外部 Agent 处理，可公开示例说明。",
+    "allowExternalAgent": true
+  },
+  "rationale": "提供可跨地区参考的验收方法，具体阈值和办理人留给业务人员确认。"
+}

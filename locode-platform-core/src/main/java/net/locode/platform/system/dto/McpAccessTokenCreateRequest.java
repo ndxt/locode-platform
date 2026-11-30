@@ -15,4 +15,8 @@ public class McpAccessTokenCreateRequest {
 
     @Schema(title = "有效期天数")
     private Integer expiresInDays;
+
+    @Schema(title = "令牌用途", allowableValues = {"locode:mcp", "locode:specialty"},
+            defaultValue = "locode:mcp")
+    private String scope;
 }

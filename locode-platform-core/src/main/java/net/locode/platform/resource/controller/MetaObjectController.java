@@ -24,13 +24,13 @@ import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaObjectService;
 import net.locode.platform.resource.transaction.MetadataJdbcTransaction;
-import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -60,6 +60,9 @@ public class MetaObjectController extends BaseController {
         checkUserOptPower(request, tableId);
         Map<String, Object> params = collectRequestParameters(request);
         JSONArray ja = metaObjectService.pageQueryObjects(tableId, params, pageDesc);
+        for (int i = 0; i < ja.size(); i++) {
+            ja.set(i, toEditorRecord(ja.getJSONObject(i)));
+        }
         return PageQueryResult.createJSONArrayResult(ja, pageDesc, fields);
     }
 
@@ -72,7 +75,7 @@ public class MetaObjectController extends BaseController {
             HttpServletRequest request) {
         checkUserOptPower(request, tableId);
         Map<String, Object> parameters = collectRequestParameters(request);
-        return metaObjectService.getObjectById(tableId, parameters);
+        return toEditorRecord(metaObjectService.getObjectById(tableId, parameters));
     }
 
     @Operation(summary = "修改数据库表数据")
@@ -136,7 +139,7 @@ public class MetaObjectController extends BaseController {
             HttpServletRequest request) {
         checkUserOptPower(request, tableId);
         metaObjectService.saveObject(tableId, jsonObject);
-        return jsonObject;
+        return toEditorRecord(jsonObject);
     }
 
     @Operation(summary = "删除数据库表数据")
@@ -197,28 +200,23 @@ public class MetaObjectController extends BaseController {
             @Parameter(description = "表ID", required = true) @PathVariable String tableId,
             @Parameter(description = "字段代码", required = true) @PathVariable String columnCode,
             HttpServletRequest request) {
-        MetaTable tableInfo = checkUserOptPower(request, tableId);
-        String topUnit = resolveTopUnit(request, tableInfo);
+        DataService dataService = checkUserOptPower(request, tableId);
         return metaObjectService.fetchColumnRefData(
-            tableId, columnCode, topUnit, WebOptUtils.getCurrentLang(request));
+            tableId, columnCode, dataService.getTopUnit(), WebOptUtils.getCurrentLang(request));
     }
 
-
-    private String resolveTopUnit(HttpServletRequest request, MetaTable tableInfo) {
-        DataService dataService = tableInfo == null ? null : metaDataCache.getDataService(tableInfo.getServiceId());
-        return resolveTopUnit(request, dataService);
-    }
-
-    private String resolveTopUnit(HttpServletRequest request, DataService dataService) {
-        LoginInfo loginInfo = SessionDataUtils.getSessionLoginInfo(request);
-        if (loginInfo != null && StringUtils.isNotBlank(loginInfo.getTopUnit())) {
-            return loginInfo.getTopUnit();
+    // The ER editor and its MCP client read JSON in JavaScript. Keep JDBC fixed-point
+    // values as decimal text across that boundary, including the declared scale.
+    private static JSONObject toEditorRecord(Map<String, Object> row) {
+        if (row == null) {
+            return null;
         }
-        return dataService == null ? null : dataService.getTopUnit();
+        JSONObject result = new JSONObject(row);
+        result.replaceAll((key, value) -> value instanceof BigDecimal decimal ? decimal.toPlainString() : value);
+        return result;
     }
 
-
-    private MetaTable checkUserOptPower(HttpServletRequest request, String tableId) {
+    private DataService checkUserOptPower(HttpServletRequest request, String tableId) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
         if (tableInfo == null) {
@@ -231,7 +229,7 @@ public class MetaObjectController extends BaseController {
                 I18nSupport.getMessage("error.604.resource_not_found"));
         }
         applicationResourcesManager.assertDataServicePower(dataService.getServiceId(), userInfo.getUserCode());
-        return tableInfo;
+        return dataService;
     }
 
     private void checkUserOptPowerByDB(HttpServletRequest request, String databaseCode) {

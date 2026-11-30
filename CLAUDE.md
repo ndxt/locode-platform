@@ -173,17 +173,12 @@ locode-platform/
 │   ├── package.json            # pnpm workspace配置
 │   └── .husky/                 # Git hooks
 │
-├── document/                   # 文档目录（按领域分目录）
-│   ├── platform/               # 平台级横切能力（含 Description/、process/、sql/）
-│   ├── dde/                    # DDE（组件规范、数据中台等）
-│   ├── workflow/               # 工作流
-│   ├── system/                 # 系统管理
-│   ├── frontpage/              # 交互界面
-│   ├── shenbi/                 # 智能体（AI 提示词、模板）
-│   ├── model-design/           # 本体论
-│   ├── sop/                    # 标准作业过程
-│   ├── mcp/                    # MCP/Agent 专题
-│   └── ...                     # im、metadata、propaganda、help-doc
+├── document/                   # README.md 按任务导航，并列出所有能力领域
+│   ├── app-development/        # 开发应用的指南，含 sop/ 计划与协作
+│   ├── methods/                # 方法选择和 SDD 研究
+│   ├── unimplemented.md        # 尚待开发、接入或立项的事项
+│   ├── ontology/               # 已实现的可选业务建模工件
+│   └── platform/               # 总体架构与跨领域合同
 │
 ├── pom.xml                     # Maven父配置
 └── readme.md                   # 项目README
@@ -263,7 +258,7 @@ locode-timed-task-agent
 - **任务管理**: UserTask, FlowTaskManager - 待办任务处理
 - **流程变量**: FlowVariable, FlowVariableDefine - 流程数据传递
 - **角色委派**: RoleRelegate - 角色代理机制
-- 权威背景文档：`document/workflow/Description/workflow-engine-overview.md`
+- 工作流引擎与运行合同见[工作流架构](document/workflow/Description/architecture.md)。
 
 #### 6. **DDE Module** (`net.locode.platform.dde`)
 - **API管理**: OptApiInfo, OptApiInfoManager - 动态API定义
@@ -394,7 +389,7 @@ locode-timed-task-agent
 - Session contains user info, login info, tenant context, and application context
 - Use Redis for distributed session storage (database 4 by default)
 - Access session data via `SessionDataUtils` class (`framework/session/`)
-- 测试环境（登录账号、库地址、服务启停）见 `document/platform/Description/测试环境信息.md`
+- 测试环境配置、服务启停与登录核验见[环境与启停](document/operations/Description/operations.md)。
 
 ### API Development
 - Follow REST conventions
@@ -405,15 +400,17 @@ locode-timed-task-agent
 
 ## Important Files
 
+Start at [the documentation index](document/README.md) for the product overview, application development guides and domain contracts. Check the current implementation and verification scope before describing a feature as available. Research proposals and partial implementations are identified in [the planning index](document/unimplemented.md).
+
 ### Backend
 - `locode-background-apis/src/main/java/net/locode/platform/config/IdePlatformApplication.java` - Main API application entry point
 - `locode-background-apis/src/main/resources/application.yaml` - Core API configuration
 - `locode-timed-task-agent/src/main/java/net/locode/platform/timedtask/` - Timed task agent application
 - `locode-platform-core/` - Core business logic library
 - `locode-platform-core/src/main/resources/i18n/` - 后端国际化资源（messages/dde/workflow × zh_CN/en）
-- `document/platform/Description/` - 平台架构、代码规范与测试环境文档
-- `document/workflow/Description/workflow-engine-overview.md` - 工作流权威背景
-- `document/dde/Description/组件开发规范.md` - DDE 组件开发规范
+- [平台架构](document/platform/README.md)、[环境与运维](document/operations/README.md)
+- [工作流引擎与业务办理](document/workflow/README.md)
+- [DDE 开发规范](document/dde/Description/development.md)
 - `pom.xml` - Maven parent configuration with dependency versions
 
 ### Frontend

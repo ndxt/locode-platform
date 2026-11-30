@@ -1,3 +1,5 @@
+import { compileAssistantPageActions } from '../types/assistant-page';
+import type { PageSchema } from '../types/page';
 import { getBuiltinContractForSurface } from '../contracts';
 import { getActionContract } from '../contracts/action-contracts';
 import { getContractProp } from '../types/contract';
@@ -36,6 +38,20 @@ export function validatePage(content: unknown, surface: PageSurface): Validation
   if (!isRecord(content)) {
     add('documentInvalid', '');
     return issues;
+  }
+  if (content.assistantActions !== undefined) {
+    try {
+      compileAssistantPageActions({
+        ...(content as unknown as PageSchema),
+        ...(surface === 'mobile' ? { surface } : {}),
+      });
+    } catch (error) {
+      const path =
+        error instanceof Error && error.message.startsWith('/assistantActions')
+          ? error.message
+          : '/assistantActions';
+      add('assistantActionInvalid', path);
+    }
   }
   const nodes: PageNode[] = [];
   const ids = new Set<string>();

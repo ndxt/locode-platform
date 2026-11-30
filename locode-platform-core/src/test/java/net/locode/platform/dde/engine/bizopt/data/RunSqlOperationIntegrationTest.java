@@ -125,12 +125,12 @@ class RunSqlOperationIntegrationTest extends DdeMysqlIntegrationTestBase {
     void batchRejectsCallerOverrideOfInjectedScopeParam() throws Exception {
         DataScopePowerManager stub = new DataScopePowerManager() {
             @Override
-            public List<String> listUserDataFiltersByApiId(String topUnit, String sUserCode, String apiId) {
-                return List.of("scope-filter");
+            public ApiScope listUserDataFiltersByApiId(String topUnit, String sUserCode, String apiId) {
+                return new ApiScope(false, List.of("scope-filter"));
             }
 
             @Override
-            public List<String> listRoleDataFiltersByApiId(String topUnit, List<String> roleCodes, String apiId) {
+            public ApiScope listRoleDataFiltersByApiId(String topUnit, List<String> roleCodes, String apiId) {
                 return null;
             }
 

@@ -6,11 +6,12 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.im.dao.*;
-import net.locode.platform.im.po.ImConversation;
 import net.locode.platform.im.po.ImGroup;
 import net.locode.platform.im.po.ImMessage;
 import net.locode.platform.im.po.MsgPushDevice;
+import net.locode.platform.im.service.ImGroupManager;
 import net.locode.platform.im.service.ImMessageManager;
 import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.po.UserInfo;
@@ -46,7 +47,7 @@ public class ImMessageManagerImpl implements ImMessageManager {
     private ImGroupMemberDao imGroupMemberDao;
 
     @Autowired
-    private ImGroupDao imGroupDao;
+    private ImGroupManager imGroupManager;
 
     @Autowired
     private ImConversationDao imConversationDao;
@@ -58,6 +59,24 @@ public class ImMessageManagerImpl implements ImMessageManager {
     private MsgPushDeviceDao msgPushDeviceDao;
 
     @Override
+    public GroupCreation createGroup(ImGroup group, List<String> initialUserCodes) {
+        ImGroup created = imGroupManager.createGroup(group, initialUserCodes);
+        UserInfo creator = userInfoDao.getUserByCode(created.getCreator());
+        if (creator == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.im_creator_not_found"));
+        }
+        ImMessage notice = new ImMessage();
+        notice.setGroupId(created.getGroupId());
+        notice.setSender(created.getCreator());
+        notice.setContentType("text");
+        String creatorName = StringUtils.defaultIfBlank(creator.getUserName(), created.getCreator());
+        notice.setContent(I18nSupport.getMessage("im.group_created_message", creatorName));
+        List<String> members = imGroupManager.listGroupMemberUserCodes(created.getGroupId());
+        return new GroupCreation(created, saveGroupMessages(notice, creator, members, created.getGroupName()));
+    }
+
+    @Override
     public void registerUserDevice(MsgPushDevice device) {
         // 验证用户存在性
         UserInfo user = userInfoDao.getUserByCode(device.getUserCode());
@@ -66,6 +85,17 @@ public class ImMessageManagerImpl implements ImMessageManager {
         }
         // 验证设备存在性
         msgPushDeviceDao.saveMsgPushDevice( device);
+    }
+
+    @Override
+    public void openPrivateConversation(String currentUser, String otherUser) {
+        UserInfo peer = StringUtils.isBlank(otherUser) ? null : userInfoDao.getUserByCode(otherUser);
+        if (StringUtils.isBlank(currentUser) || peer == null || !otherUser.equals(peer.getUserCode())
+                || !ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(peer.getUserStatus())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.im_user_not_found"));
+        }
+        imConversationDao.createConversationIfAbsent(currentUser, "C", peer.getUserCode(), peer.getUserName(),
+            DatetimeOpt.currentUtilDate());
     }
 
     @Override
@@ -106,18 +136,24 @@ public class ImMessageManagerImpl implements ImMessageManager {
                 || StringUtils.isBlank(gpMessage.getContent())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_sender_group_content_required"));
         }
-        // 验证发送人是否是群成员
-        if (!imGroupMemberDao.isGroupMember(gpMessage.getGroupId(), gpMessage.getSender())) {
+        List<String> memberUserCodes = imGroupManager.listGroupMemberUserCodes(gpMessage.getGroupId());
+        if (!memberUserCodes.contains(gpMessage.getSender())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_not_group_member_send"));
         }
         UserInfo senderUser = userInfoDao.getUserByCode(gpMessage.getSender());
         if (senderUser == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_sender_not_found"));
         }
-        // 获取所有群成员
-        List<String> memberUserCodes = imGroupMemberDao.listGroupMemberUserCodes(gpMessage.getGroupId());
+        ImGroup group = imGroupManager.getGroupById(gpMessage.getGroupId());
+        String groupName = group != null ? group.getGroupName() : gpMessage.getGroupId();
+        return saveGroupMessages(gpMessage, senderUser, memberUserCodes, groupName);
+    }
+
+    private List<ImMessage> saveGroupMessages(ImMessage gpMessage, UserInfo senderUser,
+                                              List<String> memberUserCodes, String groupName) {
         List<ImMessage> messages = new ArrayList<>();
         Date now = DatetimeOpt.currentUtilDate();
+        gpMessage.setMsgType("G");
         gpMessage.setContentType(StringUtils.isBlank(gpMessage.getContentType()) ? "text" : gpMessage.getContentType());
         gpMessage.setMsgState("R");
         gpMessage.setSenderName(senderUser.getUserName());
@@ -146,8 +182,6 @@ public class ImMessageManagerImpl implements ImMessageManager {
         }
 
         // 更新所有群成员的会话摘要
-        ImGroup group = imGroupDao.getGroupById(gpMessage.getGroupId());
-        String groupName = group != null ? group.getGroupName() : gpMessage.getGroupId();
         String preview = truncate(gpMessage.getContent(), 500);
         upsertConversation(gpMessage.getSender(), "G", gpMessage.getGroupId(),
             groupName, preview, now, gpMessage.getContentType(), false);
@@ -212,11 +246,11 @@ public class ImMessageManagerImpl implements ImMessageManager {
         if (StringUtils.isBlank(groupId) || StringUtils.isBlank(content)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_sender_group_content_required"));
         }
-        List<String> memberUserCodes = imGroupMemberDao.listGroupMemberUserCodes(groupId);
+        List<String> memberUserCodes = imGroupManager.listGroupMemberUserCodes(groupId);
         List<ImMessage> messages = new ArrayList<>();
         Date now = DatetimeOpt.currentUtilDate();
         String type = StringUtils.isBlank(contentType) ? "text" : contentType;
-        ImGroup group = imGroupDao.getGroupById(groupId);
+        ImGroup group = imGroupManager.getGroupById(groupId);
         String groupName = group != null ? group.getGroupName() : groupId;
         String preview = truncate(content, 500);
 
@@ -316,11 +350,11 @@ public class ImMessageManagerImpl implements ImMessageManager {
     }
 
     @Override
-    public ImMessage getLastGroupMessage(String groupId) {
-        if (StringUtils.isBlank(groupId)) {
+    public ImMessage getLastGroupMessage(String groupId, String receiver) {
+        if (StringUtils.isAnyBlank(groupId, receiver)) {
             return null;
         }
-        return imMessageDao.getLastGroupMessage(groupId);
+        return imMessageDao.getLastGroupMessage(groupId, receiver);
     }
 
     @Override
@@ -351,20 +385,9 @@ public class ImMessageManagerImpl implements ImMessageManager {
                                     String targetName, String lastMsgContent,
                                     Date lastMsgTime, String lastMsgType,
                                     boolean incrementUnread) {
-        ImConversation conv = imConversationDao.getConversation(userCode, convType, targetId);
-        if (conv == null) {
-            conv = new ImConversation();
-            conv.setUserCode(userCode);
-            conv.setConversationType(convType);            conv.setTargetId(targetId);
-            conv.setUnreadCount(incrementUnread ? 1 : 0);
-        } else {
-            conv.setUnreadCount(incrementUnread ? conv.getUnreadCount() + 1 : conv.getUnreadCount());
-        }
-        conv.setTargetName(targetName);
-        conv.setLastMsgContent(lastMsgContent);
-        conv.setLastMsgTime(lastMsgTime);
-        conv.setLastMsgType(lastMsgType);
-        imConversationDao.mergeConversation(conv);
+        imConversationDao.createConversationIfAbsent(userCode, convType, targetId, targetName, lastMsgTime);
+        imConversationDao.recordConversationMessage(userCode, convType, targetId, targetName, lastMsgContent,
+            lastMsgTime, lastMsgType, incrementUnread);
     }
 
     private static String truncate(String content, int maxLen) {

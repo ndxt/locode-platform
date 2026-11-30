@@ -3,7 +3,7 @@ import { i18n } from './i18n';
 import { ActivityBarBadge } from '@shenbi/editor-ui';
 import { defineEditorPlugin, type ActivityBarItemIconProps } from '@shenbi/editor-plugin-api';
 import { Users } from 'lucide-react';
-import { MEMBER_COMMAND_IDS } from './host';
+import { OPEN_IM_COMMAND_ID } from './host';
 import { useOptionalConnection } from '@shenbi/im/connection';
 import type { CreateImPluginContext } from './types';
 
@@ -33,14 +33,14 @@ export function createImPlugin(context: CreateImPluginContext) {
         {
           id: 'locode.projectMembers',
           get label() {
-            return i18n.t('members.activity', { ns: 'pluginIm' });
+            return i18n.t('activity', { ns: 'pluginIm' });
           },
           icon: ProjectMembersIcon,
           order: 0,
           section: 'bottom',
           target: { type: 'action' },
           onClick: () => {
-            void context.commands.executeAppCommand(MEMBER_COMMAND_IDS.openModal);
+            void context.commands.executeAppCommand(OPEN_IM_COMMAND_ID);
           },
         },
       ],

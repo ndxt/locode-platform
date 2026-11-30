@@ -190,8 +190,19 @@ function fakeHost(indexCurrent = true) {
     dispose: vi.fn(async () => stop()),
     createSession: vi.fn(),
     db: {
-      sessions: { toArray: async () => [], get: async () => undefined },
-      aiRequestLogs: { where: () => ({ equals: () => ({ toArray: async () => [] }) }) },
+      sessions: {
+        toArray: async () => [
+          {
+            sessionId: session.id,
+            metadata: { locodeProjectId: 'app', userCode: 'alice' },
+            messages: [],
+            messageCount: 0,
+          },
+        ],
+        get: async () => undefined,
+      },
+      aiRequestLogs: { where: () => ({ anyOf: () => ({ toArray: async () => [] }) }) },
+      subagentRuns: { where: () => ({ anyOf: () => ({ toArray: async () => [] }) }) },
       agentTraceEvents: { where: () => ({ equals: () => ({ count: async () => 0 }) }) },
     },
     subagentStore: { list: async () => [] },
@@ -200,10 +211,14 @@ function fakeHost(indexCurrent = true) {
       // Continuous event production or an unsettled mirror can keep full flush
       // pending. Debug reads must not use that export/persistence barrier.
       flush: vi.fn(async () => {}),
-      listRuns: vi.fn(async (query: { sessionId?: string }) =>
-        query.sessionId ? [] : [...fixture.records],
+      listRuns: vi.fn(async (query: { traceId?: string }) =>
+        fixture.records.filter((record) => !query.traceId || record.traceId === query.traceId),
       ),
       listEvents: vi.fn(async () => []),
+      clear: vi.fn(async ({ traceId }: { traceId: string }) => {
+        const remaining = fixture.records.filter((record) => record.traceId !== traceId);
+        fixture.records.splice(0, fixture.records.length, ...remaining);
+      }),
       getMirrorStatus: () => ({}),
       getServerBuildId: () => undefined,
     },
@@ -245,6 +260,55 @@ function summary() {
 }
 
 describe('Locode debug selection during an active run', () => {
+  it('keeps the active run when clearing history and releases its selection after completion', async () => {
+    const fixture = fakeHost();
+    await start(fixture);
+    const traceId = fixture.trace().traceId;
+    await publish({ type: 'chat.debug.clear', traceId });
+    expect(fixture.host.traceRecorder.clear).not.toHaveBeenCalled();
+    expect(state.snapshot?.agentDebug?.warning).toMatch(/still running/);
+    await publish({ type: 'chat.debug.clear' });
+    expect(fixture.records.map((run) => run.traceId)).toEqual([traceId]);
+    expect(state.snapshot?.agentDebug?.selectedTraceId).toBe(traceId);
+    await act(async () => fixture.finish());
+    expect(state.snapshot?.running).toBe(false);
+    await publish({ type: 'chat.debug.clear', traceId });
+    expect(fixture.records).toEqual([]);
+    expect(state.snapshot?.agentDebug).toMatchObject({
+      selectedTraceId: undefined,
+      activeTraceId: undefined,
+      runs: [],
+    });
+    await publish({ type: 'chat.debug.visibility', open: true });
+    expect(state.snapshot?.agentDebug?.selectedTraceId).toBeUndefined();
+  });
+
+  it('preserves a new active selection while clearing an older trace', async () => {
+    const fixture = fakeHost();
+    await mount(fixture);
+    let finishClear!: () => void;
+    fixture.host.traceRecorder.clear.mockImplementationOnce(
+      ({ traceId }) =>
+        new Promise<void>((resolve) => {
+          finishClear = () => {
+            const remaining = fixture.records.filter((run) => run.traceId !== traceId);
+            fixture.records.splice(0, fixture.records.length, ...remaining);
+            resolve();
+          };
+        }),
+    );
+    await publish({ type: 'chat.debug.clear', traceId: 'old-trace' });
+    await publish({ type: 'chat.prompt.change', value: 'Start another run' });
+    await publish({ type: 'chat.send' });
+    const traceId = fixture.trace().traceId;
+    await act(async () => finishClear());
+    expect(state.snapshot?.agentDebug).toMatchObject({
+      selectedTraceId: traceId,
+      activeTraceId: traceId,
+    });
+    expect(state.snapshot?.running).toBe(true);
+  });
+
   it('rejects an inconsistent trace/run pair at the actual Drawer boundary', async () => {
     await act(async () =>
       root.render(

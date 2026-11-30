@@ -1,0 +1,36 @@
+{
+  "sessionId": "session_75c89157-7d07-4a90-902b-fd75a5ea35ef",
+  "engineId": "claude",
+  "provider": "zhipu",
+  "model": "glm-5.3",
+  "startedAt": "2026-11-13T02:30:27.436Z",
+  "durationMs": 127705,
+  "promptSha256": "41b904bbc3c3d706c23827ed297025bb1f058dc9bfe6e6e2fe06db56f26c3709",
+  "answerSha256": "43893ccad26cb02c7d6f0ecbe9e80658fc97fbbde2b8575b52635327a3b0aa44",
+  "inputFile": "input.txt",
+  "rawAnswer": "answer.md",
+  "userMessages": 1,
+  "visibleTools": 0,
+  "modelRequests": 1,
+  "promptSystemSha256": "0ed422f228f34182f01b3995b841a2eacd6ea0dabcd9e9042bf3edadc4f265d1",
+  "modelRequestId": "model_76eb24b0-a030-4580-b61b-a71d4b54980f",
+  "traceId": "trace_7affea45-9c05-4f1e-b98a-f87cc300322b",
+  "stopReason": "end_turn",
+  "usage": {
+    "input_tokens": 2847,
+    "output_tokens": 7327,
+    "cache_read_input_tokens": 0,
+    "server_tool_use": {
+      "web_search_requests": 0
+    },
+    "service_tier": "standard"
+  },
+  "reviewFile": "review.json",
+  "supersededRun": {
+    "reason": "业务方在生成期间将原文中的“漏料”更正为“油料”，旧输入退出判分。",
+    "sessionId": "session_a74ca85a-0e41-4193-bf09-f75c853cd140",
+    "promptSha256": "9a2b09937d8b07420e677be5a67a6c7f11ede72dd38eaa9565f1a10848e6a558",
+    "durationMs": 151220,
+    "scored": false
+  }
+}

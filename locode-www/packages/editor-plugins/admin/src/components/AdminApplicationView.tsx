@@ -19,7 +19,6 @@ import {
 } from 'antd';
 import {
   BookA,
-  FileText,
   Copy,
   ExternalLink,
   LayoutGrid,
@@ -177,7 +176,11 @@ function extractListTotal(value: unknown, fallback: number): number {
 }
 
 function resolveLocodeApiPrefix(): string {
-  const env = (import.meta as ImportMeta & { env?: { PROD?: boolean } }).env;
+  const env = (
+    import.meta as ImportMeta & { env?: { PROD?: boolean; VITE_LOCODE_API_PREFIX?: string } }
+  ).env;
+  const configuredPrefix = env?.VITE_LOCODE_API_PREFIX?.trim();
+  if (configuredPrefix) return configuredPrefix.replace(/\/$/, '');
   return env?.PROD ? '/locode2/api' : '/apis/locode';
 }
 
@@ -675,31 +678,20 @@ export function AdminApplicationView({
   }, []);
 
   const openApplicationUrl = useCallback(
-    async (action: 'preview' | 'openIde' | 'openDocuments', application: AdminApplicationRow) => {
+    async (action: 'preview' | 'openIde', application: AdminApplicationRow) => {
+      const actionLabel = action === 'preview' ? adminText('applicationUrl') : adminText('ideUrl');
       const result = await invoke(action, {
         applicationId: application.applicationId,
         topUnit: application.topUnit,
         record: application.raw ?? application,
       });
       if (!result.ok) {
-        const actionLabel =
-          action === 'preview'
-            ? adminText('applicationUrl')
-            : action === 'openIde'
-              ? adminText('ideUrl')
-              : adminText('helpUrl');
         notifyWarning(result.reason ?? adminText('failedToGetLabel', { label: actionLabel }));
         return;
       }
       const payload = unwrapPayload(result.data);
       const url = isRecord(payload) ? pickString(payload, 'url') : String(payload ?? '');
       if (!url) {
-        const actionLabel =
-          action === 'preview'
-            ? adminText('applicationUrl')
-            : action === 'openIde'
-              ? adminText('ideUrl')
-              : adminText('helpUrl');
         notifyWarning(adminText('emptyLabel', { label: actionLabel }));
         return;
       }
@@ -792,23 +784,7 @@ export function AdminApplicationView({
         ellipsis: true,
         sorter: compareApplicationsByName,
         defaultSortOrder: 'ascend',
-        render: (_, application) => {
-          const name = application.appName || application.applicationId || '-';
-          return (
-            <Tooltip title={adminText('run')}>
-              <Button
-                type="link"
-                size="small"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void openApplicationUrl('preview', application);
-                }}
-              >
-                {name}
-              </Button>
-            </Tooltip>
-          );
-        },
+        render: (_, application) => application.appName || application.applicationId || '-',
       },
       {
         title: adminText('projectManager'),
@@ -841,6 +817,7 @@ export function AdminApplicationView({
             <Tooltip title={adminText('openIde')}>
               <Button
                 size="small"
+                aria-label={adminText('openIde')}
                 className="admin-icon-button"
                 onClick={(event) => {
                   event.stopPropagation();
@@ -850,16 +827,17 @@ export function AdminApplicationView({
                 <ExternalLink size={14} />
               </Button>
             </Tooltip>
-            <Tooltip title={adminText('help')}>
+            <Tooltip title={adminText('enterApplication')}>
               <Button
                 size="small"
+                aria-label={adminText('enterApplication')}
                 className="admin-icon-button"
                 onClick={(event) => {
                   event.stopPropagation();
-                  void openApplicationUrl('openDocuments', application);
+                  void openApplicationUrl('preview', application);
                 }}
               >
-                <FileText size={14} />
+                <Play size={14} />
               </Button>
             </Tooltip>
           </span>
@@ -1257,10 +1235,10 @@ export function AdminApplicationView({
                           </div>
                         </Tooltip>
                         <div className="admin-app-card__actions">
-                          <Tooltip title={adminText('previewApplication')}>
+                          <Tooltip title={adminText('enterApplication')}>
                             <Button
                               size="small"
-                              aria-label={adminText('previewApplication')}
+                              aria-label={adminText('enterApplication')}
                               className="admin-icon-button"
                               onClick={(event) => {
                                 event.stopPropagation();

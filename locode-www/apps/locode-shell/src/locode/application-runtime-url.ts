@@ -1,17 +1,8 @@
-import { appendLocodeRuntimeDraftPreviewParam } from './runtime-preview';
+import { buildRuntimePath } from '../../../application-runtime-path';
+import { buildPlatformPageUrl, platformBasePath } from '../../../documents/site-path';
+import { buildLocodeRuntimeDraftPreviewSearch } from '../../../runtime-preview';
 
-const DEFAULT_LOCAL_APPLICATIONS_RUNTIME_PATH = '/applications/';
-const DEFAULT_APPLICATIONS_RUNTIME_PATH = '/locode2/applications/';
-const DEFAULT_DOCUMENTS_RUNTIME_PATH = '/documents';
-
-type ImportMetaWithOptionalEnv = ImportMeta & {
-  env?: {
-    DEV?: boolean;
-    VITE_APPLICATIONS_ORIGIN?: string;
-    VITE_APPLICATIONS_PUBLIC_BASE?: string;
-    VITE_DOCUMENTS_PUBLIC_BASE?: string;
-  };
-};
+const DEFAULT_APPLICATIONS_RUNTIME_PATH = '/applications/';
 
 export interface BuildApplicationRuntimeEntryUrlOptions {
   isLocalDev?: boolean | undefined;
@@ -19,18 +10,14 @@ export interface BuildApplicationRuntimeEntryUrlOptions {
   applicationsPublicBase?: string | undefined;
   currentOrigin?: string | undefined;
   token?: string | undefined;
-  unit?: string | undefined;
   draftPreview?: boolean | undefined;
 }
-
-export type BuildApplicationSwaggerEntryUrlOptions = BuildApplicationRuntimeEntryUrlOptions;
 
 export interface BuildApplicationDocumentsEntryUrlOptions extends Pick<
   BuildApplicationRuntimeEntryUrlOptions,
   'currentOrigin'
 > {
   docId?: string | undefined;
-  topUnit?: string | undefined;
 }
 
 function normalizePublicBase(value: string | undefined, fallback: string): string {
@@ -40,76 +27,61 @@ function normalizePublicBase(value: string | undefined, fallback: string): strin
   return normalized.endsWith('/') ? normalized : `${normalized}/`;
 }
 
-function readApplicationsEnv(
-  key: 'VITE_APPLICATIONS_ORIGIN' | 'VITE_APPLICATIONS_PUBLIC_BASE' | 'VITE_DOCUMENTS_PUBLIC_BASE',
-) {
-  const processEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } })
-    .process?.env;
-  return (import.meta.env as ImportMetaWithOptionalEnv['env'])?.[key] ?? processEnv?.[key];
-}
-
-function resolveIsLocalDev(option: boolean | undefined): boolean {
-  if (option !== undefined) return option;
-  const processDev = (globalThis as { process?: { env?: Record<string, string | undefined> } })
-    .process?.env?.DEV;
-  if (processDev !== undefined) {
-    return processDev === 'true' || processDev === '1';
-  }
-  return (import.meta as ImportMetaWithOptionalEnv).env?.DEV === true;
-}
-
 function resolveCurrentOrigin(option: string | undefined): string | undefined {
   return option ?? (typeof window !== 'undefined' ? window.location.origin : undefined);
 }
 
-function resolveApplicationsRuntimeBase(options: BuildApplicationRuntimeEntryUrlOptions): string {
-  if (resolveIsLocalDev(options.isLocalDev)) {
-    const origin =
-      options.applicationsOrigin ?? readApplicationsEnv('VITE_APPLICATIONS_ORIGIN')?.trim();
-    if (origin) return new URL(DEFAULT_LOCAL_APPLICATIONS_RUNTIME_PATH, origin).toString();
+export function resolveApplicationsRuntimeBase(
+  options: BuildApplicationRuntimeEntryUrlOptions,
+): string {
+  if (options.isLocalDev ?? import.meta.env.DEV) {
+    const configuredOrigin = (
+      options.applicationsOrigin ?? import.meta.env.VITE_APPLICATIONS_ORIGIN
+    )?.trim();
+    if (configuredOrigin) return new URL(DEFAULT_APPLICATIONS_RUNTIME_PATH, configuredOrigin).href;
 
     const currentOrigin = resolveCurrentOrigin(options.currentOrigin);
-    if (currentOrigin) {
-      return new URL(DEFAULT_LOCAL_APPLICATIONS_RUNTIME_PATH, currentOrigin).toString();
-    }
-    return normalizePublicBase(undefined, DEFAULT_LOCAL_APPLICATIONS_RUNTIME_PATH);
+    if (!currentOrigin) return DEFAULT_APPLICATIONS_RUNTIME_PATH;
+    const runtimeUrl = new URL(DEFAULT_APPLICATIONS_RUNTIME_PATH, currentOrigin);
+    const runtimePort = import.meta.env.VITE_APPLICATIONS_DEV_PORT;
+    if (runtimePort) runtimeUrl.port = runtimePort;
+    return runtimeUrl.href;
   }
 
   const publicBase =
-    options.applicationsPublicBase ?? readApplicationsEnv('VITE_APPLICATIONS_PUBLIC_BASE');
+    options.applicationsPublicBase ?? import.meta.env.VITE_APPLICATIONS_PUBLIC_BASE;
   return normalizePublicBase(publicBase, DEFAULT_APPLICATIONS_RUNTIME_PATH);
 }
 
-function buildRuntimeAuthSearch(options: BuildApplicationRuntimeEntryUrlOptions): string {
-  const params = new URLSearchParams();
-  appendLocodeRuntimeDraftPreviewParam(params, options.draftPreview === true);
-  const token = options.token?.trim();
-  const unit = options.unit?.trim();
-  if (token) params.set('token', token);
-  if (unit) params.set('unit', unit);
-  return params.size > 0 ? `?${params.toString()}` : '';
+export function buildRuntimeAuthFragment(token?: string): string {
+  const value = token?.trim();
+  return value ? `#${new URLSearchParams({ token: value })}` : '';
+}
+
+function buildApplicationEntryUrl(
+  applicationId: string,
+  view: 'app' | 'swagger',
+  options: BuildApplicationRuntimeEntryUrlOptions,
+): string {
+  const id = applicationId.trim();
+  if (!id) return '';
+  const path = buildRuntimePath(resolveApplicationsRuntimeBase(options), id, view);
+  const preview = buildLocodeRuntimeDraftPreviewSearch(options.draftPreview === true);
+  return path + preview + buildRuntimeAuthFragment(options.token);
 }
 
 export function buildApplicationRuntimeEntryUrl(
   applicationId: string,
   options: BuildApplicationRuntimeEntryUrlOptions = {},
 ): string {
-  const normalizedApplicationId = applicationId.trim();
-  if (!normalizedApplicationId) return '';
-  const base = resolveApplicationsRuntimeBase(options);
-  const search = buildRuntimeAuthSearch(options);
-  return `${base}#/app/${encodeURIComponent(normalizedApplicationId)}${search}`;
+  return buildApplicationEntryUrl(applicationId, 'app', options);
 }
 
 export function buildApplicationSwaggerEntryUrl(
   applicationId: string,
-  options: BuildApplicationSwaggerEntryUrlOptions = {},
+  options: BuildApplicationRuntimeEntryUrlOptions = {},
 ): string {
-  const normalizedApplicationId = applicationId.trim();
-  if (!normalizedApplicationId) return '';
-  const base = resolveApplicationsRuntimeBase(options);
-  const search = buildRuntimeAuthSearch(options);
-  return `${base}#/swagger/${encodeURIComponent(normalizedApplicationId)}${search}`;
+  return buildApplicationEntryUrl(applicationId, 'swagger', options);
 }
 
 export function buildApplicationDocumentsEntryUrl(
@@ -118,21 +90,11 @@ export function buildApplicationDocumentsEntryUrl(
 ): string {
   const normalizedApplicationId = applicationId.trim();
   if (!normalizedApplicationId) return '';
-  const params = new URLSearchParams();
-  params.set('id', normalizedApplicationId);
   const docId = options.docId?.trim();
-  if (docId) params.set('docId', docId);
-  const topUnit = options.topUnit?.trim();
-  if (topUnit) params.set('topUnit', topUnit);
-  const currentOrigin = resolveCurrentOrigin(options.currentOrigin);
-  if (currentOrigin) {
-    const url = new URL(DEFAULT_DOCUMENTS_RUNTIME_PATH, currentOrigin);
-    url.search = params.toString();
-    return url.toString();
-  }
-  const documentsPublicBase = readApplicationsEnv('VITE_DOCUMENTS_PUBLIC_BASE')?.trim();
-  const base = documentsPublicBase
-    ? normalizePublicBase(documentsPublicBase, DEFAULT_DOCUMENTS_RUNTIME_PATH)
-    : DEFAULT_DOCUMENTS_RUNTIME_PATH;
-  return `${base}?${params.toString()}`;
+  const path = buildPlatformPageUrl('helpdoc', platformBasePath(import.meta.env.BASE_URL), {
+    id: normalizedApplicationId,
+    ...(docId ? { docId } : {}),
+  });
+  const origin = resolveCurrentOrigin(options.currentOrigin);
+  return origin ? new URL(path, origin).href : path;
 }

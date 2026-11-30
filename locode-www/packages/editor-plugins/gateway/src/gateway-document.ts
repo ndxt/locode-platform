@@ -179,6 +179,19 @@ export function gatewayDocumentToGraph(
   };
 }
 
+export function mapGatewayEdgeToDocument(
+  edge: GatewayEdge,
+): GatewayDocumentSchema['edges'][number] {
+  return {
+    id: edge.id,
+    source: edge.source,
+    sourceHandle: edge.sourceHandle ?? '',
+    target: edge.target ?? '',
+    targetHandle: edge.targetHandle ?? '',
+    ...(edge.edgeType !== undefined ? { edgeType: edge.edgeType } : {}),
+  };
+}
+
 export function gatewayGraphToDocument({
   id,
   name,
@@ -208,13 +221,7 @@ export function gatewayGraphToDocument({
       position: node.position,
       config: applyGatewayNodeConfigDefaults(node.data.kind, node.data.config),
     })),
-    edges: edges.map((edge) => ({
-      id: edge.id,
-      source: edge.source,
-      sourceHandle: edge.sourceHandle ?? '',
-      target: edge.target ?? '',
-      targetHandle: edge.targetHandle ?? '',
-    })),
+    edges: edges.map(mapGatewayEdgeToDocument),
     ...(params && Object.keys(params).length > 0 ? { params } : {}),
     ...(extProps ? { extProps } : {}),
     ...(contextSchema ? { contextSchema } : {}),

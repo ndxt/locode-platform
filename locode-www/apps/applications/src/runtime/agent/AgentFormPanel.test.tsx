@@ -24,7 +24,7 @@ it('retries a failed restore without dispatching, cancelling or losing the persi
     { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: 'retry-restore' },
     transport,
   );
-  const onCancelled = vi.fn();
+  const onDismissed = vi.fn();
   render(
     <AgentFormPanel
       client={client}
@@ -33,7 +33,7 @@ it('retries a failed restore without dispatching, cancelling or losing the persi
       busy={false}
       fallbackRevision="saved"
       panelRef={createRef()}
-      onCancelled={onCancelled}
+      onDismissed={onDismissed}
     />,
   );
   fireEvent.click(await screen.findByRole('button', { name: '重新读取' }));
@@ -50,7 +50,7 @@ it('retries a failed restore without dispatching, cancelling or losing the persi
         String(url).endsWith('/sessions/s/form') && (!init?.method || init.method === 'GET'),
     ),
   ).toBe(true);
-  expect(onCancelled).not.toHaveBeenCalled();
+  expect(onDismissed).not.toHaveBeenCalled();
 });
 const initial = {
   formId: 'a'.repeat(32),
@@ -67,6 +67,79 @@ const initial = {
   executionEnabled: false,
   expiresAt: '2099-01-01',
 };
+it('does not edit a replacement draft at a stale workspace tab', async () => {
+  const f = fixture();
+  const reloadConversation = vi.fn();
+  render(
+    <AgentFormPanel
+      {...f}
+      sessionId="s"
+      busy={false}
+      workspaceFormId={'e'.repeat(32)}
+      fallbackRevision={initial.revision}
+      panelRef={createRef()}
+      onDismissed={reloadConversation}
+    />,
+  );
+  await screen.findByText('当前草稿已变化，请重新读取会话。');
+  expect(screen.queryByText('原值')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '取消当前办理' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '重新读取' }));
+  expect(reloadConversation).toHaveBeenCalledOnce();
+  expect(f.transport).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  [403, '当前权限无法保存草稿'],
+  [409, '服务端草稿已更新'],
+])('offers a read-only recovery after workspace save returns %s', async (status, feedback) => {
+  let changed = false;
+  const transport = vi.fn<typeof fetch>(async (_url, init) => {
+    if (changed && (init?.method === 'PUT' || status === 403)) {
+      return Response.json({ error: 'Draft is unavailable' }, { status });
+    }
+    return Response.json({
+      form: changed
+        ? { ...initial, revision: 'd'.repeat(32), values: { purpose: '服务端当前值' } }
+        : initial,
+    });
+  });
+  const client = createAgentRuntimeClient({ fetcher: transport });
+  const scope = new CapabilityStore(
+    { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: 'draft-conflict' },
+    transport,
+  );
+  const ref = createRef<AgentFormPanelHandle>();
+  render(
+    <AgentFormPanel
+      client={client}
+      scope={scope}
+      sessionId="s"
+      busy={false}
+      workspaceFormId={initial.formId}
+      fallbackRevision={initial.revision}
+      panelRef={ref}
+      onDismissed={vi.fn()}
+    />,
+  );
+  fireEvent.click(await screen.findByText('修改用途'));
+  changed = true;
+  const localValue = screen.getByRole('textbox');
+  fireEvent.change(localValue, { target: { value: '未同步的本地修改' } });
+  await screen.findByText(new RegExp(feedback));
+  expect(localValue).toHaveValue('未同步的本地修改');
+  expect(await ref.current!.flush()).toBe(false);
+
+  const callsBeforeReload = transport.mock.calls.length;
+  fireEvent.click(screen.getByRole('button', { name: '放弃本地修改并重新读取' }));
+  if (status === 403) await screen.findByText(/暂时无法读取参数或回执/);
+  else await screen.findByText('服务端当前值');
+  expect(await ref.current!.flush()).toBe(true);
+  expect(
+    transport.mock.calls.slice(callsBeforeReload).map(([, init]) => init?.method ?? 'GET'),
+  ).toEqual(['GET']);
+});
+
 function fixture() {
   let saved = structuredClone(initial);
   let denied = false;
@@ -97,7 +170,7 @@ it('autosaves partial edits and reloads a persisted form after remount', async (
   const f = fixture();
   const ref = createRef<AgentFormPanelHandle>();
   const view = () => (
-    <AgentFormPanel {...f} sessionId="s" busy={false} panelRef={ref} onCancelled={vi.fn()} />
+    <AgentFormPanel {...f} sessionId="s" busy={false} panelRef={ref} onDismissed={vi.fn()} />
   );
   const mounted = render(view());
   fireEvent.click(await screen.findByText('修改用途'));
@@ -117,7 +190,7 @@ it('autosaves partial edits and reloads a persisted form after remount', async (
 it('failed save preserves input and blocks navigation flush', async () => {
   const f = fixture();
   const ref = createRef<AgentFormPanelHandle>();
-  render(<AgentFormPanel {...f} sessionId="s" busy={false} panelRef={ref} onCancelled={vi.fn()} />);
+  render(<AgentFormPanel {...f} sessionId="s" busy={false} panelRef={ref} onDismissed={vi.fn()} />);
   fireEvent.click(await screen.findByText('修改用途'));
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '保留我的输入' } });
   f.deny();
@@ -129,7 +202,7 @@ it('does not display cached values when a remount is no longer authorized', asyn
   const f = fixture();
   const ref = createRef<AgentFormPanelHandle>();
   const view = () => (
-    <AgentFormPanel {...f} sessionId="s" busy={false} panelRef={ref} onCancelled={vi.fn()} />
+    <AgentFormPanel {...f} sessionId="s" busy={false} panelRef={ref} onDismissed={vi.fn()} />
   );
   const mounted = render(view());
   fireEvent.click(await screen.findByText('修改用途'));
@@ -167,7 +240,7 @@ it('submits a complete call with one click, no prepare/save/confirm step', async
       sessionId="s"
       busy={false}
       panelRef={createRef()}
-      onCancelled={vi.fn()}
+      onDismissed={vi.fn()}
     />,
   );
   const submit = await screen.findByRole('button', { name: /^提\s*交$/ });
@@ -210,7 +283,7 @@ it.each([0, 701])(
         sessionId="s"
         busy={false}
         panelRef={createRef()}
-        onCancelled={vi.fn()}
+        onDismissed={vi.fn()}
       />,
     );
     if (code === 0) {

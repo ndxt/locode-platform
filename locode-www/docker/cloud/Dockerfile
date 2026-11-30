@@ -39,8 +39,8 @@ RUN apt-get update \
 
 COPY docker/cloud/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY docker/cloud/entrypoint.sh /usr/local/bin/shenbi-cloud-entrypoint
-COPY --from=build /workspace/apps/preview/dist/ /usr/share/nginx/html/locode2/
-COPY --from=build /workspace/apps/applications/dist/ /usr/share/nginx/html/locode2/applications/
+COPY --from=build /workspace/apps/preview/dist/ /usr/share/nginx/html/
+COPY --from=build /workspace/apps/applications/dist/ /usr/share/nginx/html/applications/
 COPY --from=build /workspace/vendor/claude-lib/apps/web-api/dist/server.cjs ./server.cjs
 COPY --from=build /workspace/vendor/claude-lib/apps/web-api/dist/server.mjs ./server.mjs
 COPY --from=build /workspace/vendor/claude-lib/apps/web-api/dist/skills ./skills

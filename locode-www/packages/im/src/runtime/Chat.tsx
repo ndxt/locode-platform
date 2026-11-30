@@ -3,23 +3,31 @@ import { useCurrentLocale } from '@shenbi/i18n';
 import {
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
+  type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { App as AntApp, Avatar, Badge, Button, Modal, Tooltip, notification, theme } from 'antd';
 import { ArrowLeftOutlined, MessageOutlined } from '@ant-design/icons';
+import { Maximize2, MessageCirclePlus, Minimize2, UserPlus } from 'lucide-react';
+import { NewConversationDialog, type NewConversation } from './NewConversationDialog';
+import { OrganizationDirectory } from './OrganizationDirectory';
+import { contactRows } from '../core/people';
 import { ConnectionProvider, useConnection } from '../core/connection-provider';
 import type { ApplicationImPlacement } from '../config';
 import type {
   BackendRequest,
   ChatDirectoryItem,
+  ChatFocusTarget,
   ChatTarget,
   DirectoryView,
   Group,
+  Conversation,
   Member,
   Message,
 } from '../types';
@@ -30,9 +38,13 @@ import { useFloatingDrag } from '@shenbi/locode-runtime-components/floating-drag
 import './chat.css';
 
 export interface ChatProps {
-  applicationId: string;
-  topUnit: string;
+  ref?: Ref<{ openConversation: (target: ChatFocusTarget) => void }>;
+  applicationId?: string | undefined;
+  topUnit?: string | undefined;
   currentUserCode: string;
+  currentUserName?: string | undefined;
+  showWorkGroups?: boolean | undefined;
+  unitAsImGroup?: boolean | undefined;
   placement?: ApplicationImPlacement;
   headerContainer?: HTMLElement | null;
   request: BackendRequest;
@@ -41,130 +53,137 @@ export interface ChatProps {
   fileUrlResolver: (fileId: string) => string;
 }
 
-export function messageSummary(message: Pick<Message, 'contentType' | 'content'>): string {
+function messageSummary(message: Pick<Message, 'contentType' | 'content'>): string {
   if (message.contentType === 'image') return imText('image');
   if (message.contentType === 'file') return imText('file');
   return message.content?.trim().slice(0, 120) || imText('newMessageReceived');
 }
 
-function contactRows(payload: unknown): Member[] {
-  const record = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {};
-  const rows = Array.isArray(payload)
-    ? payload
-    : ([record.objList, record.rows, record.list, record.data].find(Array.isArray) ?? []);
-  return rows.flatMap((row: unknown) => {
-    if (!row || typeof row !== 'object') return [];
-    const user = row as Record<string, unknown>;
-    if (typeof user.userCode !== 'string' || !user.userCode.trim()) return [];
-    return [
-      {
-        userCode: user.userCode,
-        userName: typeof user.userName === 'string' ? user.userName : user.userCode,
-      },
-    ];
+export function useChatNotifications({
+  scopeKey,
+  onOpenChat,
+}: {
+  scopeKey: string;
+  onOpenChat: (target: ChatFocusTarget) => void;
+}) {
+  const [notifications, notificationHolder] = notification.useNotification({
+    placement: 'bottomRight',
   });
-}
-
-export function Chat(props: ChatProps) {
-  useCurrentLocale();
-  const [notifications, notificationHolder] = notification.useNotification();
-  const [open, setOpen] = useState(false);
-  const [target, setTarget] = useState<ChatTarget>();
-
-  useEffect(() => () => notifications.destroy(), [notifications]);
+  useEffect(() => () => notifications.destroy(), [notifications, scopeKey]);
 
   const onIncomingMessage = useCallback(
     (message: Message) => {
       if (document.visibilityState === 'hidden') return;
-      const id = message.msgType === 'G' ? message.groupId : message.sender;
+      const group = message.msgType === 'G';
+      const id = (group ? message.groupId : message.sender)?.trim();
       if (!id) return;
-      const nextTarget: ChatTarget = {
-        type: message.msgType === 'G' ? 'group' : 'private',
+      const target: ChatFocusTarget = {
+        type: group ? 'group' : 'private',
         id,
-        title: message.msgType === 'G' ? imText('groupChat') : message.senderName || id,
+        title: group ? imText('groupChat') : message.senderName?.trim() || id,
       };
       notifications.open({
         key: getMessageKey(message),
-        title:
-          message.msgType === 'G'
-            ? imText('newGroupMessage', {
-                value0: message.senderName || imText('groupMember'),
-              })
-            : nextTarget.title,
+        title: group
+          ? imText('newGroupMessage', { value0: message.senderName || imText('groupMember') })
+          : target.title,
         description: <span>{messageSummary(message)}</span>,
         icon: <MessageOutlined />,
         duration: 6,
         onClick: () => {
-          setTarget(nextTarget);
-          setOpen(true);
+          onOpenChat({ ...target });
           notifications.destroy();
         },
         role: 'status',
       });
     },
-    [notifications],
+    [notifications, onOpenChat],
   );
+  return { onIncomingMessage, notificationHolder };
+}
+
+export function Chat({ ref, ...props }: ChatProps) {
+  const {
+    applicationId,
+    topUnit,
+    currentUserCode,
+    placement = 'right-bottom',
+    headerContainer,
+  } = props;
+  const [open, setOpen] = useState(false);
+  const [focusTarget, setFocusTarget] = useState<ChatFocusTarget>();
+  const launcherRef = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => {
+    setOpen(false);
+    setFocusTarget(undefined);
+  }, []);
+  const openConversation = useCallback((target: ChatFocusTarget) => {
+    setFocusTarget(target);
+    setOpen(true);
+  }, []);
+  useImperativeHandle(ref, () => ({ openConversation }), [openConversation]);
+  const scopeKey = JSON.stringify([currentUserCode, topUnit]);
+  const { onIncomingMessage, notificationHolder } = useChatNotifications({
+    scopeKey,
+    onOpenChat: openConversation,
+  });
 
   return (
     <AntApp component={false}>
       {notificationHolder}
       <ConnectionProvider
         request={props.request}
-        resetKey={`${props.currentUserCode}:${props.topUnit}`}
-        currentUserCode={props.currentUserCode}
+        resetKey={scopeKey}
+        currentUserCode={currentUserCode}
         endpoint={props.endpoint}
         tokenProvider={props.tokenProvider}
         fileUrlResolver={props.fileUrlResolver}
         onIncomingMessage={onIncomingMessage}
       >
-        <ChatSurface
-          {...props}
+        <ChatLauncher
           open={open}
-          setOpen={setOpen}
-          target={target}
-          setTarget={setTarget}
+          placement={placement}
+          headerContainer={headerContainer}
+          launcherRef={launcherRef}
+          dragResetKey={JSON.stringify([applicationId, scopeKey, placement])}
+          onToggle={() => {
+            if (open) close();
+            else setOpen(true);
+          }}
+        />
+        <ChatWindow
+          {...props}
+          placement={placement}
+          open={open}
+          focusTarget={focusTarget}
+          onClose={close}
+          afterClose={() => launcherRef.current?.focus()}
         />
       </ConnectionProvider>
     </AntApp>
   );
 }
 
-function ChatSurface({
-  applicationId,
-  topUnit,
-  currentUserCode,
-  placement = 'right-bottom',
-  headerContainer,
-  request,
+function ChatLauncher({
   open,
-  setOpen,
-  target,
-  setTarget,
-}: ChatProps & {
+  placement,
+  headerContainer,
+  launcherRef,
+  dragResetKey,
+  onToggle,
+}: {
   open: boolean;
-  setOpen: (open: boolean) => void;
-  target: ChatTarget | undefined;
-  setTarget: React.Dispatch<React.SetStateAction<ChatTarget | undefined>>;
+  placement: ApplicationImPlacement;
+  headerContainer?: HTMLElement | null | undefined;
+  launcherRef: React.RefObject<HTMLButtonElement | null>;
+  dragResetKey: string;
+  onToggle: () => void;
 }) {
-  const locale = useCurrentLocale();
-  const { api, totalUnread, conversations, error, refreshConversations } = useConnection();
-  const { token } = theme.useToken();
-  const [directory, setDirectory] = useState<DirectoryView>('recent-chats');
-  const [search, setSearch] = useState('');
-  const [members, setMembers] = useState<Member[]>([]);
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [directoryError, setDirectoryError] = useState<string>();
-  const [reload, setReload] = useState(0);
-  const [viewport, setViewport] = useState<{ height: number; top: number }>();
-  const launcherRef = useRef<HTMLButtonElement>(null);
-  const launcherContainerRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const [dialogReady, setDialogReady] = useState(false);
-  const [desktop, setDesktop] = useState(() => !window.matchMedia('(max-width: 720px)').matches);
-  const [headerBottom, setHeaderBottom] = useState(40);
+  useCurrentLocale();
+  const { totalUnread } = useConnection();
   const inHeader = placement === 'header';
-  const dragResetKey = JSON.stringify([applicationId, currentUserCode, topUnit, placement]);
+  const desktop = useDesktop();
+  const launcherContainerRef = useRef<HTMLDivElement>(null);
   const launcherDrag = useFloatingDrag(
     launcherContainerRef,
     desktop && !inHeader,
@@ -172,183 +191,6 @@ function ChatSurface({
     dragResetKey,
     { clickable: true },
   );
-  const dialogDrag = useFloatingDrag(dialogRef, desktop, open && dialogReady, dragResetKey);
-  const close = useCallback(() => setOpen(false), [setOpen]);
-
-  useLayoutEffect(() => {
-    const media = window.matchMedia('(max-width: 720px)');
-    const sync = () => setDesktop(!media.matches);
-    sync();
-    media.addEventListener('change', sync);
-    return () => media.removeEventListener('change', sync);
-  }, []);
-
-  useLayoutEffect(() => {
-    if (!open) setDialogReady(false);
-  }, [open]);
-
-  useLayoutEffect(() => {
-    if (!inHeader || !desktop || !open || !headerContainer) return;
-    const header = headerContainer.closest('header') ?? headerContainer;
-    const sync = () => setHeaderBottom(Math.max(0, header.getBoundingClientRect().bottom));
-    sync();
-    const observer = new ResizeObserver(sync);
-    observer.observe(header);
-    window.addEventListener('resize', sync);
-    window.addEventListener('scroll', sync, true);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', sync);
-      window.removeEventListener('scroll', sync, true);
-    };
-  }, [desktop, headerContainer, inHeader, open]);
-
-  useEffect(() => {
-    if (!open || !api) return;
-    let cancelled = false;
-    setLoading(true);
-    setDirectoryError(undefined);
-    void Promise.allSettled([
-      request('/sys/user', { query: { topUnit, pageSize: -1 } }).then(contactRows),
-      Promise.all(
-        ['W', 'U', 'G'].map(async (groupType) =>
-          (await api.getMyGroups(topUnit, { groupType })).map((group) => ({ ...group, groupType })),
-        ),
-      ).then((rows) => [
-        ...new Map(
-          rows
-            .flat()
-            .filter((group) => group.groupId)
-            .map((group) => [group.groupId, group]),
-        ).values(),
-      ]),
-    ]).then(([contacts, joinedGroups]) => {
-      if (cancelled) return;
-      if (contacts.status === 'fulfilled')
-        setMembers(contacts.value.filter((member) => member.userCode !== currentUserCode));
-      if (joinedGroups.status === 'fulfilled') setGroups(joinedGroups.value);
-      if (contacts.status === 'rejected' || joinedGroups.status === 'rejected')
-        setDirectoryError(imText('contactsOrGroupsFailedToLoadPlease'));
-      setLoading(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [api, currentUserCode, open, reload, request, topUnit]);
-
-  useEffect(() => {
-    if (!open) return;
-    const sync = () =>
-      setViewport({
-        height: window.visualViewport?.height ?? window.innerHeight,
-        top: window.visualViewport?.offsetTop ?? 0,
-      });
-    sync();
-    window.visualViewport?.addEventListener('resize', sync);
-    window.visualViewport?.addEventListener('scroll', sync);
-    window.addEventListener('resize', sync);
-    return () => {
-      window.visualViewport?.removeEventListener('resize', sync);
-      window.visualViewport?.removeEventListener('scroll', sync);
-      window.removeEventListener('resize', sync);
-    };
-  }, [open]);
-
-  const rows = useMemo<ChatDirectoryItem[]>(() => {
-    if (directory === 'members')
-      return members.map((member) => ({
-        key: `C:${member.userCode}`,
-        title: member.userName || member.userCode,
-        target: {
-          type: 'private' as const,
-          id: member.userCode,
-          title: member.userName || member.userCode,
-        },
-        description: member.userCode,
-      }));
-    if (directory !== 'recent-chats') {
-      const groupType =
-        directory === 'work-groups' ? 'W' : directory === 'organization-groups' ? 'U' : 'G';
-      return groups
-        .filter((group) => group.groupType === groupType)
-        .map((group) => ({
-          key: `G:${group.groupId}`,
-          title: group.groupName || group.groupId!,
-          target: {
-            type: 'group' as const,
-            id: group.groupId!,
-            title: group.groupName || group.groupId!,
-          },
-          description: group.groupNotice || imText('groupChat'),
-          avatar: (
-            <Avatar style={{ background: token.colorSuccess }}>
-              {(group.groupName || group.groupId!).slice(0, 1)}
-            </Avatar>
-          ),
-        }));
-    }
-    return conversations
-      .filter(
-        (conversation) =>
-          conversation.targetId && ['C', 'G'].includes(conversation.conversationType || ''),
-      )
-      .map((conversation) => {
-        const group = conversation.conversationType === 'G';
-        const id = conversation.targetId!;
-        const name = group
-          ? groups.find((row) => row.groupId === id)?.groupName
-          : members.find((row) => row.userCode === id)?.userName;
-        return {
-          key: `${conversation.conversationType}:${id}`,
-          title: name || conversation.targetName || id,
-          target: {
-            type: group ? ('group' as const) : ('private' as const),
-            id,
-            title: name || conversation.targetName || id,
-          },
-          description: messageSummary({
-            content: conversation.lastMsgContent,
-            contentType: conversation.lastMsgType,
-          }),
-          unreadCount: conversation.unreadCount ?? 0,
-        };
-      });
-  }, [conversations, directory, groups, members, locale, token.colorSuccess]);
-  const filtered = rows.filter((row) =>
-    `${row.target.title} ${row.target.id}`
-      .toLocaleLowerCase()
-      .includes(search.trim().toLocaleLowerCase()),
-  );
-  const onGroupUpdated = useCallback(
-    (group: Group) => {
-      setGroups((current) =>
-        current.map((row) => (row.groupId === group.groupId ? { ...row, ...group } : row)),
-      );
-      setTarget((current) =>
-        current?.type === 'group' && current.id === group.groupId && group.groupName
-          ? { ...current, title: group.groupName }
-          : current,
-      );
-    },
-    [setTarget],
-  );
-  const dialogStyle = {
-    '--im-bg': token.colorBgElevated,
-    '--im-text': token.colorText,
-    '--im-muted': token.colorTextSecondary,
-    '--im-border': token.colorBorderSecondary,
-    '--im-hover': token.colorFillTertiary,
-    '--im-selected': token.controlItemBgActive,
-    '--members-primary': token.colorPrimary,
-    '--members-primary-hover': token.colorPrimaryHover,
-    '--members-primary-bg': token.controlItemBgActive,
-    '--im-focus': token.colorPrimaryBorder,
-    '--im-radius': `${token.borderRadiusLG}px`,
-    '--im-viewport-height': viewport ? `${viewport.height}px` : '100dvh',
-    '--im-viewport-top': viewport ? `${viewport.top}px` : '0px',
-    '--im-header-top': `${Math.max(viewport?.top ?? 0, headerBottom) + 8}px`,
-  } as CSSProperties;
-
   const launcher = (
     <div
       ref={launcherContainerRef}
@@ -378,117 +220,557 @@ function ChatSurface({
             onPointerDown={launcherDrag.onPointerDown}
             onClickCapture={launcherDrag.onClickCapture}
             style={{ cursor: launcherDrag.cursor }}
-            onClick={() => setOpen(!open)}
+            onClick={onToggle}
           />
         </Tooltip>
       </Badge>
     </div>
   );
 
+  return inHeader ? (headerContainer ? createPortal(launcher, headerContainer) : null) : launcher;
+}
+
+function useDesktop() {
+  const [desktop, setDesktop] = useState(() => !window.matchMedia('(max-width: 720px)').matches);
+  useLayoutEffect(() => {
+    const media = window.matchMedia('(max-width: 720px)');
+    const sync = () => setDesktop(!media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+  return desktop;
+}
+
+const CONVERSATION_PAGE_SIZE = 50;
+
+export interface ChatWindowProps {
+  open: boolean;
+  modal?: boolean;
+  onClose: () => void;
+  afterClose?: (() => void) | undefined;
+  focusTarget?: ChatFocusTarget | undefined;
+  applicationId?: string | undefined;
+  topUnit?: string | undefined;
+  currentUserCode?: string | undefined;
+  currentUserName?: string | undefined;
+  showWorkGroups?: boolean | undefined;
+  unitAsImGroup?: boolean | undefined;
+  request?: BackendRequest | undefined;
+  placement?: ApplicationImPlacement | 'center' | undefined;
+  headerContainer?: HTMLElement | null | undefined;
+}
+
+export function ChatWindow({
+  applicationId,
+  topUnit,
+  currentUserCode,
+  currentUserName,
+  showWorkGroups = false,
+  unitAsImGroup = false,
+  placement = 'center',
+  headerContainer,
+  request,
+  open,
+  modal = false,
+  onClose,
+  afterClose,
+  focusTarget,
+}: ChatWindowProps) {
+  const locale = useCurrentLocale();
+  const { api, conversations, error, refreshConversations } = useConnection();
+  const { token } = theme.useToken();
+  const { message } = AntApp.useApp();
+  const [directory, setDirectory] = useState<DirectoryView>('messages');
+  const [target, setTarget] = useState<ChatTarget>();
+  const [search, setSearch] = useState('');
+  const [directoryMembers, setDirectoryMembers] = useState<Member[]>([]);
+  const contacts = useMemo(
+    () => directoryMembers.filter(({ userCode }) => userCode !== currentUserCode),
+    [currentUserCode, directoryMembers],
+  );
+  const members = useMemo(() => {
+    const userName = currentUserName?.trim();
+    if (!currentUserCode || !userName || userName === currentUserCode) return directoryMembers;
+    const directoryName = directoryMembers.find(
+      ({ userCode }) => userCode === currentUserCode,
+    )?.userName;
+    return directoryName
+      ? directoryMembers
+      : [...contacts, { userCode: currentUserCode, userName }];
+  }, [contacts, currentUserCode, currentUserName, directoryMembers]);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [directoryError, setDirectoryError] = useState<string>();
+  const [reload, setReload] = useState(0);
+  const [viewport, setViewport] = useState<{ height: number; top: number }>();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const [newConversation, setNewConversation] = useState<NewConversation>();
+  const [olderConversations, setOlderConversations] = useState<Conversation[]>([]);
+  const nextPage = useRef(2);
+  const [hasMore, setHasMore] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const pendingPerson = useRef<string | undefined>(undefined);
+  const openLifetime = useRef(0);
+  const [dialogReady, setDialogReady] = useState(false);
+  const [maximized, setMaximized] = useState(false);
+  const desktop = useDesktop();
+  const [headerBottom, setHeaderBottom] = useState(40);
+  const inHeader = placement === 'header';
+  const dragResetKey = JSON.stringify([applicationId, currentUserCode, topUnit, placement]);
+  const expanded = desktop && maximized;
+  const dialogDrag = useFloatingDrag(
+    dialogRef,
+    desktop && !expanded,
+    open && dialogReady,
+    dragResetKey,
+  );
+
+  const changeDirectory = useCallback((view: DirectoryView) => {
+    setDirectory(view);
+    setSearch('');
+  }, []);
+
+  useLayoutEffect(() => {
+    openLifetime.current += 1;
+    pendingPerson.current = undefined;
+    setLoadingMore(false);
+    if (!open) {
+      setDialogReady(false);
+      setNewConversation(undefined);
+    }
+    return () => {
+      openLifetime.current += 1;
+    };
+  }, [applicationId, currentUserCode, open, topUnit]);
+
+  useLayoutEffect(() => {
+    if (!open || !focusTarget) return;
+    changeDirectory(showWorkGroups && focusTarget.groupType === 'W' ? 'work-groups' : 'messages');
+    setTarget(focusTarget);
+    if (focusTarget.type === 'private') void refreshConversations();
+  }, [changeDirectory, focusTarget, open, refreshConversations, showWorkGroups]);
+
+  useLayoutEffect(() => {
+    if (!inHeader || !desktop || !open || !headerContainer) return;
+    const header = headerContainer.closest('header') ?? headerContainer;
+    const sync = () => setHeaderBottom(Math.max(0, header.getBoundingClientRect().bottom));
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(header);
+    window.addEventListener('resize', sync);
+    window.addEventListener('scroll', sync, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', sync);
+      window.removeEventListener('scroll', sync, true);
+    };
+  }, [desktop, headerContainer, inHeader, open]);
+
+  useEffect(() => {
+    if (!open || !api) return;
+    let cancelled = false;
+    setLoading(true);
+    setDirectoryError(undefined);
+    void Promise.allSettled([
+      topUnit && request
+        ? request('/sys/user', { query: { topUnit, pageSize: -1 } }).then(contactRows)
+        : Promise.resolve([]),
+      showWorkGroups ? api.getMyGroups({ groupType: 'W' }) : Promise.resolve([]),
+    ] as const).then(([contactsResult, workGroupsResult]) => {
+      if (cancelled) return;
+      if (contactsResult.status === 'fulfilled') setDirectoryMembers(contactsResult.value);
+      if (workGroupsResult.status === 'fulfilled') {
+        setGroups(
+          workGroupsResult.value.filter(
+            (group) => group.groupId && (!group.groupType || group.groupType === 'W'),
+          ),
+        );
+      }
+      if (contactsResult.status === 'rejected' || workGroupsResult.status === 'rejected') {
+        setDirectoryError(imText('contactsOrGroupsFailedToLoadPlease'));
+      }
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, open, reload, request, showWorkGroups, topUnit]);
+
+  useEffect(() => {
+    if (!open) return;
+    const sync = () =>
+      setViewport({
+        height: window.visualViewport?.height ?? window.innerHeight,
+        top: window.visualViewport?.offsetTop ?? 0,
+      });
+    sync();
+    window.visualViewport?.addEventListener('resize', sync);
+    window.visualViewport?.addEventListener('scroll', sync);
+    window.addEventListener('resize', sync);
+    return () => {
+      window.visualViewport?.removeEventListener('resize', sync);
+      window.visualViewport?.removeEventListener('scroll', sync);
+      window.removeEventListener('resize', sync);
+    };
+  }, [open]);
+
+  const visibleDirectory = !showWorkGroups && directory === 'work-groups' ? 'messages' : directory;
+  const rows = useMemo<ChatDirectoryItem[]>(() => {
+    if (visibleDirectory === 'work-groups') {
+      return groups.map((group) => ({
+        key: 'G:' + group.groupId,
+        title: group.groupName || group.groupId!,
+        target: {
+          type: 'group',
+          id: group.groupId!,
+          title: group.groupName || group.groupId!,
+        },
+        description: group.groupNotice || imText('groupChat'),
+        avatar: (
+          <Avatar style={{ background: token.colorSuccess }}>
+            {(group.groupName || group.groupId!).slice(0, 1)}
+          </Avatar>
+        ),
+      }));
+    }
+    const all = new Map<string, Conversation>();
+    for (const item of [...conversations, ...olderConversations]) {
+      const key = item.conversationType + ':' + item.targetId;
+      if (!all.has(key)) all.set(key, item);
+    }
+    const focusedPrivate = focusTarget?.type === 'private' ? focusTarget : undefined;
+    const inbox = [...all.values()];
+    if (focusedPrivate && !all.has('C:' + focusedPrivate.id)) {
+      // Opening an older conversation does not change its last message time or its inbox page.
+      inbox.unshift({
+        conversationType: 'C',
+        targetId: focusedPrivate.id,
+        targetName: focusedPrivate.title,
+      });
+    }
+    return inbox
+      .filter(
+        (conversation) =>
+          conversation.targetId && ['C', 'G'].includes(conversation.conversationType || ''),
+      )
+      .map((conversation) => {
+        const group = conversation.conversationType === 'G';
+        const id = conversation.targetId!;
+        const name = group
+          ? groups.find((row) => row.groupId === id)?.groupName
+          : members.find((row) => row.userCode === id)?.userName;
+        const focusedName = !group && focusedPrivate?.id === id ? focusedPrivate.title : undefined;
+        const title = (focusedName !== id && focusedName) || name || conversation.targetName || id;
+        return {
+          key: `${conversation.conversationType}:${id}`,
+          title,
+          target: {
+            type: group ? ('group' as const) : ('private' as const),
+            id,
+            title,
+          },
+          description:
+            conversation.lastMsgType || conversation.lastMsgContent
+              ? messageSummary({
+                  content: conversation.lastMsgContent,
+                  contentType: conversation.lastMsgType,
+                })
+              : undefined,
+          unreadCount: conversation.unreadCount ?? 0,
+        };
+      });
+  }, [
+    conversations,
+    focusTarget,
+    olderConversations,
+    visibleDirectory,
+    groups,
+    members,
+    locale,
+    token.colorSuccess,
+  ]);
+  const filtered = rows.filter((row) =>
+    `${row.target.title} ${row.target.id}`
+      .toLocaleLowerCase()
+      .includes(search.trim().toLocaleLowerCase()),
+  );
+  const selectionTitle =
+    target?.type === 'group'
+      ? groups.find(({ groupId }) => groupId === target.id)?.groupName
+      : rows.find(({ target: item }) => item.type === 'private' && item.id === target?.id)?.title;
+  const activeTarget = useMemo(
+    () => (target && selectionTitle ? { ...target, title: selectionTitle } : target),
+    [target, selectionTitle],
+  );
+  const onGroupUpdated = useCallback((group: Group) => {
+    setGroups((current) =>
+      current.map((row) => (row.groupId === group.groupId ? { ...row, ...group } : row)),
+    );
+    setTarget((current) =>
+      current?.type === 'group' && current.id === group.groupId && group.groupName
+        ? { ...current, title: group.groupName }
+        : current,
+    );
+  }, []);
+  const showConversation = useCallback(
+    (next: ChatTarget) => {
+      setNewConversation(undefined);
+      changeDirectory('messages');
+      setTarget(next);
+      void refreshConversations();
+    },
+    [changeDirectory, refreshConversations],
+  );
+
+  const openPerson = useCallback(
+    async (member: Member) => {
+      if (!api || member.userCode === currentUserCode || pendingPerson.current) return;
+      const version = openLifetime.current;
+      pendingPerson.current = member.userCode;
+      try {
+        await api.openPrivateConversation(member.userCode);
+        if (openLifetime.current === version) {
+          showConversation({
+            type: 'private',
+            id: member.userCode,
+            title: member.userName || member.userCode,
+          });
+        }
+      } catch {
+        if (openLifetime.current === version) void message.error(imText('openPrivateFailed'));
+      } finally {
+        if (openLifetime.current === version) pendingPerson.current = undefined;
+      }
+    },
+    [api, currentUserCode, message, showConversation],
+  );
+
+  const openUnitGroup = async (unitCode: string) => {
+    if (!api || !applicationId || !unitAsImGroup) return;
+    const version = openLifetime.current;
+    const group = await api.openUnitGroup(applicationId, unitCode);
+    if (openLifetime.current !== version) return;
+    if (!group.groupId) throw new Error(imText('openUnitGroupFailed'));
+    setTarget({ type: 'group', id: group.groupId, title: group.groupName || unitCode });
+  };
+
+  const loadMore = async () => {
+    if (!api || loadingMore) return;
+    const version = openLifetime.current;
+    setLoadingMore(true);
+    try {
+      const result = await api.listConversations({
+        currentPage: nextPage.current,
+        pageSize: CONVERSATION_PAGE_SIZE,
+      });
+      if (openLifetime.current !== version) return;
+      nextPage.current += 1;
+      setHasMore(result.length >= CONVERSATION_PAGE_SIZE);
+      setOlderConversations((previous) => [...previous, ...result]);
+    } catch {
+      if (openLifetime.current === version)
+        void message.error(imText('chatConversationsFailedToLoad'));
+    } finally {
+      if (openLifetime.current === version) setLoadingMore(false);
+    }
+  };
+
+  const refreshDirectory = () => {
+    nextPage.current = 2;
+    setHasMore(true);
+    setOlderConversations([]);
+    setReload((value) => value + 1);
+    return refreshConversations();
+  };
+
+  const newActions =
+    api && topUnit ? (
+      <>
+        <Tooltip title={imText('newConversation')}>
+          <Button
+            type="text"
+            size="small"
+            icon={<UserPlus size={16} />}
+            aria-label={imText('newConversation')}
+            onClick={() => setNewConversation({ type: 'private' })}
+          />
+        </Tooltip>
+        <Tooltip title={imText('createGroupChat')}>
+          <Button
+            type="text"
+            size="small"
+            icon={<MessageCirclePlus size={16} />}
+            aria-label={imText('createGroupChat')}
+            onClick={() => setNewConversation({ type: 'group' })}
+          />
+        </Tooltip>
+      </>
+    ) : null;
+
+  const dialogStyle = {
+    '--im-bg': token.colorBgElevated,
+    '--im-text': token.colorText,
+    '--im-muted': token.colorTextSecondary,
+    '--im-border': token.colorBorderSecondary,
+    '--im-hover': token.colorFillTertiary,
+    '--im-selected': token.controlItemBgActive,
+    '--members-primary': token.colorPrimary,
+    '--members-primary-hover': token.colorPrimaryHover,
+    '--members-primary-bg': token.controlItemBgActive,
+    '--im-focus': token.colorPrimaryBorder,
+    '--im-radius': `${token.borderRadiusLG}px`,
+    '--im-viewport-height': viewport ? `${viewport.height}px` : '100dvh',
+    '--im-viewport-top': viewport ? `${viewport.top}px` : '0px',
+    '--im-header-top': `${Math.max(viewport?.top ?? 0, headerBottom) + 8}px`,
+  } as CSSProperties;
+
   return (
-    <>
-      {inHeader ? (headerContainer ? createPortal(launcher, headerContainer) : null) : launcher}
-      <Modal
-        open={open}
-        rootClassName={`application-im-modal application-im-modal--${placement}`}
-        className={
-          target
-            ? 'application-im-window application-im-window--conversation'
-            : 'application-im-window'
-        }
-        width={900}
-        style={dialogStyle}
-        mask={false}
-        footer={null}
-        destroyOnHidden
-        onCancel={close}
-        afterClose={() => launcherRef.current?.focus()}
-        afterOpenChange={setDialogReady}
-        styles={{ header: { cursor: dialogReady ? dialogDrag.cursor : undefined } }}
-        modalRender={(node) => (
-          <div
-            ref={dialogRef}
-            className="application-im-drag-surface"
-            style={{ transform: dialogDrag.transform }}
-            onPointerDown={(event) => {
-              // Include header padding, but exclude controls and nested dialogs.
-              const header = event.currentTarget.querySelector('.ant-modal-header');
-              if (open && dialogReady && header?.contains(event.target as Node))
-                dialogDrag.onPointerDown(event);
-            }}
-          >
-            {node}
-          </div>
-        )}
-        title={
-          <div className="application-im-heading">
-            {target ? (
-              <Button
-                className="application-im-back"
-                type="text"
-                icon={<ArrowLeftOutlined />}
-                aria-label={imText('backToConversations')}
-                onClick={() => setTarget(undefined)}
-              />
-            ) : null}
-            <span>{imText('chat')}</span>
-            <ConnectionStatus className="application-im-connection" />
-          </div>
-        }
-      >
-        <ChatWorkspace
-          className="application-im-body"
-          view={directory}
-          panelKey={target ? `${target.type}:${target.id}` : 'empty'}
-          onViewChange={setDirectory}
-          directory={
+    <Modal
+      open={open}
+      {...(modal ? { zIndex: token.zIndexPopupBase + 1 } : {})}
+      rootClassName={`application-im-modal application-im-modal--${placement}${modal ? '' : ' application-im-modal--floating'}`}
+      className={`application-im-window${target ? ' application-im-window--conversation' : ''}${expanded ? ' application-im-window--maximized' : ''}`}
+      width={900}
+      style={dialogStyle}
+      mask={modal}
+      footer={null}
+      destroyOnHidden
+      onCancel={onClose}
+      afterClose={() => afterClose?.()}
+      afterOpenChange={setDialogReady}
+      styles={{ header: { cursor: dialogReady && !expanded ? dialogDrag.cursor : undefined } }}
+      modalRender={(node) => (
+        <div
+          ref={dialogRef}
+          className="application-im-drag-surface"
+          style={{ transform: expanded ? undefined : dialogDrag.transform }}
+          onPointerDown={(event) => {
+            // Include header padding, but exclude controls and nested dialogs.
+            const header = event.currentTarget.querySelector('.ant-modal-header');
+            if (!expanded && open && dialogReady && header?.contains(event.target as Node))
+              dialogDrag.onPointerDown(event);
+          }}
+        >
+          {node}
+        </div>
+      )}
+      title={
+        <div className="application-im-heading">
+          {target ? (
+            <Button
+              className="application-im-back"
+              type="text"
+              icon={<ArrowLeftOutlined />}
+              aria-label={imText('backToConversations')}
+              onClick={() => setTarget(undefined)}
+            />
+          ) : null}
+          <span>{imText('windowTitle')}</span>
+          <ConnectionStatus className="application-im-connection" />
+          {desktop && (
+            <Button
+              className="application-im-maximize"
+              type="text"
+              size="small"
+              icon={expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+              aria-label={imText(expanded ? 'restoreWindow' : 'maximizeWindow')}
+              onClick={() => setMaximized((current) => !current)}
+            />
+          )}
+        </div>
+      }
+    >
+      <ChatWorkspace
+        className="application-im-body"
+        view={visibleDirectory}
+        showWorkGroups={showWorkGroups}
+        panelKey={target ? target.type + ':' + target.id : 'empty'}
+        onViewChange={changeDirectory}
+        directory={
+          visibleDirectory === 'organization' ? (
+            <OrganizationDirectory
+              request={request}
+              topUnit={topUnit}
+              currentUserCode={currentUserCode}
+              unitAsImGroup={unitAsImGroup && Boolean(applicationId)}
+              onPerson={({ userCode, userName }) =>
+                setTarget({ type: 'private', id: userCode, title: userName || userCode })
+              }
+              onGroup={openUnitGroup}
+            />
+          ) : (
             <ChatDirectory
               title={imText(
-                directory === 'recent-chats'
-                  ? 'workspaceRecent'
-                  : directory === 'members'
-                    ? 'workspaceContacts'
-                    : directory === 'work-groups'
-                      ? 'workspaceWorkGroups'
-                      : directory === 'organization-groups'
-                        ? 'workspaceOrganizations'
-                        : 'workspaceGroupChats',
+                visibleDirectory === 'messages' ? 'workspaceMessages' : 'workspaceWorkGroups',
               )}
               items={filtered}
+              actions={visibleDirectory === 'messages' ? newActions : undefined}
               loading={loading}
               search={search}
               onSearchChange={setSearch}
-              onRefresh={() => {
-                setReload((value) => value + 1);
-                return refreshConversations();
-              }}
-              emptyText={
+              onRefresh={refreshDirectory}
+              emptyText={imText(
                 search
-                  ? imText('noMatchingContactsOrGroups')
-                  : directory === 'recent-chats'
-                    ? imText('noConversationsStartAChatFromContacts')
-                    : imText('noRecords')
-              }
+                  ? 'noMatchingContactsOrGroups'
+                  : visibleDirectory === 'messages' && newActions
+                    ? 'noConversationsStartNew'
+                    : 'noRecords',
+              )}
               error={directoryError || error}
-              activeTarget={target}
+              activeTarget={activeTarget}
               onSelect={setTarget}
+              footer={
+                visibleDirectory === 'messages' &&
+                hasMore &&
+                conversations.length >= CONVERSATION_PAGE_SIZE ? (
+                  <Button
+                    type="text"
+                    size="small"
+                    loading={loadingMore}
+                    onClick={() => void loadMore()}
+                  >
+                    {imText('loadMoreConversations')}
+                  </Button>
+                ) : null
+              }
             />
-          }
-          panelProps={{
-            applicationId,
-            topUnit,
-            currentUserCode,
-            members,
-            groups,
-            groupsLoaded: !loading,
-            activeTarget: target,
-            visible: open,
-            autoSelectProjectGroup: false,
-            allowGroupManagement: false,
-            onGroupUpdated,
-          }}
+          )
+        }
+        panelProps={{
+          applicationId,
+          topUnit,
+          currentUserCode,
+          members,
+          groupsLoaded: !loading,
+          activeTarget,
+          visible: open,
+          onGroupMemberSelect: openPerson,
+          onStartGroupFromPrivate: (peer) => {
+            if (!contacts.some((member) => member.userCode === peer.id)) {
+              void message.info(imText('groupPeerOutsideTenant'));
+              return;
+            }
+            setNewConversation({ type: 'group', peer });
+          },
+          onGroupRemoved: (id) => {
+            setTarget((current) =>
+              current?.type === 'group' && current.id === id ? undefined : current,
+            );
+            void refreshDirectory();
+          },
+          onGroupUpdated,
+        }}
+      />
+      {open && topUnit && newConversation ? (
+        <NewConversationDialog
+          mode={newConversation}
+          contacts={contacts}
+          topUnit={topUnit}
+          onClose={() => setNewConversation(undefined)}
+          onCreated={showConversation}
         />
-      </Modal>
-    </>
+      ) : null}
+    </Modal>
   );
 }

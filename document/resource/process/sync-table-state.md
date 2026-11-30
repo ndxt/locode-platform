@@ -1,5 +1,7 @@
 # 表结构状态与同步
 
+> 原始需求。下文保留提出问题时的措辞。当前三方比较规则见[数据库三方结构比对](../Description/schema-comparison.md)，首轮处理和后续暂缓项见[实施与验证记录](table-structure-state-plan.md)。
+
 ## 表结构信息
 
 平台中的表结构来源有三个地方：

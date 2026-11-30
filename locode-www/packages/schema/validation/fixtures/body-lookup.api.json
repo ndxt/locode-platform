@@ -1,0 +1,38 @@
+{
+  "id": "body_lookup",
+  "name": "Read previous record",
+  "type": "api-gateway",
+  "meta": { "taskType": "U", "routeUrl": "/" },
+  "nodes": [
+    { "id": "start", "kind": "start", "config": { "httpMethod": "PUT" } },
+    {
+      "id": "lookup",
+      "kind": "query",
+      "config": {
+        "tableId": "aaaaaaaaaaaaaaaaaaaaaa",
+        "queryType": "get",
+        "isAppendRequestParams": false,
+        "queryParams": {
+          "recordCode": { "__type__": "template", "value": "=__request_body.recordCode" }
+        }
+      }
+    },
+    { "id": "end", "kind": "end", "config": { "resultType": "data" } }
+  ],
+  "edges": [
+    {
+      "id": "in",
+      "source": "start",
+      "target": "lookup",
+      "sourceHandle": "request",
+      "targetHandle": "params"
+    },
+    {
+      "id": "out",
+      "source": "lookup",
+      "target": "end",
+      "sourceHandle": "result",
+      "targetHandle": "result"
+    }
+  ]
+}

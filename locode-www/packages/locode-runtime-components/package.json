@@ -19,7 +19,8 @@
     "antd": "^6.3.0",
     "@ant-design/x": "^2.8.0",
     "@ant-design/icons": "^6.1.0",
-    "@shenbi/i18n": "workspace:*"
+    "@shenbi/i18n": "workspace:*",
+    "lucide-react": "^0.575.0"
   },
   "peerDependencies": {
     "react": "^19.0.0",

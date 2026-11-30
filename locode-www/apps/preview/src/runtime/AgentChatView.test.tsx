@@ -299,6 +299,79 @@ describe('AgentChatView floating window movement', () => {
 });
 
 describe('AgentChatView presentation and attachment controls', () => {
+  function renderConversationActions(prepare: (id: string) => Promise<() => Promise<void>>) {
+    const select = vi.fn();
+    render(
+      <AgentChatView
+        displayMode="inline"
+        width={900}
+        activeConversationId="a"
+        conversationItems={[
+          { key: 'a', label: '事项 A' },
+          { key: 'b', label: '事项 B', description: '对话' },
+        ]}
+        onConversationSelect={select}
+        onPrepareConversationDelete={prepare}
+        messages={[]}
+        input=""
+        attachments={[]}
+        onInputChange={vi.fn()}
+        onSubmit={vi.fn()}
+        onAttachFiles={vi.fn()}
+        onRemoveAttachment={vi.fn()}
+      />,
+    );
+    const sidebar = within(screen.getByRole('complementary', { name: '会话侧栏' }));
+    const buttons = sidebar
+      .getAllByRole('listitem')
+      .map((row) => within(row).getByRole('button', { name: '删除会话' }));
+    return { buttons, select };
+  }
+
+  it('confirms deletion for the chosen row without selecting that conversation', async () => {
+    const remove = vi.fn<(id: string) => Promise<void>>().mockResolvedValue(undefined);
+    const prepare = vi.fn(async (id: string) => () => remove(id));
+    const { buttons, select } = renderConversationActions(prepare);
+    expect(buttons).toHaveLength(2);
+    const button = buttons[1]!;
+    fireEvent.mouseEnter(button);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('删除会话');
+    expect(prepare).not.toHaveBeenCalled();
+    fireEvent.click(buttons[0]!);
+    await waitFor(() => expect(screen.getByText('确认清理此会话？')).toBeVisible());
+    expect(screen.getByText('聊天记录和参数卡片无法恢复；已发生的业务不会撤销。')).toBeVisible();
+    expect(prepare).toHaveBeenCalledWith('a');
+    fireEvent.click(await screen.findByRole('button', { name: /^保\s*留$/ }));
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    await waitFor(() => expect(prepare.mock.calls).toEqual([['a'], ['b']]));
+    await waitFor(() => expect(screen.getByRole('button', { name: '确认删除' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+    await waitFor(() => expect(remove.mock.calls).toEqual([['b']]));
+    expect(select).not.toHaveBeenCalled();
+  });
+
+  it('disables confirmation after a rejected preparation or deletion until reopened', async () => {
+    const remove = vi.fn().mockRejectedValue(new Error('会话已经变化'));
+    const prepare = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('暂时无法读取'))
+      .mockResolvedValue(remove);
+    const { buttons, select } = renderConversationActions(prepare);
+    fireEvent.click(buttons[1]!);
+    expect(await screen.findByRole('alert')).toHaveTextContent('暂时无法读取');
+    expect(await screen.findByRole('button', { name: '确认删除' })).toBeDisabled();
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: /^保\s*留$/ }));
+    fireEvent.click(buttons[1]!);
+    await waitFor(() => expect(screen.getByRole('button', { name: '确认删除' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('会话已经变化'));
+    expect(await screen.findByRole('button', { name: '确认删除' })).toBeDisabled();
+    expect(remove).toHaveBeenCalledOnce();
+    expect(select).not.toHaveBeenCalled();
+  });
+
   it('keeps a narrow work drawer open on a failed selection and closes after an accepted switch', async () => {
     const select = vi.fn();
     const props = {

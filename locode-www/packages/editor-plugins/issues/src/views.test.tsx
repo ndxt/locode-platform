@@ -43,7 +43,7 @@ Object.defineProperty(window, 'matchMedia', {
 describe('Issues sidebar', () => {
   it('keeps ordinary project members in both assignee and reporter list filters', async () => {
     const members = [
-      { userCode: 'dev', userName: '开发成员', roleCode: 'developer' },
+      { userCode: 'dev', userName: '开发成员', roleCode: 'member' },
       { userCode: 'reader', userName: '普通成员', roleCode: 'member' },
     ];
     const request = vi.fn(async (path: string) => {

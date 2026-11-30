@@ -1,3 +1,4 @@
+import type { GatewayEdgeType } from '@shenbi/schema';
 import type { RuntimeAccessScope } from '../runtime/access-error';
 
 // ---------------------------------------------------------------------------
@@ -16,6 +17,7 @@ export interface GatewayDocNode {
 /** Serialized edge from GatewayDocumentSchema */
 export interface GatewayDocEdge {
   id: string;
+  edgeType?: GatewayEdgeType;
   source: string;
   sourceHandle: string;
   target: string;

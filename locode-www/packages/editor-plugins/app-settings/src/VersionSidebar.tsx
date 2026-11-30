@@ -8,7 +8,11 @@ import {
 import { WorkbenchNavigation } from '@shenbi/editor-ui/workbench-navigation';
 import { useCurrentLocale } from '@shenbi/i18n';
 import { i18n } from './i18n';
-import { VERSION_NAVIGATION_ITEMS, type VersionSection } from './version-navigation';
+import {
+  PROJECT_KNOWLEDGE_VIEW_ID,
+  VERSION_NAVIGATION_ITEMS,
+  type VersionSection,
+} from './version-navigation';
 
 export function VersionSidebar({ context }: { context: SidebarTabRenderContext }) {
   useCurrentLocale();
@@ -18,9 +22,10 @@ export function VersionSidebar({ context }: { context: SidebarTabRenderContext }
     [pluginContext],
   );
   const [section, setSection] = useState<VersionSection>('git');
-  const currentSection = VERSION_NAVIGATION_ITEMS.find(
-    (item) => item.viewId === context.file?.type,
-  )?.id;
+  const currentSection =
+    context.file?.type === PROJECT_KNOWLEDGE_VIEW_ID
+      ? 'releases'
+      : VERSION_NAVIGATION_ITEMS.find((item) => item.viewId === context.file?.type)?.id;
   useEffect(() => {
     if (currentSection) setSection(currentSection);
   }, [currentSection]);

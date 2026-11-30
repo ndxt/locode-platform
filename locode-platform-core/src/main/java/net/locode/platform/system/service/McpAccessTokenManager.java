@@ -9,6 +9,9 @@ import java.util.List;
 
 public interface McpAccessTokenManager {
 
+    String MCP_SCOPE = "locode:mcp";
+    String SPECIALTY_SCOPE = "locode:specialty";
+
     McpAccessTokenCreateResponse createToken(
             String userCode, McpAccessTokenCreateRequest request, String createIp);
 

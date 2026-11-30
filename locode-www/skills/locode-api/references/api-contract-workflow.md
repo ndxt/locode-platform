@@ -9,6 +9,8 @@ For a requested batch also read [batch-contract-audit.md](batch-contract-audit.m
 2. Call `api_read_contract_context`. Compare current `canonicalMetadata` with `requestSchema`,
    `responseSchema`, `nodeSchemas`, `schemaSources`, `unresolvedNodes`, and `warnings`.
    Inferred schemas are candidates, not saved or verified contracts.
+   For a chat parameter card, inspect `agentForm`. It checks the canonical draft inputs.
+   When `supported` is false, report the field `path` and `reason` and use a business page.
 3. Resolve real database metadata for query/update node `tableId` values. Public fields use
    `propertyName`, documented types, descriptions and confirmed constraints. An object schema with
    empty `properties` is not a completed metadata-backed contract; resolve missing evidence or

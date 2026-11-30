@@ -7,6 +7,7 @@ describe('LocodeOptionsClient', () => {
       expect(init?.method).toBe('POST');
       expect(JSON.parse(String(init?.body))).toEqual({
         source: 'dictionary',
+        topUnit: 'tenant-a',
         catalogCode: 'orderType',
         keyword: '启用',
         pageNo: 1,
@@ -42,6 +43,17 @@ describe('LocodeOptionsClient', () => {
       expect.objectContaining({ value: '0', label: '停用', disabled: true }),
     ]);
     expect(result.pageDesc).toMatchObject({ totalRows: 2 });
+  });
+
+  it('lets the server resolve each application tenant when the same user opens two applications', async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ code: 0, data: {} }));
+    for (const applicationId of ['app-a', 'app-b']) {
+      await new LocodeOptionsClient(fetcher, 'system', applicationId).query({ source: 'user' });
+    }
+    expect(fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+      { source: 'user', applicationId: 'app-a' },
+      { source: 'user', applicationId: 'app-b' },
+    ]);
   });
 
   it('caches identical requests and evicts rejected requests', async () => {

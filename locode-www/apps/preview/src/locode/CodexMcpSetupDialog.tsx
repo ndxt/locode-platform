@@ -23,6 +23,7 @@ import {
   type CodexMcpSetupInput,
   type CodexMcpSetupMissingField,
   type LocodeMcpClientKind,
+  type SpecialtyMcpSetup,
   type LocodeMcpTargetApplicationInput,
 } from './codex-mcp-setup';
 
@@ -33,6 +34,7 @@ type CopyStatus = 'copied' | 'failed';
 interface CodexMcpSetupDialogProps {
   open: boolean;
   onClose: () => void;
+  specialty?: SpecialtyMcpSetup | undefined;
   baseUrl?: string | undefined;
   apiPrefix?: string | undefined;
   legacyAuthToken?: string | undefined;
@@ -44,6 +46,7 @@ interface CodexMcpSetupDialogProps {
     tokenName: string;
     clientName: string;
     expiresInDays: number;
+    scope?: 'locode:specialty';
   }) => Promise<LocodeMcpAccessTokenCreateResponse>;
   onListMcpTokens?: () => Promise<LocodeMcpAccessTokenView[]>;
   onRevokeMcpToken?: (tokenId: string) => Promise<void>;
@@ -260,6 +263,7 @@ export function CodexMcpSetupDialog({
   mcpStatusScope,
   mcpStatusToken,
   targetApplication,
+  specialty,
   onRegenerateMcpStatusScope,
   onCreateMcpToken,
   onListMcpTokens,
@@ -282,6 +286,29 @@ export function CodexMcpSetupDialog({
   const [sessionStatusScope, setSessionStatusScope] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
 
+  const [bundleState, setBundleState] = useState<'loading' | 'ready' | 'missing'>('loading');
+  const bundleUrl = specialty?.mcpPackage;
+  useEffect(() => {
+    if (!open || !bundleUrl) return;
+    const controller = new AbortController();
+    setBundleState('loading');
+    fetch(bundleUrl, { method: 'HEAD', cache: 'no-store', signal: controller.signal })
+      .then((response) => {
+        const type = response.headers.get('content-type') || '';
+        if (!controller.signal.aborted)
+          setBundleState(
+            response.ok &&
+              /application\/(?:octet-stream|(?:x-)?gzip|x-(?:compressed-)?tar)/i.test(type)
+              ? 'ready'
+              : 'missing',
+          );
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setBundleState('missing');
+      });
+    return () => controller.abort();
+  }, [open, bundleUrl]);
+
   const refreshTokens = async () => {
     if (!onListMcpTokens) {
       setApiAvailability('unavailable');
@@ -290,7 +317,15 @@ export function CodexMcpSetupDialog({
     setApiAvailability('loading');
     try {
       const nextTokens = await onListMcpTokens();
-      setTokens(nextTokens.filter((token) => !isRevokedToken(token)));
+      setTokens(
+        nextTokens.filter(
+          (token) =>
+            !isRevokedToken(token) &&
+            (specialty
+              ? token.scopes?.includes('locode:specialty')
+              : !token.scopes?.includes('locode:specialty')),
+        ),
+      );
       setApiAvailability('available');
     } catch (error) {
       const status = getErrorStatus(error);
@@ -329,6 +364,7 @@ export function CodexMcpSetupDialog({
   const setupInput = useMemo<CodexMcpSetupInput>(
     () => ({
       baseUrl,
+      specialty,
       apiPrefix,
       authMode: legacyMode ? 'session' : 'bearer',
       authToken: rawAuthToken,
@@ -340,6 +376,7 @@ export function CodexMcpSetupDialog({
     [
       apiPrefix,
       baseUrl,
+      specialty,
       effectiveStatusScope,
       legacyMode,
       localArtifactRoot,
@@ -349,8 +386,15 @@ export function CodexMcpSetupDialog({
     ],
   );
   const missingFields = useMemo(() => getCodexMcpSetupMissingFields(setupInput), [setupInput]);
-  const releaseIssue = getLocodeMcpReleaseIssue();
-  const canCopyManualConfiguration = !releaseIssue && Boolean(rawAuthToken && effectiveStatusScope);
+  const releaseIssue = specialty
+    ? bundleState === 'ready'
+      ? undefined
+      : previewText(
+          bundleState === 'loading' ? 'checkingSpecialtyMcpPackage' : 'missingSpecialtyMcpPackage',
+        )
+    : getLocodeMcpReleaseIssue();
+  const canCopyManualConfiguration =
+    !releaseIssue && Boolean(rawAuthToken && (specialty || effectiveStatusScope));
   const toml = useMemo(
     () => (releaseIssue ? '' : buildCodexMcpToml(setupInput)),
     [setupInput, releaseIssue],
@@ -375,8 +419,27 @@ export function CodexMcpSetupDialog({
     () => (releaseIssue ? '' : buildOpenCodeMcpSetupCommand(setupInput)),
     [setupInput, releaseIssue],
   );
-  const copyBlocks = useMemo(
-    () => ({
+  const copyBlocks = useMemo(() => {
+    if (specialty) {
+      const configBlocks = (config: string, command: string) => [
+        {
+          title: previewText('specialtyClientConfig'),
+          copyLabel: previewText('specialtyClientConfig'),
+          value: config,
+        },
+        {
+          title: previewText('specialtyClientCommands'),
+          copyLabel: previewText('specialtyClientCommands'),
+          value: command,
+        },
+      ];
+      return {
+        codex: configBlocks(toml, addCommand),
+        claudeCode: configBlocks(claudeCodeMcpJson, claudeCodeAddCommand),
+        openCode: configBlocks(openCodeJsonc, openCodeSetupCommand),
+      };
+    }
+    return {
       codex: [
         {
           get title() {
@@ -445,16 +508,16 @@ export function CodexMcpSetupDialog({
           },
         },
       ],
-    }),
-    [
-      addCommand,
-      claudeCodeAddCommand,
-      claudeCodeMcpJson,
-      openCodeJsonc,
-      openCodeSetupCommand,
-      toml,
-    ],
-  );
+    };
+  }, [
+    specialty,
+    addCommand,
+    claudeCodeAddCommand,
+    claudeCodeMcpJson,
+    openCodeJsonc,
+    openCodeSetupCommand,
+    toml,
+  ]);
 
   const copyText = async (label: string, value: string) => {
     if (releaseIssue) {
@@ -527,13 +590,13 @@ export function CodexMcpSetupDialog({
     const clientKey = activeClient;
     const clientName = clientLabels[clientKey];
     let statusScope = effectiveStatusScope;
-    if (!statusScope) {
+    if (!statusScope && !specialty) {
       statusScope = onRegenerateMcpStatusScope?.()?.trim() || '';
       if (statusScope) {
         setSessionStatusScope(statusScope);
       }
     }
-    if (!statusScope) {
+    if (!statusScope && !specialty) {
       void message.error(
         previewText('accountConnectionScopeCouldNotBeGeneratedNoAccessTokenWasCreated'),
       );
@@ -543,10 +606,15 @@ export function CodexMcpSetupDialog({
     setCreating(true);
     try {
       const created = await onCreateMcpToken({
-        tokenName: `${clientName} MCP`,
+        tokenName: specialty ? `${clientName} · Locode 领域知识库` : `${clientName} MCP`,
         clientName,
         expiresInDays: 90,
+        ...(specialty ? { scope: 'locode:specialty' as const } : {}),
       });
+      if (specialty && (created.scopes?.length !== 1 || created.scopes[0] !== 'locode:specialty')) {
+        if (onRevokeMcpToken) await onRevokeMcpToken(created.tokenId);
+        throw createDisplayError(() => previewText('specialtyTokenScopeMismatch'));
+      }
       setCreatedClients((current) => ({ ...current, [clientKey]: true }));
       setIssuedTokens((current) => ({ ...current, [clientKey]: created }));
       setCopyStatuses((current) => {
@@ -662,15 +730,17 @@ export function CodexMcpSetupDialog({
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ color: '#64748b', fontSize: 12 }}>
-            {releaseIssue
-              ? previewText('candidateVersion')
-              : previewText('recommendedInstallationVersion')}
+            {specialty
+              ? previewText('specialtyMcpPlatformBuild')
+              : releaseIssue
+                ? previewText('candidateVersion')
+                : previewText('recommendedInstallationVersion')}
           </span>
           <antd.Tag color="blue">MCP {LOCODE_MCP_VERSION}</antd.Tag>
-          <antd.Tag color="purple">Skills {LOCODE_SKILLS_VERSION}</antd.Tag>
+          {!specialty && <antd.Tag color="purple">Skills {LOCODE_SKILLS_VERSION}</antd.Tag>}
         </div>
 
-        {!releaseIssue ? (
+        {!specialty && !releaseIssue ? (
           <div style={{ color: '#64748b', fontSize: 12 }}>
             {previewText(
               'restartOrReconnectTheClientAfterUpgradingThenVerifyMCPAndSkillsVersionsAGreenConnectionIndicatorDoesNotConfirmTheUpgradeIsComplete',
@@ -678,13 +748,16 @@ export function CodexMcpSetupDialog({
           </div>
         ) : null}
 
-        {!releaseIssue ? (
-          <antd.Alert type="info" showIcon message={previewText('mcpFiveUpgradeNotice')} />
+        {!specialty && !releaseIssue ? (
+          <antd.Alert type="info" showIcon message={previewText('mcpUpgradeNotice')} />
         ) : null}
 
         {releaseIssue ? <antd.Alert type="warning" showIcon message={releaseIssue} /> : null}
 
-        {!releaseIssue && resolvedTargetApplication.bindingState === 'unbound' ? (
+        {specialty && (
+          <antd.Alert type="info" showIcon message={previewText('specialtyMcpScopeNotice')} />
+        )}
+        {!specialty && !releaseIssue && resolvedTargetApplication.bindingState === 'unbound' ? (
           <antd.Alert
             type="warning"
             showIcon
@@ -699,7 +772,7 @@ export function CodexMcpSetupDialog({
             type="warning"
             showIcon
             message={
-              releaseIssue
+              releaseIssue || specialty
                 ? previewText('theBackendDoesNotProvideAPATAPIAnAccessTokenCannotBeCreated')
                 : previewText(
                     'theBackendDoesNotProvideAPATAPIAnAccessTokenCannotBeCreatedExpandAdvancedSettingsToUseLegacyBackendMode',
@@ -876,50 +949,60 @@ export function CodexMcpSetupDialog({
               borderTop: '1px solid #f1f5f9',
             }}
           >
-            <antd.Alert
-              type="info"
-              showIcon
-              message={previewText(
-                'mCPUsesAnIndependentUserPATItIsNotBoundToATenantOrApplicationAndDoesNotReplaceTheBrowserLoginSessionALeakedPATAffectsAllMCPApplicationsAccessibleToTheUser',
-              )}
-            />
-
-            <div
-              aria-label={previewText('currentTargetApplicationAndItsTenant')}
-              style={{
-                border: `1px solid ${
-                  resolvedTargetApplication.bindingState === 'bound' ? '#bbf7d0' : '#fde68a'
-                }`,
-                borderRadius: 8,
-                background:
-                  resolvedTargetApplication.bindingState === 'bound' ? '#f0fdf4' : '#fffbeb',
-                padding: '12px 14px',
-              }}
-            >
-              <strong style={{ color: '#111827' }}>{previewText('currentTarget')}</strong>
-              {resolvedTargetApplication.bindingState === 'bound' ? (
+            {!specialty && (
+              <>
+                {' '}
+                <antd.Alert
+                  type="info"
+                  showIcon
+                  message={previewText(
+                    'mCPUsesAnIndependentUserPATItIsNotBoundToATenantOrApplicationAndDoesNotReplaceTheBrowserLoginSessionALeakedPATAffectsAllMCPApplicationsAccessibleToTheUser',
+                  )}
+                />
                 <div
-                  style={{ display: 'grid', gap: 6, marginTop: 8, color: '#334155', fontSize: 13 }}
+                  aria-label={previewText('currentTargetApplicationAndItsTenant')}
+                  style={{
+                    border: `1px solid ${
+                      resolvedTargetApplication.bindingState === 'bound' ? '#bbf7d0' : '#fde68a'
+                    }`,
+                    borderRadius: 8,
+                    background:
+                      resolvedTargetApplication.bindingState === 'bound' ? '#f0fdf4' : '#fffbeb',
+                    padding: '12px 14px',
+                  }}
                 >
-                  <div>
-                    {previewText('tenant')}
-                    {resolvedTargetApplication.tenantName || previewText('nameNotRead')}（topUnit=
-                    {resolvedTargetApplication.topUnit}）
-                  </div>
-                  <div>
-                    {previewText('application')}
-                    {resolvedTargetApplication.applicationName || previewText('nameNotRead')}
-                    （applicationId=
-                    {resolvedTargetApplication.applicationId}）
-                  </div>
+                  <strong style={{ color: '#111827' }}>{previewText('currentTarget')}</strong>
+                  {resolvedTargetApplication.bindingState === 'bound' ? (
+                    <div
+                      style={{
+                        display: 'grid',
+                        gap: 6,
+                        marginTop: 8,
+                        color: '#334155',
+                        fontSize: 13,
+                      }}
+                    >
+                      <div>
+                        {previewText('tenant')}
+                        {resolvedTargetApplication.tenantName || previewText('nameNotRead')}
+                        （topUnit=
+                        {resolvedTargetApplication.topUnit}）
+                      </div>
+                      <div>
+                        {previewText('application')}
+                        {resolvedTargetApplication.applicationName || previewText('nameNotRead')}
+                        （applicationId=
+                        {resolvedTargetApplication.applicationId}）
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{ color: '#92400e', fontSize: 13, marginTop: 8 }}>
+                      {targetBindingIssueLabels[resolvedTargetApplication.reason]}
+                    </div>
+                  )}
                 </div>
-              ) : (
-                <div style={{ color: '#92400e', fontSize: 13, marginTop: 8 }}>
-                  {targetBindingIssueLabels[resolvedTargetApplication.reason]}
-                </div>
-              )}
-            </div>
-
+              </>
+            )}
             <div
               style={{
                 display: 'grid',
@@ -949,56 +1032,61 @@ export function CodexMcpSetupDialog({
                     : previewText('notCreatedInThisDialogYet')}
                 </span>
               </div>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <div style={{ color: '#6b7280', fontSize: 12 }}>LOCODE_MCP_STATUS_SCOPE</div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ wordBreak: 'break-all' }}>
-                    {normalizedStatusScope || previewText('connectionScopeNotGenerated')}
-                  </span>
-                  <antd.Button
-                    size="small"
-                    disabled={!onRegenerateMcpStatusScope}
-                    onClick={() => {
-                      const nextScope = onRegenerateMcpStatusScope?.()?.trim();
-                      if (nextScope) {
-                        setSessionStatusScope(nextScope);
-                        void message.success(
-                          previewText('connectionScopeRegeneratedCopyTheConfigurationAgain'),
-                        );
-                      } else {
-                        void message.warning(
-                          previewText(
-                            'userInformationIsUnavailableConnectionScopeCannotBeRegeneratedYet',
-                          ),
-                        );
-                      }
-                    }}
-                  >
-                    {previewText('regenerate')}
-                  </antd.Button>
-                </div>
-              </div>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <div style={{ color: '#6b7280', fontSize: 12 }}>
-                  {previewText('lOCODEMCPLOCALARTIFACTROOTOptional')}
-                </div>
-                <input
-                  aria-label="LOCODE_MCP_LOCAL_ARTIFACT_ROOT"
-                  value={localArtifactRoot}
-                  onChange={(event) => setLocalArtifactRoot(event.target.value)}
-                  placeholder={previewText('forExampleCWorkLocodeArtifacts')}
-                  style={{
-                    width: '100%',
-                    minHeight: 32,
-                    border: '1px solid #d9d9d9',
-                    borderRadius: 6,
-                    padding: '4px 11px',
-                  }}
-                />
-              </div>
+              {!specialty && (
+                <>
+                  {' '}
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <div style={{ color: '#6b7280', fontSize: 12 }}>LOCODE_MCP_STATUS_SCOPE</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ wordBreak: 'break-all' }}>
+                        {normalizedStatusScope || previewText('connectionScopeNotGenerated')}
+                      </span>
+                      <antd.Button
+                        size="small"
+                        disabled={!onRegenerateMcpStatusScope}
+                        onClick={() => {
+                          const nextScope = onRegenerateMcpStatusScope?.()?.trim();
+                          if (nextScope) {
+                            setSessionStatusScope(nextScope);
+                            void message.success(
+                              previewText('connectionScopeRegeneratedCopyTheConfigurationAgain'),
+                            );
+                          } else {
+                            void message.warning(
+                              previewText(
+                                'userInformationIsUnavailableConnectionScopeCannotBeRegeneratedYet',
+                              ),
+                            );
+                          }
+                        }}
+                      >
+                        {previewText('regenerate')}
+                      </antd.Button>
+                    </div>
+                  </div>
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <div style={{ color: '#6b7280', fontSize: 12 }}>
+                      {previewText('lOCODEMCPLOCALARTIFACTROOTOptional')}
+                    </div>
+                    <input
+                      aria-label="LOCODE_MCP_LOCAL_ARTIFACT_ROOT"
+                      value={localArtifactRoot}
+                      onChange={(event) => setLocalArtifactRoot(event.target.value)}
+                      placeholder={previewText('forExampleCWorkLocodeArtifacts')}
+                      style={{
+                        width: '100%',
+                        minHeight: 32,
+                        border: '1px solid #d9d9d9',
+                        borderRadius: 6,
+                        padding: '4px 11px',
+                      }}
+                    />
+                  </div>
+                </>
+              )}
             </div>
 
-            {apiAvailability === 'unavailable' && legacyAuthToken ? (
+            {!specialty && apiAvailability === 'unavailable' && legacyAuthToken ? (
               <antd.Button
                 size="small"
                 disabled={Boolean(releaseIssue)}

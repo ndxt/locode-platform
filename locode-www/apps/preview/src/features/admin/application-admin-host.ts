@@ -48,7 +48,6 @@ export const LOCODE_ADMIN_APPLICATION_COMMAND_IDS = {
   detail: 'locode.admin.application.detail',
   preview: 'locode.admin.application.preview',
   openIde: 'locode.admin.application.openIde',
-  openDocuments: 'locode.admin.application.openDocuments',
   changeManager: 'locode.admin.application.changeManager',
   createLocalDatabase: 'locode.admin.application.createLocalDatabase',
   listServices: 'locode.admin.application.listServices',
@@ -75,7 +74,6 @@ function supportsApplicationAction(context: AdminHostAdapterContext): boolean {
       'delete',
       'preview',
       'openIde',
-      'openDocuments',
       'changeManager',
       'createLocalDatabase',
       'listServices',
@@ -232,8 +230,7 @@ export function createLocodeApplicationAdminHostAdapter({
         }
 
         case 'preview':
-        case 'openIde':
-        case 'openDocuments': {
+        case 'openIde': {
           const applicationId = getApplicationId(request.params);
           if (!applicationId)
             return {

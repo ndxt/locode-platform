@@ -136,8 +136,6 @@ export function requireMembersPayload(payload: unknown): PermissionRoleMembersPa
         return [
           {
             userId,
-            effectiveAt: readString(item.effectiveAt),
-            expireAt: readString(item.expireAt),
             description: readString(item.description),
           },
         ];

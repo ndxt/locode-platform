@@ -7,6 +7,7 @@ export {
   FORMULA_DIALOG_HOST_COMMAND_IDS,
   defaultFormulaDialogService,
   getFormulaDialogService,
+  previewFormulaUsers,
   setFormulaDialogHostCommandExecutor,
   setFormulaDialogService,
 } from './formula-tools-service';

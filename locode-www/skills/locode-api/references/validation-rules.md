@@ -95,14 +95,17 @@ list of machine-enforced rules. Follow the selected current component/node/actio
   `isAppendRequestParams: false`, keep sorting and pagination out of `queryParams`, bind sorting in
   node `sort/order` with request-with-default templates unless fixed sorting was explicitly
   requested, and bind pagination in node `pageNo/pageSize`.
-- Metadata detail queries (`queryType: "get"`) should omit `queryParams` and set
-  `isAppendRequestParams: true`; frontend callers pass the raw primary key request param, such as
-  `userCode`. Use `id` only when the metadata primary key itself is named `id`. Do not use `id_eq`
-  or any filter suffix.
-- Detail/delete primary key field names should stay aligned with metadata and request params. If
-  the metadata primary key is `userCode`, generate `params.userCode`, pass
-  `__request_params.userCode`, and keep metadata detail nodes on `isAppendRequestParams: true`
-  without `queryParams`; do not rename it to `id`.
+- Metadata `queryType: "get"` reads one object by its raw metadata primary key fields. It does
+  not determine the HTTP method or parameter source. Explicit `queryParams` may read
+  `__request_body`, prior node datasets, or request params; preserve the intended source and
+  schedule any producer before the query. Use `isAppendRequestParams: false` when no URL params
+  should be merged. Appending adds only `__request_params`, not body or prior node data.
+- For a standard detail GET whose URL params already match the metadata primary key, omit
+  `queryParams` and set `isAppendRequestParams: true`. Use the actual raw key such as `userCode`;
+  use `id` only when it is the metadata key. Explicit key mappings remain valid for renamed or
+  derived inputs. Do not use list-filter suffixes such as `id_eq` in a get primary key map.
+- Detail/delete primary key field names stay aligned with metadata. Keep the public request name
+  when it already matches the actual key; do not invent an `id` alias for a `userCode` key.
 - Metadata update node `data` is raw object/primary-key data for create, update, merge, delete, and
   soft delete. Do not use filter suffix keys such as `id_eq` in `update.data`.
 - Save/delete APIs should not use `GET`.

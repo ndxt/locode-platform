@@ -4,7 +4,6 @@ import {
   App,
   Button,
   Checkbox,
-  DatePicker,
   Empty,
   Form,
   Input,
@@ -36,7 +35,6 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import dayjs from 'dayjs';
 import {
   Check,
   UserCheck,
@@ -197,11 +195,6 @@ function formatUserType(value?: string): { text: string; color: string } {
   if (value === 'R') return { text: adminText('selfRegistered'), color: 'green' };
   if (value === 'M') return { text: adminText('createdBySystem'), color: 'blue' };
   return { text: value || adminText('createdBySystem'), color: 'default' };
-}
-
-function formatDateRange(obtainDate?: string, secedeDate?: string): string {
-  if (obtainDate && secedeDate) return `${obtainDate} ~ ${secedeDate}`;
-  return obtainDate || secedeDate || '-';
 }
 
 function readUserBootstrapInvokeCache(
@@ -384,8 +377,6 @@ function normalizeUserRoles(value: unknown): AdminSystemUserRoleRow[] {
         userRoleId: userRoleId || undefined,
         roleCode,
         roleName,
-        obtainDate: pickString(row, 'obtainDate'),
-        secedeDate: pickString(row, 'secedeDate'),
         createTime: pickString(row, 'createTime'),
         changeDesc: pickString(row, 'changeDesc'),
         raw: { ...row },
@@ -492,21 +483,22 @@ function buildRolePayload(
   row?: AdminSystemUserRoleRow | null,
 ): Record<string, unknown> {
   return {
-    ...(row?.raw ?? {}),
     ...(row?.userRoleId ? { userRoleId: row.userRoleId } : {}),
     userCode,
     roleCode: values.roleCode,
-    obtainDate: values.obtainDate || '',
-    secedeDate: values.secedeDate || '',
     changeDesc: values.changeDesc || '',
   };
 }
 
-type ImportMetaWithEnv = ImportMeta & { env?: { PROD?: boolean } };
+type ImportMetaWithEnv = ImportMeta & {
+  env?: { PROD?: boolean; VITE_LOCODE_API_PREFIX?: string };
+};
 
 function resolveLocodeApiPrefix(): string {
   const env = (import.meta as ImportMetaWithEnv).env;
-  return env?.PROD ? '\locode2\api' : '/apis/locode';
+  const configuredPrefix = env?.VITE_LOCODE_API_PREFIX?.trim();
+  if (configuredPrefix) return configuredPrefix.replace(/\/$/, '');
+  return env?.PROD ? '/locode2/api' : '/apis/locode';
 }
 
 function randomPassword(): string {
@@ -1117,8 +1109,6 @@ export function AdminSystemUserView({
     setEditingRoleKey(NEW_ROLE_KEY);
     setRoleDraft({
       roleCode: '',
-      obtainDate: '',
-      secedeDate: '',
       changeDesc: '',
     });
   }, [message, relationLocked, selectedUser?.userCode]);
@@ -1132,8 +1122,6 @@ export function AdminSystemUserView({
       setEditingRoleKey(row.key);
       setRoleDraft({
         roleCode: row.roleCode,
-        obtainDate: row.obtainDate || '',
-        secedeDate: row.secedeDate || '',
         changeDesc: row.changeDesc || '',
       });
     },
@@ -1775,34 +1763,6 @@ export function AdminSystemUserView({
         dataIndex: 'roleCode',
         ellipsis: true,
         render: (value) => value || '-',
-      },
-      {
-        title: adminText('validityPeriod'),
-        key: 'dateRange',
-        ellipsis: true,
-        render: (_, row) =>
-          editingRoleKey === row.key ? (
-            <DatePicker.RangePicker
-              size="small"
-              value={
-                roleDraft?.obtainDate || roleDraft?.secedeDate
-                  ? [
-                      roleDraft.obtainDate ? dayjs(roleDraft.obtainDate) : null,
-                      roleDraft.secedeDate ? dayjs(roleDraft.secedeDate) : null,
-                    ]
-                  : null
-              }
-              onChange={(_, dateStrings) =>
-                setRoleDraft((previous) => ({
-                  ...(previous ?? { roleCode: '' }),
-                  obtainDate: dateStrings[0] || '',
-                  secedeDate: dateStrings[1] || '',
-                }))
-              }
-            />
-          ) : (
-            formatDateRange(row.obtainDate, row.secedeDate)
-          ),
       },
       {
         title: adminText('description'),

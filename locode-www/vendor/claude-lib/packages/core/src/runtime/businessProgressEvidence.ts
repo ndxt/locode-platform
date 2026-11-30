@@ -277,7 +277,7 @@ export function databasePublicationEvidence(
 
 export interface BusinessProgressArtifactPublicationReview {
   fileId: string;
-  docType: 'api' | 'page' | 'mobile' | 'flow';
+  docType: 'api' | 'page' | 'mobile' | 'react-page' | 'flow';
   confirmPublish: boolean;
   expectedDraftDigest: string;
   /** Opaque native publication status field: flow uses a digest, API/page use workspace versions. */
@@ -288,7 +288,7 @@ export interface BusinessProgressArtifactPublicationReview {
 export interface BusinessProgressArtifactPublication {
   ok: boolean;
   fileId: string;
-  docType: 'api' | 'page' | 'mobile' | 'flow';
+  docType: BusinessProgressArtifactPublicationReview['docType'];
   writeAttempted: boolean;
   requiresConfirmation: boolean;
   readback: 'observed' | 'unknown';
@@ -313,7 +313,7 @@ export function artifactPublicationEvidenceSourceId(
 ): string {
   text(fileId);
   text(publishedDigest);
-  if (!['api', 'page', 'mobile', 'flow'].includes(docType))
+  if (!['api', 'page', 'mobile', 'react-page', 'flow'].includes(docType))
     reject('unsupported native publication artifact type');
   return `host-publication-observation://${docType}/${encodeURIComponent(fileId)}?digest=${encodeURIComponent(publishedDigest)}`;
 }

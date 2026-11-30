@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { validateGateway, validateGatewayConnection } from './gateway';
 import { getGatewayContractByKind } from '../contracts/gateway';
 import { normalizeGatewayApiId } from '../types/gateway-api-identity';
+import currentPhase from './fixtures/current-phase.api.json';
+import bodyLookup from './fixtures/body-lookup.api.json';
 
 function node(
   id: string,
@@ -438,7 +440,307 @@ describe('validateGateway', () => {
   });
 });
 
+describe('Gateway query parameter diagnostics', () => {
+  function queryDocument(config: Record<string, unknown>, kind = 'query') {
+    return {
+      ...document(),
+      nodes: [
+        node('start', 'start', {}),
+        node('lookup', kind, { tableId: 'table', queryType: 'list', ...config }),
+        node('end', 'end', { resultType: 'data' }),
+      ],
+      edges: [
+        edge('in', 'start', 'lookup', 'request', 'params'),
+        edge('out', 'lookup', 'end', kind === 'query' ? 'result' : 'rows', 'result'),
+      ],
+    };
+  }
+
+  it('accepts the currentPhase filter and PUT body lookup reproductions without mutation', () => {
+    for (const fixture of [currentPhase, bodyLookup]) {
+      const original = structuredClone(fixture);
+      expect(validateGateway(fixture)).toEqual([]);
+      expect(fixture).toEqual(original);
+    }
+  });
+
+  it.each([
+    { __type__: 'variable', value: '__request_params.current' },
+    {
+      __type__: 'template',
+      value: '=if(__request_params.current == null, 1, __request_params.current)',
+    },
+    { __type__: 'template', value: '${__request_params.current}' },
+    { __type__: 'template', value: '{__request_params.current}' },
+    { __type__: 'variable', value: '${__request_params.current}' },
+    { __type__: 'variable', value: '__request_params . current' },
+  ])('reports the complete current reference at its paging binding: %j', (pageNo) => {
+    expect(validateGateway(queryDocument({ pageNo }))).toEqual([
+      expect.objectContaining({
+        code: 'gateway.paginationPageNoReference',
+        level: 'warning',
+        target: { path: '/nodes/1/config/pageNo/value', nodeId: 'lookup' },
+      }),
+    ]);
+  });
+
+  it.each([
+    { __type__: 'variable', value: '__request_params.currentPhase' },
+    { __type__: 'variable', value: '__request_params.currentStatus' },
+    { __type__: 'variable', value: 'other.__request_params.current' },
+    { __type__: 'variable', value: 'other__request_params.current' },
+    { __type__: 'variable', value: 'module:__request_params.current' },
+    { __type__: 'variable', value: '__request_params.current阶段' },
+    { __type__: 'variable', value: '__request_params.current𠮷' },
+    { __type__: 'variable', value: '__request_body.编号' },
+    { __type__: 'variable', value: 'items.0.code' },
+    { __type__: 'variable', value: '.recordCode' },
+    { __type__: 'variable', value: '..recordCode' },
+    { __type__: 'variable', value: '`literal __request_params.current`' },
+    { __type__: 'variable', value: '__request_params.pageNo /* __request_params.current */' },
+    { __type__: 'variable', value: '__request_params.pageNo // __request_params.current' },
+    { __type__: 'template', value: '__request_params.current' },
+    { __type__: 'template', value: '\\{__request_params.current}' },
+    { __type__: 'template', value: '@${__request_params.current}' },
+    { __type__: 'template', value: '#$.current' },
+    {
+      __type__: 'template',
+      value: "=if('__request_params.current' == '', 1, __request_params.pageNo)",
+    },
+    {
+      __type__: 'template',
+      value: "=if('it\\'s __request_params.current' == '', 1, __request_params.pageNo)",
+    },
+    {
+      __type__: 'template',
+      value: '=if("quoted \\"__request_params.current\\"" == "", 1, __request_params.pageNo)',
+    },
+    { __type__: 'template', value: '${if("}" == "", 1, __request_params.pageNo)}' },
+  ])('does not confuse business names or quoted literals with current: %j', (pageNo) => {
+    expect(validateGateway(queryDocument({ pageNo }))).toEqual([]);
+  });
+
+  it('ignores current references in filters, descriptions and non-paged query config', () => {
+    const input = queryDocument({
+      pageNo: { __type__: 'variable', value: '__request_params.pageNo' },
+      description: '__request_params.current',
+      queryParams: { state: { __type__: 'template', value: '=__request_params.current' } },
+    });
+    expect(validateGateway(input)).toEqual([]);
+    input.nodes[1]!.config.queryType = 'get';
+    input.nodes[1]!.config.pageNo = { __type__: 'variable', value: '__request_params.current' };
+    expect(validateGateway(input)).toEqual([]);
+  });
+
+  it('checks active map pageNo fallbacks and respects a static top-level override', () => {
+    const queryParams = { pageNo: { __type__: 'template', value: '=__request_params.current' } };
+    expect(validateGateway(queryDocument({ queryParams }))).toMatchObject([
+      {
+        code: 'gateway.paginationPageNoReference',
+        target: { path: '/nodes/1/config/queryParams/pageNo/value' },
+      },
+    ]);
+    expect(validateGateway(queryDocument({ queryParams, pageNo: 2 }))).toEqual([]);
+    expect(
+      validateGateway(
+        queryDocument({
+          queryParams: { __type__: 'template', value: { pageNo: '=__request_params.current' } },
+        }),
+      ),
+    ).toMatchObject([
+      {
+        code: 'gateway.paginationPageNoReference',
+        target: { path: '/nodes/1/config/queryParams/value/pageNo' },
+      },
+    ]);
+  });
+
+  it('checks only paged SQL queries, including map pageNo bindings', () => {
+    const config = {
+      databaseId: 'database',
+      querySql: 'select 1',
+      isPaging: true,
+      queryParams: { pageNo: { __type__: 'template', value: '=__request_params.current' } },
+    };
+    expect(validateGateway(queryDocument(config, 'sql-query'))).toMatchObject([
+      {
+        code: 'gateway.paginationPageNoReference',
+        target: { path: '/nodes/1/config/queryParams/pageNo/value' },
+      },
+    ]);
+    expect(validateGateway(queryDocument({ ...config, isPaging: false }, 'sql-query'))).toEqual([]);
+    expect(
+      validateGateway(queryDocument({ ...config, firstRowAsObject: true }, 'sql-query')),
+    ).toEqual([]);
+    expect(validateGateway(queryDocument({ ...config, offlineFile: true }, 'sql-query'))).toEqual(
+      [],
+    );
+  });
+
+  it.each([
+    '=__request_body.[',
+    '=__request_body.',
+    '=if(true, 1',
+    "='unclosed",
+    '${__request_body.recordCode',
+    '{__request_body.recordCode',
+    '${}',
+  ])('locates obvious malformed native templates without evaluating them: %s', (value) => {
+    expect(
+      validateGateway(
+        queryDocument({
+          queryType: 'get',
+          isAppendRequestParams: false,
+          queryParams: { 'key/~': { __type__: 'template', value } },
+        }),
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        code: 'gateway.parameterExpressionMalformed',
+        level: 'warning',
+        target: { path: '/nodes/1/config/queryParams/key~1~0/value', nodeId: 'lookup' },
+      }),
+    ]);
+  });
+
+  it.each([
+    { __type__: 'variable', value: 12 },
+    { __type__: 'variable' },
+    { __type__: 'template' },
+  ])('reports malformed parameter wrappers at their exact value: %j', (value) => {
+    expect(
+      validateGateway(queryDocument({ queryType: 'get', queryParams: { key: value } })),
+    ).toMatchObject([
+      {
+        code: 'gateway.parameterValueInvalid',
+        target: { path: '/nodes/1/config/queryParams/key/value' },
+      },
+    ]);
+  });
+
+  it.each(['invalid-map', 1, false, [1]])(
+    'reports a non-object parameter map: %j',
+    (queryParams) => {
+      expect(validateGateway(queryDocument({ queryType: 'get', queryParams }))).toMatchObject([
+        {
+          code: 'gateway.queryParamsObjectRequired',
+          target: { path: '/nodes/1/config/queryParams' },
+        },
+      ]);
+    },
+  );
+
+  it('keeps diagnostics for JSON-string templates on the stored string value', () => {
+    expect(
+      validateGateway(
+        queryDocument({
+          queryType: 'get',
+          queryParams: {
+            __type__: 'json-string-template',
+            value: JSON.stringify({ recordCode: '=__request_body.[' }),
+          },
+        }),
+      ),
+    ).toMatchObject([
+      {
+        code: 'gateway.parameterExpressionMalformed',
+        target: { path: '/nodes/1/config/queryParams/value' },
+      },
+    ]);
+  });
+
+  it('allows native request/previous-result map values and does not invent a primary key', () => {
+    for (const queryParams of [
+      { recordCode: { __type__: 'template', value: '=__request_body.recordCode' } },
+      { recordCode: { __type__: 'variable', value: 'previous.recordCode' } },
+      { __type__: 'variable', value: '__request_body.keys' },
+      { __type__: 'template', value: { recordCode: '=previous.recordCode' } },
+      {
+        __type__: 'template',
+        value: {
+          recordCode: '=__request_body.recordCode',
+          shape: { __type__: 'variable', value: 12 },
+        },
+      },
+    ]) {
+      const input = queryDocument({ queryType: 'get', isAppendRequestParams: false, queryParams });
+      input.nodes.splice(
+        1,
+        0,
+        node('previous', 'define-data', { jsonValue: { recordCode: 'example' } }),
+      );
+      input.edges[0] = edge('in', 'start', 'previous', 'request', 'input');
+      input.edges.push(edge('previous-lookup', 'previous', 'lookup', 'output', 'params'));
+      expect(validateGateway(input)).toEqual([]);
+    }
+    expect(
+      validateGateway(queryDocument({ queryType: 'get', isAppendRequestParams: true })),
+    ).toEqual([]);
+    expect(
+      validateGateway(
+        queryDocument({
+          queryType: 'get',
+          isAppendRequestParams: false,
+          queryParams: {},
+        }),
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        code: 'gateway.queryKeySourceUnverified',
+        level: 'warning',
+        target: { path: '/nodes/1/config/queryParams', nodeId: 'lookup', fieldKey: 'queryParams' },
+      }),
+    ]);
+    expect(validateGateway(queryDocument({ queryParams: [] }))).toEqual([]);
+    expect(validateGateway(queryDocument({ queryType: 'get', queryParams: [] }))).toMatchObject([
+      { code: 'gateway.queryKeySourceUnverified', level: 'warning' },
+    ]);
+  });
+});
+
 describe('validateGatewayConnection', () => {
+  it('checks data types only for parameter dependencies between the member lookup steps', () => {
+    const input = {
+      ...document(),
+      nodes: [
+        node('start', 'start', {}),
+        node('units', 'unit-filter', {}),
+        node('users', 'user-filter', {}),
+        node('memberships', 'user-unit-q', {}),
+        node('end', 'end', {}),
+      ],
+      edges: [
+        { ...edge('enter', 'start', 'units', 'request', 'params'), edgeType: 'P' },
+        edge('line_2', 'units', 'users', 'units', 'params'),
+        { ...edge('line_3', 'users', 'memberships', 'users', 'params'), edgeType: 'T' },
+        { ...edge('finish', 'memberships', 'end', 'units', 'result'), edgeType: 'P' },
+      ],
+    };
+    expect(validateGateway(input)).toEqual([]);
+
+    input.edges[2] = { ...input.edges[2]!, edgeType: 'P' };
+    expect(validateGateway(input)).toMatchObject([
+      {
+        code: 'gateway.edgePortTypeMismatch',
+        target: { path: '/edges/2', edgeId: 'line_3' },
+        params: {
+          sourcePort: 'users',
+          sourceType: 'array',
+          targetPort: 'params',
+          targetType: 'object',
+        },
+      },
+    ]);
+  });
+
+  it.each(['p', 'other', null])('rejects the invalid dependency type %s', (edgeType) => {
+    const nodes = [node('start', 'start', {}), node('end', 'end', {})];
+    const connection = { ...edge('e', 'start', 'end', 'request', 'result'), edgeType };
+    expect(validateGatewayConnection(nodes, [], connection, '/edges/0')).toMatchObject([
+      { code: 'gateway.edgeTypeInvalid', target: { path: '/edges/0/edgeType', edgeId: 'e' } },
+    ]);
+  });
+
   it('uses dynamic branch handles without evaluating conditions', () => {
     const nodes = [
       node('branch', 'branch', { conditions: [{ id: 'route', expression: 'false' }] }),

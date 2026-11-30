@@ -63,6 +63,15 @@
   flex: 0 0 auto;
 }
 
+.application-chrome .admin-header-documents {
+  color: var(--applications-header-action-color);
+}
+
+.application-chrome .admin-header-documents:hover {
+  color: var(--applications-header-action-color);
+  background: var(--applications-header-action-hover);
+}
+
 .application-chrome .admin-user-trigger {
   display: flex;
   align-items: center;

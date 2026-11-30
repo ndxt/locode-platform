@@ -4,6 +4,8 @@
 
 ## 当前日志与统计
 
+先核对主 API 和独立定时任务服务各自加载的 `framework.elastic-search.enabled`。为 `true` 或缺省时，操作日志和 DDE 调用日志进入 Elasticsearch。显式为 `false` 时使用平台数据库中的 `f_operation_log`、`f_call_api_log`；操作日志查询及调用详情仍可用，帮助文档的全文检索返回空页。表结构与数据由目标环境管理员核对。[操作日志数据库实现](../../../locode-platform-core/src/main/java/net/locode/platform/foundation/service/impl/DbOptLogManagerImpl.java) · [调用日志数据库实现](../../../locode-platform-core/src/main/java/net/locode/platform/dde/dao/DbCallApiLogDao.java) · [全文检索实现](../../../locode-platform-core/src/main/java/net/locode/platform/pm/service/impl/HelpDocManagerImpl.java) · [日志表脚本](../../../locode-background-apis/deploy/sql/p13_create_log_tables.sql) · [实施与验证记录](../process/db-opt-log.md)
+
 CallApiLog/Detail记录API执行、耗时与节点信息，OperationLog记录关键操作；项目统计按真实applicationId范围查询CallApiLogController app-summary/app/top-active/top-failed。调用次数doc_count与successPieces/errorPieces处理条数不同，不能混算。后台读取失败显示错误/重试，不显示伪造零值。
 
 后台默认使用Boot/Logback；[application.properties](../../../locode-background-apis/src/main/resources/application.properties)的两个标准console/file格式属性复用原生replace，在消息和异常原因链的输出中省略框架`With data:` SQL绑定参数行。保留时间、级别、线程、logger、SQL模板、异常类型及堆栈；不修改异常对象、数据库操作或用户YAML，不引入自定义日志处理器。`SqlParameterLoggingTest`直接读取该配置，用真实框架异常验证大正文、原因链和普通多行日志；只证明日志输出收敛，不代表业务正文被裁剪或数据库故障已解决。

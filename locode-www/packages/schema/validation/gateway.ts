@@ -3,6 +3,7 @@ import type { ComponentContract, ContractPort, PortDataType } from '../types/con
 import { isMissingValue, isRecord, missingContractProps, pointer } from './shared';
 import type { ValidationIssue } from './types';
 import { GATEWAY_API_ID_MAX_LENGTH, normalizeGatewayApiId } from '../types/gateway-api-identity';
+import { inspectGatewayParameter } from './gateway-parameter';
 
 type GatewayRecord = Record<string, unknown>;
 
@@ -25,6 +26,105 @@ function issue(
     ...(params ? { params } : {}),
     target,
   };
+}
+
+function validateQueryParameters(
+  kind: string,
+  config: GatewayRecord,
+  anchor: ValidationIssue['target'],
+): ValidationIssue[] {
+  if (kind !== 'query' && kind !== 'sql-query') return [];
+  const issues: ValidationIssue[] = [];
+  const configPath = pointer(anchor.path, 'config');
+  const queryPath = pointer(configPath, 'queryParams');
+  const queryParams = config.queryParams;
+  // getMapParam explicitly accepts an empty Collection as an empty parameter map.
+  const emptyCollection = Array.isArray(queryParams) && queryParams.length === 0;
+  const reportParameter = (value: unknown, path: string, paging = false, templateMode = false) => {
+    const inspected = inspectGatewayParameter(value, path, templateMode);
+    for (const targetPath of inspected.invalidValues) {
+      issues.push(issue('parameterValueInvalid', { ...anchor, path: targetPath }));
+    }
+    for (const targetPath of inspected.malformedExpressions) {
+      issues.push(
+        issue(
+          'parameterExpressionMalformed',
+          { ...anchor, path: targetPath },
+          undefined,
+          'warning',
+        ),
+      );
+    }
+    if (paging) {
+      for (const targetPath of inspected.currentReferences) {
+        issues.push(
+          issue('paginationPageNoReference', { ...anchor, path: targetPath }, undefined, 'warning'),
+        );
+      }
+    }
+  };
+  if (
+    queryParams !== undefined &&
+    queryParams !== null &&
+    !isRecord(queryParams) &&
+    !emptyCollection
+  ) {
+    issues.push(
+      issue('queryParamsObjectRequired', { ...anchor, path: queryPath, fieldKey: 'queryParams' }),
+    );
+  } else reportParameter(queryParams, queryPath);
+
+  const getQuery =
+    kind === 'query' && (config.queryType === undefined || config.queryType === 'get');
+  if (
+    getQuery &&
+    (queryParams === undefined ||
+      queryParams === null ||
+      emptyCollection ||
+      (isRecord(queryParams) && !Object.keys(queryParams).length)) &&
+    (config.isAppendRequestParams === undefined ||
+      config.isAppendRequestParams === null ||
+      config.isAppendRequestParams === false)
+  ) {
+    // No table context is available here. Never infer that a primary key is named "id".
+    issues.push(
+      issue(
+        'queryKeySourceUnverified',
+        { ...anchor, path: queryPath, fieldKey: 'queryParams' },
+        undefined,
+        'warning',
+      ),
+    );
+  }
+
+  const paged =
+    (kind === 'query' && config.queryType === 'list') ||
+    (kind === 'sql-query' &&
+      config.isPaging === true &&
+      config.firstRowAsObject !== true &&
+      config.offlineFile !== true);
+  if (!paged) return issues;
+  reportParameter(config.pageNo, pointer(configPath, 'pageNo'), true);
+  reportParameter(config.pageSize, pointer(configPath, 'pageSize'));
+
+  // A static top-level page number overrides the map. A dynamic value may evaluate to null,
+  // leaving queryParams.pageNo active, so inspect that possible fallback as well.
+  const staticPageNo =
+    typeof config.pageNo === 'number' ||
+    (typeof config.pageNo === 'string' && /^[-+]?\d+(?:\.\d+)?$/.test(config.pageNo.trim()));
+  if (!staticPageNo && isRecord(queryParams)) {
+    const templateMap = queryParams.__type__ === 'template' && isRecord(queryParams.value);
+    const map = templateMap ? (queryParams.value as GatewayRecord) : queryParams;
+    const mapPath = templateMap ? pointer(queryPath, 'value') : queryPath;
+    // Only pageNo is a paging binding. Other map entries may legitimately use a business "current".
+    const inspected = inspectGatewayParameter(map.pageNo, pointer(mapPath, 'pageNo'), templateMap);
+    for (const targetPath of inspected.currentReferences) {
+      issues.push(
+        issue('paginationPageNoReference', { ...anchor, path: targetPath }, undefined, 'warning'),
+      );
+    }
+  }
+  return issues;
 }
 
 /** The same port definitions are used by the canvas and by document checks. */
@@ -63,6 +163,16 @@ export function validateGatewayConnection(
   const source = nodes.find((node) => node.id === edge.source);
   const target = nodes.find((node) => node.id === edge.target);
   const anchor = { path, ...(edgeId ? { edgeId } : {}) };
+  const { edgeType = 'T' } = edge;
+  if (edgeType !== 'T' && edgeType !== 'P') {
+    issues.push(
+      issue('edgeTypeInvalid', {
+        ...anchor,
+        path: pointer(path, 'edgeType'),
+        fieldKey: 'edgeType',
+      }),
+    );
+  }
   for (const [key, node] of [
     ['source', source],
     ['target', target],
@@ -112,8 +222,18 @@ export function validateGatewayConnection(
     }
   }
   if (sourcePort && targetPort) {
-    if (!areGatewayPortTypesCompatible(sourcePort.dataType, targetPort.dataType)) {
-      issues.push(issue('edgePortTypeMismatch', anchor));
+    if (
+      edgeType === 'P' &&
+      !areGatewayPortTypesCompatible(sourcePort.dataType, targetPort.dataType)
+    ) {
+      issues.push(
+        issue('edgePortTypeMismatch', anchor, {
+          sourcePort: sourcePort.id,
+          sourceType: sourcePort.dataType,
+          targetPort: targetPort.id,
+          targetType: targetPort.dataType,
+        }),
+      );
     }
     const previous = edges.find(
       (other) =>
@@ -213,6 +333,7 @@ export function validateGateway(content: unknown): ValidationIssue[] {
           ),
         );
       }
+      issues.push(...validateQueryParameters(kind, raw.config, anchor));
     }
   });
 

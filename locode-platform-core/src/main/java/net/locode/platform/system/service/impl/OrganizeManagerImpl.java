@@ -10,6 +10,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.common.TreeNode;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.file.service.FileLibraryManager;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -33,6 +34,9 @@ import java.util.*;
 @Service
 @Transactional(rollbackFor = Exception.class)
 public class OrganizeManagerImpl implements OrganizeManager {
+    @Autowired
+    private FileLibraryManager fileLibraryManager;
+
 
     @Autowired
     private UnitInfoDao unitInfoDao;
@@ -118,6 +122,9 @@ public class OrganizeManagerImpl implements OrganizeManager {
         } else {
             unitInfoDao.updateObject(unitInfo);
         }
+        UnitInfo saved = unitInfoDao.getObjectById(unitInfo.getUnitCode());
+        fileLibraryManager.synchronizeNativeLibrary(saved.getUnitCode(), "U", saved.getUnitName(),
+                !"T".equals(saved.getUnitStatus()), unitInfo.getLastUpdator());
         CodeRepositoryCache.evictCache("UnitInfo", unitInfo.getTopUnit());
         CodeRepositoryCache.evictCache("UserUnit", unitInfo.getTopUnit());
     }
@@ -131,6 +138,7 @@ public class OrganizeManagerImpl implements OrganizeManager {
         }
         // 再删除机构本身
         UnitInfo unitInfo = unitInfoDao.getObjectById(unitCode);
+        fileLibraryManager.synchronizeNativeLibrary(unitCode, "U", null, true, unitInfo.getLastUpdator());
         unitInfoDao.deleteObjectById(unitCode);
         //刷新缓存
         CodeRepositoryCache.evictCache("UnitInfo", unitInfo.getTopUnit());

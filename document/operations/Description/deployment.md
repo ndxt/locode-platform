@@ -1,5 +1,7 @@
 # 镜像发布与客户离线部署
 
+后台发布工具见[镜像发布脚本](../../../locode-background-apis/scripts/publish-image.ps1)和[KubeSphere 部署脚本](../../../locode-background-apis/scripts/deploy-kubesphere.ps1)。cloud 部署步骤与济拓离线安装使用不同制品；处理客户现场时先确认已安装的批次，按[交付归档](../deliveries/README.md)进入安装、更新或回退手册。本文后半的济拓准备与验收要求对应 2026 年 10 月的 0.1.67 交付。
+
 Run `./locode-background-apis/scripts/publish-image.ps1` from the repository root (or use its full path).
 The script pulls Git, builds the Maven modules, builds the image, pushes it,
 and verifies the tag in Harbor. Add `-Deploy` to update KubeSphere after verification.

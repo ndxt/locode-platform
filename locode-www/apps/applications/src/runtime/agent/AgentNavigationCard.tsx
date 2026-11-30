@@ -1,11 +1,14 @@
 import { applicationsText } from '../../i18n';
 import { useCurrentLocale } from '@shenbi/i18n';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, Button, Space } from 'antd';
 import { compileAgentForm, validateAgentFormValues, type AgentFormObject } from '@shenbi/schema';
 import { AgentActionForm } from './AgentActionForm';
 import type { AgentNavigationTarget } from './agent-runtime-client';
 import type { CapabilityStore } from './capability-store';
+import type { AssistantPageWorkspace } from './assistant-page-workspace';
+
+const noSubscription = () => () => {};
 
 const edits = new WeakMap<
   CapabilityStore,
@@ -20,6 +23,7 @@ export function AgentNavigationCard({
   onSave,
   scope,
   sessionId,
+  pageWorkspace,
   busy = false,
 }: {
   target: AgentNavigationTarget;
@@ -27,10 +31,36 @@ export function AgentNavigationCard({
   busy?: boolean;
   scope?: CapabilityStore | undefined;
   sessionId?: string | undefined;
+  pageWorkspace?: AssistantPageWorkspace | undefined;
   onOpen: (target: AgentNavigationTarget) => Promise<void>;
   onSave?: ((target: AgentNavigationTarget) => Promise<AgentNavigationTarget>) | undefined;
 }) {
   useCurrentLocale();
+  const pageActionIssue = () => {
+    const action = target.pageAction;
+    if (!action || action.receipt) return undefined;
+    if (!pageWorkspace) return 'assistantPageWorkspaceRequired';
+    if (action.mode === 'open') return undefined;
+    if (!action.bindingId) return 'assistantPageChanged';
+    try {
+      pageWorkspace.resolve(
+        {
+          pageId: target.pageId,
+          definitionDigest: target.definitionDigest,
+          bindingId: action.bindingId,
+        },
+        action.actionId,
+      );
+      return undefined;
+    } catch {
+      return 'assistantPageChanged';
+    }
+  };
+  const unavailable = useSyncExternalStore(
+    target.pageAction ? (pageWorkspace?.subscribe ?? noSubscription) : noSubscription,
+    pageActionIssue,
+    pageActionIssue,
+  );
   let cache = scope ? edits.get(scope) : undefined;
   if (scope && !cache) {
     cache = new Map();
@@ -107,8 +137,9 @@ export function AgentNavigationCard({
     return () => clearTimeout(timer);
   }, [values, busy, onSave]);
   const compiled = useMemo(
-    () => (target.inputSchema ? compileAgentForm(target.inputSchema) : undefined),
-    [target.inputSchema],
+    () =>
+      target.inputSchema && !target.pageAction ? compileAgentForm(target.inputSchema) : undefined,
+    [target.inputSchema, target.pageAction],
   );
   const issue =
     target.parameterIssue ||
@@ -125,6 +156,19 @@ export function AgentNavigationCard({
         {option ? applicationsText('navigationOption', { value0: option }) : ''}
       </span>
       {target.description && <span>{target.description}</span>}
+      {unavailable && <Alert type="info" title={applicationsText(unavailable)} />}
+      {target.pageAction && Object.keys(target.pageAction.values).length > 0 && (
+        <span>
+          {Object.entries(target.pageAction.values)
+            .map(([key, value]) => {
+              const field = (
+                target.inputSchema?.properties as Record<string, { title?: string }> | undefined
+              )?.[key];
+              return (field?.title || key) + ' = ' + (value === null ? '∅' : String(value));
+            })
+            .join(' · ')}
+        </span>
+      )}
       {error && (
         <Alert
           type="warning"
@@ -168,10 +212,12 @@ export function AgentNavigationCard({
                   })
                 : undefined
             }
-            disabled={opening || busy || missing.length > 0}
+            disabled={
+              opening || busy || missing.length > 0 || !!target.pageAction?.receipt || !!unavailable
+            }
             loading={opening}
             onClick={async () => {
-              if (opening || busy) return;
+              if (opening || busy || unavailable) return;
               setOpening(true);
               try {
                 if (!(await flush())) return;
@@ -185,11 +231,24 @@ export function AgentNavigationCard({
               }
             }}
           >
-            {target.source === 'menu'
-              ? applicationsText('openMenu')
-              : target.source === 'task'
-                ? applicationsText('openTask')
-                : applicationsText('openPage')}
+            {target.pageAction
+              ? applicationsText(
+                  target.pageAction.receipt
+                    ? (
+                        {
+                          success: 'assistantPageSucceeded',
+                          partial: 'assistantPagePartial',
+                          failed: 'assistantPageQueryFailed',
+                          stale: 'assistantPageChanged',
+                        } as const
+                      )[target.pageAction.receipt.status]
+                    : 'assistantPageApply',
+                )
+              : target.source === 'menu'
+                ? applicationsText('openMenu')
+                : target.source === 'task'
+                  ? applicationsText('openTask')
+                  : applicationsText('openPage')}
             ：{target.title}
           </Button>
         </>

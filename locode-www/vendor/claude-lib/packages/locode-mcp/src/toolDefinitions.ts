@@ -11,6 +11,7 @@ import {
   LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA,
 } from './apiDocumentation.js';
 import { approvalReadbackInputSchema } from './approvalReadbackSchema.js';
+import { SAVED_ARTIFACT_PUBLICATION_DOC_TYPES } from './artifactPublication.js';
 import {
   DATABASE_DRAFT_INDEXES_SCHEMA,
   DATABASE_FIELD_TYPES,
@@ -341,12 +342,12 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
     description:
-      'Preview or publish one saved API/PageSchema/mobile/workflow draft using its native resource ID. This tool does not publish ontology: never pass an ontology document ID as api, flow or another supported type. Ontology publication currently uses the IDE Model Review panel after current design approval; if unavailable, retain its publication task as awaiting developer publication/blocked. Reviewed-draft generation does not complete a required publication task. Default is read-only: validate saved content and return its exact native draftDigest and contentRevision. Flow status also returns the native published flowVersion as a positive integer, or null when unpublished; use that observed version for reviewed approval acceptance rather than guessing from the draft. A valid unpublished/modified preview returns nextAction.kind=confirm_publish and its exact input. Within an authorized release scope, use that input; do not repeat the preview or resave the draft. nextAction.kind=none means the validated version is already published. Errors never suggest a confirmation replay. The backend atomically checks the digest and independently rereads publication status; never retries uncertain writes. Saves/stage commits do not publish. Workflow status requires a runnable published definition and preserves semantics across generated runtime IDs. Publication does not prove business runtime acceptance. React-source publication is not implied.',
+      'Preview or publish one saved API/PageSchema/mobile/React/workflow draft using its native resource ID and actual docType. React pages use docType react-page through the native page resource endpoint; validate saved TSX, project modules and metadata without rewriting the draft. This tool does not publish ontology: never pass an ontology document ID as api, flow or another supported type. Ontology publication currently uses the IDE Model Review panel after current design approval; if unavailable, retain its publication task as awaiting developer publication/blocked. Reviewed-draft generation does not complete a required publication task. Default is read-only: validate saved content and return its exact native draftDigest and contentRevision. Flow status also returns the native published flowVersion as a positive integer, or null when unpublished; use that observed version for reviewed approval acceptance rather than guessing from the draft. A valid unpublished/modified preview returns nextAction.kind=confirm_publish and its exact input. Within an authorized release scope, use that input; do not repeat the preview or resave the draft. nextAction.kind=none means the validated version is already published. Errors never suggest a confirmation replay. The backend atomically checks the digest and independently rereads publication status; never retries uncertain writes. Saves/stage commits do not publish. Workflow status requires a runnable published definition and preserves semantics across generated runtime IDs. Publication does not prove business runtime acceptance or React rendering/input behavior.',
     inputSchema: {
       type: 'object',
       properties: {
         fileId: { type: 'string', minLength: 1 },
-        docType: { type: 'string', enum: ['api', 'page', 'mobile', 'flow'] },
+        docType: { type: 'string', enum: [...SAVED_ARTIFACT_PUBLICATION_DOC_TYPES] },
         confirmPublish: { type: 'boolean', default: false },
         expectedDraftDigest: { type: 'string', minLength: 1 },
       },
@@ -1160,7 +1161,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME,
     description:
-      'Read one Locode Gateway API draft with canonicalMetadata and infer request/response schemas from its nodes, request references, SQL, and database metadata. Inference is advisory, not a saved contract: review nodeSchemas, schemaSources, unresolvedNodes, and warnings before submitting explicit reviewedMetadata. Published documentation is derived by the backend from canonical fields.',
+      'Read one Locode Gateway API draft with canonicalMetadata and infer request/response schemas from its nodes, request references, SQL, and database metadata. agentForm.supported checks whether the business assistant can render the canonical draft inputs as a parameter card. If false, report its path and reason and use a business page. This preview does not check runtime permissions or gate publication. Review advisory inference, nodeSchemas, schemaSources, unresolvedNodes, and warnings before submitting explicit reviewedMetadata.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1217,7 +1218,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_DIFF_TOOL_NAME,
     description:
-      'Compare proposed page/api/flow JSON, Markdown plan/requirement files, or database tableDesign documents with fresh backend drafts without writing. Returns complete change counts, a bounded page of paths and typed value previews, and base/proposed SHA-256 comparison digests. Previews never contain full nested documents. Read needed source with file_read. An unavailable base returns changed:null, not a create decision. To continue a page, use nextOffset and all returned snapshot digests in artifact order; changed content requires restarting at offset 0. Comparison digests do not prove publication or runtime acceptance.',
+      'Compare proposed page/api/flow JSON, Markdown plan/requirement files, or database tableDesign documents with fresh backend drafts without writing. Returns complete change counts, a bounded page of paths and typed value previews, and base/proposed SHA-256 comparison digests. For workflow nodes and edges, elementId identifies the changed element when its ID is unambiguous and fits the preview. Previews never contain full nested documents. Read needed source with file_read. An unavailable base returns changed:null, not a create decision. To continue a page, use nextOffset and all returned snapshot digests in artifact order; changed content requires restarting at offset 0. Comparison digests do not prove publication or runtime acceptance.',
     inputSchema: {
       ...artifactBatchInputSchema(),
       properties: {
@@ -1281,7 +1282,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_GATEWAY_RUN_TOOL_NAME,
     description:
-      'Run a saved Locode Gateway API for development validation. Default draft calls /dde/runDraft/{fileId}; select published explicitly for /dde/run/{fileId}. Omit method to derive it from the selected native taskType. An explicit method executes directly under native rules without an extra definition-read permission. Both modes may change business data and use existing confirmation. Failures never switch versions or replay execution. Native components validate business input. executionAttempted/failurePhase distinguish target reads and input checks from execution. status is the actual execution HTTP status or null without a response; businessCode/failureKind are separate, and data is the original execution response body. Draft success does not prove published permissions.',
+      'Run a saved Locode Gateway API for development validation. Default draft calls /dde/runDraft/{fileId}; select published explicitly for /dde/run/{fileId}. Omit method to derive it from the selected native taskType. An explicit method executes directly under native rules without an extra definition-read permission. Both modes may change business data and use existing confirmation. Failures never switch versions or replay execution. Native components validate business input. executionAttempted/failurePhase distinguish target reads and input checks from execution. status is the actual execution HTTP status or null without a response; businessCode/failureKind are separate. JSON/text remain in data; binary attachments up to 1048576 raw bytes return file {fileName,mimeType,byteLength,sha256,encoding:base64,base64} in structuredContent.result.file (embedded ToolResult.data.file). Text content carries metadata only. Verify decoded length/hash; missing names use download.bin. Over-limit responses fail without a truncated file or retry. Draft success does not prove published permissions.',
     inputSchema: {
       type: 'object',
       properties: {

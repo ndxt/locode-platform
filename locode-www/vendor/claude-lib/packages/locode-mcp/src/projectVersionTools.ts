@@ -93,7 +93,7 @@ export const PROJECT_VERSION_TOOLS: Array<{
     name,
     description:
       (publish
-        ? 'Preview an application release from existing published definitions using versionLabel and optional note. Confirm with confirmWrite:true and the exact returned plan fields in command; label/note are frozen by the plan. Archives release branch and V tag, without publishing individual APIs, pages, workflows or ontologies. '
+        ? 'Preview the existing published application content to freeze it and see its counts. To archive it on the release branch with a V tag, set confirmWrite:true and supply command with the exact returned plan fields, an idempotencyKey, versionLabel and optional note. '
         : 'Preview a FULL project snapshot of all backend-saved development drafts. Confirm with confirmWrite:true and the exact returned plan fields in command, adding an idempotencyKey and optional note. Saves development and pushes only if configured. Unsaved editor content is not included; artifact_commit saves a draft but does not create a Git version. ') +
       description,
     inputSchema: {
@@ -102,25 +102,19 @@ export const PROJECT_VERSION_TOOLS: Array<{
         confirmWrite: { type: 'boolean' },
         command: {
           type: 'object',
-          properties: { ...commandFields, ...(publish ? {} : { note }) },
-          required: Object.keys(commandFields),
+          properties: {
+            ...commandFields,
+            note,
+            ...(publish ? { versionLabel: { ...nonempty, maxLength: 200 } } : {}),
+          },
+          required: publish
+            ? [...Object.keys(commandFields), 'versionLabel']
+            : Object.keys(commandFields),
           additionalProperties: false,
         },
-        ...(publish ? { versionLabel: { ...nonempty, maxLength: 200 }, note } : {}),
       },
       additionalProperties: false as const,
-      allOf: [
-        execution,
-        ...(publish
-          ? [
-              {
-                if: { properties: { confirmWrite: { const: true } }, required: ['confirmWrite'] },
-                then: { not: { anyOf: [{ required: ['versionLabel'] }, { required: ['note'] }] } },
-                else: { required: ['versionLabel'] },
-              },
-            ]
-          : []),
-      ],
+      allOf: [execution],
     },
   })),
   {

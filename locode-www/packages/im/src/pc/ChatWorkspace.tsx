@@ -1,14 +1,7 @@
+import { useLayoutEffect, useRef } from 'react';
 import { useCurrentLocale } from '@shenbi/i18n';
 import { Alert, Avatar, Badge, Button, Empty, Input, Spin, Tooltip } from 'antd';
-import {
-  BriefcaseBusiness,
-  Building2,
-  MessageSquareMore,
-  MessagesSquare,
-  RefreshCw,
-  Search,
-  Users,
-} from 'lucide-react';
+import { BriefcaseBusiness, Building2, MessageSquareMore, RefreshCw, Search } from 'lucide-react';
 import { imText } from '../i18n';
 import type { ChatDirectoryProps, ChatWorkspaceProps, DirectoryView } from '../types';
 import { Panel } from './Panel';
@@ -16,8 +9,8 @@ import './workspace.css';
 
 export function ChatWorkspace({
   view,
+  showWorkGroups = false,
   onViewChange,
-  memberLabel,
   directory,
   panelProps,
   panelKey,
@@ -25,12 +18,26 @@ export function ChatWorkspace({
 }: ChatWorkspaceProps) {
   useCurrentLocale();
   const tabs = [
-    { view: 'recent-chats', label: imText('workspaceRecent'), icon: MessageSquareMore },
-    { view: 'members', label: memberLabel || imText('workspaceContacts'), icon: Users },
-    { view: 'group-chats', label: imText('workspaceGroupChats'), icon: MessagesSquare },
-    { view: 'work-groups', label: imText('workspaceWorkGroups'), icon: BriefcaseBusiness },
-    { view: 'organization-groups', label: imText('workspaceOrganizations'), icon: Building2 },
-  ] satisfies Array<{ view: DirectoryView; label: string; icon: typeof Users }>;
+    { view: 'messages', label: imText('workspaceMessages'), icon: MessageSquareMore },
+    ...(showWorkGroups
+      ? [
+          {
+            view: 'work-groups' as const,
+            label: imText('workspaceWorkGroups'),
+            icon: BriefcaseBusiness,
+          },
+        ]
+      : []),
+    ...(panelProps.topUnit
+      ? [
+          {
+            view: 'organization' as const,
+            label: imText('workspaceOrganizations'),
+            icon: Building2,
+          },
+        ]
+      : []),
+  ] satisfies Array<{ view: DirectoryView; label: string; icon: typeof Building2 }>;
 
   return (
     <div className={`im-workspace${className ? ` ${className}` : ''}`}>
@@ -71,10 +78,93 @@ export function ChatDirectory({
   activeTarget,
   onSelect,
   actions,
+  footer,
 }: ChatDirectoryProps) {
   useCurrentLocale();
-  const searchLabel = imText('workspaceSearch');
+  const selectedRow = useRef<HTMLButtonElement>(null);
+  const activeItem = items.find(
+    ({ target }) => target.type === activeTarget?.type && target.id === activeTarget.id,
+  );
+  const activeKey = activeItem?.key;
+  useLayoutEffect(() => {
+    selectedRow.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [activeKey]);
 
+  return (
+    <DirectoryLayout
+      title={title}
+      actions={actions}
+      search={search}
+      onSearchChange={onSearchChange}
+      onRefresh={onRefresh}
+      refreshing={refreshing || loading}
+      error={error}
+    >
+      <div className="im-directory__list" aria-busy={loading}>
+        {loading && !items.length ? (
+          <div className="im-directory__empty">
+            <Spin />
+          </div>
+        ) : !items.length ? (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            className="im-directory__empty"
+            description={emptyText}
+          />
+        ) : (
+          items.map((item) => {
+            const active = activeKey === item.key;
+            return (
+              <div
+                key={item.key}
+                className={`im-directory__row${active ? ' im-directory__row--active' : ''}`}
+              >
+                <button
+                  type="button"
+                  className="im-directory__select"
+                  aria-label={imText('workspaceOpenConversation', { value0: item.title })}
+                  aria-pressed={active}
+                  ref={active ? selectedRow : undefined}
+                  onClick={() => onSelect(item.target)}
+                >
+                  <Badge count={item.unreadCount} overflowCount={99}>
+                    {item.avatar ?? (
+                      <Avatar size={30}>{item.title.slice(0, 1).toUpperCase()}</Avatar>
+                    )}
+                  </Badge>
+                  <span className="im-directory__info">
+                    <strong className="im-directory__name">{item.title}</strong>
+                    {item.description ? (
+                      <span className="im-directory__description">{item.description}</span>
+                    ) : null}
+                  </span>
+                </button>
+              </div>
+            );
+          })
+        )}
+        {footer}
+      </div>
+    </DirectoryLayout>
+  );
+}
+
+export function DirectoryLayout({
+  title,
+  actions,
+  search,
+  onSearchChange,
+  onRefresh,
+  refreshing,
+  error,
+  children,
+}: Pick<
+  ChatDirectoryProps,
+  'title' | 'actions' | 'search' | 'onSearchChange' | 'onRefresh' | 'refreshing' | 'error'
+> & {
+  children: React.ReactNode;
+}) {
+  const searchLabel = imText('workspaceSearch');
   return (
     <div className="im-directory">
       <div className="im-directory__header">
@@ -97,7 +187,7 @@ export function ChatDirectory({
             size="small"
             icon={<RefreshCw size={14} />}
             aria-label={imText('workspaceRefresh')}
-            loading={refreshing || loading}
+            loading={refreshing ?? false}
             onClick={() => void onRefresh()}
           />
         </Tooltip>
@@ -105,53 +195,7 @@ export function ChatDirectory({
       {error ? (
         <Alert className="im-directory__error" type="warning" showIcon title={error} />
       ) : null}
-      <div className="im-directory__list" aria-busy={loading}>
-        {loading && !items.length ? (
-          <div className="im-directory__empty">
-            <Spin />
-          </div>
-        ) : !items.length ? (
-          <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-            className="im-directory__empty"
-            description={emptyText}
-          />
-        ) : (
-          items.map((item) => {
-            const active =
-              activeTarget?.type === item.target.type && activeTarget.id === item.target.id;
-            return (
-              <div
-                key={item.key}
-                className={`im-directory__row${active ? ' im-directory__row--active' : ''}`}
-              >
-                <button
-                  type="button"
-                  className="im-directory__select"
-                  aria-label={imText('workspaceOpenConversation', { value0: item.title })}
-                  aria-pressed={active}
-                  onClick={() => onSelect(item.target)}
-                >
-                  <Badge count={item.unreadCount} overflowCount={99}>
-                    {item.avatar ?? (
-                      <Avatar size={30}>{item.title.slice(0, 1).toUpperCase()}</Avatar>
-                    )}
-                  </Badge>
-                  <span className="im-directory__info">
-                    <strong className="im-directory__name">{item.title}</strong>
-                    {item.description ? (
-                      <span className="im-directory__description">{item.description}</span>
-                    ) : null}
-                  </span>
-                </button>
-                {item.trailing ? (
-                  <div className="im-directory__trailing">{item.trailing}</div>
-                ) : null}
-              </div>
-            );
-          })
-        )}
-      </div>
+      {children}
     </div>
   );
 }

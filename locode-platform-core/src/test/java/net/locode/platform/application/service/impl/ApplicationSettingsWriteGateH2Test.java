@@ -6,6 +6,7 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.file.service.FileLibraryManager;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -75,6 +76,7 @@ class ApplicationSettingsWriteGateH2Test {
     }
     private static ApplicationManager manager(ProjectWriteGateManagerH2Test.Environment environment) {
         ApplicationManagerImpl implementation = new ApplicationManagerImpl();
+        ReflectionTestUtils.setField(implementation, "fileLibraryManager", Mockito.mock(FileLibraryManager.class));
         ReflectionTestUtils.setField(implementation, "applicationInfoDao", environment.applications);
         ReflectionTestUtils.setField(implementation, "runtimePageValidator", new ApplicationRuntimePageValidator());
         ReflectionTestUtils.setField(implementation, "projectWriteGateManager", environment.gate);

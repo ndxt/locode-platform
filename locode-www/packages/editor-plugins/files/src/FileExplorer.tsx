@@ -1819,29 +1819,31 @@ function TreeNodeItem({
             ) : null}
             {isSaving ? (
               <span
-                className="shrink-0"
+                className="inline-flex shrink-0 items-center"
                 data-testid={isDir ? 'folder-saving-indicator' : 'file-explorer-saving-indicator'}
                 title={t('status.savingShort')}
               >
                 {isDir ? (
-                  <span className="inline-block h-[8px] w-[8px] rounded-full bg-primary" />
+                  <span className="block h-[8px] w-[8px] rounded-full bg-primary" />
                 ) : (
                   <Loader2 size={11} className="animate-spin text-primary" />
                 )}
               </span>
             ) : isDirty && !isDir ? (
               <span
-                className="inline-block h-[8px] w-[8px] shrink-0 rounded-full bg-[var(--text-secondary)] opacity-80"
+                className="block h-[8px] w-[8px] shrink-0 rounded-full bg-[var(--text-secondary)] opacity-80"
                 title={t('status.unsavedShort')}
               />
             ) : null}
             {isDir && isDirty ? (
               <span
-                className="inline-block h-[8px] w-[8px] shrink-0 rounded-full bg-[var(--text-secondary)] opacity-80"
+                className="block h-[8px] w-[8px] shrink-0 rounded-full bg-[var(--text-secondary)] opacity-80"
                 title={t('status.unsavedShort')}
               />
             ) : null}
-            {nodeMeta ? <span className="shrink-0">{nodeMeta}</span> : null}
+            {nodeMeta ? (
+              <span className="inline-flex shrink-0 items-center">{nodeMeta}</span>
+            ) : null}
           </span>
         )}
 
@@ -3064,7 +3066,10 @@ export function FileExplorer({
   }, [nodeLookup]);
 
   useEffect(() => {
-    setExpandedIds(new Set(initialExpandedIds ?? []));
+    setExpandedIds((prev) => {
+      const next = new Set(initialExpandedIds ?? []);
+      return next.size === prev.size && [...next].every((id) => prev.has(id)) ? prev : next;
+    });
   }, [initialExpandedIds]);
   useEffect(() => {
     setFocusedId(initialFocusedId);
@@ -3091,15 +3096,20 @@ export function FileExplorer({
     onFocusedIdChange?.(focusedId);
   }, [focusedId, onFocusedIdChange]);
 
-  // Auto-expand ancestors of active file
-  useEffect(() => {
-    if (!activeFileId) return;
+  const activeAncestorIds = useMemo(() => {
     const ancestorIds: string[] = [];
-    let cursor = parentLookup.get(activeFileId) ?? null;
+    let cursor = activeFileId ? parentLookup.get(activeFileId) ?? null : null;
     while (cursor) {
       ancestorIds.push(cursor);
       cursor = parentLookup.get(cursor) ?? null;
     }
+    return ancestorIds;
+  }, [activeFileId, parentLookup]);
+  const activeAncestorKey = JSON.stringify(activeAncestorIds);
+
+  // Auto-expand when the active file's ancestry changes, preserving manual collapse on rerender.
+  useEffect(() => {
+    const ancestorIds: string[] = JSON.parse(activeAncestorKey);
     if (!ancestorIds.length) return;
     setExpandedIds((prev) => {
       const next = new Set(prev);
@@ -3112,7 +3122,7 @@ export function FileExplorer({
       }
       return changed ? next : prev;
     });
-  }, [activeFileId, parentLookup]);
+  }, [activeFileId, activeAncestorKey]);
 
   const toggleExpand = useCallback((id: string) => {
     setExpandedIds((prev) => {

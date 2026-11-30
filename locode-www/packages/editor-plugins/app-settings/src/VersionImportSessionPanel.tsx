@@ -15,6 +15,11 @@ import {
 import { useCurrentLocale, useDisplayMessageState } from '@shenbi/i18n';
 import { i18n } from './i18n';
 import {
+  APPLICATION_TEMPLATE_COMMANDS as TEMPLATES,
+  templateText,
+  type ApplicationTemplateView,
+} from './application-template';
+import {
   PROJECT_VERSION_COMMANDS as COMMANDS,
   versionRecord,
   versionRows,
@@ -69,6 +74,8 @@ type Props = {
   operation: VersionRecord | undefined;
   onAbandon?: (result: VersionRecord) => void;
   onInvalidatePlan?: () => void;
+  initialTemplateId?: string | undefined;
+  initialPreparedSource?: VersionRecord | undefined;
 };
 
 const text = (key: string, params?: Record<string, unknown>) =>
@@ -108,6 +115,8 @@ export function VersionImportSessionPanel({
   operation,
   onAbandon,
   onInvalidatePlan,
+  initialTemplateId,
+  initialPreparedSource,
 }: Props) {
   useCurrentLocale();
   const [source, setSource] = React.useState<VersionRecord>();
@@ -135,8 +144,14 @@ export function VersionImportSessionPanel({
     nextAction?: string;
   }>();
   const [busy, setBusy] = React.useState(false);
+  const [showTemplatePicker, setShowTemplatePicker] = React.useState(false);
+  const [showSlowHint, setShowSlowHint] = React.useState(false);
+  const [templateId, setTemplateId] = React.useState<string>();
+  const [templates, setTemplates] = React.useState<ApplicationTemplateView[]>([]);
   const pendingWork = React.useRef(0);
-  const [busyAction, setBusyAction] = React.useState<'verify' | 'designs' | 'content'>();
+  const [busyAction, setBusyAction] = React.useState<
+    'verify' | 'designs' | 'content' | 'template'
+  >();
   const [error, setError] = useDisplayMessageState();
   const [listError, setListError] = useDisplayMessageState();
   const listSequence = React.useRef(0);
@@ -202,7 +217,10 @@ export function VersionImportSessionPanel({
     );
     return versionString(resource?.name || resource?.serviceName) || versionString(id);
   };
-  const work = async (action: () => Promise<void>, name?: 'verify' | 'designs' | 'content') => {
+  const work = async (
+    action: () => Promise<void>,
+    name?: 'verify' | 'designs' | 'content' | 'template',
+  ) => {
     pendingWork.current++;
     setBusy(true);
     setBusyAction(name);
@@ -338,8 +356,7 @@ export function VersionImportSessionPanel({
     setTargets(undefined);
     await loadSessionTargets(value);
   };
-  const choosePackage = async (file: File) => {
-    const uploaded = versionRecord(await invoke(COMMANDS.upload, { file }));
+  const chooseSource = async (uploaded: VersionRecord) => {
     const currentTargets = versionRecord(await invoke(COMMANDS.targetOptions, { stage: 'design' }));
     sequence.current++;
     sessionRef.current = undefined;
@@ -351,6 +368,35 @@ export function VersionImportSessionPanel({
     setSelection(ALL_VERSION_CONTENT);
     setDirectory(undefined);
   };
+  const choosePackage = async (file: File) =>
+    chooseSource(versionRecord(await invoke(COMMANDS.upload, { file })));
+  const showTemplates = (id?: string) => {
+    setTemplateId(id);
+    setShowTemplatePicker(true);
+    void work(async () => {
+      const result = (await invoke(TEMPLATES.list)) as ApplicationTemplateView[];
+      setTemplates(result);
+      if (id && !result.some((template) => template.templateId === id)) setTemplateId(undefined);
+    });
+  };
+  React.useEffect(() => {
+    if (!showTemplatePicker || !busy || busyAction !== 'template') {
+      setShowSlowHint(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setShowSlowHint(true), 1800);
+    return () => window.clearTimeout(timer);
+  }, [busy, busyAction, showTemplatePicker]);
+
+  React.useEffect(() => {
+    if (initialPreparedSource) {
+      void work(() => chooseSource(initialPreparedSource));
+      return;
+    }
+    if (initialTemplateId) showTemplates(initialTemplateId);
+    // Only open the chooser or preload for an explicit new workbench route.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialTemplateId, initialPreparedSource]);
   const create = async () => {
     if (!source) return;
     createRequest.current ??= {
@@ -546,6 +592,9 @@ export function VersionImportSessionPanel({
               {i18n.t('package.importZip', { ns: 'pluginAppSettings' })}
             </Button>
           </Upload>
+          <Button disabled={busy || blocked} onClick={() => showTemplates()}>
+            {templateText('fromTemplate')}
+          </Button>
           <Select
             aria-label={text('resume')}
             placeholder={text('resume')}
@@ -564,6 +613,46 @@ export function VersionImportSessionPanel({
             }}
           />
         </div>
+        <Modal
+          open={showTemplatePicker}
+          title={templateText('fromTemplate')}
+          destroyOnHidden
+          okText={templateText('useTemplate')}
+          okButtonProps={{ disabled: !templateId || blocked || busy }}
+          confirmLoading={busy && busyAction === 'template'}
+          onCancel={() => setShowTemplatePicker(false)}
+          onOk={() => {
+            if (!templateId || blocked) return;
+            void work(async () => {
+              await chooseSource(
+                versionRecord(await invoke(TEMPLATES.importSource, { templateId })),
+              );
+              setShowTemplatePicker(false);
+            }, 'template');
+          }}
+        >
+          {error && <Alert type="error" title={error} showIcon />}
+          {showSlowHint && (
+            <Alert
+              type="info"
+              showIcon
+              title={templateText('loadingTemplateSlowHint')}
+              style={{ marginBottom: 12 }}
+            />
+          )}
+          <Select
+            aria-label={templateText('fromTemplate')}
+            placeholder={templateText('selectTemplate')}
+            value={templateId}
+            disabled={busy}
+            onChange={setTemplateId}
+            style={{ width: '100%' }}
+            options={templates.map((template) => ({
+              label: template.templateName,
+              value: template.templateId,
+            }))}
+          />
+        </Modal>
         {!session && source && (
           <>
             <VersionSelectionView

@@ -12,6 +12,7 @@ import net.locode.platform.application.service.GitRepoManager;
 import net.locode.platform.application.utils.GitConfigCrypto;
 import net.locode.platform.application.utils.GitConfigValidator;
 import net.locode.platform.application.utils.ProjectArchiveIO;
+import net.locode.platform.application.utils.ProjectArchiveLayout;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.common.I18nSupport;
@@ -504,6 +505,27 @@ public class GitRepoManagerImpl implements GitRepoManager {
     }
 
     @Override
+    public Map<String, byte[]> readDevelopmentCommit(ApplicationInfo app, String commitId) throws Exception {
+        validateSha(commitId, false);
+        String branch = GitConfigValidator.DEVELOPMENT_BRANCH;
+        return locked(app, config(app).getBooleanValue("enabled"), repo -> {
+            if (repo == null) throw error("commit_missing");
+            if (head(repo, branch) == null) refresh(app, repo, List.of(branch), false);
+            String headId = readHead(app, repo, branch);
+            if (headId == null) throw error("commit_missing");
+            try (RevWalk walk = new RevWalk(repo)) {
+                RevCommit commit = walk.parseCommit(ObjectId.fromString(headId));
+                while (hasManifest(repo, commit)) {
+                    if (commit.name().equals(commitId)) return controlledTree(app, rawTree(repo, commitId));
+                    if (commit.getParentCount() == 0) break;
+                    commit = walk.parseCommit(commit.getParent(0));
+                }
+            }
+            throw error("commit_missing");
+        });
+    }
+
+    @Override
     public Map<String, byte[]> readCommit(ApplicationInfo app, String commitId) throws Exception {
         validateSha(commitId, false);
         return locked(app, config(app).getBooleanValue("enabled"), repo -> {
@@ -850,6 +872,9 @@ public class GitRepoManagerImpl implements GitRepoManager {
             JSONObject manifest = JSON.parseObject(bytes); if (manifest == null || !(manifest.get("files") instanceof JSONArray files)) throw error("archive_invalid");
             Map<String, byte[]> managed = new LinkedHashMap<>(); managed.put(ProjectArchiveIO.MANIFEST_PATH, bytes);
             for (Object value : files) { if (!(value instanceof JSONObject file) || !(file.get("path") instanceof String path) || !raw.containsKey(path) || managed.putIfAbsent(path, raw.get(path)) != null) throw error("archive_invalid"); }
+            for (String path : raw.keySet()) {
+                if (ProjectArchiveLayout.isStaticFile(path) && !managed.containsKey(path)) throw error("archive_invalid");
+            }
             ProjectArchivePackage archive = ProjectArchiveIO.readTree(managed); JSONObject identity = archive.manifest();
             if (!Set.of("FULL", "PARTIAL").contains(identity.getString("packageScope")) || !Objects.equals(app.getApplicationId(), identity.getString("sourceApplicationId"))
                     || !Objects.equals(app.getTopUnit(), identity.getString("sourceTopUnit")) || !Objects.equals(app.getProjectIdentity(), identity.getString("sourceProjectIdentity"))) throw error("archive_invalid");

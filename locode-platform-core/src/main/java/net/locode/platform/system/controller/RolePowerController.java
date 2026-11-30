@@ -208,13 +208,11 @@ public class RolePowerController extends BaseController {
 
     @GetMapping("/appRole/{applicationId}")
     @WrapUpResponseBody
-    @Operation(summary = "按应用查询角色")
-    @CertificateFilter(topUnit = "topUnit")
-    public List<RoleInfo>  listRolesByApplication(@PathVariable String applicationId, String topUnit) {
-        ApplicationInfo applicationInfo =  applicationManager.getApplicationInfoById(applicationId);
-        assert applicationInfo != null;
-        assert applicationInfo.getTopUnit().equals(topUnit);
-        return rolePowerManager.listRolesByApplication(applicationId);
+    @Operation(summary = "查询应用专属业务角色", description = "目标应用所属租户的登录成员可读取该启用应用的专属业务角色，返回角色代码、名称等资料")
+    public List<RoleInfo> listRolesByApplication(@PathVariable String applicationId, HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo application = requireActiveMemberApplication(applicationId, user);
+        return rolePowerManager.listRolesByApplication(applicationId, application.getTopUnit());
     }
 
     @GetMapping("/application/{applicationId}/roles")
@@ -228,6 +226,12 @@ public class RolePowerController extends BaseController {
     }
 
     private ApplicationInfo requireActivePermissionApplication(String applicationId, UserInfo currentUser) {
+        ApplicationInfo application = requireActiveMemberApplication(applicationId, currentUser);
+        SecurityMetadata.assertAdminOrDeveloper(application.getTopUnit(), applicationId, currentUser.getUserCode());
+        return application;
+    }
+
+    private ApplicationInfo requireActiveMemberApplication(String applicationId, UserInfo currentUser) {
         ApplicationInfo application = applicationManager.getApplicationInfoById(applicationId);
         if (application == null || !ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(application.getAppStatus())
                 || StringUtils.isBlank(application.getTopUnit())) {
@@ -235,7 +239,6 @@ public class RolePowerController extends BaseController {
                     I18nSupport.getMessage("error.604.application_not_found"));
         }
         SecurityMetadata.assertTenantUser(application.getTopUnit(), currentUser.getUserCode());
-        SecurityMetadata.assertAdminOrDeveloper(application.getTopUnit(), applicationId, currentUser.getUserCode());
         return application;
     }
 

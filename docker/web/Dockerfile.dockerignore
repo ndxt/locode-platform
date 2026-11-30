@@ -1,0 +1,25 @@
+# 构建上下文只保留 locode-www（Java 模块、.git、其它目录都不进上下文）
+*
+!locode-www
+# web 镜像要从 docker/web 里拷 nginx 模板与 entrypoint
+!docker
+# 历史部署快照不参与构建，不送进上下文
+docker/backup
+
+locode-www/node_modules
+locode-www/**/node_modules
+locode-www/**/dist
+locode-www/**/*.tsbuildinfo
+locode-www/.git
+locode-www/.env
+locode-www/.env.local
+locode-www/**/.env.local
+locode-www/apps/ai-api
+locode-www/backup
+locode-www/release
+locode-www/tmp
+locode-www/coverage
+locode-www/test-results
+locode-www/playwright-report
+locode-www/.agent-runtime
+locode-www/.locode-work

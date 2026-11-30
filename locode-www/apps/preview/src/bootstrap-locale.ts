@@ -4,7 +4,7 @@ import {
   WORKSPACE_WORKBENCH_KEY,
   createWorkspacePersistenceService,
   type WorkspacePersistenceAdapter,
-} from '@shenbi/editor-ui';
+} from '../../../packages/editor-ui/src/persistence/workspace-persistence';
 import { changeLanguage, DEFAULT_LOCALE, isSupportedLocale } from '@shenbi/i18n';
 
 interface StoredWorkbenchPreferences {

@@ -6,6 +6,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.config.ApplicationProperties;
+import net.locode.platform.file.service.FileLibraryManager;
 import net.locode.platform.framework.certification.PasswordEncoder;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -40,6 +41,9 @@ import java.util.Map;
 @Service
 @Transactional
 public class UserInfoManagerImpl implements UserInfoManager {
+    @Autowired
+    private FileLibraryManager fileLibraryManager;
+
 
     private final static Logger logger = LoggerFactory.getLogger(UserInfoManagerImpl.class);
     @Autowired
@@ -157,18 +161,25 @@ public class UserInfoManagerImpl implements UserInfoManager {
         }
         userInfo.setUserStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE);
         userInfoDao.updateObject(new String[]{"lastAccessToken", "userStatus"}, userInfo);
+        fileLibraryManager.synchronizeNativeLibrary(userCode, "P", null, true, userCode);
         evictUserInfoByUser(userCode);
     }
 
     @Override
     public void updateUserInfo(UserInfo userInfo) {
         userInfoDao.updateUserInfo(userInfo);
+        if (userInfo.getUserStatus() != null) {
+            fileLibraryManager.synchronizeNativeLibrary(userInfo.getUserCode(), "P", null, !"T".equals(userInfo.getUserStatus()), userInfo.getUserCode());
+        }
         evictUserInfoByUser(userInfo.getUserCode());
     }
 
     @Override
     public void updateUserInfo(UserInfo userInfo, Collection<String> fields) {
         userInfoDao.updateUserInfo(userInfo, fields);
+        if (fields.contains("userStatus")) {
+            fileLibraryManager.synchronizeNativeLibrary(userInfo.getUserCode(), "P", null, !"T".equals(userInfo.getUserStatus()), userInfo.getUserCode());
+        }
         evictUserInfoByUser(userInfo.getUserCode());
     }
 
@@ -347,6 +358,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
             evictUserCaches(topUnit, userCode);
             return;
         }
+        fileLibraryManager.synchronizeNativeLibrary(userCode, "P", null, true, userCode);
         if(force){
             userUnitDao.deleteUserUnitByUser(topUnit, userCode);
             workGroupDao.deleteUserFromTenant(topUnit, userCode);

@@ -234,6 +234,7 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
         await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.deleteInstanceRole, {
           flowInstId,
           roleCode,
+          runToken: getString(row.runToken).trim() || 'T',
           ...(userCode ? { userCode } : {}),
         });
         message.success(workflowText('instanceContextPanel.removeRole.deletedSuccessfully'));

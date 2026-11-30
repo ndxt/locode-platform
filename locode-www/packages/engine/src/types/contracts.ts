@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import type { AssistantPageInstance } from '../runtime/assistant-page';
 import type { ComponentType } from 'react';
 import type {
   ActionChain,
@@ -73,6 +74,9 @@ export interface NestedModuleInvoker {
 }
 
 export interface PageRuntime {
+  assistantPage?: AssistantPageInstance | undefined;
+  onAssistantFormEdit?: ((id: string) => void) | undefined;
+  readonly applicationId?: string | undefined;
   workspaceActive?: boolean | undefined;
   workspace?: RuntimeWorkspaceAdapter | undefined;
   /** Host HTTP adapter inherited by nested Model runtimes. */

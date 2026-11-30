@@ -3,10 +3,11 @@ import { useEffect } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApplicationMenu, ApplicationPageHostProvider } from '@shenbi/locode-runtime-components';
-import { DefaultFramework, type DefaultFrameworkProps } from './index';
+import { DefaultFramework } from './index';
+import type { BuiltinFrameworkProps } from '../types';
 import { DEFAULT_APPLICATION_LAYOUT_SETTINGS } from '../../../runtime/application_pages/application-layout-settings';
 
-function frameworkProps(): DefaultFrameworkProps {
+function frameworkProps(): BuiltinFrameworkProps {
   return {
     layoutClassName: 'admin-layout',
     layoutStyle: {},

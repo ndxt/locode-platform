@@ -6,6 +6,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.support.spring6.http.converter.FastJsonHttpMessageConverter;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.service.OptApiInfoManager;
+import net.locode.platform.dde.utils.McpToolBuilder;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
@@ -57,7 +58,7 @@ class OptApiDraftReadControllerTest {
                     if (!developer || !TENANT.equals(call.getArgument(0))) return List.of();
                     WorkGroup group = new WorkGroup();
                     group.setGroupId(APP);
-                    group.setRoleCode(ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP);
+                    group.setRoleCode(ConstValueRepo.GROUP_ROLE_MEMBER);
                     return List.of(group);
                 });
         SecurityMetadata.setCachedDataSupplier(supplier);
@@ -111,6 +112,58 @@ class OptApiDraftReadControllerTest {
         Assertions.assertEquals(draft.getExtProps(), body.getJSONObject("data").getJSONObject("extProps"));
         Mockito.verify(supplier).listUserGroupsByTenant(TENANT, user.getUserCode());
         Mockito.verify(supplier, Mockito.never()).listUserGroupsByTenant("spoofed-tenant", user.getUserCode());
+    }
+
+    @Test
+    void draftInspectionUsesThePublishedInputShapeForParametersAndConstrainedBodies() throws Exception {
+        OptApiDraft draft = draft();
+        JSONObject bodySchema = JSONObject.of("type", "object", "properties",
+                JSONObject.of("reference", JSONObject.of("type", "string", "pattern", "^[A-Z]+$")));
+        draft.setExtProps(JSONObject.of(
+                "params", JSONArray.of(JSONObject.of("paramName", "id", "paramIn", "path"),
+                        JSONObject.of("paramName", "session", "paramIn", "header")),
+                "requestBody", JSONObject.of("required", true, "schema", bodySchema)));
+        Mockito.when(manager.getOptApiDraft(API)).thenReturn(draft);
+        JSONObject result = body(inspect()).getJSONObject("data");
+        JSONObject schema = result.getJSONObject("agentInputSchema");
+        Assertions.assertEquals(McpToolBuilder.buildFull(result.getJSONObject("draft")).getJSONObject("inputSchema"), schema);
+        Assertions.assertEquals(JSONArray.of("id", "body"), schema.getJSONArray("required"));
+        Assertions.assertFalse(schema.getJSONObject("properties").containsKey("session"));
+        Assertions.assertEquals(bodySchema, schema.getJSONObject("properties").getJSONObject("body"));
+        Assertions.assertFalse(body(get()).getJSONObject("data").containsKey("agentInputSchema"));
+
+        developer = false;
+        SecurityMetadata.evictUserPowerInfo(user.getUserCode());
+        assertForbidden(inspect());
+    }
+
+    @Test
+    void conflictingBodyNameReturnsTheDraftAndAnAdvisory() throws Exception {
+        OptApiDraft draft = draft();
+        draft.setExtProps(JSONObject.of("params", JSONArray.of(JSONObject.of("paramName", "body")),
+                "requestBody", JSONObject.of("schema", JSONObject.of("type", "string"))));
+        Mockito.when(manager.getOptApiDraft(API)).thenReturn(draft);
+        JSONObject result = body(inspect()).getJSONObject("data");
+        Assertions.assertEquals(draft.getExtProps(), result.getJSONObject("draft").getJSONObject("extProps"));
+        Assertions.assertEquals("$.body", result.getJSONObject("agentInputSchemaError").getString("path"));
+        Assertions.assertFalse(result.containsKey("agentInputSchema"));
+    }
+
+    @Test
+    void draftInspectionPreservesTheNormalDraftResponseForStoredParameterMaps() throws Exception {
+        OptApiDraft draft = draft();
+        draft.setExtProps(JSONObject.of("params", JSONObject.of("code", "ABC")));
+        Mockito.when(manager.getOptApiDraft(API)).thenReturn(draft);
+        JSONObject result = body(inspect()).getJSONObject("data");
+        Assertions.assertEquals(draft.getExtProps(), result.getJSONObject("draft").getJSONObject("extProps"));
+        Assertions.assertEquals("string", result.getJSONObject("agentInputSchema")
+                .getJSONObject("properties").getJSONObject("code").getString("type"));
+        Assertions.assertEquals(body(get()).getJSONObject("data"), result.getJSONObject("draft"));
+    }
+
+    private MvcResult inspect() throws Exception {
+        return mvc.perform(MockMvcRequestBuilders.get("/dde/info/draft/" + API)
+                .param("include", "agent-input-schema").sessionAttr("userInfo", user)).andReturn();
     }
 
     @Test

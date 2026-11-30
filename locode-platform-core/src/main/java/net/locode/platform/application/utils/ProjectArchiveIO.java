@@ -87,11 +87,11 @@ public final class ProjectArchiveIO {
     private static ValidatedArchive validatedArchive(ProjectArchivePackage archive, Limits limits) {
         if (archive == null || limits == null) throw invalid("context", "package");
         JSONObject manifest = archive.manifest();
-        Map<String, byte[]> files = archive.files();
+        Set<String> paths = archive.filePaths();
         ProjectArchiveSchema.validate(manifest);
         try { GitConfigValidator.parseRevision(manifest.getString("captureRevision")); }
         catch (ObjectException error) { throw invalid("schema", "captureRevision"); }
-        if (files.size() + 1 > limits.maxEntries()) throw capacity("entries", files.size() + 1L, limits.maxEntries());
+        if (paths.size() + 1 > limits.maxEntries()) throw capacity("entries", paths.size() + 1L, limits.maxEntries());
         long total = ProjectArchiveSupport.canonicalBytes(manifest).length;
         if (total > limits.maxFileBytes()) throw capacity(MANIFEST_PATH + " bytes", total, limits.maxFileBytes());
         Map<String, JSONObject> listed = new LinkedHashMap<>();
@@ -101,17 +101,28 @@ public final class ProjectArchiveIO {
             String path = entry.getString("path");
             validatePath(path);
             if (MANIFEST_PATH.equals(path)) throw invalid("path", "manifest is not a payload file");
-            if (!folded.add(path.toLowerCase(Locale.ROOT)) || listed.putIfAbsent(path, entry) != null) throw invalid("duplicate_path", path);
-            byte[] bytes = files.get(path);
+            String foldedPath = path.toLowerCase(Locale.ROOT);
+            boolean staticFile = ProjectArchiveLayout.isStaticFile(path);
+            if (ProjectArchiveLayout.STATIC_PREFIX.equals(foldedPath + "/")
+                    || !staticFile && foldedPath.startsWith(ProjectArchiveLayout.STATIC_PREFIX)) throw invalid("path", path);
+            String mediaType = staticFile ? ProjectArchiveLayout.STATIC_MEDIA_TYPE : "JSON";
+            if (!mediaType.equals(entry.getString("mediaType"))) throw invalid("schema", path);
+            if (!folded.add(foldedPath) || listed.putIfAbsent(path, entry) != null) throw invalid("duplicate_path", path);
+            byte[] bytes = archive.file(path);
             if (bytes == null) throw invalid("file_missing", path);
             total = boundedTotal(total, bytes.length, limits, path);
             if (entry.getLongValue("bytes") != bytes.length || !ProjectArchiveSupport.sha256(bytes).equals(entry.getString("sha256"))) throw invalid("file_digest", path);
         }
-        if (!files.keySet().equals(listed.keySet())) throw invalid("extra_entry", "files");
-        rejectFileParents(listed.keySet());
+        if (!paths.equals(listed.keySet())) throw invalid("extra_entry", "files");
+        Set<String> directoryPaths = directories(listed.keySet());
+        for (String path : directoryPaths) {
+            if (!folded.add(path.toLowerCase(Locale.ROOT))) throw invalid("duplicate_path", path);
+        }
         if (!listed.containsKey(".locode/workspace-nodes.json") || !listed.containsKey(".locode/application.json") || "PARTIAL".equals(manifest.getString("packageScope")) && listed.containsKey(WORKSPACE_PATH)) throw invalid("context", "");
         Map<String, Object> json = new HashMap<>();
-        for (Map.Entry<String, byte[]> file : files.entrySet()) json.put(file.getKey(), parseJson(utf8(file.getValue(), file.getKey()), file.getKey()));
+        for (String path : paths) {
+            if (!ProjectArchiveLayout.isStaticFile(path)) json.put(path, parseJson(utf8(archive.file(path), path), path));
+        }
         validateNativeContext(manifest, json);
         Map<String, JSONObject> objects = new LinkedHashMap<>();
         Map<String, List<JSONObject>> locationOwners = new HashMap<>();
@@ -139,6 +150,7 @@ public final class ProjectArchiveIO {
                     if (!locations.add(key(location))) throw invalid("duplicate_definition", "locations");
                     String path = location.getString("path");
                     if (!listed.containsKey(path)) throw invalid("file_missing", path);
+                    if (ProjectArchiveLayout.isStaticFile(path)) throw invalid("json", path);
                     String pointer = location.getString("pointer");
                     if (pointer != null && (!pointer.isEmpty() && !pointer.startsWith("/") || pointer.matches(".*~(?![01]).*"))) throw invalid("pointer", path);
                     locationOwners.computeIfAbsent(path, unused -> new ArrayList<>()).add(object);
@@ -186,7 +198,7 @@ public final class ProjectArchiveIO {
         }
         for (String path : roleCompanions) if (!listed.containsKey(path)) throw invalid("file_missing", path);
         for (String path : listed.keySet()) {
-            if (CONTEXT_FILES.contains(path)) continue;
+            if (CONTEXT_FILES.contains(path) || ProjectArchiveLayout.isStaticFile(path)) continue;
             Object body = json.get(path);
             boolean companion = roleCompanions.contains(path) && (body == null && path.endsWith("/roleinfo.json")
                     || body instanceof JSONArray rows && rows.isEmpty() && path.endsWith("/rolepower.json"));
@@ -197,7 +209,7 @@ public final class ProjectArchiveIO {
         }
         validateInventory(manifest, objects);
         if (!ProjectArchiveSupport.contentDigest(manifest).equals(manifest.getString("contentDigest"))) throw invalid("content_digest", "");
-        long entries = (long) files.size() + 1 + directories(files.keySet()).size();
+        long entries = (long) paths.size() + 1 + directoryPaths.size();
         if (entries > limits.maxEntries()) throw capacity("entries", entries, limits.maxEntries());
         return new ValidatedArchive(manifest, json);
     }
@@ -347,7 +359,7 @@ public final class ProjectArchiveIO {
 
     /** Reads the current docType contract from a previously validated archive. */
     public static JSONArray workspaceNodes(ProjectArchivePackage archive) {
-        return JSON.parseArray(new String(archive.files().get(".locode/workspace-nodes.json"), StandardCharsets.UTF_8));
+        return JSON.parseArray(new String(archive.file(".locode/workspace-nodes.json"), StandardCharsets.UTF_8));
     }
 
     private static List<DecodedDefinition> decodeDefinitions(ValidatedArchive validated) {
@@ -513,13 +525,6 @@ public final class ProjectArchiveIO {
         }
     }
 
-    private static void rejectFileParents(Set<String> files) {
-        Set<String> folded = new HashSet<>(); for (String file : files) folded.add(file.toLowerCase(Locale.ROOT));
-        for (String file : files) for (int index = file.lastIndexOf('/'); index >= 0; index = file.lastIndexOf('/', index - 1)) {
-            if (folded.contains(file.substring(0, index).toLowerCase(Locale.ROOT))) throw invalid("duplicate_path", file);
-        }
-    }
-
     /**
      * 校验归档根目录本身不是符号链接或特殊文件、且若已存在则必须是真实目录。
      * 只约束 root 自身：祖先路径上的符号链接（如 macOS 的 /var）与数据安全无关；
@@ -586,7 +591,7 @@ public final class ProjectArchiveIO {
         validate(archive); return java.util.Collections.unmodifiableMap(allFiles(archive));
     }
 
-    private static Set<String> directories(ProjectArchivePackage archive) { return directories(archive.files().keySet()); }
+    private static Set<String> directories(ProjectArchivePackage archive) { return directories(archive.filePaths()); }
 
     private static Set<String> directories(Set<String> files) {
         Set<String> result = new TreeSet<>();

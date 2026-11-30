@@ -8,7 +8,7 @@ import {
 
 describe('mobile contract bilingual display resources', () => {
   it('projects every registered mobile display path without rewriting source data', () => {
-    expect(mobileBuiltinContracts).toHaveLength(95);
+    expect(mobileBuiltinContracts).toHaveLength(96);
     for (const source of mobileBuiltinContracts) {
       const before = JSON.stringify(source);
       const id = `mobile/${source.componentType}`;

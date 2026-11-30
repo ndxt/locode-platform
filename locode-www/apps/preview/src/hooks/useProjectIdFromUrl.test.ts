@@ -14,85 +14,36 @@ describe('parseProjectIdFromUrl', () => {
     expect(parseProjectIdFromUrl('')).toBeNull();
   });
 
-  it('extracts project ID from simple path', () => {
-    expect(parseProjectIdFromUrl('/local-123')).toBe('local-123');
-  });
+  it.each(['/home', '/admin', '/ide', '/ide/', '/documents/', '/helpdoc'])(
+    'does not interpret the page name %s as an application ID',
+    (path) => expect(parseProjectIdFromUrl(path)).toBeNull(),
+  );
 
-  it('extracts project ID from id query parameter', () => {
-    expect(parseProjectIdFromUrl('/locode2/?id=Pqh3662y')).toBe('Pqh3662y');
-  });
-
-  it('falls back to applicationId for legacy links', () => {
-    expect(parseProjectIdFromUrl('/locode2/?applicationId=Pqh3662y')).toBe('Pqh3662y');
-  });
-
-  it('prefers id when id and applicationId both exist', () => {
-    expect(parseProjectIdFromUrl('/locode2/?id=canonical&applicationId=legacy')).toBe('canonical');
-  });
-
-  it('extracts project ID from path with trailing slash', () => {
-    expect(parseProjectIdFromUrl('/project-42/')).toBe('project-42');
-  });
-
-  it('extracts project ID ignoring deeper segments', () => {
-    expect(parseProjectIdFromUrl('/my-project/some/path')).toBe('my-project');
+  it('reads an encoded project ID only on the IDE route', () => {
+    expect(parseProjectIdFromUrl('/ide?id=a%2Fb#editor')).toBe('a/b');
+    expect(parseProjectIdFromUrl('/?id=app')).toBeNull();
+    expect(parseProjectIdFromUrl('/admin?id=app')).toBeNull();
+    expect(parseProjectIdFromUrl('/ide?applicationId=app')).toBeNull();
   });
 });
 
 describe('buildCanonicalProjectUrl', () => {
-  it('returns null when the URL is already canonical', () => {
-    expect(buildCanonicalProjectUrl('/locode2/', '?id=Pqh3662y')).toBeNull();
-  });
-
-  it('rewrites legacy applicationId-only URLs to id-only URLs', () => {
+  it('removes one-time bootstrap data from an IDE link without losing its selected file', () => {
     expect(
-      buildCanonicalProjectUrl(
-        '/locode2/',
-        '?applicationId=Pqh3662y&moduleId=mod-1&resourceType=page&unit=unit-1&token=token-1',
-      ),
-    ).toBe('/locode2/?id=Pqh3662y&moduleId=mod-1&resourceType=page');
+      buildCanonicalProjectUrl('/ide', '?id=app&fileId=file&topUnit=tenant&token=t', '#editor'),
+    ).toBe('/ide?id=app&fileId=file#editor');
   });
 
-  it('drops redundant applicationId when both params are present', () => {
-    expect(
-      buildCanonicalProjectUrl(
-        '/locode2/',
-        '?id=Pqh3662y&applicationId=Pqh3662y&fileId=file-1&unit=unit-1&token=token-1',
-      ),
-    ).toBe('/locode2/?id=Pqh3662y&fileId=file-1');
-  });
-
-  it('keeps id as source of truth when id and applicationId conflict', () => {
-    expect(
-      buildCanonicalProjectUrl(
-        '/locode2/',
-        '?id=canonical&applicationId=legacy&unit=unit-1&token=token-1&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90',
-      ),
-    ).toBe('/locode2/?id=canonical&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90');
-  });
-
-  it('strips one-time bootstrap auth params even when no project id is present', () => {
-    expect(
-      buildCanonicalProjectUrl(
-        '/locode2/',
-        '?token=token-1&unit=unit-1&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90',
-      ),
-    ).toBe('/locode2/?topUnit=unit-1&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90');
-  });
-
-  it('keeps canonical admin topUnit URLs unchanged', () => {
-    expect(buildCanonicalProjectUrl('/locode2/', '?topUnit=tenant-a')).toBeNull();
-  });
-
-  it('rewrites legacy admin entry params to canonical topUnit', () => {
-    expect(buildCanonicalProjectUrl('/locode2/', '?unit=tenant-a&moduleName=admin')).toBe(
-      '/locode2/?topUnit=tenant-a&moduleName=admin',
+  it('keeps the selected tenant on the admin route', () => {
+    expect(buildCanonicalProjectUrl('/admin', '?topUnit=tenant&token=t')).toBe(
+      '/admin?topUnit=tenant',
     );
+    expect(buildCanonicalProjectUrl('/admin', '?topUnit=tenant')).toBeNull();
   });
 });
 
 describe('buildProjectUrl', () => {
   it('builds canonical project URLs using id only', () => {
-    expect(buildProjectUrl('Pqh3662y')).toBe('/?id=Pqh3662y');
+    expect(buildProjectUrl('Pqh3662y')).toBe('/ide?id=Pqh3662y');
   });
 });

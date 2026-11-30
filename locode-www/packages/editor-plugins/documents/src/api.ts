@@ -255,7 +255,7 @@ export async function loadDocumentsAccess(
       : undefined;
     editable =
       (typeof tenantRole === 'string' && ['tenantAdmin', 'tenantOwner'].includes(tenantRole)) ||
-      (typeof projectRole === 'string' && ['developer', 'manager'].includes(projectRole));
+      (typeof projectRole === 'string' && ['member', 'manager'].includes(projectRole));
   }
   return { topUnit, editable, ...(applicationName ? { applicationName } : {}) };
 }

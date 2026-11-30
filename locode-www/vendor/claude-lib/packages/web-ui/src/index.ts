@@ -80,6 +80,7 @@ export type {
 export {
   buildAtSuggestions,
   fileToAttachment,
+  fileToSuggestion,
   findAtMention,
   historyRecordToAttachment,
   insertAtMention,

@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 @SpringBootTest(classes = IdePlatformApplication.class)
 @ActiveProfiles("test")
-class SerialApproveIntegrationTest {
+class SerialApproveIntegrationTest extends WorkflowStationFixture {
 
     private static final String TOP_UNIT = "test-tenant-serial-001";
     private static final String APPLICATION_ID = "test-app-serial-001";
@@ -80,6 +80,7 @@ class SerialApproveIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        seedStation(TOP_UNIT, UNIT_CODE, "TEST_ROLE", "creator");
         flowVariableDao.deleteObjectsByProperties(new HashMap<>());
         flowStageDao.deleteObjectsByProperties(new HashMap<>());
         flowStageDefineDao.deleteObjectsByProperties(new HashMap<>());
@@ -694,7 +695,7 @@ class SerialApproveIntegrationTest {
         node.setNodeName(nodeName);
         node.setNodeType(nodeType);
         if (gwDynamic) {
-            // GW 动态：提交免权限校验（提交人即办理人）
+            // 首环节由测试目录里的 TEST_ROLE 岗位成员提交。
             node.setOptType(NodeInfo.OPT_RUN_TYPE_DYNAMIC);
             node.setRoleType("GW");
             node.setRoleCode("TEST_ROLE");

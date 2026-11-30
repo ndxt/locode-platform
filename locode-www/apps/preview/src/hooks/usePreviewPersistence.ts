@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { useWorkspacePersistence } from '@shenbi/editor-ui';
-import type { DocumentSessionManager } from '@shenbi/editor-core';
+import type { DocumentSessionManager, IdeHistoryOwner } from '@shenbi/editor-core';
 import type { ScenarioKey, RenderMode } from '../preview-types';
 import { createEmptyShellSchema } from '../editor/previewSchemaUtils';
 
@@ -12,6 +12,8 @@ const RENDER_MODE_PERSISTENCE_KEY = 'canvas-render-mode';
 export interface UsePreviewPersistenceOptions {
   appMode: 'shell' | 'scenarios';
   activeProjectId: string;
+  localPreview: boolean;
+  ideApplicationScope?: (IdeHistoryOwner & { topUnit: string; applicationId: string }) | undefined;
   shellSessionPersistenceEnabled?: boolean | undefined;
   activeScenario: ScenarioKey;
   setActiveScenario: (scenario: ScenarioKey) => void;
@@ -53,19 +55,31 @@ export function usePreviewPersistence(options: UsePreviewPersistenceOptions) {
       options.shouldRestoreShellTab?.(tab) !== false,
     [options.shouldRestoreShellTab],
   );
-  const shellSessionKey = options.activeProjectId
+  const scope = options.ideApplicationScope;
+  const localKey = options.activeProjectId
     ? `${SHELL_SESSION_PERSISTENCE_KEY}:${options.activeProjectId}`
     : SHELL_SESSION_PERSISTENCE_KEY;
+  const ownedKey =
+    scope?.environment &&
+    scope.userCode &&
+    scope.topUnit &&
+    options.activeProjectId &&
+    scope.applicationId === options.activeProjectId
+      ? 'owned-shell-session:v1:' +
+        JSON.stringify([scope.environment, scope.userCode, scope.topUnit, scope.applicationId])
+      : undefined;
+  const shellSessionKey = options.localPreview ? localKey : ownedKey;
   useWorkspacePersistence({
     ...options,
     shouldRestoreShellTab,
-    shellSessionPersistenceEnabled: options.shellSessionPersistenceEnabled ?? true,
+    isShellSessionCurrent: options.localPreview ? undefined : scope?.isCurrent,
     renderModeValues: ['direct', 'iframe'] as const,
     persistenceKeys: {
       namespace: PREVIEW_PERSISTENCE_NAMESPACE,
       activeScenarioKey: ACTIVE_SCENARIO_PERSISTENCE_KEY,
       renderModeKey: RENDER_MODE_PERSISTENCE_KEY,
-      shellSessionKey,
+      shellSessionKey:
+        options.shellSessionPersistenceEnabled === false ? undefined : shellSessionKey,
     },
     createEmptySchema: createEmptyShellSchema,
   });

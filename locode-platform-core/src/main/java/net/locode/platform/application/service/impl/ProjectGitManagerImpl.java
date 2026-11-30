@@ -96,7 +96,7 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
             String branch = GitConfigValidator.DEVELOPMENT_BRANCH;
             String parent = gitRepoManager.getRepositoryStatus(before, branch).getString("head");
             JSONObject remote = gitRepoManager.getRemoteStatus(before);
-            ProjectArchivePackage captured = capture(appId, user);
+            ProjectArchivePackage captured = snapshotManager.captureForObjectCommit(appId, user);
             ApplicationInfo current = app(appId, user);
             if (!Objects.equals(before.getProjectRevision(), current.getProjectRevision())
                     || !Objects.equals(before.getGeneration(), current.getGeneration())
@@ -126,9 +126,17 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
     }
 
     @Override
+    public byte[] commitArchive(String appId, String commitId, UserInfo user) throws Exception {
+        ApplicationInfo app = app(appId, user);
+        ProjectArchivePackage archive = ProjectArchiveIO.readTree(gitRepoManager.readDevelopmentCommit(app, commitId));
+        if (!"DRAFT".equals(archive.manifest().getString("snapshotType"))) throw error("archive_invalid");
+        return ProjectArchiveIO.writeZip(archive);
+    }
+
+    @Override
     public String file(String appId, String commitId, String path, UserInfo user) throws Exception {
         ProjectArchivePackage archive = readArchive(app(appId, user), commitId);
-        byte[] bytes = archive.files().get(path);
+        byte[] bytes = archive.file(path);
         if (bytes == null) throw error("path_invalid");
         try { return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString(); }
@@ -174,12 +182,11 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
         String fingerprint = ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(facts));
         facts.put("fingerprint", fingerprint);
         long expiry = System.currentTimeMillis() + TTL;
-        if (valid && remoteKnown) remember(new SnapshotPlan(user.getUserCode(), facts, archive, expiry,
-                archive.files().values().stream().mapToLong(bytes -> bytes.length).sum()));
+        if (valid && remoteKnown) remember(new SnapshotPlan(user.getUserCode(), facts, archive, expiry, archive.fileBytes()));
         JSONObject view = copy(facts);
         view.remove("topUnit"); view.remove("expectedRemoteHead");
         view.put("expiresAt", new Date(expiry)); view.put("canExecute", valid && remoteKnown);
-        view.put("counts", JSONObject.of("objects", archive.manifest().getJSONArray("objects").size(), "files", archive.files().size()));
+        view.put("counts", JSONObject.of("objects", archive.manifest().getJSONArray("objects").size(), "files", archive.filePaths().size()));
         view.put("diagnostics", diagnostics);
         return view;
     }

@@ -3,6 +3,8 @@ package net.locode.platform.dde.controller;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.dde.service.impl.ApiMetaDataServiceImpl;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -48,13 +50,18 @@ class ApiMetaControllerTest {
     }
 
     @Test
-    void identityComesFromSessionAndIdOnlyClientsUseSessionTenant() {
+    void identityComesFromSessionAndToolUsesOwningTenant() {
         request.addHeader("x-user-code", "reviewer");
-        Mockito.when(service.getUserApiById("tenant", "applicant", null, "api"))
+        OptApiInfoManager apiManager = Mockito.mock(OptApiInfoManager.class);
+        ReflectionTestUtils.setField(controller, "optApiInfoManager", apiManager);
+        OptApiInfo target = new OptApiInfo();
+        target.setTopUnit("tool-tenant");
+        Mockito.when(apiManager.getOptApiInfo("api")).thenReturn(target);
+        Mockito.when(service.getUserApiById("tool-tenant", "applicant", null, "api"))
             .thenReturn(JSONObject.of("optApiId", "api", "taskType", "G"));
         JSONObject tool = controller.getUserTool("api", "full", null, null, request, new MockHttpServletResponse());
         Assertions.assertEquals("api", tool.getJSONObject("_meta").getString("optApiId"));
-        Mockito.verify(service).getUserApiById("tenant", "applicant", null, "api");
+        Mockito.verify(service).getUserApiById("tool-tenant", "applicant", null, "api");
     }
 
     @Test

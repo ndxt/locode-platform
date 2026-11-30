@@ -382,11 +382,13 @@ export const UnitPicker = forwardRef<any, UnitPickerProps>(function UnitPicker(
 
 function useOptionClient(requestedTopUnit?: string): LocodeOptionsClient {
   const context = useContext(SystemPickerRuntimeContext);
-  const cacheNamespace = requestedTopUnit?.trim() || context.topUnit || '';
+  const topUnit = context.topUnit || requestedTopUnit?.trim() || '';
   return useMemo(() => {
-    if (context.client && cacheNamespace === (context.topUnit ?? '')) return context.client;
-    return new LocodeOptionsClient(context.fetcher, cacheNamespace, context.applicationId);
-  }, [cacheNamespace, context.client, context.fetcher, context.topUnit, context.applicationId]);
+    if (context.client && (context.applicationId || topUnit === (context.topUnit ?? ''))) {
+      return context.client;
+    }
+    return new LocodeOptionsClient(context.fetcher, topUnit, context.applicationId);
+  }, [topUnit, context.client, context.fetcher, context.topUnit, context.applicationId]);
 }
 
 function useOptionQuery(query: LocodeOptionQuery, topUnit?: string, validationError?: string) {

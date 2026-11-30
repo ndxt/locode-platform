@@ -260,6 +260,15 @@ function writeContractFile(contract) {
   const fileName = `${slugifyComponent(contract.componentType)}.md`;
   const relative = path.join(category, fileName).replace(/\\/g, '/');
   const output = path.join(componentsRoot, relative);
+  if (contract.componentType === 'FileUpload') {
+    writeMarkdown(output, [
+      '# FileUpload',
+      '',
+      'Bind a named mobile `Form.Item` to receive a `fileId` (single file) or `fileId[]` (multiple files).',
+      `Both surfaces use the [same FileUpload contract](skill://locode-page/references/components/${relative}).`,
+    ]);
+    return relative;
+  }
 
   const activeProps = Array.isArray(contract.props)
     ? contract.props.filter((entry) => entry?.prop?.deprecated !== true)
@@ -372,8 +381,11 @@ function writeIndex(contracts, fileByComponent) {
     )) {
       const file = fileByComponent.get(contract.componentType);
       const summary = contract.usageScenario || contract.description || contract.runtimeType || '';
+      const officialDoc = contract.runtimeType?.startsWith('antdMobile.')
+        ? ` - <${docUrl(contract.componentType)}>`
+        : '';
       lines.push(
-        `- [x] \`${contract.componentType}\` -> \`${file}\` - <${docUrl(contract.componentType)}>${summary ? ` - ${summary}` : ''}`,
+        `- [x] \`${contract.componentType}\` -> \`${file}\`${officialDoc}${summary ? ` - ${summary}` : ''}`,
       );
     }
     if (category === 'general') {

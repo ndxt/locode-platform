@@ -111,10 +111,10 @@
       "exceptionAsError": true,
       "logLevel": "debug",
       "callParams": {
-        "target": "cyclek6ydfExk",
+        "targetData": { "__type__": "leftValue", "value": "cyclek6ydfExk" },
         "assignType": "property",
-        "attributeName": "projectStatus",
-        "source": "httpf6RIY9BZ"
+        "property": "projectStatus",
+        "data": { "__type__": "variable", "value": "httpf6RIY9BZ" }
       },
       "position": {
         "x": 200,

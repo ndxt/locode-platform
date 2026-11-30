@@ -44,72 +44,86 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
     @Autowired private PlatformTransactionManager transactionManager;
     private static final long TTL = 30 * 60 * 1000L;
     private static final Set<String> COMMAND_FIELDS = Set.of("planId", "fingerprint", "idempotencyKey",
-            "expectedRevision", "expectedGeneration", "expectedHead", "configRevision");
+            "expectedRevision", "expectedGeneration", "expectedHead", "configRevision", "versionLabel", "note");
     private final Map<String, ReleasePlan> plans = new LinkedHashMap<>();
     private record ReleasePlan(String owner, JSONObject facts, ProjectArchivePackage archive, long expires, long bytes) { }
 
     @Override
-    public JSONObject plan(String appId, JSONObject request, UserInfo user) throws Exception {
-        if (request == null || !Set.of("versionLabel", "note").containsAll(request.keySet())
-                || !(request.get("versionLabel") instanceof String label) || label.isBlank() || label.length() > 200
-                || !label.equals(label.trim()) || GitConfigValidator.containsControl(label)
-                || request.get("note") != null && (!(request.get("note") instanceof String note) || note.length() > 2000 || note.indexOf('\u0000') >= 0))
-            throw error("invalid_command");
-        ApplicationInfo before = app(appId, user);
-        JSONObject configuration = config(before);
-        String tag = GitConfigValidator.TAG_PREFIX + label;
-        if (tag.length() > 240 || !Repository.isValidRefName("refs/tags/" + tag)) throw error("tag_invalid");
-        if (versionDao.findByLabel(before.getTopUnit(), before.getApplicationId(), label) != null) throw error("label_conflict");
-        ProjectArchivePackage archive = snapshotManager.capture(before.getApplicationId(), new ProjectSnapshotRequest(
+    public byte[] downloadPlan(String appId, String planId, UserInfo user) throws Exception {
+        return ProjectArchiveIO.writeZip(ownedPlan(app(appId, user), planId, user).archive());
+    }
+
+    private ProjectArchivePackage captureRelease(ApplicationInfo app, UserInfo user) throws Exception {
+        ProjectArchivePackage archive = snapshotManager.capture(app.getApplicationId(), new ProjectSnapshotRequest(
                 ProjectSnapshotRequest.SnapshotType.RELEASE, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), user);
-        ProjectArchiveIO.validate(archive); assertArchive(before, archive);
+        ProjectArchiveIO.validate(archive);
+        assertArchive(app, archive);
+        return archive;
+    }
+
+    @Override
+    public JSONObject plan(String appId, UserInfo user) throws Exception {
+        ApplicationInfo before = app(appId, user);
+        ProjectArchivePackage archive = captureRelease(before, user);
+        JSONObject manifest = archive.manifest();
         ApplicationInfo current = app(appId, user);
         if (!Objects.equals(before.getProjectRevision(), current.getProjectRevision()) || !Objects.equals(before.getGeneration(), current.getGeneration())
                 || !Objects.equals(before.getGitConfigRevision(), current.getGitConfigRevision())
-                || !current.getProjectRevision().toString().equals(archive.manifest().getString("captureRevision"))) throw error("stale_plan");
+                || !current.getProjectRevision().toString().equals(manifest.getString("captureRevision"))) throw stalePlan();
         String branch = GitConfigValidator.RELEASE_BRANCH;
-        JSONObject local = gitRepoManager.getRepositoryStatus(current, branch);
-        JSONObject remote = configuration.getBooleanValue("enabled") ? gitRepoManager.getRemoteStatus(current) : new JSONObject();
-        if (gitRepoManager.readTag(current, tag) != null) throw error("tag_conflict");
+        JSONObject configuration = config(current);
+        String localHead = null, remoteHead = null;
+        JSONArray diagnostics = new JSONArray();
+        try {
+            localHead = gitRepoManager.getRepositoryStatus(current, branch).getString("head");
+            if (configuration.getBooleanValue("enabled"))
+                remoteHead = gitRepoManager.getRemoteStatus(current).getString("releaseHead");
+        } catch (Exception unavailable) {
+            diagnostics.add(JSONObject.of("code", "GIT_BASELINE_UNAVAILABLE", "severity", "ERROR",
+                    "message", I18nSupport.getMessage("error.project_release.git_status_unavailable")));
+        }
         JSONObject publicConfig = copy(configuration); publicConfig.remove("tokenCiphertext"); publicConfig.remove("encryptionVersion");
         JSONObject facts = JSONObject.of("planId", UuidOpt.getUuidAsString22(), "applicationId", current.getApplicationId(), "topUnit", current.getTopUnit(),
                 "projectIdentity", current.getProjectIdentity(), "expectedRevision", current.getProjectRevision().toString(), "expectedGeneration", current.getGeneration().toString(),
-                "configRevision", current.getGitConfigRevision().toString(), "expectedHead", local.get("head"), "expectedRemoteHead", remote.get("releaseHead"),
-                "repositoryKey", gitRepoManager.repositoryKey(current), "branch", branch, "versionLabel", label, "tagName", tag,
-                "note", request.getString("note") == null ? "" : request.getString("note"), "contentDigest", archive.manifest().getString("contentDigest"), "repository", publicConfig);
+                "configRevision", current.getGitConfigRevision().toString(), "expectedHead", localHead, "expectedRemoteHead", remoteHead, "canExecute", diagnostics.isEmpty(),
+                "repositoryKey", gitRepoManager.repositoryKey(current), "branch", branch, "contentDigest", manifest.getString("contentDigest"), "repository", publicConfig);
         facts.put("fingerprint", ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(facts)));
         long expiry = System.currentTimeMillis() + TTL;
-        remember(new ReleasePlan(user.getUserCode(), facts, archive, expiry, archive.files().values().stream().mapToLong(bytes -> bytes.length).sum()));
+        remember(new ReleasePlan(user.getUserCode(), facts, archive, expiry, archive.fileBytes()));
         JSONObject result = copy(facts); result.remove("topUnit"); result.remove("expectedRemoteHead"); result.remove("repository");
-        result.put("expiresAt", new Date(expiry)); result.put("canExecute", true);
-        result.put("counts", JSONObject.of("objects", archive.manifest().getJSONArray("objects").size(), "files", archive.files().size()));
-        result.put("diagnostics", new JSONArray()); return result;
+        result.put("expiresAt", new Date(expiry));
+        result.put("counts", JSONObject.of("objects", manifest.getJSONArray("objects").size(), "files", manifest.getJSONArray("files").size()));
+        result.put("diagnostics", diagnostics); return result;
     }
 
     @Override
     public JSONObject execute(String appId, JSONObject command, UserInfo user) throws Exception {
-        validateCommand(command);
+        String tag = validateCommand(command);
         String fingerprint = requestFingerprint(command);
-        ApplicationVersionOperation old = operationManager.getInternalByIdempotency(appId, command.getString("idempotencyKey"), user);
-        if (old != null) {
-            if (old.getType() != ApplicationVersionOperation.Type.RELEASE || !fingerprint.equals(old.getRequestFingerprint())) throw error("idempotency_conflict");
-            return operationManager.getOperation(appId, old.getOperationId(), user);
-        }
-        ReleasePlan plan = find(command.getString("planId"));
+        String key = command.getString("idempotencyKey");
+        JSONObject previous = accepted(appId, key, fingerprint, user);
+        if (previous != null) return previous;
         ApplicationInfo current = app(appId, user);
-        if (plan == null || !plan.owner().equals(user.getUserCode()) || !current.getApplicationId().equals(plan.facts().getString("applicationId"))
-                || !current.getTopUnit().equals(plan.facts().getString("topUnit"))) throw error("stale_plan");
-        for (String field : List.of("fingerprint", "expectedRevision", "expectedGeneration", "expectedHead", "configRevision"))
-            if (command.containsKey(field) && !Objects.equals(command.get(field), plan.facts().get(field))) throw error("stale_plan");
-        assertFrozen(current, plan.facts(), true);
-        ProjectArchivePackage currentFormal = snapshotManager.capture(current.getApplicationId(), new ProjectSnapshotRequest(
-                ProjectSnapshotRequest.SnapshotType.RELEASE, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), user);
-        ProjectArchiveIO.validate(currentFormal); assertArchive(current, currentFormal);
-        if (!plan.facts().getString("contentDigest").equals(currentFormal.manifest().getString("contentDigest"))) throw error("stale_plan");
         return gitRepoManager.withRepositoryLock(current, () -> {
-            ApplicationInfo locked = app(appId, user); assertFrozen(locked, plan.facts(), true);
-            if (!Objects.equals(gitRepoManager.getRepositoryStatus(locked, plan.facts().getString("branch")).get("head"), plan.facts().get("expectedHead"))) throw error("stale_plan");
-            JSONObject frozen = copy(plan.facts()); frozen.put("versionId", UuidOpt.getUuidAsString22());
+            // Another delivery may have committed while this one waited for the same repository.
+            JSONObject receipt = accepted(appId, key, fingerprint, user);
+            if (receipt != null) return receipt;
+            ApplicationInfo locked = app(appId, user);
+            ReleasePlan plan = ownedPlan(locked, command.getString("planId"), user);
+            JSONObject frozen = copy(plan.facts());
+            if (!frozen.getBooleanValue("canExecute")) throw stalePlan();
+            for (String field : List.of("fingerprint", "expectedRevision", "expectedGeneration", "expectedHead", "configRevision"))
+                if (command.containsKey(field) && !Objects.equals(command.get(field), frozen.get(field))) throw stalePlan();
+            assertFrozen(locked, frozen, true);
+            if (!Objects.equals(gitRepoManager.getRepositoryStatus(locked, frozen.getString("branch")).get("head"), frozen.get("expectedHead"))) throw stalePlan();
+            String label = command.getString("versionLabel");
+            if (versionDao.findByLabel(locked.getTopUnit(), appId, label) != null) throw rejectedVersion("label_conflict");
+            if (gitRepoManager.readTag(locked, tag) != null) throw rejectedVersion("tag_conflict");
+            if (!frozen.getString("contentDigest").equals(captureRelease(locked, user).manifest().getString("contentDigest"))) throw stalePlan();
+            frozen.put("versionId", UuidOpt.getUuidAsString22());
+            frozen.put("versionLabel", label);
+            frozen.put("tagName", tag);
+            frozen.put("note", Objects.toString(command.get("note"), ""));
             frozen.put("tracking", JSONObject.of("kind", "release", "command", copy(command)));
             OperationBeginResult begin = transaction().execute(status -> {
                 ApplicationInfo actual = applicationInfoDao.getApplicationForUpdate(appId); assertFrozen(actual, frozen, true);
@@ -121,6 +135,13 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
             if (!begin.created()) return operationManager.getOperation(appId, begin.operation().getOperationId(), user);
             return run(appId, begin.operation(), plan.archive(), user);
         });
+    }
+
+    private JSONObject accepted(String appId, String key, String fingerprint, UserInfo user) {
+        ApplicationVersionOperation old = operationManager.getInternalByIdempotency(appId, key, user);
+        if (old == null) return null;
+        if (old.getType() != ApplicationVersionOperation.Type.RELEASE || !fingerprint.equals(old.getRequestFingerprint())) throw error("idempotency_conflict");
+        return operationManager.getOperation(appId, old.getOperationId(), user);
     }
 
     @Override
@@ -154,7 +175,7 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
                 uncertain = true; String parent = frozen.getString("expectedHead");
                 boolean noChange = parent != null && parent.equals(gitRepoManager.getRepositoryStatus(current, frozen.getString("branch")).getString("head"))
                         && archive.manifest().getString("contentDigest").equals(readArchive(current, parent).manifest().getString("contentDigest"));
-                String commit = noChange ? parent : gitRepoManager.createSnapshotCommit(current, tree(archive), frozen.getString("branch"), parent,
+                String commit = noChange ? parent : gitRepoManager.createSnapshotCommit(current, ProjectArchiveIO.treeFiles(archive), frozen.getString("branch"), parent,
                         operation.getOperationId(), "Project release " + frozen.getString("versionLabel")).getString("commitId");
                 operation = operationManager.recordPhase(appId, operation.getOperationId(), operation.getPhase(), ApplicationVersionOperation.Phase.LOCAL_COMMITTED,
                         JSONObject.of("commitId", commit, "branch", frozen.getString("branch"), "noChange", noChange), null, null, null, user);
@@ -332,7 +353,8 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
         if (app == null || !app.getApplicationId().equals(facts.getString("applicationId")) || !app.getTopUnit().equals(facts.getString("topUnit"))
                 || !app.getProjectIdentity().equals(facts.getString("projectIdentity")) || !app.getGitConfigRevision().toString().equals(facts.getString("configRevision"))
                 || !gitRepoManager.repositoryKey(app).equals(facts.getString("repositoryKey")) || !app.getGeneration().toString().equals(facts.getString("expectedGeneration"))
-                || revision && !app.getProjectRevision().toString().equals(facts.getString("expectedRevision"))) throw error("stale_plan");
+                || revision && !app.getProjectRevision().toString().equals(facts.getString("expectedRevision")))
+            throw revision ? stalePlan() : error("stale_plan");
     }
     private ApplicationInfo app(String id, UserInfo user) {
         ApplicationInfo value = applicationInfoDao.getObjectById(id);
@@ -346,12 +368,9 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
     }
     private static JSONObject config(ApplicationInfo app) { return GitConfigValidator.readStored(app.getGitConfig(), app.getProjectIdentity()); }
     private static JSONObject copy(JSONObject value) { return JSON.parseObject(ProjectArchiveSupport.canonicalBytes(value)); }
-    private static Map<String, byte[]> tree(ProjectArchivePackage archive) {
-        return ProjectArchiveIO.treeFiles(archive);
-    }
     private static boolean atLeast(ApplicationVersionOperation.Phase phase, ApplicationVersionOperation.Phase threshold) { return phase.ordinal() >= threshold.ordinal(); }
     private static String requestFingerprint(JSONObject request) { JSONObject copy = copy(request); copy.remove("idempotencyKey"); return ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(copy)); }
-    private static void validateCommand(JSONObject command) {
+    private static String validateCommand(JSONObject command) {
         if (command == null || !COMMAND_FIELDS.containsAll(command.keySet()) || !(command.get("planId") instanceof String plan) || !plan.matches("[A-Za-z0-9_-]{22}")
                 || !(command.get("fingerprint") instanceof String fingerprint) || !fingerprint.matches("[0-9a-f]{64}")
                 || !(command.get("idempotencyKey") instanceof String key) || !key.matches("[!-~]{1,64}")) throw error("invalid_command");
@@ -360,6 +379,17 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
             if (!(command.get(field) instanceof String revision)) throw error("invalid_command"); GitConfigValidator.parseRevision(revision);
         }
         if (command.get("expectedHead") != null && (!(command.get("expectedHead") instanceof String head) || !head.matches("[0-9a-f]{40}"))) throw error("invalid_command");
+        if (command.get("note") != null && (!(command.get("note") instanceof String note) || note.length() > 2000 || note.indexOf('\u0000') >= 0))
+            throw rejectedVersion("invalid_command");
+        return releaseTag(command.get("versionLabel"));
+    }
+    static String releaseTag(Object value) {
+        if (!(value instanceof String label) || label.isBlank() || label.length() > 200
+                || !label.equals(label.trim()) || GitConfigValidator.containsControl(label))
+            throw rejectedVersion("invalid_command");
+        String tag = GitConfigValidator.TAG_PREFIX + label;
+        if (!Repository.isValidRefName("refs/tags/" + tag)) throw rejectedVersion("tag_invalid");
+        return tag;
     }
     private synchronized void remember(ReleasePlan plan) {
         plans.values().removeIf(value -> value.expires() <= System.currentTimeMillis());
@@ -367,6 +397,19 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
         while (!plans.isEmpty() && (plans.size() >= 16 || bytes + plan.bytes() > 512L << 20)) bytes -= plans.remove(plans.keySet().iterator().next()).bytes();
         plans.put(plan.facts().getString("planId"), plan);
     }
-    private synchronized ReleasePlan find(String id) { ReleasePlan plan = plans.get(id); return plan == null || plan.expires() <= System.currentTimeMillis() ? null : plan; }
+    private synchronized ReleasePlan ownedPlan(ApplicationInfo app, String id, UserInfo user) {
+        ReleasePlan plan = plans.get(id);
+        if (plan == null || plan.expires() <= System.currentTimeMillis() || !plan.owner().equals(user.getUserCode())
+                || !app.getApplicationId().equals(plan.facts().getString("applicationId"))
+                || !app.getTopUnit().equals(plan.facts().getString("topUnit"))
+                || !app.getProjectIdentity().equals(plan.facts().getString("projectIdentity"))) throw stalePlan();
+        return plan;
+    }
+    private static ObjectException stalePlan() {
+        return new ObjectException("RELEASE_PLAN_STALE", ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_release.stale_plan"));
+    }
+    private static ObjectException rejectedVersion(String suffix) {
+        return new ObjectException("RELEASE_VERSION_REJECTED", ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_release." + suffix));
+    }
     private static ObjectException error(String suffix) { return new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_release." + suffix)); }
 }

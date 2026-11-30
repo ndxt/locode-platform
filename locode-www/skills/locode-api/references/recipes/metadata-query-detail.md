@@ -1,6 +1,8 @@
 # Metadata Query Detail Recipe Index
 
-Use this for single-table detail APIs backed by a metadata `query` node.
+Use this for a standard single-table detail GET whose URL parameter names match the metadata
+primary key. For body, prior dataset, renamed or derived key mappings, use the general
+[metadata query contract](metadata-query-base.md#backend-boundary).
 
 ## Required Config
 
@@ -18,9 +20,9 @@ Use this for single-table detail APIs backed by a metadata `query` node.
 
 ## Generation Rules
 
-- Detail APIs are usually `GET` and read `__request_params`.
+- This recipe uses `GET` and reads `__request_params`.
 - Use metadata `propertyName`, not physical column names.
-- For generated `queryType: "get"` detail APIs, omit `queryParams` and set
+- For this standard GET binding, omit duplicate `queryParams` and set
   `isAppendRequestParams: true`; backend treats the incoming request params as the primary key map.
 - Use the actual raw primary key field name, such as `userCode`; do not rename it to `id` unless
   the metadata primary key is really `id`, and do not use suffix keys like `id_eq` or

@@ -1,19 +1,6 @@
 import { adminText, useAdminLocale } from '../i18n';
-import {
-  App,
-  Button,
-  DatePicker,
-  Empty,
-  Form,
-  Input,
-  Popconfirm,
-  Table,
-  Tabs,
-  Tag,
-  Tooltip,
-} from 'antd';
+import { App, Button, Empty, Form, Input, Popconfirm, Table, Tabs, Tag, Tooltip } from 'antd';
 import type { TableColumnsType } from 'antd';
-import dayjs from 'dayjs';
 import { Check, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
@@ -116,11 +103,6 @@ function formatUnitStatus(value?: string): { text: string; color: string } {
   if (value === 'T') return { text: adminText('enabled'), color: 'green' };
   if (value === 'F') return { text: adminText('disabled'), color: 'red' };
   return { text: value || adminText('unknown'), color: 'default' };
-}
-
-function formatDateRange(obtainDate?: string, secedeDate?: string): string {
-  if (obtainDate && secedeDate) return `${obtainDate} ~ ${secedeDate}`;
-  return obtainDate || secedeDate || '-';
 }
 
 function normalizeDeptUserRow(value: unknown): AdminDeptUserRow | undefined {
@@ -271,8 +253,6 @@ function normalizeDeptUserRoles(value: unknown): AdminDeptUserRoleRow[] {
         userRoleId: userRoleId || undefined,
         roleCode,
         roleName,
-        obtainDate: pickString(row, 'obtainDate'),
-        secedeDate: pickString(row, 'secedeDate'),
         changeDesc: pickString(row, 'changeDesc'),
         raw: { ...row },
       };
@@ -305,12 +285,9 @@ function buildUserRolePayload(
   row?: AdminDeptUserRoleRow | null,
 ): Record<string, unknown> {
   return {
-    ...(row?.raw ?? {}),
     ...(row?.userRoleId ? { userRoleId: row.userRoleId } : {}),
     userCode,
     roleCode: values.roleCode,
-    obtainDate: values.obtainDate || '',
-    secedeDate: values.secedeDate || '',
     changeDesc: values.changeDesc || '',
   };
 }
@@ -670,8 +647,6 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
     setEditingRoleKey(NEW_ROLE_KEY);
     setRoleDraft({
       roleCode: '',
-      obtainDate: '',
-      secedeDate: '',
       changeDesc: '',
     });
   }, [selectedUserNode?.userCode]);
@@ -680,8 +655,6 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
     setEditingRoleKey(row.key);
     setRoleDraft({
       roleCode: row.roleCode,
-      obtainDate: row.obtainDate || '',
-      secedeDate: row.secedeDate || '',
       changeDesc: row.changeDesc || '',
     });
   }, []);
@@ -1096,34 +1069,6 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
         key: 'roleCode',
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
-      },
-      {
-        title: adminText('validityPeriod'),
-        key: 'dateRange',
-        ellipsis: true,
-        render: (_, row) =>
-          editingRoleKey === row.key ? (
-            <DatePicker.RangePicker
-              size="small"
-              value={
-                roleDraft?.obtainDate || roleDraft?.secedeDate
-                  ? [
-                      roleDraft.obtainDate ? dayjs(roleDraft.obtainDate) : null,
-                      roleDraft.secedeDate ? dayjs(roleDraft.secedeDate) : null,
-                    ]
-                  : null
-              }
-              onChange={(_, dateStrings) =>
-                setRoleDraft((previous) => ({
-                  ...(previous ?? { roleCode: '' }),
-                  obtainDate: dateStrings[0] || '',
-                  secedeDate: dateStrings[1] || '',
-                }))
-              }
-            />
-          ) : (
-            formatDateRange(row.obtainDate, row.secedeDate)
-          ),
       },
       {
         title: adminText('description'),

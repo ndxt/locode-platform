@@ -1,13 +1,14 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PROJECT_VERSION_COMMANDS as IDS } from '@shenbi/editor-plugin-app-settings';
+import {
+  PROJECT_VERSION_COMMANDS as IDS,
+  SUBMISSION_COMMANDS as SUBMISSIONS,
+} from '@shenbi/editor-plugin-app-settings';
 import { createEditorCoreDisplayError } from '@shenbi/editor-core';
 import { LocodeApiClient, LocodeApiError } from './client';
 import { webcrypto, createHash } from 'node:crypto';
-import {
-  createProjectVersionCommandBindings as createBindings,
-  projectVersionTrackingKey,
-} from './project-version-bindings';
+import { createProjectVersionCommandBindings as createBindings } from './project-version-bindings';
+import { projectVersionTrackingKey } from './project-version-receipt';
 const trackingScope = {
   environment: 'http://localhost/apis/locode',
   topUnit: 'tenant',
@@ -43,6 +44,26 @@ describe('version host commands', () => {
     );
     return value;
   };
+
+  it('routes knowledge submission commands to the bound source application', async () => {
+    const api = client();
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'source/app',
+    });
+    const base = '/specialty/submissions/application/source%2Fapp';
+    const body = { submissionId: 'round', expectedRevision: 1, items: [] };
+    await bindings[SUBMISSIONS.status]!({ page: 2, pageSize: 20 });
+    await bindings[SUBMISSIONS.linked]!({});
+    await bindings[SUBMISSIONS.detail]!({ submissionId: 'one/two' });
+    await bindings[SUBMISSIONS.submit]!(body);
+    expect(vi.mocked(api.request).mock.calls).toEqual([
+      [base, { query: { page: 2, pageSize: 20 } }],
+      [base + '/linked'],
+      [base + '/one%2Ftwo'],
+      [base, { method: 'POST', body }],
+    ]);
+  });
 
   it('cancels only an unstarted workspace wait without persisting or sending a version write', async () => {
     const api = client();
@@ -824,42 +845,69 @@ describe('version host commands', () => {
     expect(localStorage.length).toBe(0);
   });
 
-  it('downloads the frozen snapshot plan through the authenticated archive reader without creating an operation', async () => {
-    const api = client();
-    const blob = new Blob(['frozen-development'], { type: 'application/zip' });
-    const readArchive = vi.spyOn(api, 'readProjectArchive').mockResolvedValue(blob);
-    const createObjectURL = vi.fn(() => 'blob:frozen-development');
-    const revokeObjectURL = vi.fn();
-    vi.stubGlobal(
-      'URL',
-      class extends URL {
-        static createObjectURL = createObjectURL;
-        static revokeObjectURL = revokeObjectURL;
-      },
-    );
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    vi.useFakeTimers();
-    try {
-      const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
-      await expect(bindings[IDS.download]!({ kind: 'snapshot', id: plan.planId })).resolves.toEqual(
-        { downloaded: true },
+  it.each([
+    {
+      kind: 'snapshot',
+      id: plan.planId,
+      path: `/app/git/B/snapshot-plans/${plan.planId}/archive`,
+      filename: 'project-development-preview.zip',
+    },
+    {
+      kind: 'release-preview',
+      id: plan.planId,
+      path: `/app/version/B/release-plans/${plan.planId}/archive`,
+      filename: 'project-release-preview.zip',
+    },
+    {
+      kind: 'commit',
+      id: 'abc0123456789012345678901234567890123456',
+      path: '/app/git/B/commits/abc0123456789012345678901234567890123456/archive',
+      filename: 'B-abc0123456.zip',
+    },
+    {
+      kind: 'release',
+      id: 'version-row-id',
+      path: '/app/version/B/releases/version-row-id/archive',
+      filename: 'B-0.0.1.zip',
+    },
+  ])(
+    'downloads the $kind archive without creating an operation',
+    async ({ kind, id, path, filename }) => {
+      const api = client();
+      const blob = new Blob(['preview'], { type: 'application/zip' });
+      const readArchive = vi.spyOn(api, 'readProjectArchive').mockResolvedValue({
+        blob,
+        filename: kind === 'snapshot' ? 'development-B.zip' : filename,
+      });
+      const createObjectURL = vi.fn(() => 'blob:frozen-development');
+      const revokeObjectURL = vi.fn();
+      vi.stubGlobal(
+        'URL',
+        class extends URL {
+          static createObjectURL = createObjectURL;
+          static revokeObjectURL = revokeObjectURL;
+        },
       );
-      expect(readArchive).toHaveBeenCalledExactlyOnceWith(
-        `/app/git/B/snapshot-plans/${plan.planId}/archive`,
-      );
-      expect(createObjectURL).toHaveBeenCalledExactlyOnceWith(blob);
-      expect(click).toHaveBeenCalledTimes(1);
-      expect(click.mock.instances[0]).toHaveProperty('download', 'project-development-preview.zip');
-      expect(api.request).not.toHaveBeenCalled();
-      expect(localStorage.length).toBe(0);
-      vi.advanceTimersByTime(1000);
-      expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:frozen-development');
-    } finally {
-      vi.useRealTimers();
-      vi.unstubAllGlobals();
-      vi.restoreAllMocks();
-    }
-  });
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      vi.useFakeTimers();
+      try {
+        const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
+        await expect(bindings[IDS.download]!({ kind, id })).resolves.toEqual({ downloaded: true });
+        expect(readArchive).toHaveBeenCalledExactlyOnceWith(path);
+        expect(createObjectURL).toHaveBeenCalledExactlyOnceWith(blob);
+        expect(click).toHaveBeenCalledTimes(1);
+        expect(click.mock.instances[0]).toHaveProperty('download', filename);
+        expect(api.request).not.toHaveBeenCalled();
+        expect(localStorage.length).toBe(0);
+        vi.advanceTimersByTime(1000);
+        expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:frozen-development');
+      } finally {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+      }
+    },
+  );
 
   it('ends only a rechecked failed unapplied operation with an explicit acknowledgement', async () => {
     const api = client();
@@ -1197,6 +1245,55 @@ describe('version host commands', () => {
       configRevision: '1',
     });
     expect(pending().workspaceReplacedGeneration).toBe('3');
+  });
+
+  it('creates a release plan without a label and sends the final label and note only on confirmation', async () => {
+    const api = client();
+    const frozen = { ...plan, counts: { objects: 3, files: 4 } };
+    vi.mocked(api.request).mockResolvedValueOnce(frozen);
+    const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
+    expect(await bindings[IDS.releasePlan]!()).toEqual(frozen);
+    expect(api.request).toHaveBeenCalledExactlyOnceWith('/app/version/B/release-plans', {
+      method: 'POST',
+    });
+    expect(localStorage.length).toBe(0);
+    await bindings[IDS.release]!({ plan: frozen, versionLabel: '1.2', note: '发布说明' });
+    expect(pending().command).toMatchObject({
+      planId: plan.planId,
+      versionLabel: '1.2',
+      note: '发布说明',
+    });
+    expect(api.request).toHaveBeenLastCalledWith('/app/version/B/releases', {
+      method: 'POST',
+      body: pending().command,
+    });
+  });
+
+  it.each(['RELEASE_VERSION_REJECTED', 'RELEASE_PLAN_STALE'])(
+    'clears only the rejected release on %s',
+    async (reason) => {
+      const api = client();
+      vi.mocked(api.request).mockRejectedValueOnce(
+        new LocodeApiError('拒绝受理', 700, { data: { object: reason } }),
+      );
+      const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
+      await expect(bindings[IDS.release]!({ plan, versionLabel: '1.0' })).rejects.toThrow(
+        '拒绝受理',
+      );
+      expect(localStorage.getItem(pendingStorageKey)).toBeNull();
+      await bindings[IDS.release]!({ plan, versionLabel: '1.1' });
+      expect(pending().command.versionLabel).toBe('1.1');
+    },
+  );
+
+  it('retains the release intent when the confirmation result is unknown', async () => {
+    const api = client();
+    vi.mocked(api.request).mockRejectedValueOnce(new Error('timeout'));
+    const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
+    await expect(bindings[IDS.release]!({ plan, versionLabel: '1.0' })).rejects.toThrow('timeout');
+    expect(pending().command.versionLabel).toBe('1.0');
+    await expect(bindings[IDS.release]!({ plan, versionLabel: '1.1' })).rejects.toThrow();
+    expect(api.request).toHaveBeenCalledTimes(1);
   });
 
   it('previews a released tag by version identity and rejects ambiguous restore sources', async () => {

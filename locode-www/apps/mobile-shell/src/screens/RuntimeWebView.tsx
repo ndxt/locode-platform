@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type Ref } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type Ref,
+} from 'react';
 import { ActivityIndicator, BackHandler, Text, TouchableOpacity, View } from 'react-native';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +17,7 @@ import {
   type WebViewProps,
 } from 'react-native-webview';
 import { useCurrentLocale } from '@shenbi/i18n/core';
+import { LOCODE_MOBILE_SHELL_USER_AGENT } from '../../../application-runtime-path';
 import {
   CLEAR_SHELL_STORAGE_SCRIPT,
   createBridgeScript,
@@ -57,6 +66,10 @@ export function RuntimeWebView({ pageId, title }: { pageId: string; title: strin
     () =>
       documentToken && sourceUri ? buildShellBootstrapDocument(sourceUri, documentToken) : null,
     [documentToken, sourceUri],
+  );
+  const source = useMemo(
+    () => (bootstrap ? { html: bootstrap.html, baseUrl: bootstrap.baseUrl } : undefined),
+    [bootstrap],
   );
   const safeAreaScript = useMemo(
     () => createSafeAreaScript({ topInset: insets.top, bottomInset: insets.bottom }),
@@ -111,7 +124,7 @@ export function RuntimeWebView({ pageId, title }: { pageId: string; title: strin
     });
   }, [canGoBack, goBackInWebView, locale, navigation, pageTitle, title]);
 
-  if (!settings || !token || !sourceUri || !bootstrap) return null;
+  if (!settings || !token || !sourceUri || !source) return null;
 
   if (failed) {
     return (
@@ -135,8 +148,12 @@ export function RuntimeWebView({ pageId, title }: { pageId: string; title: strin
     <WebView
       ref={webRef}
       style={sharedStyles.webView}
-      source={{ html: bootstrap.html, baseUrl: bootstrap.baseUrl }}
-      incognito
+      source={source}
+      applicationNameForUserAgent={LOCODE_MOBILE_SHELL_USER_AGENT}
+      cacheEnabled
+      cacheMode="LOAD_DEFAULT"
+      domStorageEnabled
+      saveFormDataDisabled
       sharedCookiesEnabled={false}
       thirdPartyCookiesEnabled={false}
       setSupportMultipleWindows={false}
@@ -157,10 +174,7 @@ export function RuntimeWebView({ pageId, title }: { pageId: string; title: strin
       onLoadEnd={(event: { nativeEvent: { url: string } }) => {
         const url = event.nativeEvent.url || '';
         webRef.current?.injectJavaScript(safeAreaScript);
-        if (
-          !historyClearedRef.current &&
-          (url.includes('__locodePreview=') || url.includes('#/page/'))
-        ) {
+        if (!historyClearedRef.current && url.includes('__locodePreview=')) {
           historyClearedRef.current = true;
           webRef.current?.clearHistory?.();
           setCanGoBack(false);

@@ -6,8 +6,7 @@
   "scripts": {
     "dev": "vitepress dev docs --host 0.0.0.0",
     "build": "tsc -p tsconfig.json --noEmit && vitepress build docs",
-    "build:shenbi": "node scripts/build-shenbi-documents.mjs",
-    "publish": "pnpm run build:shenbi && pscp -r -pw centit.1 ./docs/.vitepress/dist/* front@192.168.128.71:/nfsdata/pvc-27cefccb-6a40-42a8-ac16-811e20e301af/shenbi/documents",
+    "publish": "pnpm run build && pscp -r ./docs/.vitepress/dist/* front@192.168.128.71:/nfsdata/pvc-27cefccb-6a40-42a8-ac16-811e20e301af/shenbi/documents",
     "preview": "vitepress preview docs --host 0.0.0.0",
     "screenshots": "node scripts/capture-page-designer-screenshots.mjs",
     "type-check": "tsc -p tsconfig.json --noEmit",

@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatValidationIssue, useDiagnosticStore } from '@shenbi/editor-ui';
 import { validateWorkflow } from '@shenbi/schema';
@@ -56,13 +56,25 @@ describe('workflow property diagnostics', () => {
     );
   });
 
-  it('keeps workflow property errors below their fields without a workflow summary', () => {
+  it('keeps workflow property errors below their fields and clears the module error after selection', async () => {
     const document = createDefaultFlowDocument('workflow-fields');
     document.attrs.expireOpt = 'A';
     const issues = validateWorkflow(document);
+    const moduleIssue = issues.find((item) => item.target.path === '/attrs/moduleId')!;
+    const onAttrsChange = vi.fn<(patch: Record<string, unknown>) => void>();
+    const request = vi.fn().mockResolvedValue([{ moduleId: 'inventory', moduleName: 'Inventory' }]);
     useDiagnosticStore.getState().replaceFileDiagnostics(document.id, { document: issues });
-    setFlowInspectorState({ fileId: document.id, mode: 'definition', document });
-    const { container } = render(<FlowPropsPanel />);
+    setFlowInspectorState({ fileId: document.id, mode: 'definition', document, onAttrsChange });
+    const { container } = render(
+      <FlowPropsPanel pluginContext={{ backend: { applicationId: 'test-app', request } }} />,
+    );
+    const option = await screen.findByRole('option', { name: 'Inventory' });
+    const select = option.closest('select')!;
+    const moduleError = formatValidationIssue(moduleIssue);
+    expect(select.value).toBe('');
+    expect(select.selectedOptions[0]?.value).toBe('');
+    expect(select.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText(moduleError).parentElement).toBe(select.parentElement);
     for (const issue of issues.filter((item) => item.target.path.startsWith('/attrs/'))) {
       expect(screen.getAllByText(formatValidationIssue(issue))).toHaveLength(1);
       expect(
@@ -70,6 +82,25 @@ describe('workflow property diagnostics', () => {
       ).not.toBeNull();
     }
     expect(container.querySelector('.flow-config__issues')).toBeNull();
+
+    fireEvent.change(select, { target: { value: 'inventory' } });
+    expect(onAttrsChange).toHaveBeenCalledExactlyOnceWith({ moduleId: 'inventory' });
+    const [patch] = onAttrsChange.mock.calls[0]!;
+    const updated = { ...document, attrs: { ...document.attrs, ...patch } };
+    act(() => {
+      setFlowInspectorState({
+        fileId: document.id,
+        mode: 'definition',
+        document: updated,
+        onAttrsChange,
+      });
+      useDiagnosticStore.getState().replaceFileDiagnostics(document.id, {
+        document: validateWorkflow(updated),
+      });
+    });
+    expect(select.value).toBe('inventory');
+    expect(select.getAttribute('aria-invalid')).toBe('false');
+    expect(screen.queryByText(moduleError)).toBeNull();
   });
 
   it.each(['parallel', 'branch'] as const)(

@@ -1,3 +1,9 @@
+export { LocodeBackendClient } from './client.js';
+export {
+  publicSearchProperties,
+  publicReadProperties,
+  proposalPublicFields,
+} from './specialtyPublicContract.js';
 export { LocodeArtifactService, type LocodeArtifactServiceOptions } from './artifactService.js';
 export { LocodePermissionService } from './permissionService.js';
 export * from './apiWriterWorkOrder.js';

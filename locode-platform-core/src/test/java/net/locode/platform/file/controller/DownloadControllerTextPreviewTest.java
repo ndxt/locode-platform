@@ -3,6 +3,7 @@ package net.locode.platform.file.controller;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileStoreInfo;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.file.service.FileLibraryManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
@@ -24,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
 
 class DownloadControllerTextPreviewTest {
+    private final FileLibraryManager libraryManager = Mockito.mock(FileLibraryManager.class);
     @Test
     void runtimeClasspathContainsEncodingDetectionProviders() {
         Assertions.assertFalse(new DefaultEncodingDetector().getDetectors().isEmpty(),
@@ -42,7 +44,7 @@ class DownloadControllerTextPreviewTest {
         }
 
         FileManager fileManager = Mockito.mock(FileManager.class);
-        FileLibraryManager libraryManager = Mockito.mock(FileLibraryManager.class);
+        FileFolderManager folderManager = Mockito.mock(FileFolderManager.class);
         FileStore fileStore = Mockito.mock(FileStore.class);
         FileInfo fileInfo = fileInfo(fileName, bytes.length);
         FileStoreInfo stored = storedFile(bytes.length);
@@ -52,10 +54,10 @@ class DownloadControllerTextPreviewTest {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/file/download/preview/file");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        DownloadController.viewFileInBrowser(fileManager, libraryManager, fileStore,
+        DownloadController.viewFileInBrowser(fileManager, libraryManager, folderManager, fileStore,
                 fileInfo, request, response, false);
 
-        Mockito.verify(libraryManager).checkWebAccessFilePower(null, fileInfo);
+        Mockito.verify(folderManager).checkWebAccessFilePower(null, fileInfo);
         Assertions.assertEquals(200, response.getStatus());
         Assertions.assertArrayEquals(bytes, response.getContentAsByteArray());
         Assertions.assertTrue(response.getHeader("Content-Disposition").startsWith("inline;"));
@@ -69,32 +71,32 @@ class DownloadControllerTextPreviewTest {
     @Test
     void emptyTextFileHasEmptyBodyWithoutOpeningStorageStream() throws Exception {
         FileManager fileManager = Mockito.mock(FileManager.class);
-        FileLibraryManager libraryManager = Mockito.mock(FileLibraryManager.class);
+        FileFolderManager folderManager = Mockito.mock(FileFolderManager.class);
         FileStore fileStore = Mockito.mock(FileStore.class);
         FileInfo fileInfo = fileInfo("empty.txt", 0);
         Mockito.when(fileManager.getFileStoreInfoById(fileInfo.getFileMd5())).thenReturn(storedFile(0));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        DownloadController.viewFileInBrowser(fileManager, libraryManager, fileStore, fileInfo,
+        DownloadController.viewFileInBrowser(fileManager, libraryManager, folderManager, fileStore, fileInfo,
                 new MockHttpServletRequest("GET", "/file/download/preview/file"), response, false);
 
         Assertions.assertEquals(200, response.getStatus());
         Assertions.assertArrayEquals(new byte[0], response.getContentAsByteArray());
-        Mockito.verify(libraryManager).checkWebAccessFilePower(null, fileInfo);
+        Mockito.verify(folderManager).checkWebAccessFilePower(null, fileInfo);
         Mockito.verifyNoInteractions(fileStore);
     }
 
     @Test
     void deniedPreviewDoesNotReadFileMetadataOrBytes() {
         FileManager fileManager = Mockito.mock(FileManager.class);
-        FileLibraryManager libraryManager = Mockito.mock(FileLibraryManager.class);
+        FileFolderManager folderManager = Mockito.mock(FileFolderManager.class);
         FileStore fileStore = Mockito.mock(FileStore.class);
         FileInfo fileInfo = fileInfo("private.txt", 6);
         ObjectException denied = new ObjectException(403, "Access denied");
-        Mockito.when(libraryManager.checkWebAccessFilePower(null, fileInfo)).thenThrow(denied);
+        Mockito.when(folderManager.checkWebAccessFilePower(null, fileInfo)).thenThrow(denied);
 
         ObjectException actual = Assertions.assertThrows(ObjectException.class,
-                () -> DownloadController.viewFileInBrowser(fileManager, libraryManager, fileStore, fileInfo,
+                () -> DownloadController.viewFileInBrowser(fileManager, libraryManager, folderManager, fileStore, fileInfo,
                         new MockHttpServletRequest("GET", "/file/download/preview/file"),
                         new MockHttpServletResponse(), false));
 

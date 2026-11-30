@@ -103,6 +103,8 @@ export function FlowConfigPanel({
           label={workflowText('flowConfigPanel.FlowConfigPanel.label.businessModule')}
           value={attrs.moduleId}
           options={modules}
+          required
+          error={attrsIssueMap.moduleId}
           onChange={(value) => onAttrsChange({ moduleId: value })}
         />
         <div className="flow-inspector__section-title">

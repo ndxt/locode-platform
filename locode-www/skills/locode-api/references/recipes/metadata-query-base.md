@@ -49,10 +49,15 @@ Use `_lk`, not `_like`.
 
 - `queryType: "list"`: `queryParams` is a filter map. This is the only metadata query mode that
   uses suffixes and pretreat labels, such as `(like)userName_lk` or `status_eq`.
-- `queryType: "get"`: generated detail queries should omit `queryParams` and set
-  `isAppendRequestParams: true`; backend then uses incoming `__request_params` as the primary key
-  map. Use raw primary key `propertyName` fields such as `userCode`; use `id` only when the
-  metadata primary key itself is named `id`. Never use `id_eq` or `userCode_eq`.
+- `queryType: "get"`: `queryParams` is a primary key map, using raw metadata `propertyName`
+  fields such as `userCode`; use `id` only when the metadata key is named `id`. Never use list
+  filter suffixes such as `id_eq` or `userCode_eq`. This mode does not select the HTTP method.
+  Explicit mappings may read `__request_body`, prior node datasets or URL params. The producer
+  must run before a query that reads its dataset.
+- `isAppendRequestParams: true` merges only `__request_params` into the query parameter map; it
+  does not read request body or prior datasets. For a standard detail GET with matching URL key
+  names, it can replace duplicate explicit mappings. Otherwise retain `queryParams` and choose
+  append behavior according to the intended sources, including `false` for body-only lookups.
 - Metadata `update` node `data`: backend treats it as object data for `new` / `update` / `merge` /
   `updateWithVersion`, and as a primary key map for `delete` / `softDelete`. Always use raw
   metadata `propertyName` fields; never use list-filter suffix keys in `update.data`.

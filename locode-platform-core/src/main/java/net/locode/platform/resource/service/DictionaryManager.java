@@ -18,12 +18,13 @@ public interface DictionaryManager {
     /** Delete a directory and its entries; the count refers to the directory itself. */
     int deleteDataCatalog(String topUnit, String catalogCode);
 
-    DataDictionary createDataDictionary(String topUnit, DataDictionary dictionary);
+    /** Gateway item writes require a writable dictionary association in the executing application. */
+    DataDictionary createDataDictionary(String applicationId, String topUnit, DataDictionary dictionary);
 
-    DataDictionary updateDataDictionary(String topUnit, DataDictionary dictionary, String[] fields);
+    DataDictionary updateDataDictionary(String applicationId, String topUnit, DataDictionary dictionary, String[] fields);
 
     /** Delete only the named entry; the directory and sibling entries remain. */
-    int deleteDataDictionary(String topUnit, String catalogCode, String dataCode);
+    int deleteDataDictionary(String applicationId, String topUnit, String catalogCode, String dataCode);
 
     /** Incremental import: upsert only the supplied item; never delete omitted siblings. */
     void upsertDataDictionary(DataDictionary dictionary);

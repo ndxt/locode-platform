@@ -1,5 +1,6 @@
 package net.locode.platform.page.service.impl;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.po.ApplicationInfo;
@@ -78,6 +79,67 @@ class PageMetaManagerTest {
         String digest = detail.getString("definitionDigest");
         jdbc.update("UPDATE f_page_define SET data_structure=? WHERE page_id='detail'", "{\"params\":{}}");
         Assertions.assertNotEquals(digest, manager.getEntry("app", "detail").getString("definitionDigest"));
+    }
+
+    @Test void projectsOnlyExplicitOptionListsFromThePublishedPage() {
+        insert("choices", "app", "tenant", "F", """
+            {"body":{}, "paramsSchema":{
+                "code":{"kind":"string","description":"Code","required":true,"enumFromState":"choices"},
+                "plain":{"kind":"number","enum":[2,4]}}}
+            """);
+        jdbc.update("UPDATE f_page_define SET data_structure=? WHERE page_id='choices'", """
+            {"params":{"code":"02"}, "state":{
+                "choices":{"type":"array","default":[{"value":"02","label":"Second","aliases":["Two"]}]},
+                "unrelated":{"type":"array","default":[{"value":"hidden","label":"Private"}]}}}
+            """);
+        JSONObject summary = manager.listEntries("app", null, 1, 50).getJSONArray("entries").getJSONObject(0);
+        JSONObject detail = manager.getEntry("app", "choices");
+        JSONObject fields = detail.getJSONObject("paramsSchema");
+        Assertions.assertFalse(summary.containsKey("paramsSchema"));
+        Assertions.assertEquals(summary.getString("definitionDigest"), detail.getString("definitionDigest"));
+        Assertions.assertEquals("02", detail.getJSONObject("params").getString("code"));
+        Assertions.assertEquals(JSONObject.parseObject("""
+            {"kind":"string","description":"Code","required":true,"enum":["02"],
+             "enumOptions":[{"value":"02","label":"Second","aliases":["Two"]}]}
+            """), fields.getJSONObject("code"));
+        Assertions.assertEquals(JSONObject.parseObject("{\"kind\":\"number\",\"enum\":[2,4]}"), fields.get("plain"));
+        Assertions.assertFalse(detail.toJSONString().contains("Private"));
+    }
+
+    @Test void wrappedContractsCanReadStaticNumbersFromTheDefinitionWhenStructureHasNoState() {
+        insert("numeric", "app", "tenant", "F", """
+            {"body":{}, "paramsSchema":{"kind":"object","properties":{"rank":{"kind":"number","enumFromState":"ranks"}}},
+             "state":{"ranks":{"default":[{"value":0,"label":"Zero"},{"value":1.5,"label":"One and a half"}]}}}
+            """);
+        jdbc.update("UPDATE f_page_define SET data_structure=? WHERE page_id='numeric'", "{\"params\":{}}");
+        JSONObject fields = manager.getEntry("app", "numeric").getJSONObject("paramsSchema").getJSONObject("properties");
+        JSONArray values = fields.getJSONObject("rank").getJSONArray("enum");
+        Assertions.assertEquals("[0,1.5]", values.toJSONString());
+    }
+
+    @Test void invalidOrConflictingOptionSourcesStayUnresolved() {
+        JSONObject parameter = JSONObject.of("kind", "number", "enumFromState", "choices");
+        JSONObject schema = JSONObject.of("rank", parameter);
+        JSONArray tooMany = new JSONArray();
+        for (int i = 0; i < 101; i++) tooMany.add(JSONObject.of("value", i, "label", "Choice"));
+        for (Object invalid : new Object[]{
+            "{{ state.other }}", new JSONArray(), tooMany,
+            JSONArray.parseArray("[{\"value\":1,\"label\":\"One\"},{\"value\":1.0,\"label\":\"Duplicate\"}]"),
+            JSONArray.of(JSONObject.of("value", 9007199254740993L, "label", "Lossy")),
+            JSONArray.of(JSONObject.of("value", "1", "label", "Wrong type")),
+            JSONArray.of(JSONObject.of("value", 1, "label", " ")),
+            JSONArray.of(JSONObject.of("value", 1, "label", "{{ state.name }}")),
+            JSONArray.of(JSONObject.of("value", 1, "label", "One", "disabled", true)),
+            JSONArray.of(JSONObject.of("value", 1, "label", "One", "aliases", "Alias")),
+            JSONArray.of(JSONObject.of("value", 1, "label", "One", "aliases", JSONArray.of("a".repeat(101))))
+        }) {
+            JSONObject state = JSONObject.of("choices", JSONObject.of("type", "array", "default", invalid));
+            Assertions.assertEquals(schema, PageParameterOptions.project(schema, state));
+        }
+        JSONObject choices = JSONObject.of("default", JSONArray.of(JSONObject.of("value", 1, "label", "One")));
+        Assertions.assertEquals(schema, PageParameterOptions.project(schema, JSONObject.of("other", choices)));
+        parameter.put("enum", JSONArray.of(2));
+        Assertions.assertEquals(schema, PageParameterOptions.project(schema, JSONObject.of("choices", choices)));
     }
 
     @Test void paginatesDatabaseRowsEvenWhenOnePageContainsOnlyInvalidDefinitions() {

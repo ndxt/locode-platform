@@ -342,6 +342,33 @@ export default function Page({ React, locode }: ReactPageProps) {
     },
   );
 
+  it('uses the draft Gateway for ordinary calls in a React page draft preview', async () => {
+    const request = vi.fn().mockResolvedValue({ title: '会议详情' });
+    render(
+      <ReactPageRuntimeView
+        draftPreview
+        request={request}
+        source={`export default function Page({ React, locode }) {
+          const [title, setTitle] = React.useState('');
+          React.useEffect(() => {
+            locode.gateway('meeting', { query: { id: '42' }, accessScope: 'page' })
+              .then((data) => setTitle(data.title));
+          }, [locode]);
+          return <main>{title}</main>;
+        }`}
+      />,
+    );
+    expect(await screen.findByText('会议详情')).toBeTruthy();
+    expect(request).toHaveBeenCalledWith(
+      '/dde/runDraft/meeting',
+      expect.objectContaining({
+        method: 'GET',
+        query: { id: '42' },
+        accessScope: 'page',
+      }),
+    );
+  });
+
   it('keeps GET downloads operation-scoped even when the caller requests page scope', async () => {
     const createObjectUrl = URL.createObjectURL;
     URL.createObjectURL = vi.fn(() => 'blob:download');
@@ -349,6 +376,7 @@ export default function Page({ React, locode }: ReactPageProps) {
       const fetcher = vi.fn(async () => new Response('download bytes'));
       render(
         <ReactPageRuntimeView
+          draftPreview
           fetcher={fetcher}
           source={`export default function Page({ React, locode }) {
         const [status, setStatus] = React.useState('loading');
@@ -358,10 +386,11 @@ export default function Page({ React, locode }: ReactPageProps) {
         />,
       );
       expect(await screen.findByText('downloaded')).toBeTruthy();
-      const [, init] = fetcher.mock.calls[0] as unknown as [
+      const [url, init] = fetcher.mock.calls[0] as unknown as [
         string,
         RequestInit & { runtimeAccessScope?: string },
       ];
+      expect(new URL(url).pathname).toBe('/apis/locode/dde/run/demo');
       expect(init.method).toBe('GET');
       expect(init.runtimeAccessScope).toBe('operation');
     } finally {

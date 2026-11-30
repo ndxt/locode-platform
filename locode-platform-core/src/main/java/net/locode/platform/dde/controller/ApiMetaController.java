@@ -25,6 +25,7 @@ import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -98,10 +99,13 @@ public class ApiMetaController extends BaseController {
             HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cache-Control", "private, no-store");
         String userCode = SessionDataUtils.assertGetSessionUserCode(request);
-        // Preserve ID-only browser clients; token clients must supply their tenant explicitly.
-        if (org.apache.commons.lang3.StringUtils.isBlank(topUnit)) {
-            var login = SessionDataUtils.getSessionLoginInfo(request);
-            topUnit = login == null ? null : login.getTopUnit();
+        if (StringUtils.isBlank(topUnit)) {
+            OptApiInfo target = optApiInfoManager.getOptApiInfo(optApiId);
+            if (target == null || StringUtils.isBlank(target.getTopUnit())) {
+                throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                    I18nSupport.getMessage("dde.403.tool_not_available"));
+            }
+            topUnit = target.getTopUnit();
         }
         JSONObject apiRow = apiMetaDataService.getUserApiById(topUnit, userCode, applicationId, optApiId);
         if (apiRow == null) {

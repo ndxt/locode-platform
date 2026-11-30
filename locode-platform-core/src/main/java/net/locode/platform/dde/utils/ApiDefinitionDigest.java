@@ -2,6 +2,8 @@ package net.locode.platform.dde.utils;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
+import net.locode.platform.dde.po.OptApiInfo;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -14,6 +16,30 @@ import java.util.TreeMap;
 /** Hash the published contract and executable definition without exposing the graph to clients. */
 public final class ApiDefinitionDigest {
     private ApiDefinitionDigest() { }
+
+    /** Hash the exact object being passed to the DDE engine, using the catalog's canonical fields. */
+    public static String compute(OptApiInfo api) {
+        JSONObject row = new JSONObject();
+        row.put("optApiId", api.getOptApiId());
+        row.put("topUnit", api.getTopUnit());
+        row.put("applicationId", api.getApplicationId());
+        row.put("moduleId", api.getModuleId());
+        row.put("optName", api.getOptName());
+        row.put("optDesc", api.getOptDesc());
+        row.put("routeUrl", api.getRouteUrl());
+        row.put("taskType", api.getTaskType());
+        row.put("extProps", api.getExtProps());
+        row.put("dataOptDescJson", api.getDataOptDescJson());
+        row.put("schemaProps", api.getSchemaProps());
+        row.put("exitWhenError", api.getExitWhenError());
+        row.put("bufferFreshPeriod", api.getBufferFreshPeriod());
+        row.put("bufferFreshPeriodType", api.getBufferFreshPeriodType());
+        row.put("asyncRun", api.isAsyncRun());
+        row.put("requestBodyType", api.getRequestBodyType());
+        row.put("fallBackLevel", api.getFallBackLevel());
+        row.put("fakeData", api.getFakeData());
+        return compute(row);
+    }
 
     public static String compute(JSONObject row) {
         Map<String, Object> definition = new TreeMap<>();
@@ -33,11 +59,12 @@ public final class ApiDefinitionDigest {
             if (value == null && field.equals("bufferFreshPeriodType")) value = -1;
             if (value instanceof String text && (field.equals("extProps") || field.equals("dataOptDescJson")
                 || field.equals("schemaProps"))) value = JSON.parse(text);
-            definition.put(field, canonical(value));
+            // JDBC null metadata is absent. Inside authored graphs and schemas an explicit null is meaningful.
+            if (value != null) definition.put(field, canonical(value));
         }
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(JSON.toJSONString(definition).getBytes(StandardCharsets.UTF_8)));
+                .digest(JSON.toJSONString(definition, JSONWriter.Feature.WriteMapNullValue).getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }

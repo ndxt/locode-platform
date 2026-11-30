@@ -3,6 +3,7 @@ package net.locode.platform.resource.service.impl;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.application.dao.ApplicationResourcesDao;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
@@ -58,8 +59,8 @@ public class DictionaryManagerImpl implements DictionaryManager {
     }
 
     @Override
-    public DataDictionary createDataDictionary(String topUnit, DataDictionary dictionary) {
-        requireCatalog(topUnit, dictionary.getCatalogCode());
+    public DataDictionary createDataDictionary(String applicationId, String topUnit, DataDictionary dictionary) {
+        requireWritableDictionary(applicationId, topUnit, dictionary.getCatalogCode());
         if (dataDictionaryDao.getDataDictionaryForUpdate(dictionary.getCatalogCode(), dictionary.getDataCode()) != null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.dictionary_data_code_exists", dictionary.getDataCode()));
@@ -71,8 +72,8 @@ public class DictionaryManagerImpl implements DictionaryManager {
     }
 
     @Override
-    public DataDictionary updateDataDictionary(String topUnit, DataDictionary dictionary, String[] fields) {
-        requireCatalog(topUnit, dictionary.getCatalogCode());
+    public DataDictionary updateDataDictionary(String applicationId, String topUnit, DataDictionary dictionary, String[] fields) {
+        requireWritableDictionary(applicationId, topUnit, dictionary.getCatalogCode());
         if (dataDictionaryDao.getDataDictionaryForUpdate(dictionary.getCatalogCode(), dictionary.getDataCode()) == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     I18nSupport.getMessage("error.604.object_not_found", "DataDictionary", dictionary.getDataCode()));
@@ -86,8 +87,8 @@ public class DictionaryManagerImpl implements DictionaryManager {
     }
 
     @Override
-    public int deleteDataDictionary(String topUnit, String catalogCode, String dataCode) {
-        requireCatalog(topUnit, catalogCode);
+    public int deleteDataDictionary(String applicationId, String topUnit, String catalogCode, String dataCode) {
+        requireWritableDictionary(applicationId, topUnit, catalogCode);
         DataDictionary dictionary = dataDictionaryDao.getDataDictionaryForUpdate(catalogCode, dataCode);
         if (dictionary == null) {
             return 0;
@@ -95,6 +96,13 @@ public class DictionaryManagerImpl implements DictionaryManager {
         dataDictionaryDao.deleteObject(dictionary);
         evictDictionaryAfterCommit(catalogCode);
         return 1;
+    }
+
+    private void requireWritableDictionary(String applicationId, String topUnit, String catalogCode) {
+        if (!applicationResourcesDao.lockWritableDictionary(applicationId, topUnit, catalogCode)) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.permission_denied"));
+        }
+        requireCatalog(topUnit, catalogCode);
     }
 
     private DataCatalog requireCatalog(String topUnit, String catalogCode) {
@@ -136,6 +144,9 @@ public class DictionaryManagerImpl implements DictionaryManager {
 
     @Autowired
     private DataDictionaryDao dataDictionaryDao;
+
+    @Autowired
+    private ApplicationResourcesDao applicationResourcesDao;
 
     @Override
     public List<DataCatalog> listDataCatalogs(Map<String, Object> searchColumn, PageDesc pageDesc) {

@@ -83,6 +83,7 @@ describe('contract folder layout', () => {
       'CheckList.Item',
       'Checkbox',
       'Checkbox.Group',
+      'FileUpload',
       'Form',
       'Form.Item',
       'Form.Header',
@@ -180,6 +181,7 @@ describe('contract folder layout', () => {
       'CheckList.Item',
       'Checkbox',
       'Checkbox.Group',
+      'FileUpload',
       'Form',
       'Form.Item',
       'Form.Header',
@@ -251,6 +253,7 @@ describe('contract folder layout', () => {
       'VirtualInput',
     ]);
     expect(getBuiltinContractsForSurface('mobile')).toBe(mobileBuiltinContracts);
+    expect(getMobileBuiltinContract('FileUpload')).toEqual(builtinContractMap.FileUpload);
     expect(getMobileBuiltinContract('Button')?.runtimeType).toBe('antdMobile.Button');
     expect(getBuiltinContractForSurface('mobile', 'Button')).toBe(
       getMobileBuiltinContract('Button'),

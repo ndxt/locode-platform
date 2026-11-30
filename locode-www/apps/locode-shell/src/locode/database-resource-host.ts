@@ -417,7 +417,7 @@ function requireApplicationId(context: LocodeDatabaseCommandContext): string {
 function requireTopUnit(context: LocodeDatabaseCommandContext): string {
   if (!context.topUnit) {
     throw shellError(() =>
-      shellText('messages.theSessionHasNoTopunitDatabaseResourcesCannotBeCreated'),
+      shellText('messages.databaseResourceTenantRequired'),
     );
   }
   return context.topUnit;
@@ -440,7 +440,7 @@ function buildDisabledReason(context: LocodeDatabaseCommandContext): string | un
     return shellText('messages.theApplicationIsNotInitializedDatabaseResourcesCannotBeCreated');
   }
   if (!context.topUnit) {
-    return shellText('messages.theSessionHasNoTopunitDatabaseResourcesCannotBeCreated');
+    return shellText('messages.databaseResourceTenantRequired');
   }
   if (!context.filesystem || !context.persistence) {
     return shellText('messages.theWorkspaceIsStillInitializingTryAgainShortly');

@@ -92,6 +92,8 @@ public class BizOptFlowImpl implements BizOptFlowExecutor {
     }
 
     private DataOptResult runInner(IOptApiInfo optApiInfo, DataOptContext dataOptContext) throws Exception {
+        dataOptContext.setOptApiInfo(optApiInfo);
+        dataOptContext.setStackData(ConstantValue.API_INFO_TAG, optApiInfo);
         BizModel bizModel = new BizModel();
         bizModel.setCallStackData(dataOptContext.getCallStackData());
         dataOptContext.resetExecutionStatistics();
@@ -113,7 +115,6 @@ public class BizOptFlowImpl implements BizOptFlowExecutor {
                 optApiInfo.getOptApiId(), transactionErrorPolicy);
         }
         dataOptContext.setTransactionErrorPolicy(transactionErrorPolicy);
-        dataOptContext.setOptApiInfo(optApiInfo);
         dataOptContext.setLogLevel(optApiInfo.getLogLevel());
         runModule(bizModel, dataOptStep, dataOptContext);
         return bizModel.getOptResult();
@@ -764,7 +765,7 @@ public class BizOptFlowImpl implements BizOptFlowExecutor {
         moduleOptContext.setCancellationToken(dataOptContext.getCancellationToken());
         moduleOptContext.setRedactionPolicy(dataOptContext.getRedactionPolicy());
         moduleOptContext.setCallApiLog(dataOptContext.getCallApiLog());
-        moduleOptContext.setOptApiInfo(subApiInfo);
+        moduleOptContext.setDataScopeRoleCodes(dataOptContext.getDataScopeRoleCodes());
         moduleOptContext.setExitWhenError(dataOptContext.getExitWhenError());
         moduleOptContext.setRunType(dataOptContext.getRunType());
         moduleOptContext.setRequestIp(dataOptContext.getRequestIp());

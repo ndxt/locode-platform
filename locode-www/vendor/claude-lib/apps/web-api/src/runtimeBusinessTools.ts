@@ -1,9 +1,11 @@
+import type { AgentAnalysisView } from '@shenbi/schema';
 import { randomUUID } from 'node:crypto';
 import { RuntimeAnalysisResults } from './runtimeAnalysis.js';
 import { RuntimeSelectionResults } from './runtimeSelections.js';
 import { createRuntimeToolGate, type RuntimeAssistantPolicy } from './runtimePolicy.js';
 import type { RuntimeCapabilitySummary } from './runtimeDiscovery.js';
-import type { RuntimeAgentGatewayTool, RuntimeAgentSession } from './runtimeAgent.js';
+import type { RuntimeAgentGatewayTool, RuntimeAgentMessage, RuntimeAgentSession } from './runtimeAgent.js';
+import type { ActionValues } from './runtimePageActions.js';
 import type { NavigationReference } from './runtimeNavigation.js';
 
 /** Ephemeral query handles for one explicit business turn. Durable work stays in the
@@ -12,6 +14,11 @@ import type { NavigationReference } from './runtimeNavigation.js';
 export interface RuntimeBusinessTurn {
   id: string;
   messageId: string;
+  controlMessageId?: string;
+  message?: RuntimeAgentMessage;
+  previousPersonalTaskQuery?: boolean;
+  personalTaskQuery?: boolean;
+  recentAnalyses?: AgentAnalysisView[];
   userId: string;
   applicationId: string;
   topUnit: string;
@@ -21,6 +28,10 @@ export interface RuntimeBusinessTurn {
   formCandidates: RuntimeAgentGatewayTool[];
   navigationCandidates: NavigationReference[];
   discoveries: Map<string, RuntimeCapabilitySummary>;
+  handlingRoute?: { kind: 'form' | 'page'; id: string };
+  pageReview?: { emptyKeywords: Set<string>; found: boolean; inspected: boolean };
+  discoveredWriteForms?: Set<string>;
+  issuedPageQueries?: Map<string, ActionValues[]>;
   navigationFound: Map<string, NavigationReference>;
   selectionResults: RuntimeSelectionResults;
   analysisResults: RuntimeAnalysisResults;

@@ -1,0 +1,71 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "refresh_interval": "1s",
+    "analysis": {
+      "analyzer": {
+        "specialty_text": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["cjk_width", "lowercase", "cjk_bigram"]
+        }
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "_source": { "enabled": true },
+    "properties": {
+      "entryId":           { "type": "keyword" },
+      "version":           { "type": "keyword", "index": false, "doc_values": false },
+      "contentHash":       { "type": "keyword", "index": false, "doc_values": false },
+      "releaseSeq":        { "type": "long" },
+      "validityDays":      { "type": "integer_range" },
+      "entryValidity":     { "type": "object", "enabled": false },
+      "kind":              { "type": "keyword" },
+      "generationTargets": { "type": "keyword" },
+      "industryKeys":      { "type": "keyword" },
+      "businessKeys":      { "type": "keyword" },
+      "industryLabelKeys": { "type": "keyword" },
+      "businessLabelKeys": { "type": "keyword" },
+      "sourceRegions":     { "type": "keyword" },
+      "customerType":      { "type": "keyword" },
+      "customerOwnership": { "type": "keyword" },
+      "customerSize":      { "type": "keyword" },
+      "title":             { "type": "text", "analyzer": "specialty_text", "copy_to": ["characterText"] },
+      "aliases":           { "type": "text", "analyzer": "specialty_text", "copy_to": ["characterText"] },
+      "summary":           { "type": "text", "analyzer": "specialty_text", "copy_to": ["characterText"] },
+      "body":              { "type": "text", "analyzer": "specialty_text", "copy_to": ["characterText"] },
+      "tagText":           { "type": "text", "analyzer": "specialty_text", "copy_to": ["characterText"] },
+      "sourceText":        { "type": "text", "analyzer": "specialty_text", "copy_to": ["characterText"] },
+      "characterText":     { "type": "text", "analyzer": "standard" },
+      "nameKeys":          { "type": "keyword" },
+      "documentNumberKeys": { "type": "keyword" },
+      "sourceRefs":        { "type": "keyword" },
+      "sourceAnchorKeys":  { "type": "keyword" },
+      "citations": {
+        "type": "nested",
+        "properties": {
+          "ref":                  { "type": "keyword" },
+          "anchor":               { "type": "keyword" },
+          "role":                 { "type": "keyword" },
+          "numberKey":            { "type": "keyword" },
+          "familyKey":            { "type": "keyword" },
+          "clauseKeys":           { "type": "keyword" },
+          "subjectKeys":          { "type": "keyword" },
+          "validityDays":         { "type": "integer_range" },
+          "locator":              { "type": "text", "index": false },
+          "claim":                { "type": "text", "index": false },
+          "documentNumber":       { "type": "keyword", "index": false, "doc_values": false },
+          "documentNumberStatus": { "type": "keyword", "index": false, "doc_values": false },
+          "contentHash":          { "type": "keyword", "index": false, "doc_values": false },
+          "supports":             { "type": "keyword", "index": false, "doc_values": false },
+          "subjects":             { "type": "keyword", "index": false, "doc_values": false },
+          "validity":             { "type": "object", "enabled": false }
+        }
+      },
+      "fieldCodeKeys":     { "type": "keyword" }
+    }
+  }
+}

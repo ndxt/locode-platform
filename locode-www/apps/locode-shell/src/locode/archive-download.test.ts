@@ -30,15 +30,19 @@ describe('project archive download', () => {
   }
 
   it('authenticates, verifies the downloaded bytes, and accepts a successful rotated session', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(response(bytes, { 'x-auth-token': 'rotated-token' }));
+    const fetchMock = vi.fn().mockResolvedValue(
+      response(bytes, {
+        'x-auth-token': 'rotated-token',
+        'Content-Disposition': "attachment; filename*=UTF-8''B-%E6%B5%8B%E8%AF%95.zip",
+      }),
+    );
     vi.stubGlobal('fetch', fetchMock);
-    const blob = await new LocodeApiClient().readProjectArchive(
+    const { blob, filename } = await new LocodeApiClient().readProjectArchive(
       '/app/version/B/exports/frozen/archive',
     );
     expect(new Uint8Array(await blob.arrayBuffer())).toEqual(bytes);
     expect(blob.type).toBe('application/zip');
+    expect(filename).toBe('B-测试.zip');
     const options = fetchMock.mock.calls[0]![1] as RequestInit;
     expect(new Headers(options.headers).get('x-auth-token')).toBe('session-token');
     expect(options.credentials).toBe('include');
@@ -49,13 +53,11 @@ describe('project archive download', () => {
   it('rejects HTTP 200 business errors instead of creating a fake ZIP', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
-        .mockResolvedValue(
-          new Response(JSON.stringify({ code: 701, message: '版本不可用' }), {
-            headers: { 'Content-Type': 'application/json' },
-          }),
-        ),
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ code: 701, message: '版本不可用' }), {
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
     );
     await expect(new LocodeApiClient().readProjectArchive('/archive')).rejects.toThrow(
       '版本不可用',
@@ -99,13 +101,11 @@ describe('project archive download', () => {
     });
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
-        .mockResolvedValue(
-          new Response(stream, {
-            headers: { 'Content-Type': 'application/zip', 'X-Archive-SHA256': hash },
-          }),
-        ),
+      vi.fn().mockResolvedValue(
+        new Response(stream, {
+          headers: { 'Content-Type': 'application/zip', 'X-Archive-SHA256': hash },
+        }),
+      ),
     );
     await expect(new LocodeApiClient().readProjectArchive('/archive')).rejects.toThrow('大小限制');
   });
@@ -113,14 +113,12 @@ describe('project archive download', () => {
   it('does not adopt the anonymous token on an unauthorized response', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
-        .mockResolvedValue(
-          new Response(JSON.stringify({ message: '登录已过期' }), {
-            status: 401,
-            headers: { 'x-auth-token': 'anonymous-token' },
-          }),
-        ),
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ message: '登录已过期' }), {
+          status: 401,
+          headers: { 'x-auth-token': 'anonymous-token' },
+        }),
+      ),
     );
     await expect(new LocodeApiClient().readProjectArchive('/archive')).rejects.toThrow(
       '登录已过期',

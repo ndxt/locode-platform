@@ -394,7 +394,10 @@ export class LocodeFlowInstanceApi {
     const path = userCode
       ? `/flow/engine/workTeam/${encodePath(flowInstId)}/${encodePath(roleCode)}/${encodePath(userCode)}`
       : `/flow/engine/workTeam/${encodePath(flowInstId)}/${encodePath(roleCode)}`;
-    await this.client.request(path, { method: 'DELETE' });
+    await this.client.request(path, {
+      method: 'DELETE',
+      ...(payload.runToken ? { query: { runToken: payload.runToken } } : {}),
+    });
   }
 
   async listInstanceVariables(

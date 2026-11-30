@@ -399,7 +399,7 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
     }
 
     private Entry remember(ApplicationInfo app, UserInfo user, FrozenPlan plan, boolean executable) {
-        long bytes = plan.archive().files().values().stream().mapToLong(value -> value.length).sum();
+        long bytes = plan.archive().fileBytes();
         Entry entry = new Entry(UuidOpt.getUuidAsString22(), user.getUserCode(), app.getTopUnit(), app.getApplicationId(), plan, executable, System.currentTimeMillis() + TTL, bytes);
         synchronized (plans) {
             plans.values().removeIf(value -> value.expires() <= System.currentTimeMillis()); long used = plans.values().stream().mapToLong(Entry::bytes).sum();

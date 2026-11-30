@@ -89,11 +89,19 @@ public class ProjectExchangeManagerImpl implements ProjectExchangeManager {
     public JSONObject upload(String appId, byte[] bytes, UserInfo user) throws Exception {
         ApplicationInfo app = authorized(appId, user);
         if (bytes == null || bytes.length == 0 || bytes.length > ProjectArchiveIO.DEFAULT_LIMITS.maxZipBytes()) throw invalid("upload");
-        ProjectArchivePackage archive = ProjectArchiveIO.readZip(bytes);
-        // Reading validates native storage facts; template conversion happens in its own planner.
+        return registerUpload(app, ProjectArchiveIO.readZip(bytes), user);
+    }
+
+    @Override
+    public JSONObject registerUpload(String appId, ProjectArchivePackage archive, UserInfo user) {
+        return registerUpload(authorized(appId, user), archive, user);
+    }
+
+    private JSONObject registerUpload(ApplicationInfo app, ProjectArchivePackage archive, UserInfo user) {
+        JSONObject view = preview(archive);
         JSONObject facts = JSONObject.of("contentDigest", archive.manifest().getString("contentDigest"));
         FrozenPackage frozen = remember("UPLOAD", app, user, facts, archive);
-        JSONObject view = preview(archive); view.put("uploadId", frozen.id()); view.put("expiresAt", new Date(frozen.expiry()));
+        view.put("uploadId", frozen.id()); view.put("expiresAt", new Date(frozen.expiry()));
         view.put("targetProjectIdentity", app.getProjectIdentity()); view.put("canPlan", true); return view;
     }
 
@@ -110,7 +118,7 @@ public class ProjectExchangeManagerImpl implements ProjectExchangeManager {
     }
 
     private FrozenPackage remember(String kind, ApplicationInfo app, UserInfo user, JSONObject facts, ProjectArchivePackage archive) {
-        long size = archive.files().values().stream().mapToLong(bytes -> bytes.length).sum();
+        long size = archive.fileBytes();
         FrozenPackage frozen = new FrozenPackage(UuidOpt.getUuidAsString22(), kind, user.getUserCode(), app.getTopUnit(), app.getApplicationId(),
                 app.getProjectIdentity(), facts, archive, System.currentTimeMillis() + TTL, size);
         synchronized (packages) {
@@ -160,7 +168,7 @@ public class ProjectExchangeManagerImpl implements ProjectExchangeManager {
                 "contentDigest", manifest.getString("contentDigest"), "nodes", nodes,
                 "objects", manifest.getJSONArray("objects"), "dependencies", manifest.getJSONArray("dependencies"), "coverage", manifest.getJSONObject("coverage"),
                 "databases", databases, "databaseCount", databases.size(),
-                "counts", JSONObject.of("objects", manifest.getJSONArray("objects").size(), "files", archive.files().size(), "databases", databases.size()));
+                "counts", JSONObject.of("objects", manifest.getJSONArray("objects").size(), "files", archive.filePaths().size(), "databases", databases.size()));
     }
 
     private static ProjectSnapshotRequest request(ProjectSnapshotRequest.SnapshotType type, JSONObject selection) {

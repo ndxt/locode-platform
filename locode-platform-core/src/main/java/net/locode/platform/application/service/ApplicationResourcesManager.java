@@ -21,6 +21,9 @@ public interface ApplicationResourcesManager {
      */
     void configureApplicationResources(ApplicationResources applicationResources, String expectedGeneration, UserInfo currentUser);
 
+    /** 校验应用内置 H2 的已保存身份，并幂等补齐绑定及应用级表设计文档；不连接或创建物理库。 */
+    void ensureBuiltInH2Resources(String applicationId, String expectedGeneration, UserInfo currentUser);
+
     /** 在原资源管理员权限范围内读取配置写入所需的项目代数。 */
     JSONObject getResourceConfigurationState(String applicationId, UserInfo currentUser);
 

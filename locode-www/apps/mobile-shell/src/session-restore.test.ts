@@ -4,7 +4,6 @@ import { restoreSession } from './session-restore';
 const credential = {
   userCode: 'user-1',
   accessToken: 'old-token',
-  loginSource: 'mobile-shell',
 };
 
 describe('restoreSession', () => {

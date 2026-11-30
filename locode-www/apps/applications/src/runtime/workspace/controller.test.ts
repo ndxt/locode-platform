@@ -1,21 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NavigateFunction } from 'react-router-dom';
 import { WorkspaceController } from './controller';
-import { changedWorkspaceAuthIdentity } from './auth-identity';
+import { changedWorkspaceAuthIdentity } from '../../../../locode-shell/src/locode/auth-identity';
 
 function setup(allow = true, storage?: string) {
   const navigate = vi.fn();
   const confirm = vi.fn(async () => allow);
   const report = vi.fn();
   const workspace = new WorkspaceController(
-    'app',
+    'app-1',
     navigate as NavigateFunction,
     confirm,
     report,
     storage,
   );
   workspace.receive(
-    { pathname: '/app/app/page/list', search: '', hash: '' },
+    { pathname: '/app-1/page/list', search: '', hash: '' },
     { pageId: 'list', ready: true, title: 'Contracts' },
     'original list',
   );
@@ -28,6 +28,94 @@ beforeEach(() => {
   localStorage.clear();
 });
 describe('application workspace instances', () => {
+  it('returns the target of the assistant open command and restores a tab through ordinary lifecycle', async () => {
+    const storage = 'assistant-workspace-fixture';
+    const { workspace, list } = setup(true, storage);
+    const route = {
+      pageId: 'report',
+      params: { period: '2026' },
+      workspace: { target: 'tab', reuse: 'match' },
+    };
+    const first = (await workspace.openForAssistant(route, 'a'.repeat(64)))!;
+    expect(first.created).toBe(true);
+    const report = workspace.tabs.find((tab) => tab.id === first.tabId)!;
+    expect(report.assistantEntryDigest).toBe('a'.repeat(64));
+    expect(await workspace.openForAssistant(route, 'a'.repeat(64))).toMatchObject({
+      tabId: report.id,
+      created: false,
+    });
+    workspace.activate(list.id);
+    expect(first.stillSelected()).toBe(false);
+    expect(sessionStorage.getItem(storage)).not.toContain('assistantEntry');
+    workspace.activate(report.id);
+    expect(first.stillSelected()).toBe(false);
+    await workspace.reloadTab(report.id);
+    expect(report.assistantEntryDigest).toBeUndefined();
+    expect(first.stillSelected()).toBe(false);
+  });
+
+  it('rejects a republished or unsupported assistant target before mounting its lifecycle', async () => {
+    const { workspace } = setup();
+    const receipt = (await workspace.openForAssistant(
+      {
+        pageId: 'report',
+        workspace: { target: 'tab', reuse: 'match' },
+      },
+      'a'.repeat(64),
+    ))!;
+    const report = workspace.tabs.find((tab) => tab.id === receipt.tabId)!;
+    workspace.receive(
+      report.route,
+      { pageId: 'report', ready: true, assistantDigest: 'c'.repeat(64) },
+      'republished content',
+    );
+    expect(report.content).toBeUndefined();
+    expect(report.assistantRejected).toBe(true);
+    expect(receipt.stillSelected()).toBe(false);
+    await workspace.reloadTab(report.id);
+    workspace.receive(report.route, { pageId: 'report', ready: true }, 'manually reloaded');
+    expect(report.content).toBe('manually reloaded');
+  });
+
+  it('checks the authorized digest on a reused tab that has not mounted yet', async () => {
+    const { workspace, list } = setup();
+    const route = { pageId: 'report', workspace: { target: 'tab', reuse: 'match' } };
+    await workspace.open(route);
+    workspace.activate(list.id);
+    const receipt = (await workspace.openForAssistant(route, 'a'.repeat(64)))!;
+    expect(receipt.created).toBe(false);
+    const report = workspace.tabs.find((tab) => tab.id === receipt.tabId)!;
+    workspace.receive(report.route, { pageId: 'report', ready: true }, 'ordinary lifecycle');
+    expect(report.content).toBeUndefined();
+    expect(receipt.stillSelected()).toBe(false);
+  });
+
+  it('does not navigate or notify the workspace again for unchanged list filters', async () => {
+    const { list, navigate, workspace } = setup();
+    await list.router.setQuery?.({ keyword: '', pageNo: 1 });
+    expect(list.route.search).toBe('?keyword=&pageNo=1');
+    const version = workspace.version;
+    navigate.mockClear();
+    await list.router.setQuery?.({ pageNo: 1, keyword: '' });
+    expect(navigate).not.toHaveBeenCalled();
+    expect(workspace.version).toBe(version);
+  });
+
+  it('keeps the current tab and its edits when going back to an earlier filter', async () => {
+    const { list, navigate, workspace } = setup();
+    const [url, options] = navigate.mock.calls[0]!;
+    const original = { ...url, state: options.state };
+    list.adapter.setDirty({}, true);
+    await list.router.setQuery?.({ pageNo: 2 });
+    expect(workspace.shouldBlock(original)).toBe(false);
+    const revision = list.revision;
+    workspace.receive(original, { pageId: 'list', ready: true }, 'replacement');
+    expect(list.route.search).toBe('');
+    expect(list.revision).toBe(revision);
+    expect(list.content).toBe('original list');
+    expect(list.dirtyOwners.size).toBe(1);
+  });
+
   it('keeps independent same-page instances, titles and opener; reuse does not overwrite content', async () => {
     const { workspace, list } = setup();
     await workspace.open(
@@ -130,7 +218,7 @@ describe('application workspace instances', () => {
     const { workspace, list } = setup(true, 'workspace-test');
     list.adapter.setDirty({}, true);
     const restored = new WorkspaceController(
-      'app',
+      'app-1',
       vi.fn(),
       async () => true,
       vi.fn(),
@@ -294,4 +382,10 @@ it('invalidates workspace identity on account changes but preserves it during to
   expect(changedWorkspaceAuthIdentity(json('a'), json('b'))).toBe(true);
   expect(changedWorkspaceAuthIdentity(json('a'), null)).toBe(true);
   expect(changedWorkspaceAuthIdentity(json('a'), json('a', 'two', 'b'))).toBe(false);
+  const otherTenant = JSON.stringify({
+    user: { userCode: 'a', topUnit: 'system' },
+    accessToken: 'two',
+    bootstrapAuth: { topUnit: 'another-app-tenant' },
+  });
+  expect(changedWorkspaceAuthIdentity(json('a'), otherTenant)).toBe(false);
 });

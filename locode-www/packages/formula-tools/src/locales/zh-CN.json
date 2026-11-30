@@ -1,4 +1,5 @@
 {
+  "missingTargetTenant": "请选择目标租户后再保存表达式",
   "lastExecutionNode": "上一节点",
   "lTheUserOrOrganizationThatLast": "L：表示上一次运行到本节点的用户或者机构",
   "previousNode": "前一节点",

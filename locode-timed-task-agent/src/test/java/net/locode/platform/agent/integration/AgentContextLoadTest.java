@@ -63,6 +63,10 @@ class AgentContextLoadTest {
             "Agent 应提供共享 IM 发送器依赖的用户注册表");
         Assertions.assertFalse(context.containsBean("subProtocolWebSocketHandler"),
             "Agent 不应开放面向客户端的 WebSocket 端点");
+        Assertions.assertFalse(context.containsBean("specialtyCatalogGit"));
+        Assertions.assertFalse(context.containsBean("specialtyIndexWorker"));
+        Assertions.assertFalse(context.containsBean("llmPlatformProperties"));
+        Assertions.assertFalse(context.containsBean("llmServiceConfigManager"));
         assertNotNull(context.getBean(JdbcIndexedSessionRepository.class),
             "Agent 应使用真实的共享 JDBC 会话仓库");
         assertNotNull(new RunTaskJob(context.getBean(JobExecutor.class)),

@@ -178,7 +178,7 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "更新流程定义(包括流程图)")
     @PutMapping("/draft")
     @WrapUpResponseBody
-    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP,
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_MEMBER,
             topUnit = "flowInfo.topUnit", projectId = "flowInfo.applicationId")
     @RecordOperationLog(content = "修改流程定义：{flowInfo.flowCode}", module = "workflow", method = "update", topUnit = "flowInfo.topUnit")
     @Transactional

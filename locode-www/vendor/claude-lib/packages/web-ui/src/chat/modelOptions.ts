@@ -26,7 +26,7 @@ export interface ModelPricingMetadata extends Partial<ModelPricingRate> {
 export interface ModelProviderOption {
   provider: string;
   label?: string;
-  source?: 'TENANT' | 'PLATFORM' | 'DEPLOYMENT' | 'PERSONAL';
+  source?: 'TENANT' | 'DEPLOYMENT' | 'PERSONAL';
   apiFormat?: 'openai' | 'anthropic';
   models: string[];
   modelLabels?: Record<string, string>;
@@ -142,7 +142,7 @@ function normalizeProviderOption(value: unknown): ModelProviderOption | undefine
   return {
     provider,
     ...(label ? { label } : {}),
-    ...(input?.source === 'TENANT' || input?.source === 'PLATFORM' || input?.source === 'DEPLOYMENT'
+    ...(input?.source === 'TENANT' || input?.source === 'DEPLOYMENT'
       ? { source: input.source }
       : {}),
     ...(input?.apiFormat === 'openai' || input?.apiFormat === 'anthropic'

@@ -68,8 +68,6 @@ public class RunOptApiImpl implements RunOptApi {
 
     private static final Logger logger = LoggerFactory.getLogger(RunOptApiImpl.class);
     private DataOptResult innerRunApi(IOptApiInfo optApiInfo, DataOptContext optContext){
-        //设置 调用的接口信息
-        optContext.setStackData(ConstantValue.API_INFO_TAG, optApiInfo);
         CallApiLog callApiLog = buildLogInfo(optContext, optApiInfo);
         optContext.setCallApiLog(callApiLog);
         long runBeginNanos = System.nanoTime();
@@ -146,7 +144,7 @@ public class RunOptApiImpl implements RunOptApi {
 
     @Override
     public DataOptResult callOptApi(IOptApiInfo optApiInfo, DataOptContext optContext) {
-        if (notNeedBuf(optApiInfo)) {
+        if (ConstantValue.RUN_TYPE_DEBUG.equals(optContext.getRunType()) || notNeedBuf(optApiInfo)) {
             return innerRunApi(optApiInfo, optContext);
         }
         // dataOptContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, params);

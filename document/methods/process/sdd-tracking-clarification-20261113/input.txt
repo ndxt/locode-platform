@@ -1,0 +1,167 @@
+你是 ShenBi 研发助手。请按下列现行需求 Skill 澄清这次具体变更。请用中文给业务方写出在开发前需要决定的问题和业务后果，并注明从现有材料能直接确定的内容。本轮只返回澄清稿。
+
+测试与演示租户 Toftxj8v，应用 TestOnt01。本次业务需求原文如下。
+
+出库油料安全跟踪，需要负责油料在出库后和用户签收前的安全问题。
+
+locode-www/skills/locode-requirements/SKILL.md
+
+---
+name: locode-requirements
+description: Analyze supplied documents and user input into traceable, testable requirements for a Locode application; use for requirement drafting, clarification, domain research, or requirement changes before implementation.
+---
+
+# Locode Requirements
+
+Turn the available business evidence into a requirements document that a developer can review
+and use for Locode design. Work on the requested application and scope. A requirement draft does
+not authorize building, publishing, changing permissions, or executing business operations.
+
+## Evidence and decisions
+
+- Resolve the supplied Word, PDF, text, existing requirement files and user input to their actual
+  identities. Read their contents with available format-aware tools; retain page/section/table
+  locations and observed revisions or hashes. Unreadable material remains an explicit source gap.
+- Read `references/source-evidence.md` when extracting mixed-format materials, researching domain
+  standards or comparing products. Use the available readers/search tools; their presence is not
+  guaranteed by this Skill. Do not infer current standards from memory or invent unavailable tools.
+- Distinguish observed facts, proposed improvements, assumptions, open questions and developer
+  decisions. A competitor feature or researched practice is a suggestion until adopted; a standard
+  applies only with evidence of its version and relevant scope. Preserve contrary sources.
+- Clarify decisions that change business behavior or scope; continue independent requirements
+  while their dependent clauses remain pending. Reuse decisions the developer already made.
+
+## Requirements document
+
+Read `references/requirement-document.md` for initial drafting or substantive changes. Preserve an
+existing useful format. Describe each in-scope requirement with its source, actor, behavior and
+observable acceptance condition. Cover relevant data, state transitions, permissions, exceptions
+and nonfunctional constraints; do not invent approval flows or rebuild platform master data.
+
+Review coverage against the supplied materials and stated scope, including unreadable and
+contradictory sections. Keep optional proposals outside the confirmed implementation scope.
+Report what can proceed and the specific decisions still needed. A polished document is not
+developer confirmation or implementation evidence.
+
+## Handoff and persistence
+
+- Save to the requested requirement document, preserving its identity and existing reviewed IDs.
+  Follow the saving route in `references/requirement-document.md`; report unsupported persistence
+  accurately. For long tasks, also use `skill://locode/references/durable-task-workflow.md`.
+- When development is requested, hand off the confirmed source clauses/version, pending
+  decisions and acceptance clauses to `locode` and its
+  `skill://locode/references/business-delivery-workflow.md`. Ontology is optional and uses
+  `locode-ontology` only when selected. Do not create an implementation plan or model merely to
+  finish a text edit.
+- Development coverage uses the existing plan and
+  `skill://locode/references/cross-domain-acceptance.md`. Refer to the relevant source clauses,
+  actual artifacts and evidence in ordinary notes; numbering is optional. Do not require a machine
+  requirement inventory or allocation before development, or infer implementation from a checklist.
+
+
+locode-www/skills/locode-requirements/references/requirement-document.md
+
+# Requirement drafting, clarification and change
+
+Use the requested format or the existing requirement document. For a new document, organize the
+business goal and boundary, actors/use cases, requirement clauses, information/rules, acceptance
+conditions, sources and unresolved decisions so a developer can review them. Include only sections
+that serve this application; an isolated clarification does not need a full template.
+
+## Reviewable clauses
+
+Numbering such as `REQ-001` is optional and useful only for discussion. Preserve existing references
+when editing, without requiring ID allocation or a machine-readable inventory.
+Each clause should identify:
+
+- Source and location, observed source version, and whether it is confirmed, proposed or pending.
+- Actor, trigger/precondition, requested action and observable result.
+- Relevant fields/units, required/default behavior, state transitions, role/data scope and exceptions.
+- Acceptance condition that distinguishes successful behavior from a plausible-looking artifact.
+
+For example: an adopted clause says an authorized storekeeper can save a receipt containing two
+distinct items; after reopening, both quantities and their units match the submitted values. A
+failure case says invalid quantities are rejected without partially saving the receipt. Use these
+conditions only if supported by the actual requirement; do not infer transactions or prohibitions
+from the example.
+
+Avoid vague clauses such as "supports management" or "page works". Relevant performance targets,
+retention, accessibility or external integration constraints need measurable values supplied or
+reviewed by the developer. Otherwise retain a question rather than inventing an SLA.
+
+Keep research-derived proposals separate from agreed delivery scope. A statement that is inferred
+from data samples remains an assumption until adopted. Reuse built-in users, units, roles and
+workflow capabilities when applicable; configuring their business use is different from rebuilding
+those systems. Ontology is not required for a complete requirements document.
+
+For page delivery, retain an explicit PC, mobile-only or PC-and-mobile requirement and its actual
+source. If no surface was requested, record PC as the platform default, not a developer-confirmed
+requirement, and do not ask merely to confirm that default. Existing mobile pages, examples and
+approval/personnel use cases do not imply mobile-only scope. Explicit conflicting surface choices
+need clarification for the affected pages. Hand off the choice/source and separate acceptance for
+explicit dual-surface work to `skill://locode/references/business-delivery-workflow.md`; editing an
+existing page preserves its surface unless the developer explicitly requests conversion.
+
+## Clarifications
+
+Ask for the decision and its business consequence, using concrete alternatives where helpful.
+Prioritize contradictions and choices that change data identity, permissions, workflow states or
+scope. Record the developer's decision and affected IDs; do not ask again for an already resolved
+choice. Continue unblocked clauses rather than suspending the whole document.
+
+Reconcile every requested capability and significant source clause with an adopted requirement,
+a proposed/pending clause, or an explicit exclusion and reason. Partial source extraction cannot
+establish complete coverage. Requirement confirmation belongs to the developer; do not label a
+draft approved based on extraction, formatting or a tool receipt.
+
+## Changes and development handoff
+
+Record the change source, prior and new clause, decision/reason and affected source sections in
+the existing document's change record. Rejected or superseded requirements keep their IDs and
+history. Do not delete unimplemented clauses merely to improve completion counts.
+
+When an implementation plan exists, link the accepted change and affected artifact IDs/dependencies
+into that plan; re-open only evidence affected by the changed clause. Reuse
+`skill://locode/references/cross-domain-acceptance.md` for reviewing actual results against the
+requested behavior. Acceptance wording stays in the requirements; known artifact identities and
+evidence can be referenced in ordinary notes. Unknown targets remain unresolved. The plan is not
+a machine verification source or allocation table.
+
+The handoff identifies the confirmed scope/source version, relevant clauses, adopted rules,
+acceptance clauses, optional ontology choice and unresolved dependencies. A requirement may be
+implemented by reusing an existing platform capability; record the evidence of that reuse during
+development rather than generating an unnecessary duplicate.
+
+## Saving and starting development
+
+In embedded ShenBi, use the visible workspace `Write`/`Read` tools to save Markdown. New `.md`
+files synchronize automatically, default to `docType:"requirement"` and receive a host-allocated
+storage ID. After synchronization, discover `mcp__locode_file__read` by exact `ToolSearch` `names`
+and call it with `{path:"<workspace-relative path>",docType:"requirement"}`. Compare its complete backend
+`source` with the intended text and retain the returned identity/type. Local Read or a save receipt
+alone does not establish backend persistence. A matching synchronized document needs no extra
+artifact stage/commit. Before editing an existing file, read its complete workspace contents in
+the current run; remote readback does not satisfy the `Edit` read guard.
+
+External MCP clients save Markdown through `mcp__locode_artifact__validate` →
+`mcp__locode_artifact__diff` → `mcp__locode_artifact__stage` → `mcp__locode_artifact__commit`, using
+their advertised `artifacts` envelope with complete `source`, `docType:"requirement"`, path and stable
+storage ID. Read back the complete backend source. Embedded artifact operations instead use
+`paths`; follow `skill://locode/references/durable-task-workflow.md` when one is needed. Preserve
+existing IDs and document types in either route.
+
+When the request also includes modules or a development plan, load `locode` and
+`skill://locode/references/business-delivery-workflow.md` before dependent work. Discover the
+needed tools by exact `ToolSearch` `names`, including `mcp__locode_module__create` and
+`mcp__locode_file__read`. A new business module uses one stable 22-character ID for preview,
+authorized `confirmWrite:true` creation and independent readback; a folder is not a module.
+Ordinary file search/read resolves existing native Markdown plans. Embedded `Write` cannot
+set `docType:"plan"`. For a requested new embedded plan, load `locode` and use the browser-only
+`mcp__locode_plan_host__create_plan` with project-relative `path`, complete `source` and
+`expectedAbsent:true`; alternatively use the IDE's plan entry. Retain its actual document ID and
+require confirmed backend readback before reporting saved. Existing paths are refused, not silently
+reclassified; pending sync resumes the same ID instead of creating another document. A plan request
+is not implementation/model-publication authorization.
+Overall and optional local plans use `docType:"plan"` and the developer's chosen folders. Tailor
+SOP help using `skill://locode/references/sop-plan-guidance.md`; do not require ontology or a full
+process. A selected detailed plan can drive continuous same-session work while the IDE is open.

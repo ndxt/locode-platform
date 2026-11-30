@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { compileAgentForm } from '@shenbi/schema';
 import {
   LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME,
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
@@ -548,6 +549,10 @@ test('Locode contract MCP tools expose inference but save and independently read
     extProps: { params: { name: '' }, customFlag: true, swagger: { stale: true } },
     schemaProps: { gatewayEditorDocument: apiDoc },
   };
+  let agentInputSchema: Record<string, unknown> = {
+    type: 'object',
+    properties: { name: { type: 'string' } },
+  };
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
     const method = init?.method ?? 'GET';
@@ -581,7 +586,10 @@ test('Locode contract MCP tools expose inference but save and independently read
     if (parsed.pathname.endsWith('/dde/info/draft/api-save')) {
       return jsonResponse({
         code: 0,
-        data: storedDraft,
+        data:
+          parsed.searchParams.get('include') === 'agent-input-schema'
+            ? { draft: storedDraft, agentInputSchema }
+            : storedDraft,
       });
     }
     if (parsed.pathname.endsWith('/app/workspace/app1/snapshot')) {
@@ -617,8 +625,27 @@ test('Locode contract MCP tools expose inference but save and independently read
   assert.equal(context.api.path, '/save');
   assert.equal(context.requestSchema.required?.includes('name'), true);
   assert.deepEqual(context.canonicalMetadata, { params: { name: '' } });
+  assert.deepEqual(context.agentForm, { supported: true });
+  assert.equal(compileAgentForm(agentInputSchema).supported, true);
   assert.equal(Object.hasOwn(context, 'swagger'), false);
   assert.equal(Object.hasOwn(context, 'existingSwagger'), false);
+
+  agentInputSchema = {
+    type: 'object',
+    properties: {
+      body: { type: 'object', properties: { code: { type: 'string', pattern: '^[A-Z]+$' } } },
+    },
+  };
+  const unsupported = await service.readApiContractContext({ fileId: 'api-save' });
+  assert.deepEqual(unsupported.agentForm, compileAgentForm(agentInputSchema));
+  assert.deepEqual(unsupported.agentForm, {
+    supported: false,
+    reason: 'unsupported-pattern',
+    path: '$.body.code',
+  });
+  assert.deepEqual(unsupported.requestSchema, context.requestSchema);
+  assert.equal(Object.hasOwn(unsupported.ref.raw, 'agentInputSchema'), false);
+  assert.ok(requests.every((request) => request.method === 'GET'));
 
   const saved = (await executeLocodeArtifactTool(
     service,
@@ -810,16 +837,19 @@ for (const [taskType, method, requestRoot] of [
           return jsonResponse({
             code: 0,
             data: {
-              optApiId: 'api-save',
-              applicationId: 'app1',
-              ...(taskType === undefined ? {} : { taskType }),
-              schemaProps: {
-                gatewayEditorDocument: {
-                  id: 'api-save',
-                  type: 'api-gateway',
-                  name: 'API',
-                  nodes: [{ id: 'start', kind: 'start', config: { httpMethod: 'GET' } }],
-                  edges: [],
+              agentInputSchema: { type: 'object', properties: {} },
+              draft: {
+                optApiId: 'api-save',
+                applicationId: 'app1',
+                ...(taskType === undefined ? {} : { taskType }),
+                schemaProps: {
+                  gatewayEditorDocument: {
+                    id: 'api-save',
+                    type: 'api-gateway',
+                    name: 'API',
+                    nodes: [{ id: 'start', kind: 'start', config: { httpMethod: 'GET' } }],
+                    edges: [],
+                  },
                 },
               },
             },

@@ -92,6 +92,11 @@ public interface FileManager {
      */
     void saveFileInfo(FileInfo fileInfo);
 
+    /**
+     * 在已锁定目标目录的上传事务中保存文件信息，返回本次是否新增了对内容的引用。
+     */
+    boolean saveUploadedFileInfo(FileInfo fileInfo);
+
     /** Create a new file identity without replacing or deduplicating existing metadata. */
     void saveNewFileInfo(FileInfo fileInfo);
 
@@ -116,8 +121,9 @@ public interface FileManager {
     /**
      * 保存文件存储信息
      * @param fileStoreInfo 文件存储信息对象
+     * @param newReference 是否新增内容引用
      */
-    void saveFileStoreInfo(FileStoreInfo fileStoreInfo);
+    void saveFileStoreInfo(FileStoreInfo fileStoreInfo, boolean newReference);
 
     /**
      * 增加文件存储引用计数

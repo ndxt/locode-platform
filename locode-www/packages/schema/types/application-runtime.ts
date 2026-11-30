@@ -1,6 +1,10 @@
 /** Application page roles have stable builtin IDs or real platform page resource IDs. */
 export type ApplicationPageRole = 'login' | 'framework';
 
+export function buildGatewayRunPath(apiId: string, draftPreview = false): string {
+  return `/dde/${draftPreview ? 'runDraft' : 'run'}/${apiId}`;
+}
+
 export interface ApplicationPageReference {
   source: 'builtin' | 'platform';
   id: string;
@@ -12,6 +16,8 @@ export interface BuiltinApplicationPage {
   nameKey: string;
   descriptionKey: string;
 }
+
+export const ASSISTANT_FRAMEWORK_ID = 'framework-assistant';
 
 export const BUILTIN_APPLICATION_PAGES: readonly BuiltinApplicationPage[] = [
   {
@@ -26,6 +32,12 @@ export const BUILTIN_APPLICATION_PAGES: readonly BuiltinApplicationPage[] = [
     nameKey: 'builtinPages.frameworkDefault.name',
     descriptionKey: 'builtinPages.frameworkDefault.description',
   },
+  {
+    id: ASSISTANT_FRAMEWORK_ID,
+    role: 'framework',
+    nameKey: 'builtinPages.frameworkAssistant.name',
+    descriptionKey: 'builtinPages.frameworkAssistant.description',
+  },
 ];
 
 export const DEFAULT_LOGIN_PAGE_REFERENCE: ApplicationPageReference = {
@@ -37,6 +49,10 @@ export const DEFAULT_FRAMEWORK_PAGE_REFERENCE: ApplicationPageReference = {
   source: 'builtin',
   id: 'framework-default',
 };
+
+export function isAssistantFramework(reference: ApplicationPageReference | undefined): boolean {
+  return reference?.source === 'builtin' && reference.id === ASSISTANT_FRAMEWORK_ID;
+}
 
 export function getBuiltinApplicationPages(
   role: ApplicationPageRole,

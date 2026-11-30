@@ -1,4 +1,5 @@
 packages:
+  - specialty
   - 'packages/*'
   - 'packages/*/tests/**/preview'
   - 'packages/editor-plugins/*'

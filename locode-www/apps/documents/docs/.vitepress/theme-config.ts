@@ -2,19 +2,43 @@ import type { DefaultTheme } from 'vitepress';
 import { documentsResource as documentsText } from '../../src/locale-resources';
 import type { SupportedLocale } from '@shenbi/i18n/core';
 
+function makeCollapsible(items: DefaultTheme.SidebarItem[]): DefaultTheme.SidebarItem[] {
+  return items.map((item) =>
+    item.items?.length ? { ...item, collapsed: false, items: makeCollapsible(item.items) } : item,
+  );
+}
+
 export function createDocumentsTheme(
   locale: SupportedLocale,
-): DefaultTheme.Config & Record<string, unknown> {
+): DefaultTheme.Config & { sidebar: DefaultTheme.SidebarItem[] } & Record<string, unknown> {
   const text = (key: Parameters<typeof documentsText>[0]) => documentsText(key, locale);
   const quickStartSidebar: DefaultTheme.SidebarItem[] = [
     {
       text: text('quickStart'),
       items: [
         { text: text('overview'), link: '/quick-start/' },
+        { text: text('registerAndSignIn'), link: '/quick-start/account' },
+        { text: text('joinAndManageTenants'), link: '/quick-start/tenants' },
         { text: text('openTheIdeForTheFirstTime'), link: '/quick-start/first-open' },
         { text: text('createAndEditAPage'), link: '/quick-start/create-page' },
         { text: text('saveAndRun'), link: '/quick-start/run-save' },
         { text: text('nextSteps'), link: '/quick-start/next' },
+      ],
+    },
+  ];
+
+  const zeroToOneSidebar: DefaultTheme.SidebarItem[] = [
+    {
+      text: text('zeroToOneProject'),
+      items: [
+        { text: text('zeroToOneOverview'), link: '/guide/zero-to-one/' },
+        { text: text('zeroToOneStep1'), link: '/guide/zero-to-one/step-1-project-and-ai' },
+        { text: text('zeroToOneStep2'), link: '/guide/zero-to-one/step-2-requirements-and-plan' },
+        { text: text('zeroToOneStep3'), link: '/guide/zero-to-one/step-3-data-and-ontology' },
+        { text: text('zeroToOneStep4'), link: '/guide/zero-to-one/step-4-api-and-workflow' },
+        { text: text('zeroToOneStep5'), link: '/guide/zero-to-one/step-5-pc-and-mobile-pages' },
+        { text: text('zeroToOneStep6'), link: '/guide/zero-to-one/step-6-permission-and-release' },
+        { text: text('zeroToOneStep7'), link: '/guide/zero-to-one/step-7-mobile-shell-and-apk' },
       ],
     },
   ];
@@ -25,6 +49,7 @@ export function createDocumentsTheme(
       items: [
         { text: text('ideOverview'), link: '/guide/ide-overview' },
         { text: text('activityBar'), link: '/reference/activity-bar' },
+        { text: text('aiAgentsAndMcp'), link: '/guide/ai-agents-mcp' },
         { text: text('layoutControls'), link: '/reference/top-bar/layout-switches' },
         { text: text('commandsSearchAndDocumentation'), link: '/reference/top-bar/commands-help' },
         { text: text('findFiles'), link: '/reference/activity-bar/search' },
@@ -38,7 +63,6 @@ export function createDocumentsTheme(
         {
           text: text('fileManagement'),
           link: '/reference/files-tabs',
-          collapsed: true,
           items: [
             { text: text('overview'), link: '/reference/files-tabs' },
             { text: text('fileTree'), link: '/reference/files-tabs/file-tree' },
@@ -55,7 +79,6 @@ export function createDocumentsTheme(
         {
           text: text('fileResources'),
           link: '/reference/console/file-resources',
-          collapsed: true,
           items: [
             { text: text('overview'), link: '/reference/console/file-resources' },
             { text: text('browseFolders'), link: '/reference/console/file-resources/directories' },
@@ -78,6 +101,7 @@ export function createDocumentsTheme(
       text: text('pageDesign'),
       items: [
         { text: text('overview'), link: '/guide/page-designer' },
+        { text: text('mobileAndReactPages'), link: '/guide/page-designer/multi-surface' },
         { text: text('components'), link: '/guide/page-designer/components' },
         { text: text('outline'), link: '/guide/page-designer/outline' },
         { text: text('subviews'), link: '/guide/page-designer/subviews' },
@@ -115,19 +139,19 @@ export function createDocumentsTheme(
     {
       text: text('dataAndPermissions'),
       items: [
+        { text: text('configurationAndManagement'), link: '/guide/admin-tools' },
         {
           text: text('databasesAndDataModels'),
           link: '/guide/database-modeling',
-          collapsed: true,
           items: [
             { text: text('overview'), link: '/guide/database-modeling' },
             { text: text('groupPanel'), link: '/reference/file-context/database-groups' },
           ],
         },
+        { text: text('ontologyModeling'), link: '/guide/ontology-modeling' },
         {
           text: text('dataDictionaries'),
           link: '/guide/admin-tools/dictionary',
-          collapsed: true,
           items: [
             { text: text('overview'), link: '/guide/admin-tools/dictionary' },
             { text: text('dictionaryList'), link: '/guide/admin-tools/dictionary/dicts' },
@@ -141,7 +165,6 @@ export function createDocumentsTheme(
         {
           text: text('permissionManagement'),
           link: '/guide/admin-tools/permission',
-          collapsed: true,
           items: [
             { text: text('overview'), link: '/guide/admin-tools/permission' },
             { text: text('menuConfiguration'), link: '/guide/admin-tools/permission/menu' },
@@ -154,11 +177,11 @@ export function createDocumentsTheme(
     {
       text: text('runAndDebug'),
       items: [
+        { text: text('collaborationAndMonitoring'), link: '/guide/collaboration-monitoring' },
         { text: text('problemDiagnostics'), link: '/reference/console/problems' },
         {
           text: text('apiLogs'),
           link: '/reference/console/api-logs',
-          collapsed: true,
           items: [
             { text: text('overview'), link: '/reference/console/api-logs' },
             { text: text('history'), link: '/reference/console/api-logs/history' },
@@ -167,7 +190,14 @@ export function createDocumentsTheme(
           ],
         },
         { text: text('pageDebugging'), link: '/reference/console/debug' },
-        { text: text('terminalOutput'), link: '/reference/console/terminal' },
+      ],
+    },
+    {
+      text: text('typicalScenarios'),
+      items: [
+        { text: text('fiveApprovalWorkflows'), link: '/guide/scenarios/approval-workflows' },
+        { text: text('dataIntegrationAndGovernance'), link: '/guide/scenarios/data-governance' },
+        { text: text('businessAssistant'), link: '/guide/scenarios/business-assistant' },
       ],
     },
     {
@@ -204,37 +234,30 @@ export function createDocumentsTheme(
   return {
     sidebarMenuLabel: text('sidebarMenu'),
     skipToContentLabel: text('skipToContent'),
-    mainNavigationLabel: text('mainNavigation'),
     sidebarNavigationLabel: text('sidebarNavigation'),
     notFound: {
-      title: text('pageNotFound'), quote: text('pageNotFoundDescription'),
-      linkLabel: text('goToHome'), linkText: text('goToHome'),
+      title: text('pageNotFound'),
+      quote: text('pageNotFoundDescription'),
+      linkLabel: text('goToHome'),
+      linkText: text('goToHome'),
     },
     returnToTopLabel: text('returnToTop'),
     lightModeSwitchTitle: text('lightTheme'),
     darkModeSwitchTitle: text('darkTheme'),
-    mobileNavigationLabel: text('mobileNavigation'),
-    toggleSectionLabel: text('toggleSection'),
     pagerLabel: text('pager'),
-    logo: '/logo.svg',
     siteTitle: 'Locode IDE',
+    aside: false,
     outline: {
       label: text('onThisPage'),
       level: [2, 3],
     },
-    nav: [
-      { text: text('quickStart'), link: '/quick-start/', activeMatch: '^/quick-start/' },
-      { text: text('userGuide'), link: '/guide/ide-overview', activeMatch: '^/(guide|reference)/' },
-      { text: text('inDepth'), link: '/deep/', activeMatch: '^/deep/' },
-      { text: text('faq'), link: '/faq', activeMatch: '^/faq' },
-    ],
-    sidebar: {
-      '/quick-start/': quickStartSidebar,
-      '/guide/': operationSidebar,
-      '/reference/': operationSidebar,
-      '/deep/': deepSidebar,
-      '/faq': faqSidebar,
-    },
+    sidebar: makeCollapsible([
+      ...quickStartSidebar,
+      ...zeroToOneSidebar,
+      { text: text('userGuide'), items: operationSidebar },
+      ...deepSidebar,
+      ...faqSidebar,
+    ]),
     search: {
       provider: 'local',
       options: {
@@ -271,14 +294,13 @@ export function createDocumentsTheme(
     },
     lastUpdated: {
       text: text('lastUpdated'),
-      formatOptions: {
-        dateStyle: 'short',
-        timeStyle: 'short',
-      },
     },
-    footer: {
-      message: text('aGuideForIdeUsers'),
-      copyright: 'Copyright © Centit',
+    locodePortal: {
+      localeLabel: text('interfaceLanguage'),
+      enterDevelopmentText: text('enterDevelopmentCenter'),
+      loginText: text('login'),
+      registerText: text('register'),
+      userMenuLabel: text('currentUser'),
     },
   };
 }

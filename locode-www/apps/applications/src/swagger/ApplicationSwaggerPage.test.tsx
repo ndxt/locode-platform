@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseApiDocView } from './api-doc-view';
 import { ApplicationSwaggerPage } from './ApplicationSwaggerPage';
@@ -50,7 +50,66 @@ function loaded(fields: Record<string, unknown> = {}): ApplicationSwaggerLoadRes
 describe('ApplicationSwaggerPage', () => {
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     vi.resetAllMocks();
+  });
+  it('downloads only the selected published collection, allowing retry after a document denial', async () => {
+    const id = 'api.001';
+    mocks.loadApplicationSwaggerGroups.mockResolvedValue(loaded({ optApiId: id }));
+    const collection = {
+      info: {
+        _postman_id: id,
+        name: '客户查询',
+        schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
+      },
+      item: [
+        {
+          name: '客户查询',
+          request: { method: 'GET', url: '/dde/gateway/app-1/customers/detail' },
+        },
+      ],
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ code: 403, message: '无权访问该接口文档' }))
+      .mockResolvedValueOnce(Response.json({ code: 0, data: collection }));
+    vi.stubGlobal('fetch', fetch);
+    const create = vi.fn((_blob: Blob) => 'blob:collection');
+    const revoke = vi.fn();
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static override createObjectURL = create;
+        static override revokeObjectURL = revoke;
+      },
+    );
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    render(<ApplicationSwaggerPage applicationId="app-1" />);
+    fireEvent.click(await screen.findByText('客户查询', { selector: 'summary span' }));
+    const download = screen.getByRole('button', { name: '下载 Postman 集合' });
+    fireEvent.click(download);
+    expect(await screen.findByText('无权访问该接口文档')).toBeVisible();
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.click(download);
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:collection'));
+    expect(screen.queryByText('无权访问该接口文档')).toBeNull();
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(click.mock.contexts[0]).toMatchObject({
+      download: 'api-api.001.postman_collection.json',
+    });
+    expect(
+      fetch.mock.calls.map(([url, options]) => [new URL(url).pathname, options.method]),
+    ).toEqual([
+      ['/apis/locode/dde/meta/api.001/postman', 'GET'],
+      ['/apis/locode/dde/meta/api.001/postman', 'GET'],
+    ]);
+    const reader = new FileReader();
+    const saved = new Promise((resolve) => {
+      reader.onload = () => resolve(JSON.parse(String(reader.result)));
+    });
+    reader.readAsText(create.mock.calls[0]![0]);
+    await expect(saved).resolves.toEqual(collection);
   });
   it('renders canonical fields and explicit examples while keeping partial failures visible', async () => {
     const data = loaded({

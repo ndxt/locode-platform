@@ -1,4 +1,5 @@
 import { tenantModelPresets } from '@shenbi/schema';
+import type { ModelOptionsResponse } from './modelOptions.js';
 
 export class LocodeModelConfigError extends Error {
   constructor(
@@ -140,7 +141,7 @@ export function assertModelOrigin(
 function validateRow(row: CatalogRow | null | undefined): row is CatalogRow {
   return Boolean(
     row &&
-    (row.source === 'TENANT' || row.source === 'PLATFORM') &&
+    (row.source === 'TENANT' || (row.source === 'PLATFORM' && row.managed !== true)) &&
     typeof row.provider === 'string' &&
     typeof row.baseUrl === 'string' &&
     (row.apiFormat === 'openai' || row.apiFormat === 'anthropic'),
@@ -160,10 +161,47 @@ function rowModels(row: CatalogRow): string[] {
   ];
 }
 
+/** Use the metadata-only Java endpoint after normal application admission resolves its tenant. */
+export async function loadRuntimeModelOptions(input: {
+  endpoint: string;
+  topUnit: string;
+  headers: Headers;
+  signal: AbortSignal;
+  tenantOrigins?: string | undefined;
+}): Promise<ModelOptionsResponse> {
+  const url = new URL(input.endpoint);
+  url.searchParams.set('topUnit', input.topUnit);
+  const response = await fetch(url, {
+    headers: input.headers,
+    redirect: 'error',
+    signal: AbortSignal.any([input.signal, AbortSignal.timeout(10_000)]),
+  });
+  const payload = await response.json() as { code?: number; data?: CatalogRow };
+  if (!response.ok || payload.code !== 0 || !validateRow(payload.data)) {
+    throw new LocodeModelConfigError('LLM_CONFIG_UNAVAILABLE', 'Application model options are unavailable.');
+  }
+  const config = payload.data;
+  assertModelOrigin(config.baseUrl, config.source === 'TENANT' || config.managed === true, input.tenantOrigins);
+  const models = rowModels(config);
+  const defaultModel = models[0];
+  if (!defaultModel) throw new LocodeModelConfigError('LLM_CONFIG_INVALID', 'Application model options are empty.');
+  return {
+    defaultProvider: config.provider,
+    defaultModel,
+    providers: [{ provider: config.provider, apiFormat: config.apiFormat, models, defaultModel }],
+  };
+}
+
 function selectedProvider(selection: string | undefined) {
   if (!selection) return undefined;
-  const parsed = /^(tenant|platform|deployment):([A-Za-z0-9][A-Za-z0-9._-]{0,63})$/.exec(selection);
-  if (!parsed) return undefined;
+  const parsed = /^(tenant|deployment):([A-Za-z0-9][A-Za-z0-9._-]{0,63})$/.exec(selection);
+  if (!parsed) {
+    if (!selection.includes(':')) return undefined;
+    throw new LocodeModelConfigError(
+      'LLM_PROVIDER_UNAVAILABLE',
+      'The selected provider is unavailable. Choose another model.',
+    );
+  }
   return { source: parsed[1]!.toUpperCase(), provider: parsed[2]! };
 }
 
@@ -195,8 +233,7 @@ export async function resolveLocodeModelConnection(
     );
   }
   if (selection) {
-    const source =
-      config.source === 'PLATFORM' && config.managed !== true ? 'DEPLOYMENT' : config.source;
+    const source = config.source === 'PLATFORM' ? 'DEPLOYMENT' : config.source;
     if (source !== selection.source || config.provider !== selection.provider) {
       throw new LocodeModelConfigError(
         'LLM_PROVIDER_UNAVAILABLE',
@@ -204,16 +241,24 @@ export async function resolveLocodeModelConnection(
       );
     }
   }
-  assertModelOrigin(
-    config.baseUrl,
-    config.source === 'TENANT' || config.managed === true,
-    input.tenantOrigins,
-  );
+  assertModelOrigin(config.baseUrl, config.source === 'TENANT', input.tenantOrigins);
   const models = rowModels(config);
   if (selection && (!input.requestedModel || !models.includes(input.requestedModel))) {
     throw new LocodeModelConfigError(
       'LLM_MODEL_UNAVAILABLE',
       'The selected model is unavailable. Choose another model.',
+    );
+  }
+  if (
+    input.runtime &&
+    input.selectedProvider &&
+    (input.selectedProvider !== config.provider ||
+      !input.requestedModel ||
+      !models.includes(input.requestedModel))
+  ) {
+    throw new LocodeModelConfigError(
+      'LLM_MODEL_UNAVAILABLE',
+      'Application model settings changed. Refresh the model selection.',
     );
   }
   const model =
@@ -247,42 +292,27 @@ export async function loadApplicationModelCatalog(
   url.searchParams.set('applicationId', input.applicationId);
   const data = await requestLocodeLlmBridge<{
     tenant?: CatalogRow[];
-    platformProviders?: CatalogRow[];
     platform?: CatalogRow;
   }>(input, url);
   const tenants = Array.isArray(data.tenant)
     ? data.tenant.filter((row) => validateRow(row) && row.source === 'TENANT')
     : [];
-  const platformProviders = Array.isArray(data.platformProviders)
-    ? data.platformProviders.filter((row) => validateRow(row) && row.source === 'PLATFORM')
-    : [];
   const platform =
     validateRow(data.platform) && data.platform.source === 'PLATFORM' ? data.platform : undefined;
-  const deployment = platform?.managed === true ? undefined : platform;
-  const savedPlatformDefault =
-    platform?.managed === true
-      ? platformProviders.find((row) => row.provider === platform.provider)
-      : undefined;
   const tenantDefault = tenants.find((row) => row.defaultConfig);
-  const defaultRow = tenantDefault ?? savedPlatformDefault ?? platform;
-  const rows = [...tenants, ...platformProviders];
-  if (platform && !savedPlatformDefault) rows.push(platform);
+  const defaultRow = tenantDefault ?? platform;
+  const rows = platform ? [...tenants, platform] : tenants;
   const providers = rows.flatMap((row) => {
     const models = rowModels(row);
     if (!models.length) return [];
     try {
-      assertModelOrigin(
-        row.baseUrl,
-        row.source === 'TENANT' || row.managed === true,
-        input.tenantOrigins,
-      );
+      assertModelOrigin(row.baseUrl, row.source === 'TENANT', input.tenantOrigins);
     } catch {
       return [];
     }
     const label =
       tenantModelPresets.find((preset) => preset.provider === row.provider)?.label ?? row.provider;
-    const isDeployment = row === deployment;
-    const namespace = isDeployment ? 'deployment' : row.source.toLowerCase();
+    const source = row.source === 'PLATFORM' ? 'DEPLOYMENT' : 'TENANT';
     const modelLabels = Object.fromEntries(
       models.flatMap((id) => {
         const name = row.modelLabels?.[id];
@@ -291,10 +321,10 @@ export async function loadApplicationModelCatalog(
     );
     return [
       {
-        provider: `${namespace}:${row.provider}`,
+        provider: `${source.toLowerCase()}:${row.provider}`,
         upstreamProvider: row.provider,
         label,
-        source: isDeployment ? 'DEPLOYMENT' : row.source,
+        source,
         apiFormat: row.apiFormat,
         models,
         ...(Object.keys(modelLabels).length ? { modelLabels } : {}),

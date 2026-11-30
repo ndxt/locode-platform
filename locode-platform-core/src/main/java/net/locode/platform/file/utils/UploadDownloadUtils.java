@@ -120,10 +120,12 @@ public abstract class UploadDownloadUtils {
     }
 
     public static String entityTag(String value) {
+        return "\"" + sha256(value.getBytes(StandardCharsets.UTF_8)) + "\"";
+    }
+
+    private static String sha256(byte[] bytes) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8));
-            return "\"" + HexFormat.of().formatHex(digest) + "\"";
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException error) {
             throw new IllegalStateException(error);
         }
@@ -182,7 +184,8 @@ public abstract class UploadDownloadUtils {
                                               String downloadType, String charset,
                                               String contentType) throws IOException {
         if (StringUtils.isBlank(fileName)) fileName = "attachment.dat";
-        response.setHeader("Accept-Ranges", size < 0 ? "none" : "bytes");
+        boolean acceptsRanges = request != null && size >= 0;
+        response.setHeader("Accept-Ranges", acceptsRanges ? "bytes" : "none");
         response.setContentType(contentType == null ? FileType.getFileMimeType(fileName) : contentType);
         if (StringUtils.isNotBlank(charset)) response.setCharacterEncoding(charset);
         String encoded = URLEncoder.encode(fileName, StandardCharsets.UTF_8).replace("+", "%20");
@@ -192,7 +195,7 @@ public abstract class UploadDownloadUtils {
 
         long start = 0;
         long end = size - 1;
-        String range = request == null || size < 0 ? null : request.getHeader("Range");
+        String range = acceptsRanges ? request.getHeader("Range") : null;
         String ifRange = request == null ? null : request.getHeader("If-Range");
         // A changed representation must be sent in full rather than spliced into an older download.
         if (ifRange != null && !ifRange.equals(response.getHeader("ETag"))) range = null;
@@ -368,6 +371,17 @@ public abstract class UploadDownloadUtils {
         json.put(ResponseData.RES_MSG_FILED, message);//"上传文件成功!"
         json.put(ResponseData.RES_DATA_FILED, fileInfo);
         return json;
+    }
+
+    /** Downloads a complete ZIP with its SHA-256 digest for client verification. */
+    public static void downloadZip(byte[] bytes, String fileName, HttpServletResponse response)
+        throws IOException {
+        String safeName = fileName.replaceAll("[\\\\/<>:\"|?*\\p{Cntrl}]", "_");
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("X-Archive-SHA256", sha256(bytes));
+        response.setHeader("Access-Control-Expose-Headers", "Content-Disposition, X-Archive-SHA256");
+        writeDownloadResponse(null, response, new ByteArrayInputStream(bytes), bytes.length,
+                safeName, "attachment", null, "application/zip");
     }
 
     public static void downloadFile(InputStream downloadFile, String fileName,

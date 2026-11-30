@@ -191,7 +191,7 @@ public class ApplicationController  extends BaseController {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.604.application_not_found"));
         }
         SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), SessionDataUtils.assertGetSessionUserCode(request));
-        List<WorkGroup> members = workGroupManager.listMembersByRole(applicationId, ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
+        List<WorkGroup> members = workGroupManager.listMembersByRole(applicationId, ConstValueRepo.GROUP_ROLE_MANAGER);
         if(members==null || members.isEmpty()){
             return null;
         }
@@ -348,16 +348,16 @@ public class ApplicationController  extends BaseController {
     /**
      * 12. 获取应用的数据字典资源列表
      */
-    @Operation(summary = "获取应用数据字典资源列表", description = "获取应用配置的数据字典资源列表")
+    @Operation(summary = "获取应用数据字典资源列表", description = "应用所属租户成员或有研发权限的用户可分页读取该应用已关联的字典目录")
     @GetMapping("/resources/dictionaries/{applicationId}")
     @WrapUpResponseBody
     public PageQueryResult<Object> listApplicationDataCatalogs(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "分页信息") PageDesc pageDesc,
             HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
-        JSONArray catalogs = applicationManager.listApplicationDataCatalogs(applicationId, pageDesc);
+        String userCode = SessionDataUtils.assertGetSessionUserCode(request);
+        boolean userSession = SessionDataUtils.getSessionLoginInfo(request) != null;
+        JSONArray catalogs = applicationManager.listApplicationDataCatalogs(applicationId, userCode, userSession, pageDesc);
         return PageQueryResult.createJSONArrayResult(catalogs, pageDesc);
     }
 

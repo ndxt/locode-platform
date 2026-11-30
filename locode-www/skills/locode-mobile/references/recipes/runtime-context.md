@@ -3,6 +3,12 @@
 Use this when writing expressions inside mobile props, events, methods, dialogs, watchers, or gateway
 callbacks. This intentionally matches `locode-page`.
 
+## Current application
+
+Use `app.applicationId` in application-hosted mobile PageSchema expressions. Published pages,
+draft previews and nested Model pages receive the active application's ID from their host.
+An offline host may omit this context.
+
 ## Component Event Context
 
 - Single-argument events expose that value as `event`.

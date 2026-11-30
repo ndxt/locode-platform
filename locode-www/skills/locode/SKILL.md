@@ -1,6 +1,6 @@
 ---
 name: locode
-description: Plan Locode application/module work (研发框架、研发方案、研发计划), coordinate the requested artifacts and use the matching domain guidance.
+description: Plan Locode application/module work (研发框架、研发方案、研发计划) and route requested artifacts to their domain Skills.
 ---
 
 # Locode
@@ -9,10 +9,20 @@ Work on the user's actual scope. A single API, page, table, flow or document can
 own; do not add a plan, ontology, DB, menu, folder or permission project merely to complete a process.
 Use current project conventions and existing authorization. Preserve unrelated work and native IDs.
 
+## Use public domain knowledge in project artifacts
+
+Use project materials by default. While drafting requirements, ontology or logical tables, you may
+ask whether to consult the Specialty Center for this task. Search only when the developer requests
+or accepts it; proceed with project sources on refusal or no response. Search by business question
+and read each adopted entry by ID. Record its versioned `ref`, `contentHash`, summary, source
+anchor, applicable conditions, exceptions and adoption reason in the native project artifact.
+Surface missing parameters or contradictions with project evidence.
+
 ## Route the requested work
 
 | Work                                                | Guidance              |
 | --------------------------------------------------- | --------------------- |
+| Extract, revise or curate Specialty Center knowledge | `locode-domain-knowledge-curation` |
 | Requirements, source analysis or clarification      | `locode-requirements` |
 | Database metadata or table structure                | `locode-db`           |
 | PageSchema JSON                                     | `locode-page`         |

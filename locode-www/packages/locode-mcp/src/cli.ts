@@ -9,6 +9,10 @@ import {
 } from '../../../vendor/claude-lib/packages/locode-mcp/src/client.js';
 import { resolveLocalArtifactRoot } from '../../../vendor/claude-lib/packages/locode-mcp/src/localArtifactFiles.js';
 import { startStdioServer } from '../../../vendor/claude-lib/packages/locode-mcp/src/server.js';
+import {
+  createSpecialtyToolsFromEnv,
+  isSpecialtyUsage,
+} from '../../../vendor/claude-lib/packages/locode-mcp/src/specialtyTools.js';
 import { isSkillsBundleReady } from './bundle-health.js';
 
 const packageMetadata = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf8')) as {
@@ -48,11 +52,12 @@ async function main(argv = process.argv.slice(2)): Promise<void> {
   }
   if (command === 'setup') {
     const client = readClient(argv);
-    await installSkills({ client });
+    if (!isSpecialtyUsage()) await installSkills({ client });
     printSetup(argv, client);
     return;
   }
   if (command === 'skills') {
+    if (isSpecialtyUsage()) throw new Error('Project Skills commands require project mode.');
     const client = readClient(argv);
     if (subcommand === 'update' || subcommand === 'install') {
       await installSkills({ client });
@@ -71,6 +76,30 @@ async function main(argv = process.argv.slice(2)): Promise<void> {
 }
 
 async function doctor(argv: string[]): Promise<void> {
+  if (isSpecialtyUsage()) {
+    if (!isSupportedNode()) throw new Error('Specialty mode requires Node.js >= 20.19.');
+    const tools = createSpecialtyToolsFromEnv();
+    if (argv.includes('--offline')) {
+      process.stdout.write('ok  specialty offline configuration checked\n');
+      return;
+    }
+    const available = await tools.list().catch((error) => {
+      if (error instanceof LocodeBackendError) {
+        throw new Error(
+          `Specialty capabilities unavailable (code ${error.businessCode ?? error.httpStatus}).`,
+        );
+      }
+      throw new Error('Could not read specialty capabilities.');
+    });
+    // Only an MCP channel can expose private write tools through the catalog.
+    if (!available.some((tool) => tool.annotations?.readOnlyHint === false)) {
+      throw new Error(
+        'Specialty maintenance requires an MCP delegation with edit or publish access.',
+      );
+    }
+    process.stdout.write('ok  specialty MCP maintenance access verified\n');
+    return;
+  }
   const statusUrlConfigured = Boolean(process.env.LOCODE_MCP_STATUS_URL?.trim());
   const localArtifactRootConfigured = Boolean(process.env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT?.trim());
   const requestedClient =
@@ -233,6 +262,23 @@ function printSetup(argv: string[], client: SkillClient): void {
       LOCODE_MCP_CLIENT_NAME: clientName,
     },
   };
+  if (isSpecialtyUsage()) {
+    const specialty = {
+      command: config.command,
+      args: config.args,
+      env: {
+        LOCODE_MCP_USAGE: 'specialty',
+        LOCODE_BASE_URL: config.env.LOCODE_BASE_URL,
+        LOCODE_API_PREFIX: config.env.LOCODE_API_PREFIX,
+        LOCODE_AUTH_MODE: 'bearer',
+        LOCODE_AUTH_TOKEN: config.env.LOCODE_AUTH_TOKEN,
+      },
+    };
+    process.stdout.write(
+      `${client} MCP configuration:\n${JSON.stringify({ 'locode-specialty': specialty }, null, 2)}\n`,
+    );
+    return;
+  }
   process.stdout.write(
     `${client} MCP configuration:\n${JSON.stringify({ locode: config }, null, 2)}\n`,
   );

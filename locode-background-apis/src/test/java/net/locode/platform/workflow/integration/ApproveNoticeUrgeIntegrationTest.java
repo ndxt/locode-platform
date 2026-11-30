@@ -46,7 +46,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 @SpringBootTest(classes = IdePlatformApplication.class)
 @ActiveProfiles("test")
-class ApproveNoticeUrgeIntegrationTest {
+class ApproveNoticeUrgeIntegrationTest extends WorkflowStationFixture {
 
     private static final String TOP_UNIT = "test-tenant-notice-001";
     private static final String APPLICATION_ID = "test-app-notice-001";
@@ -92,6 +92,7 @@ class ApproveNoticeUrgeIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        seedStation(TOP_UNIT, UNIT_CODE, "TEST_ROLE", "creator");
         flowWarningDao.deleteObjectsByProperties(new HashMap<>());
         flowVariableDao.deleteObjectsByProperties(new HashMap<>());
         flowStageDao.deleteObjectsByProperties(new HashMap<>());

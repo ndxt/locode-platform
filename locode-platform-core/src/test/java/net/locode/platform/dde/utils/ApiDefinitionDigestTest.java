@@ -16,6 +16,16 @@ class ApiDefinitionDigestTest {
     }
 
     @Test
+    void preservesExplicitNullsInPublishedGraphOptions() {
+        JSONObject omitted = JSONObject.of("dataOptDescJson", "{\"params\":{}}");
+        JSONObject explicitNull = JSONObject.of("dataOptDescJson", "{\"params\":{\"filter\":null}}");
+        Assertions.assertNotEquals(ApiDefinitionDigest.compute(omitted), ApiDefinitionDigest.compute(explicitNull));
+        omitted.put("optDesc", null);
+        Assertions.assertEquals(ApiDefinitionDigest.compute(JSONObject.of("dataOptDescJson", "{\"params\":{}}")),
+            ApiDefinitionDigest.compute(omitted));
+    }
+
+    @Test
     void ignoresPublicationClockButTracksExecutionOptions() {
         JSONObject row = JSONObject.of("optApiId", "api");
         String before = ApiDefinitionDigest.compute(row);

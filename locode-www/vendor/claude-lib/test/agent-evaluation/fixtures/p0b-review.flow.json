@@ -1,0 +1,167 @@
+{
+  "id": "P0BReview261112",
+  "name": "P0 B 出库金额分级审批",
+  "type": "workflow-flow",
+  "attrs": {
+    "moduleId": "TestOnt01_common",
+    "expireOpt": "O",
+    "flowCode": "P0BReview261112",
+    "flowName": "P0 B 出库金额分级审批",
+    "flowDesc": "内部验收：出库业务一审后按已存明细的样本单价100元/升判断是否二审；保留人工备注“出库前核对领用部门”。"
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "x": 260,
+      "y": 15,
+      "properties": {
+        "nodeType": "A",
+        "nodeCode": "start",
+        "label": "开始",
+        "nodeName": "开始",
+        "groupId": "",
+        "stageCode": "",
+        "type": "start"
+      }
+    },
+    {
+      "id": "APPROVE",
+      "type": "commonly",
+      "x": 260,
+      "y": 120,
+      "properties": {
+        "nodeType": "C",
+        "nodeCode": "APPROVE",
+        "label": "交互操作",
+        "nodeName": "出库一审",
+        "groupId": "",
+        "stageCode": "",
+        "optType": "A",
+        "optCode": "mw0j2zmphu67ta",
+        "roleType": "BJ",
+        "roleCode": "reviewers",
+        "unitExp": "D(F)",
+        "powerExp": "",
+        "limitType": "N",
+        "expireOpt": "O",
+        "noticeType": "N",
+        "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"L\",\"param\":\"firstReviewer\",\"reject\":\"end\",\"dedup\":false}}",
+        "type": "commonly"
+      }
+    },
+    {
+      "id": "gate",
+      "type": "branch",
+      "x": 260,
+      "y": 265,
+      "properties": {
+        "nodeType": "R",
+        "nodeCode": "gate",
+        "label": "分支",
+        "routerType": "D",
+        "nodeName": "金额大于阈值时二审",
+        "groupId": "",
+        "stageCode": "",
+        "optType": "D",
+        "type": "branch"
+      }
+    },
+    {
+      "id": "SECOND",
+      "type": "commonly",
+      "x": 260,
+      "y": 400,
+      "properties": {
+        "nodeType": "C",
+        "nodeCode": "SECOND",
+        "label": "交互操作",
+        "nodeName": "出库二审",
+        "groupId": "",
+        "stageCode": "",
+        "optType": "A",
+        "optCode": "mw0j2zmphu67ta",
+        "roleType": "BJ",
+        "roleCode": "reviewers",
+        "unitExp": "D(F)",
+        "powerExp": "",
+        "limitType": "N",
+        "expireOpt": "O",
+        "noticeType": "N",
+        "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"L\",\"param\":\"secondReviewer\",\"reject\":\"end\",\"dedup\":false}}",
+        "type": "commonly"
+      }
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "x": 260,
+      "y": 525,
+      "properties": {
+        "nodeType": "F",
+        "nodeCode": "end",
+        "label": "结束",
+        "nodeName": "完成出库审批",
+        "groupId": "",
+        "stageCode": "",
+        "type": "end"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "start_first",
+      "startNodeId": "start",
+      "endNodeId": "APPROVE",
+      "type": "customLine",
+      "properties": {
+        "limitType": "I",
+        "canIgnore": "F"
+      }
+    },
+    {
+      "id": "first_gate",
+      "startNodeId": "APPROVE",
+      "endNodeId": "gate",
+      "type": "customLine",
+      "properties": {
+        "limitType": "I",
+        "canIgnore": "F"
+      }
+    },
+    {
+      "id": "above",
+      "startNodeId": "gate",
+      "endNodeId": "SECOND",
+      "type": "customLine",
+      "properties": {
+        "transName": "超过阈值",
+        "transCondition": "requestAmount > 10000",
+        "limitType": "I",
+        "canIgnore": "F"
+      }
+    },
+    {
+      "id": "within",
+      "startNodeId": "gate",
+      "endNodeId": "end",
+      "type": "customLine",
+      "properties": {
+        "transName": "阈值以内",
+        "transCondition": "else",
+        "limitType": "I",
+        "canIgnore": "F"
+      }
+    },
+    {
+      "id": "second_end",
+      "startNodeId": "SECOND",
+      "endNodeId": "end",
+      "type": "customLine",
+      "properties": {
+        "limitType": "I",
+        "canIgnore": "F"
+      }
+    }
+  ]
+}

@@ -71,6 +71,10 @@ const idPath = (id) => {
 const rolePath = (roleCode, name) => `.locode/config/role/${idPath(roleCode)}/${name}.json`;
 const ontologyPath = (ontologyId, name, version) =>
   `.locode/ontology/${idPath(ontologyId)}/${name}_${idPath(version)}.json`;
+const staticPrefix = '.locode/static/';
+const staticMediaType = 'application/octet-stream';
+const isStaticFile = (filename) => filename.startsWith(staticPrefix)
+  && filename.length > staticPrefix.length;
 const businessDigest = (manifest) => sha(Buffer.from(canonical(Object.fromEntries(
   Object.entries(manifest).filter(([key]) => ![
     'contentDigest', 'createdAt', 'createdBy', 'captureRevision',
@@ -117,17 +121,30 @@ function checkArchive(manifest, files) {
   if (!validRevision(manifest.captureRevision)) failures.add('REVISION_RANGE');
   const objects = new Map();
   const listed = new Set();
+  const directories = new Set();
   const folded = new Set();
   const owners = new Map();
   for (const entry of manifest.files) {
     const segments = entry.path.split('/');
     if (entry.path.startsWith('/') || entry.path.includes('\\') || entry.path.includes(':')
       || segments.some((part) => ['', '.', '..'].includes(part))) failures.add('PATH');
-    if (folded.has(entry.path.toLowerCase())) failures.add('DUPLICATE_PATH');
-    folded.add(entry.path.toLowerCase());
+    const foldedPath = entry.path.toLowerCase();
+    if (`${foldedPath}/` === staticPrefix
+      || foldedPath.startsWith(staticPrefix) && !isStaticFile(entry.path)) failures.add('PATH');
+    if (entry.mediaType !== (isStaticFile(entry.path) ? staticMediaType : 'JSON')) failures.add('MEDIA_TYPE');
+    if (folded.has(foldedPath)) failures.add('DUPLICATE_PATH');
+    folded.add(foldedPath);
+    for (let index = 1; index < segments.length; index++) {
+      directories.add(segments.slice(0, index).join('/'));
+    }
     listed.add(entry.path);
     const bytes = files.get(entry.path);
     if (!bytes || bytes.length !== entry.bytes || sha(bytes) !== entry.sha256) failures.add('FILE_DIGEST');
+  }
+  for (const directory of directories) {
+    const foldedPath = directory.toLowerCase();
+    if (folded.has(foldedPath)) failures.add('DUPLICATE_PATH');
+    folded.add(foldedPath);
   }
   if ([...files.keys()].some((filename) => !listed.has(filename))) failures.add('EXTRA_FILE');
   for (const item of manifest.objects) {
@@ -195,6 +212,7 @@ function checkArchive(manifest, files) {
       }
       for (const location of definition.locations) {
         if (!listed.has(location.path)) failures.add('UNLISTED_LOCATION');
+        if (isStaticFile(location.path)) { failures.add('STATIC_LOCATION'); continue; }
         if (!owners.has(location.path)) owners.set(location.path, []);
         owners.get(location.path).push({ object: item, location });
         if (location.pointer != null && files.has(location.path)) {
@@ -213,7 +231,7 @@ function checkArchive(manifest, files) {
     }
   }
   for (const filename of listed) {
-    if (['.locode/workspace.json', '.locode/application.json', '.locode/workspace-nodes.json']
+    if (isStaticFile(filename) || ['.locode/workspace.json', '.locode/application.json', '.locode/workspace-nodes.json']
       .includes(filename)) continue;
     let body;
     try { body = JSON.parse(files.get(filename).toString('utf8')); }
@@ -288,6 +306,24 @@ function failArchive(label, mutate, expectedFailure, source = full) {
 pass('FULL archive', checkArchive(full.manifest, full.files).size === 0);
 pass('PARTIAL archive', checkArchive(partial.manifest, partial.files).size === 0);
 pass('RELEASE archive', checkArchive(release.manifest, release.files).size === 0);
+const staticPath = `${staticPrefix}templates/asset.json`;
+const staticBytes = Buffer.from([0, 255, 13, 10]);
+const withStaticAsset = {
+  manifest: clone(full.manifest),
+  files: new Map(full.files).set(staticPath, staticBytes),
+};
+withStaticAsset.manifest.files.push({
+  path: staticPath, bytes: staticBytes.length, mediaType: staticMediaType, sha256: sha(staticBytes),
+});
+withStaticAsset.manifest.contentDigest = businessDigest(withStaticAsset.manifest);
+pass('Static files are opaque bytes covered by the manifest',
+  checkArchive(withStaticAsset.manifest, withStaticAsset.files).size === 0);
+failArchive('Static files require the binary media type', (m) => {
+  m.files.find((entry) => entry.path === staticPath).mediaType = 'JSON';
+}, 'MEDIA_TYPE', withStaticAsset);
+failArchive('Static files cannot be native definition locations', (m) => {
+  m.objects[0].definitions[0].locations[0].path = staticPath;
+}, 'STATIC_LOCATION', withStaticAsset);
 pass('Fixture native objects and manifests are multiline JSON',
   [['full-package', full], ['partial-package', partial], ['release-package', release]].every(([name, packet]) =>
   [...packet.files.values()].every((bytes) => bytes.toString('utf8').includes('\n'))
@@ -678,16 +714,25 @@ for (const [label, mutate, index] of [
   ['No generic EXECUTE discriminator', (c) => { c.commandType = 'EXECUTE'; c.operationType = 'IMPORT'; }, 3],
   ['Import has no Git head echo', (c) => { c.expectedHead = null; }, 3],
   ['Export has no target revision', (c) => { c.expectedRevision = '0'; }, 0],
-  ['Release note belongs to plan only', (c) => { c.note = 'changed'; }, 6],
+  ['A development snapshot does not accept a release version', (c) => { c.versionLabel = '1.0.0'; }, 4],
+  ['Release confirmation requires a version', (c) => { delete c.versionLabel; }, 6],
   ['No invalid SHA head', (c) => { c.expectedHead = 'master'; }, 4],
 ]) {
   const command = clone(commands[index]); mutate(command.body);
   assert(!checkCommand(command), label); negative++;
 }
-for (const index of [7, 8]) {
-  const command = clone(commands[index]); command.body = {};
+for (const requestSchema of ['snapshotPlan', 'releasePlan', 'retry']) {
+  const command = clone(commands.find((item) => item.requestSchema === requestSchema));
+  command.body = {};
   assert(!checkCommand(command), `No body accepted by ${command.endpoint}`); negative++;
 }
+const releaseCommand = commands.find((item) => item.requestSchema === 'releaseExecute').body;
+const resolveRelease = {
+  requestSchema: 'operationResolution',
+  endpoint: endpointRoutes.operationResolution,
+  body: { kind: 'release', command: releaseCommand },
+};
+pass('An uncertain release resolves using its original label and note', checkCommand(resolveRelease));
 assert(!checkCommand({ requestSchema: 'restoreExecute', endpoint: endpointRoutes.restoreExecute, body: {} }), 'Restore requires the complete frozen execution request'); negative++;
 const restorePlan = commands.find((item) => item.requestSchema === 'restorePlan');
 const releaseRestorePlan = commands.find((item) => item.requestSchema === 'restorePlan' && item.body.versionId);

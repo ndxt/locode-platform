@@ -66,6 +66,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -215,10 +216,70 @@ describe('IM session', () => {
     expect(connection.conversations[0]?.unreadCount).toBe(3);
     const pending = connection.messages[0]!;
     act(() =>
-      sockets[0]!.emit({ type: 'receipt', payload: { ...pending, msgId: 'ack', pending: false } }),
+      sockets[0]!.emit({
+        type: 'receipt',
+        payload: {
+          msgType: 'R',
+          msgId: 'ack',
+          sender: 'me',
+          receiver: 'alice',
+          extraParams: pending.extraParams,
+        },
+      }),
     );
     expect(connection.messages).toHaveLength(1);
-    expect(connection.messages[0]?.pending).toBe(false);
+    expect(connection.messages[0]).toMatchObject({ msgType: 'C', msgId: 'ack', pending: false });
+  });
+
+  it('settles correlated rejections and receipts independently and cancels their timeouts', async () => {
+    await mount();
+    vi.useFakeTimers();
+    const socket = sockets[0]!;
+    act(() => {
+      connection.sendGroupMessage('project', 'rejected');
+      connection.sendGroupMessage('project', 'accepted');
+    });
+    const [first, second] = connection.messages;
+    const rejection: Message = {
+      msgType: 'E',
+      groupId: 'project',
+      content: '您不是该群成员，无法发送消息',
+      extraParams: first!.extraParams,
+    };
+    act(() =>
+      socket.emit({ type: 'error', payload: { ...rejection, groupId: 'another-project' } }),
+    );
+    expect(connection.error).toBeUndefined();
+    expect(connection.messages.every((row) => row.pending)).toBe(true);
+    act(() => socket.emit({ type: 'error', payload: rejection }));
+    expect(connection.error).toBe(rejection.content);
+    expect(connection.messages.find((row) => row.content === 'rejected')).toMatchObject({
+      pending: false,
+      failed: true,
+    });
+    expect(connection.messages.find((row) => row.content === 'accepted')?.pending).toBe(true);
+
+    act(() =>
+      socket.emit({
+        type: 'receipt',
+        payload: {
+          msgType: 'R',
+          msgId: 'saved',
+          sender: 'me',
+          groupId: 'project',
+          extraParams: second!.extraParams,
+        },
+      }),
+    );
+    expect(connection.messages.find((row) => row.content === 'accepted')).toMatchObject({
+      msgType: 'G',
+      msgId: 'saved',
+      pending: false,
+      failed: false,
+    });
+    await act(() => vi.advanceTimersByTimeAsync(8000));
+    expect(connection.error).toBe(rejection.content);
+    expect(connection.messages).toHaveLength(2);
   });
 
   it('discards previous account requests and disconnects on identity change', async () => {

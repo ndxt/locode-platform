@@ -12,7 +12,9 @@ export interface ApplicationImProps {
   applicationId: string;
   topUnit: string;
   currentUserCode: string;
+  currentUserName?: string | undefined;
   placement?: ApplicationImPlacement;
+  unitAsImGroup?: boolean | undefined;
   headerContainer?: HTMLElement | null;
 }
 
@@ -31,7 +33,7 @@ export default function ApplicationIm(props: ApplicationImProps) {
       abortRef.current = undefined;
       controller.abort();
     };
-  }, [props.currentUserCode, props.topUnit]);
+  }, [props.applicationId, props.currentUserCode, props.topUnit]);
 
   const request = useCallback<BackendRequest>(
     async (path, options) => {
@@ -47,6 +49,7 @@ export default function ApplicationIm(props: ApplicationImProps) {
     <Chat
       key={`${props.currentUserCode}:${props.topUnit}`}
       {...props}
+      showWorkGroups={false}
       request={request}
       endpoint={`${resolveLocodeApiPrefix()}/ws`}
       tokenProvider={getAccessToken}

@@ -8,8 +8,12 @@ import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.service.ProjectWriteTargetResolver;
+import net.locode.platform.framework.certification.McpAccessTokenAuthenticationContext;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.dto.McpAccessTokenPrincipal;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.service.FlowModuleContextManager;
 import org.junit.jupiter.api.Assertions;
@@ -102,6 +106,28 @@ class FlowModuleContextControllerTest {
             auth.verify(() -> FlowOptAuthUtil.assertModule(modules, applications, "module", request, true), Mockito.never());
             security.verify(() -> SecurityMetadata.assertResourceAdmin("tenant", "resource-admin"), Mockito.times(2));
             Assertions.assertThrows(ObjectException.class, () -> controller.updateModuleContext("module", "app", JSONObject.of("confirmWrite", false), request));
+        }
+    }
+
+    @Test
+    void patOutsideTheModuleTenantCannotReadItsContext() {
+        ApplicationInfo app = new ApplicationInfo();
+        app.setApplicationId("app");
+        app.setTopUnit("other-tenant");
+        Mockito.when(modules.getModuleById("module")).thenReturn(module);
+        Mockito.when(applications.getApplicationInfoById("app")).thenReturn(app);
+        UserInfo user = new UserInfo();
+        user.setUserCode("caller");
+        McpAccessTokenPrincipal principal = new McpAccessTokenPrincipal();
+        principal.setUserInfo(user);
+        McpAccessTokenAuthenticationContext.setPrincipal(request, principal);
+
+        try (var membership = Mockito.mockStatic(CodeRepositoryUtil.class)) {
+            ObjectException denied = Assertions.assertThrows(ObjectException.class,
+                () -> controller.readModuleContext("module", "app", request));
+            Assertions.assertEquals(ResponseData.ERROR_FORBIDDEN, denied.getExceptionCode());
+            membership.verify(() -> CodeRepositoryUtil.listUserUnits("other-tenant", "caller"));
+            Mockito.verifyNoInteractions(context);
         }
     }
 

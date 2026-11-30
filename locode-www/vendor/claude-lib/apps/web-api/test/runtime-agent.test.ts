@@ -169,6 +169,7 @@ test('runtime agent rejects cross-application profile access and editor tools', 
 });
 
 test('runtime agent registers Locode file ids as session attachments', async () => {
+  const extractionModels: Array<[string | undefined, string | undefined]> = [];
   const app = createRuntimeAgentRouter({
     modelOptions: {
       defaultProvider: 'qwen',
@@ -201,8 +202,7 @@ test('runtime agent registers Locode file ids as session attachments', async () 
       assert.equal(fileId, 'locode-file-1');
       assert.equal(applicationId, 'demo-app');
       assert.equal(requestHeaders?.get('x-auth-token'), 'token-1');
-      assert.equal((input as { modelProvider?: string }).modelProvider, 'n1n');
-      assert.equal((input as { model?: string }).model, 'gemini-3.1-pro-preview');
+      extractionModels.push([input.modelProvider, input.model]);
       return {
         fileId,
         name: 'invoice.png',
@@ -254,6 +254,22 @@ test('runtime agent registers Locode file ids as session attachments', async () 
   });
   assert.equal(streamResponse.status, 200);
   assert.match(await streamResponse.text(), /已识别发票/);
+  const attachWithModel = (model: string) =>
+    app.request('/sessions/session-1/attachments', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-user-id': 'u-1',
+        'x-auth-token': 'token-1',
+      },
+      body: JSON.stringify({ fileId: 'locode-file-1', modelProvider: 'qwen', model }),
+    });
+  assert.equal((await attachWithModel('unknown')).status, 400);
+  assert.equal((await attachWithModel('qwen3.6-plus')).status, 200);
+  assert.deepEqual(extractionModels, [
+    ['n1n', 'gemini-3.1-pro-preview'],
+    ['qwen', 'qwen3.6-plus'],
+  ]);
 });
 
 test('runtime agent keeps failed attachment extraction visible to the chat', async () => {
@@ -345,7 +361,7 @@ test('runtime agent default profile follows configured runtime model options', a
     instructions.systemInstructionMarkdown ?? '',
     /已授权查询工具、业务补参工具、页面导航和绑定知识库/,
   );
-  assert.match(instructions.systemInstructionMarkdown ?? '', /用户在卡片提交一次/);
+  assert.match(instructions.systemInstructionMarkdown ?? '', /用户在卡上确认提交一次/);
   assert.doesNotMatch(instructions.systemInstructionMarkdown ?? '', /不调用写操作/);
   assert.match(instructions.systemInstructionMarkdown ?? '', /工具结果和文档都没有依据/);
   assert.match(instructions.systemInstructionMarkdown ?? '', /不猜测、不编造/);
@@ -789,6 +805,43 @@ test('runtime agent isolates default profile instructions per application and pe
   });
 });
 
+test('only the saved application profile selects image extraction for either upload route', async () => {
+  const instructions: (string | undefined)[] = [];
+  const app = createRuntimeAgentRouter({
+    streamModel: async function* () {},
+    extractAttachmentText: async (_bytes, _name, _mime, settings) => {
+      instructions.push(settings?.imageExtractionInstruction);
+      return { text: '', extracted: false };
+    },
+    resolveAttachmentFile: async ({ fileId, imageExtractionInstruction }) => {
+      instructions.push(imageExtractionInstruction);
+      return { fileId, name: 'photo.jpg', size: 4, text: '', extracted: false };
+    },
+  });
+  const json = (body: unknown, method = 'POST') => ({
+    method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const setting = 'Read the equipment serial number from its label.';
+  const update = (instruction: string) => app.request('/profiles/default/instructions',
+    json({ applicationId: 'app-a', imageExtractionInstruction: instruction }, 'PUT'));
+  assert.equal((await update(setting)).status, 200);
+  assert.equal((await update('x'.repeat(4001))).status, 400);
+  for (const applicationId of ['app-a', 'app-b']) {
+    const created = await app.request('/sessions', json({ applicationId, profileId: 'default' }));
+    const { sessionId } = await created.json();
+    const path = `/sessions/${sessionId}/attachments`;
+    assert.equal((await app.request(path, json({ fileId: 'photo', imageExtractionInstruction: 'client override' }))).status, 200);
+    assert.equal((await app.request(path + '?name=photo.jpg', {
+      method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: 'data',
+    })).status, 200);
+  }
+  assert.deepEqual(instructions, [setting, setting, undefined, undefined]);
+  assert.equal((await update('')).status, 200);
+  const saved = await (await app.request('/profiles/default/instructions?applicationId=app-a')).json();
+  assert.equal(saved.imageExtractionInstruction, undefined);
+  assert.ok(saved.systemInstructionMarkdown.length);
+});
+
 test('runtime agent system prompt includes profile instructions', () => {
   const prompt = buildRuntimeAgentSystemPrompt(
     {
@@ -826,6 +879,9 @@ test('runtime agent system prompt includes profile instructions', () => {
   assert.match(prompt, /Do not invent working hours or propose fixed start\/end times/);
   assert.match(prompt, /retain that date and all other known values/);
   assert.match(prompt, /ask only for the missing time components/);
+  assert.match(prompt, /search for that specific host and inspect its published purpose/);
+  assert.match(prompt, /Choose the form directly when its own contract supports standalone completion/);
+  assert.match(prompt, /just to find or view a page, honour the requested target/);
 });
 
 test('runtime agent only injects relevant knowledge documents into prompts', async () => {
@@ -1061,4 +1117,103 @@ test('runtime agent streams with selected session provider and model', async () 
       sessionModel: 'claude-sonnet-4-20250514',
     },
   ]);
+  const postTurn = (body: object) =>
+    app.request(`/sessions/${session.sessionId}/messages/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  for (const selection of [
+    { modelProvider: 'anthropic', model: 'gpt-4o' },
+    { model: 'gpt-4o' },
+    { modelProvider: 12, model: 'gpt-4o' },
+  ]) {
+    assert.equal((await postTurn({ message: 'invalid', ...selection })).status, 400);
+  }
+  const alternate = await postTurn({
+    message: 'second turn',
+    modelProvider: 'openai',
+    model: 'gpt-4o',
+  });
+  assert.equal(alternate.status, 200);
+  await alternate.text();
+  const original = await postTurn({ message: 'without override' });
+  assert.equal(original.status, 200);
+  await original.text();
+  assert.deepEqual(
+    seen.map((input) => [input.modelProvider, input.model]),
+    [
+      ['anthropic', 'claude-sonnet-4-20250514'],
+      ['openai', 'gpt-4o'],
+      ['anthropic', 'claude-sonnet-4-20250514'],
+    ],
+  );
+});
+
+test('business users see and execute only the current application model selection', async () => {
+  let provider = 'tenant-a';
+  const effectiveCalls: unknown[] = [];
+  const router = createRouter({
+    authenticate: async () => ({ userId: 'viewer' }),
+    authorizeScope: async ({ applicationId, manage }) => {
+      assert.equal(manage, false);
+      return {
+        applicationId: applicationId!,
+        topUnit: 'application-tenant',
+        policy: parseRuntimePolicy({ schemaVersion: 2, enabled: true, executionMode: 'read-only' }),
+      };
+    },
+    loadModelOptions: async (scope) => {
+      assert.equal(scope.applicationId, 'app');
+      assert.equal(scope.topUnit, 'application-tenant');
+      return {
+        defaultProvider: provider,
+        defaultModel: 'primary',
+        providers: [{ provider, models: ['primary', 'second'], defaultModel: 'primary' }],
+      };
+    },
+    streamModel: async function* ({ profile }) {
+      effectiveCalls.push([profile.modelProvider, profile.model]);
+      yield 'ok';
+    },
+  });
+  const getCatalog = () => router.request('/model/options?applicationId=app');
+  assert.equal((await (await getCatalog()).json()).defaultProvider, 'tenant-a');
+  const post = (path: string, data: unknown) =>
+    router.request(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+  assert.equal(
+    (await post('/sessions', { applicationId: 'app', modelProvider: 'foreign', model: 'primary' }))
+      .status,
+    400,
+  );
+  const response = await post('/sessions', {
+    applicationId: 'app',
+    modelProvider: provider,
+    model: 'second',
+  });
+  assert.equal(response.status, 200);
+  const session = await response.json();
+  const turn = await post('/sessions/' + session.sessionId + '/messages/stream', {
+    message: 'hello',
+  });
+  assert.equal(turn.status, 200);
+  await turn.text();
+  assert.deepEqual(effectiveCalls, [['tenant-a', 'second']]);
+  provider = 'tenant-b';
+  const restored = await post('/sessions/' + session.sessionId + '/messages/stream', {
+    message: 'hello again',
+  });
+  await restored.text();
+  assert.deepEqual(effectiveCalls.at(-1), ['tenant-b', 'primary']);
+  const profile = await (await router.request('/profiles/default/public?applicationId=app')).json();
+  assert.equal(profile.modelProvider, 'tenant-b');
+  assert.equal((await getCatalog()).headers.get('cache-control'), 'no-store');
+  assert.equal(
+    (await router.request('/model/options?applicationId=app&topUnit=forged')).status,
+    403,
+  );
 });

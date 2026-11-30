@@ -40,8 +40,11 @@ import net.locode.platform.workflow.dto.CreateFlowOptions;
 import net.locode.platform.workflow.dto.SubmitOptOptions;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowExecutionService;
+import net.locode.platform.workflow.service.FlowNodeMaintenanceService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -71,7 +74,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * 业务节点 C 设 optType=DYNAMIC + roleType=GW：
  * <ul>
  *   <li>DYNAMIC：submitToNextOptNode 不强制解析操作人（避开 NodeUserNotFound）</li>
- *   <li>GW：submitOptInside 跳过 checkTaskGrantor 权限校验，直接采纳 options.userCode</li>
+ *   <li>GW：测试目录中实际担任该岗位的用户可以提交动态待办</li>
  *   <li>noticeType 留空：避免触发 NotificationCenter.sendMessage</li>
  *   <li>stageCode 非空：避免 submitToNextOptNode 进入 stage_define 查询的 NPE 分支</li>
  * </ul>
@@ -82,7 +85,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 @SpringBootTest(classes = IdePlatformApplication.class)
 @ActiveProfiles("test")
-class SubmitOptIntegrationTest {
+class SubmitOptIntegrationTest extends WorkflowStationFixture {
 
     private static final String TOP_UNIT = "test-tenant-submit-001";
     private static final String APPLICATION_ID = "test-app-submit-001";
@@ -127,10 +130,15 @@ class SubmitOptIntegrationTest {
     @Autowired
     private FlowWorkTeamDao flowWorkTeamDao;
     @Autowired
+    private RoleRelegateDao roleRelegateDao;
+    @Autowired
+    private FlowNodeMaintenanceService flowNodeMaintenanceService;
+    @Autowired
     private CachedDataSupplier cachedDataSupplier;
 
     @BeforeEach
     void setUp() {
+        seedStation(TOP_UNIT, UNIT_CODE, "TEST_ROLE", USER_CODE);
         // Another Spring test context may point the JVM-wide dictionary cache at its private H2.
         // Native role resolution must read this fixture's real directory, not the previous context.
         CodeRepositoryCache.setCachedDataSupplier(cachedDataSupplier);
@@ -288,8 +296,7 @@ class SubmitOptIntegrationTest {
         assertFalse(afterA.isEmpty(), "submitOpt(A) 应返回下一节点实例ID");
         String nodeCInstId = afterA.iterator().next();
 
-        // step2：提交 C —— 这里 C 的 roleType=GW，submitOptInside 跳过 checkTaskGrantor，
-        // 直接采纳 options.userCode 作为操作人；流转到 F 触发 endFlowInstance。
+        // step2：岗位成员提交 C 后，流转到 F 触发 endFlowInstance。
         SubmitOptOptions submitC = buildSubmitOptions(nodeCInstId);
         List<String> afterC = flowExecutionService.submitOpt(submitC, buildContext());
 
@@ -391,6 +398,87 @@ class SubmitOptIntegrationTest {
     }
 
     @Test
+    void dynamicStationRejectsOtherUnitAndWrongStationWithoutConsumingTheTask() {
+        seedFlowDefine();
+        String otherUnit = "other-submit-unit";
+        seedStation(TOP_UNIT, otherUnit, "TEST_ROLE", "other-unit-user");
+        seedStation(TOP_UNIT, UNIT_CODE, "OTHER", "wrong-station-user");
+        FlowInstance instance = createInstanceAndGet();
+        SubmitOptOptions first = buildSubmitOptions(findFirstNodeInstance(instance.getFlowInstId()).getNodeInstId());
+        first.setNodeUnits(Map.of(NODE_C_ID, UNIT_CODE));
+        String taskId = flowExecutionService.submitOpt(first, buildContext()).get(0);
+        for (String actor : List.of("other-unit-user", "wrong-station-user")) {
+            SubmitOptOptions attempt = buildSubmitOptions(taskId);
+            attempt.setUserCode(actor);
+            attempt.setUnitCode("other-unit-user".equals(actor) ? otherUnit : UNIT_CODE);
+            ObjectException error = assertThrows(ObjectException.class,
+                () -> flowExecutionService.submitOpt(attempt, buildContext(actor)));
+            assertEquals(WorkflowException.WithoutPermission, error.getExceptionCode());
+            NodeInstance pending = nodeInstanceDao.getObjectById(taskId);
+            assertEquals(NodeInstance.NODE_STATE_NORMAL, pending.getNodeState());
+            assertNull(pending.getUserCode());
+            assertEquals(FlowInstance.FLOW_STATE_NORMAL, flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+        }
+        assertEquals(List.of("0"), flowExecutionService.submitOpt(buildSubmitOptions(taskId), buildContext()));
+        assertEquals(USER_CODE, nodeInstanceDao.getObjectById(taskId).getUserCode());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void namedStationTaskHonorsOnlyTheCurrentOwnersActiveDelegation(boolean locked) {
+        seedFlowDefine();
+        String delegate = "station-delegate";
+        FlowInstance instance = createInstanceAndGet();
+        String firstId = findFirstNodeInstance(instance.getFlowInstId()).getNodeInstId();
+        SubmitOptOptions first = buildSubmitOptions(firstId);
+        first.setNodeUnits(Map.of(NODE_C_ID, UNIT_CODE));
+        String taskId = flowExecutionService.submitOpt(first, buildContext()).get(0);
+        RoleRelegate delegation = new RoleRelegate();
+        delegation.setRelegateId("station-test-delegation");
+        delegation.setTopUnit(TOP_UNIT);
+        delegation.setGrantor(USER_CODE);
+        delegation.setGrantee(delegate);
+        delegation.setUnitCode(UNIT_CODE);
+        delegation.setRoleType("GW");
+        delegation.setRoleCode("TEST_ROLE");
+        delegation.setRelegateTime(new Date(1));
+        delegation.setRelegateStatus("T");
+        roleRelegateDao.mergeObject(delegation);
+        SubmitOptOptions attempt = buildSubmitOptions(taskId);
+        attempt.setUserCode(delegate);
+        assertDelegationRefused(attempt, delegate); // No owner in the as-yet unclaimed dynamic task.
+        if (locked) {
+            flowNodeMaintenanceService.lockNodeTask(taskId, USER_CODE);
+        } else {
+            NodeInstance task = nodeInstanceDao.getObjectById(taskId);
+            task.setUserCode("former-station-member");
+            nodeInstanceDao.updateObject(task);
+            delegation.setGrantor(task.getUserCode());
+            roleRelegateDao.updateObject(delegation);
+            assertDelegationRefused(attempt, delegate); // An owner without the station cannot delegate it.
+            task.setUserCode(USER_CODE);
+            nodeInstanceDao.updateObject(task);
+            delegation.setGrantor(USER_CODE);
+        }
+        delegation.setExpireTime(new Date(2));
+        roleRelegateDao.updateObject(delegation);
+        assertDelegationRefused(attempt, delegate);
+        delegation.setExpireTime(new Date(System.currentTimeMillis() + 60_000L));
+        roleRelegateDao.updateObject(delegation);
+        assertEquals(List.of("0"), flowExecutionService.submitOpt(attempt, buildContext(delegate)));
+        NodeInstance completed = nodeInstanceDao.getObjectById(taskId);
+        assertEquals(USER_CODE, completed.getUserCode());
+        assertEquals(delegate, completed.getLastUpdator());
+    }
+
+    private void assertDelegationRefused(SubmitOptOptions attempt, String delegate) {
+        ObjectException error = assertThrows(ObjectException.class,
+            () -> flowExecutionService.submitOpt(attempt, buildContext(delegate)));
+        assertEquals(WorkflowException.WithoutPermission, error.getExceptionCode());
+        assertEquals(NodeInstance.NODE_STATE_NORMAL, nodeInstanceDao.getObjectById(attempt.getNodeInstId()).getNodeState());
+    }
+
+    @Test
     void nativeRoleCandidatesBindBjXzAndGwAndTheirHandlersCompleteTheFlow() {
         seedFlowDefine();
         String bjUser = "test-submit-bj";
@@ -459,14 +547,11 @@ class SubmitOptIntegrationTest {
             assertEquals(expected, assigned.getUserCode(), "The native candidate must become the actual handler");
             assertEquals(UNIT_CODE, assigned.getUnitCode());
             assertEquals(NodeInstance.TASK_ASSIGN_TYPE_STATIC, assigned.getTaskAssigned());
-            if (!gwUser.equals(expected)) {
-                SubmitOptOptions wrong = buildSubmitOptions(current);
-                ObjectException denied = assertThrows(ObjectException.class,
-                    () -> flowExecutionService.submitOpt(wrong, buildContext()));
-                assertEquals(WorkflowException.WithoutPermission, denied.getExceptionCode());
-                assertEquals(NodeInstance.NODE_STATE_NORMAL,
-                    nodeInstanceDao.getObjectById(current).getNodeState());
-            }
+            SubmitOptOptions wrong = buildSubmitOptions(current);
+            ObjectException denied = assertThrows(ObjectException.class,
+                () -> flowExecutionService.submitOpt(wrong, buildContext()));
+            assertEquals(WorkflowException.WithoutPermission, denied.getExceptionCode());
+            assertEquals(NodeInstance.NODE_STATE_NORMAL, nodeInstanceDao.getObjectById(current).getNodeState());
             actor = expected;
         }
         // GW uses the existing dynamic-claim policy. This test proves candidate binding and
@@ -678,7 +763,7 @@ class SubmitOptIntegrationTest {
      * <p>业务节点 C 关键设置：</p>
      * <ul>
      *   <li>optType=DYNAMIC：submitToNextOptNode 不强制解析操作人，避免 NodeUserNotFound</li>
-     *   <li>roleType=GW：submitOptInside 跳过 checkTaskGrantor，直接采纳 options.userCode</li>
+     *   <li>roleType=GW：匹配测试目录中的 TEST_ROLE 任职</li>
      *   <li>noticeType 不设（null）：避免触发 NotificationCenter.sendMessage</li>
      *   <li>stageCode 非空：避免 submitToNextOptNode 的 stage_define 查询 NPE</li>
      * </ul>
@@ -717,7 +802,7 @@ class SubmitOptIntegrationTest {
         nodeInfoDao.saveNewObject(nodeA);
 
         // 节点 C：业务节点
-        // optType=DYNAMIC + roleType=GW：解析操作人时不报错，submitOpt 时跳过权限校验
+        // optType=DYNAMIC + roleType=GW：由当前岗位成员在提交时承办。
         NodeInfo nodeC = new NodeInfo();
         nodeC.setNodeId(NODE_C_ID);
         nodeC.setFlowCode(FLOW_CODE);

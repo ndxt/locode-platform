@@ -1,0 +1,601 @@
+{
+  "schemaVersion": 1,
+  "labelStatus": "proposed-for-human-review",
+  "baseline": "2026-11-25",
+  "cases": [
+    {
+      "domain": "水务",
+      "ref": "water.bill-adjustment@1.0.3",
+      "contentHash": "9b2aa6b0387521a80daadd812f88aee2960095833db2725360ee5dfd98c35c0d",
+      "sourceRef": "case.water.bill-adjustment@1.0.0",
+      "sourceAnchor": "case-summary",
+      "queries": [
+        "水费多收和少收分别怎么调账",
+        "已经结清的水费发现计错，差额如何退还"
+      ]
+    },
+    {
+      "domain": "水务",
+      "ref": "water.channel-reconciliation@1.0.3",
+      "contentHash": "be1a344782db10a6880b5cc819f98f705f4d87af8246781e49346540874fc888",
+      "sourceRef": "case.water.channel-reconciliation@1.0.0",
+      "sourceAnchor": "case-summary",
+      "queries": [
+        "第三方扣款成功但应收仍挂账从哪三边核对",
+        "渠道流水和本地实收不一致怎样定位差错"
+      ]
+    },
+    {
+      "domain": "水务",
+      "ref": "water.collection-in-flight@1.0.3",
+      "contentHash": "1392a34dd0f4ef0e78bedaa09305fd7d75b9b84971909716705793feee8b5bef",
+      "sourceRef": "case.water.collection-in-flight@1.0.0",
+      "sourceAnchor": "case-summary",
+      "queries": [
+        "银行代扣没回执能否再在窗口缴费",
+        "充值与扣预存水费如何分别记账"
+      ]
+    },
+    {
+      "domain": "水务",
+      "ref": "water.meter-replacement-acceptance@1.0.3",
+      "contentHash": "1dc60787dd737d9c7fed212087ee7d34f6f0a7462affb5dd54d2a52cf3ae031e",
+      "sourceRef": "case.water.meter-replacement-acceptance@1.0.0",
+      "sourceAnchor": "case-summary",
+      "queries": [
+        "更换水表后本期用水量如何衔接",
+        "旧表末次抄见与新表初读会不会重复结算"
+      ]
+    },
+    {
+      "domain": "水务",
+      "ref": "water.metering-relationship@1.0.3",
+      "contentHash": "ea6e56bfa04d023017cc9ac7d44869804eea42098a3353a04a67175f68ac058e",
+      "sourceRef": "case.water.metering-relationship@1.0.0",
+      "sourceAnchor": "case-summary",
+      "queries": [
+        "客户换表后如何保留以前的安装关系",
+        "监测用水量的表和结算表怎样区分用途"
+      ]
+    },
+    {
+      "domain": "水务",
+      "ref": "water.period-close@1.0.3",
+      "contentHash": "bbbbb81e6cb21072e7fbc4afc195b5bef0b0416cfcf42508bb327b2ef0a3884f",
+      "sourceRef": "case.water.period-close@1.0.0",
+      "sourceAnchor": "case-summary",
+      "queries": [
+        "月末结账后如何回看当时的欠费",
+        "抄表日、发账日、实收日跨期怎么留存余额"
+      ]
+    },
+    {
+      "domain": "水务",
+      "ref": "water.archive-loan-record@1.0.1",
+      "contentHash": "5bb82c333a78761de010d01ef8dd3de97483a4e672ece30831ca8f5258f47893",
+      "sourceRef": "case.water.archive-loan-record@1.0.0",
+      "sourceAnchor": "basis-1",
+      "queries": [
+        "借纸质档案和查电子文件分别留下哪些记录",
+        "借出的卷宗怎样核对应还日和实还日"
+      ]
+    },
+    {
+      "domain": "水务",
+      "ref": "water.archive-import-file-match@1.0.1",
+      "contentHash": "a4d12d6894e5997479e190b6b31f43883573bafac63e41fb9d35718a76793c2c",
+      "sourceRef": "case.water.archive-import-file-match@1.0.0",
+      "sourceAnchor": "basis-1",
+      "queries": [
+        "批量导入著录表怎么找到对应扫描原件",
+        "同名规则没匹配到电子文件时能否改正"
+      ]
+    },
+    {
+      "domain": "水务",
+      "ref": "water.archive-destruction-register@1.0.1",
+      "contentHash": "ace59c165aefe7b75634b0dff0366f363b1265a2db8445a627d6d23615a103d3",
+      "sourceRef": "case.water.archive-destruction-register@1.0.0",
+      "sourceAnchor": "basis-1",
+      "queries": [
+        "档案到期后监销人如何确认真正销毁",
+        "从拟销毁目录到逐件清点有哪些签署痕迹"
+      ]
+    },
+    {
+      "domain": "水务",
+      "ref": "water.archive-fonds-continuity@1.0.1",
+      "contentHash": "75bb20887666786adf6f3b84d01738c46b499399eb22686b77f44415eb710850",
+      "sourceRef": "case.water.archive-fonds-continuity@1.0.0",
+      "sourceAnchor": "basis-1",
+      "queries": [
+        "单位改名后原全宗还可以接着用吗",
+        "机构名称改变但业务没有变，应否重建档案全宗"
+      ]
+    },
+    {
+      "domain": "水务",
+      "ref": "water.archive-oa-transfer-receipt@1.0.1",
+      "contentHash": "85474638978131dc783a3847a264a659e31d5a02cad89d4d661e8b814344d2bb",
+      "sourceRef": "case.water.archive-oa-transfer-receipt@1.0.0",
+      "sourceAnchor": "basis-1",
+      "queries": [
+        "办公室移交电子公文后怎样证明档案室已经签收",
+        "从档案系统回传交接单要和归档状态分开吗"
+      ]
+    },
+    {
+      "domain": "水务",
+      "ref": "water.archive-handwritten-discovery@1.0.1",
+      "contentHash": "c3440f52b99e0eda64592f1cb688b400bed8570a3e62a6d7736f3621165813cf",
+      "sourceRef": "case.water.archive-handwritten-discovery@1.0.0",
+      "sourceAnchor": "basis-1",
+      "queries": [
+        "手写扫描件搜不到正文时按哪些属性查档",
+        "老手稿没有 OCR 文本怎样找卷宗"
+      ]
+    },
+    {
+      "domain": "投资",
+      "ref": "invest-mgmt.risk-score-model@1.0.1",
+      "contentHash": "ff434745fc8faa1d6efa552200cfdef02a627a478f09604869efd95803a689ad",
+      "sourceRef": "case.invest-mgmt.control-system-acceptance@1.0.0",
+      "sourceAnchor": "risk",
+      "queries": [
+        "企业信用和财务数据如何影响项目风险灯色",
+        "投资风险权重表和末注不一致应怎样处理"
+      ]
+    },
+    {
+      "domain": "投资",
+      "ref": "invest-mgmt.investment-calc-model@1.0.1",
+      "contentHash": "b3d34361d2512cbd463d3afb9b8970daf29690a07e2d86708e3a08908a48af2d",
+      "sourceRef": "case.invest-mgmt.phase4-upgrade-acceptance@1.0.0",
+      "sourceAnchor": "calc-model",
+      "queries": [
+        "测算资本金回报时要准备哪些现金流数据",
+        "营业收入波动怎样影响内部收益率和回收期"
+      ]
+    },
+    {
+      "domain": "投资",
+      "ref": "invest-mgmt.lifecycle-stage-gates@1.0.2",
+      "contentHash": "54be8fd49bd87cf6953369ce82d967f4a00f4e74649b27b1a40d9ba6931b3576",
+      "sourceRef": "case.invest-mgmt.phase4-upgrade-acceptance@1.0.0",
+      "sourceAnchor": "lifecycle",
+      "queries": [
+        "尽调结论未填能否推进项目到决策阶段",
+        "集团投资项目在什么情况下可以跳过一个阶段"
+      ]
+    },
+    {
+      "domain": "投资",
+      "ref": "invest-mgmt.reserve-pipeline@1.0.1",
+      "contentHash": "14b5b7a23335cab561d7e13e0d98b63c6b59356581685963cc4ffdb087fdfd69",
+      "sourceRef": "case.invest-mgmt.phase4-upgrade-acceptance@1.0.0",
+      "sourceAnchor": "reserve",
+      "queries": [
+        "储备项目出库前需要谁审，能否删除已提交记录",
+        "项目清库需要理由吗，重复入库提示是否阻断保存"
+      ]
+    },
+    {
+      "domain": "投资",
+      "ref": "invest-mgmt.maturity-grading@1.0.1",
+      "contentHash": "32e0ae7a61e14b711be540c02e261a12da9c5615c5b05804f9d4636f1fe915ea",
+      "sourceRef": "case.invest-mgmt.phase4-upgrade-acceptance@1.0.0",
+      "sourceAnchor": "maturity",
+      "queries": [
+        "储备项目成熟度会改变前期论证路径吗",
+        "从新进入的产业选项目时要不要先做机会研究"
+      ]
+    },
+    {
+      "domain": "投资",
+      "ref": "invest-mgmt.project-responsibility@1.0.1",
+      "contentHash": "4051f2021bc2839105eeae4c18f06e01787bc48646a153ecf4787a280949501c",
+      "sourceRef": "case.invest-mgmt.phase4-upgrade-acceptance@1.0.0",
+      "sourceAnchor": "responsibility",
+      "queries": [
+        "储备项目录入人和正式项目负责人权限怎么拆",
+        "不同人员维护负责人名单与填写正式决策意见怎么分工"
+      ]
+    },
+    {
+      "domain": "投资",
+      "ref": "invest-mgmt.drill-down-validation@1.0.1",
+      "contentHash": "0fb2baac9caa43d458883e23dd1269771b96eda2ccdd1425dfeb09d0126a2723",
+      "sourceRef": "case.invest-audit.hr-drill-counts@1.0.0",
+      "sourceAnchor": "drill",
+      "queries": [
+        "驾驶舱总数点开后与项目明细对不上怎么验收",
+        "投资统计导出清单如何核对首页数字"
+      ]
+    },
+    {
+      "domain": "投资",
+      "ref": "invest-mgmt.due-diligence-types@1.0.1",
+      "contentHash": "dee928669eef3fa2fcebabfff9f29346bce159d460e25f6217b507fbcdebac11",
+      "sourceRef": "case.invest-mgmt.phase4-upgrade-acceptance@1.0.0",
+      "sourceAnchor": "due-diligence",
+      "queries": [
+        "可转债项目在财务审计之外何时还要安排评估",
+        "尽调模板里的法务与财审能否按投资入口裁剪"
+      ]
+    },
+    {
+      "domain": "投资",
+      "ref": "invest-mgmt.equity-exit-plan-evidence@1.0.0",
+      "contentHash": "4cf3c7df83a5e2d3c3be84bc994ad9060671c7818ea2c4dc0b8414894b32c6fa",
+      "sourceRef": "case.invest-audit.ly-equity-exit-plan-evidence@1.0.0",
+      "sourceAnchor": "evidence",
+      "queries": [
+        "出售持股的收益计算与监管决定分别留哪些凭据",
+        "股权退出方案中实际退出时间怎样追溯"
+      ]
+    },
+    {
+      "domain": "投资",
+      "ref": "invest-mgmt.evaluation-document-grain@1.0.0",
+      "contentHash": "209fe044a64ee2123dc8905e6c99389ce87b939ee5d2bdf709341fda819fa435",
+      "sourceRef": "case.invest-audit.hr-evaluation-document-grain@1.0.0",
+      "sourceAnchor": "evidence",
+      "queries": [
+        "后评价材料有的按年度保存有的按项目保存怎么区分",
+        "同一板块的评价工作方案应挂到哪个层级"
+      ]
+    },
+    {
+      "domain": "投资",
+      "ref": "invest-mgmt.exception-tracking-loop@1.0.1",
+      "contentHash": "533b8270f9d707bf7405267c851f9fd4dc65d0f36729571a512c5031d208065b",
+      "sourceRef": "case.invest-mgmt.natural-resources-acceptance@1.0.0",
+      "sourceAnchor": "exception",
+      "queries": [
+        "项目风险点提出以后如何跟到最终解决",
+        "投资项目异常事项的整改反馈怎样闭环"
+      ]
+    },
+    {
+      "domain": "投资",
+      "ref": "invest-mgmt.external-credit-integration@1.0.0",
+      "contentHash": "9c2b0c744e777228bf57865385e872f81f3e2014e94ebf53bdf2ca1d57c8ed19",
+      "sourceRef": "case.invest-mgmt.efficiency-upgrade-acceptance@1.0.0",
+      "sourceAnchor": "external-credit",
+      "queries": [
+        "第三方工商信息如何带入投资对象档案",
+        "持续监控投资企业风险能从哪些外部信用资料补充"
+      ]
+    },
+    {
+      "domain": "行政审批",
+      "ref": "gov-approval.cn-acceptance-correction@1.1.0",
+      "contentHash": "af7ff9d4286c444fb8dc4f39426d378ac1a47f5269f094d16b671f8ce2787e3b",
+      "sourceRef": "gov-source.cn-license-law-2019@1.0.0",
+      "sourceAnchor": "cn-acceptance-correction",
+      "queries": [
+        "许可申请缺材料，一次告知超期后从哪天算受理",
+        "窗口收件没有及时开补正通知怎样计算受理日"
+      ]
+    },
+    {
+      "domain": "行政审批",
+      "ref": "gov-approval.cn-approval-disguised-filing@1.0.0",
+      "contentHash": "9f21e30cb615a3b28508c2cc09161f4ee634cb73f321094b2184d4c01314d626",
+      "sourceRef": "gov-source.214607651415738367@1.0.0",
+      "sourceAnchor": "cn-approval-disguised-filing",
+      "queries": [
+        "用备案名义要求先批准才能经营怎么识别",
+        "清单外的备案被作为准入门槛如何核查"
+      ]
+    },
+    {
+      "domain": "行政审批",
+      "ref": "gov-approval.cn-catalog-guide-authority@1.1.0",
+      "contentHash": "ef3b44d62e91b1837ccb6931185b4efac9e1634d2f0032eee33bee6a4cf03c6e",
+      "sourceRef": "gov-source.214607651415738367@1.0.0",
+      "sourceAnchor": "cn-catalog-guide-authority",
+      "queries": [
+        "行政许可项目清单和区县办事指南分别由哪个部门更新",
+        "实施规范编制主体与窗口服务指南发布人怎么区分"
+      ]
+    },
+    {
+      "domain": "行政审批",
+      "ref": "gov-approval.cn-electronic-evidence-archive@1.0.0",
+      "contentHash": "835be5d9a332debb3e2b0127588731754b2b23c3685a505b2546d562989d5a24",
+      "sourceRef": "gov-source.f15ff19a6a1e2c14c7@1.0.0",
+      "sourceAnchor": "cn-electronic-evidence-archive",
+      "queries": [
+        "盖电子章的申请材料办结之后怎么移交档案",
+        "办事使用的电子证照可否直接归档"
+      ]
+    },
+    {
+      "domain": "行政审批",
+      "ref": "gov-approval.cn-energy-review-project-gate@1.0.0",
+      "contentHash": "aed29c344bea0d8b1613bfae37680ffac50a36f795e360ace10998f32e2ccef8",
+      "sourceRef": "gov-source.ab9ec6adc41f3d4a0a@1.0.0",
+      "sourceAnchor": "cn-energy-review-project-gate",
+      "queries": [
+        "政府和企业投资取得节能意见的最迟节点一样吗",
+        "碳排放评价要写到哪份投资审查结果中"
+      ]
+    },
+    {
+      "domain": "行政审批",
+      "ref": "gov-approval.cn-filing-information@1.0.0",
+      "contentHash": "991439192c9c635ccbe155b1c108d6ab4a123528ce21b599b7ea421856381b45",
+      "sourceRef": "gov-source.cn-enterprise-investment-2016@1.0.0",
+      "sourceAnchor": "cn-filing-information",
+      "queries": [
+        "企业投资项目报备案缺了总投资额如何处理",
+        "企业提交产业政策声明等规定信息后何时完成备案"
+      ]
+    },
+    {
+      "domain": "行政审批",
+      "ref": "gov-approval.cn-freight-station-filing-number@1.0.0",
+      "contentHash": "bb5f90c4a79257b77dd775c38d53209ddd99bd0d67ae351d601a2bc4e43c8f87",
+      "sourceRef": "gov-source.be034608b94ba420c7@1.0.0",
+      "sourceAnchor": "cn-freight-station-filing-number",
+      "queries": [
+        "货运站开业多久须向县级交通部门备案",
+        "货运站备案号中的区划和流水怎么拼"
+      ]
+    },
+    {
+      "domain": "行政审批",
+      "ref": "gov-approval.cn-investment-code-intake-check@1.0.0",
+      "contentHash": "5f587af6e5063da77fee9592b96f29ad00096e887fb380d6e695bb47fba321ba",
+      "sourceRef": "gov-source.3b8eeb3b6964a7fb2b@1.0.0",
+      "sourceAnchor": "cn-investment-code-intake-check",
+      "queries": [
+        "项目申报缺少投资在线平台代码窗口怎么处理",
+        "投资审批办结结果用什么编号关联原申请"
+      ]
+    },
+    {
+      "domain": "行政审批",
+      "ref": "gov-approval.cn-intermediary-commission-payer@1.0.0",
+      "contentHash": "26f22aff75060cf70533f172bdc53e6d8e497b2058a4777f55f9de64b55c8606",
+      "sourceRef": "gov-source.3a55dbed5f8052fe93@1.0.0",
+      "sourceAnchor": "cn-intermediary-commission-payer",
+      "queries": [
+        "审批部门自己委托第三方评估费用由谁出",
+        "行政许可要求先找中介办理有什么依据"
+      ]
+    },
+    {
+      "domain": "行政审批",
+      "ref": "gov-approval.cn-investment-route@1.0.0",
+      "contentHash": "0f41ce7507dfd8c4cc4b141e2802931c1126804a418276697c612febaac70037",
+      "sourceRef": "gov-source.cn-enterprise-investment-2016@1.0.0",
+      "sourceAnchor": "cn-investment-route",
+      "queries": [
+        "企业固定资产投资怎样判断走核准还是备案",
+        "不在核准目录的企业建设项目通常向哪里备案"
+      ]
+    },
+    {
+      "domain": "行政审批",
+      "ref": "gov-approval.cn-license-charge-basis-pair@1.0.0",
+      "contentHash": "a85c6c450b867ca27fb73e7711c802bcc02a6d5d6293738be675f0adbe78d9f2",
+      "sourceRef": "gov-source.d6408d8c417fcdf984@1.2.0",
+      "sourceAnchor": "std-5-2",
+      "queries": [
+        "许可收费的设项依据与金额依据是否分别填写",
+        "审批收费表的项目和标准要对应哪些条款"
+      ]
+    },
+    {
+      "domain": "行政审批",
+      "ref": "gov-approval.cn-license-code-retirement@1.0.0",
+      "contentHash": "49daf79d426e0ad500795c27f1f0abd56d298e85bdc124fb55c35873c7b605e2",
+      "sourceRef": "gov-source.d6408d8c417fcdf984@1.2.0",
+      "sourceAnchor": "std-4-4-1",
+      "queries": [
+        "某项许可取消后原基本编码能够转给别的事项吗",
+        "许可项目尚未统一赋码能否先在窗口实施"
+      ]
+    },
+    {
+      "domain": "工程交易",
+      "ref": "trade-quality.catalog-change@1.0.1",
+      "contentHash": "066babe2e3c2bd450e1069ed4520ca01c479a5bb8ebb02241455f327e3c66457",
+      "sourceRef": "trade-proof.catalog-change@1.0.0",
+      "sourceAnchor": "case-scope",
+      "queries": [
+        "想调整交易数据目录字段时如何审批变更",
+        "归集目录结构锁定后如何留下申请和备案差异"
+      ]
+    },
+    {
+      "domain": "工程交易",
+      "ref": "trade-quality.clarification-completeness@1.0.1",
+      "contentHash": "2085d68c14b76703fcf223e673c1509112cd891089faa124d77996be1ebc6e95",
+      "sourceRef": "trade-proof.clarification-completeness@1.0.0",
+      "sourceAnchor": "case-scope",
+      "queries": [
+        "如何识别上传的是原招标文件还是补充澄清",
+        "招标文件与答疑文件的哪些属性组合需要复核"
+      ]
+    },
+    {
+      "domain": "工程交易",
+      "ref": "trade-quality.deposit-method-condition@1.0.1",
+      "contentHash": "5fcbd928b4d2984d5083d973248db068b69bfb0216bb5da6538c4535dba662d5",
+      "sourceRef": "trade-proof.deposit-method-condition@1.0.0",
+      "sourceAnchor": "case-scope",
+      "queries": [
+        "应缴为零的标段还必须选择保证金支付方式吗",
+        "保证金金额和缴纳途径的条件必填如何设置"
+      ]
+    },
+    {
+      "domain": "工程交易",
+      "ref": "trade-quality.historical-triage@1.0.1",
+      "contentHash": "d9358c4ab403c2c10d19bd6c7ed44827bde7b70f7cf6b7fe89a6748c6a908d2e",
+      "sourceRef": "trade-proof.historical-triage@1.0.0",
+      "sourceAnchor": "case-scope",
+      "queries": [
+        "修复历史交易数据前如何判断差异是误报",
+        "来源系统口径变化导致存量异常应怎样分流"
+      ]
+    },
+    {
+      "domain": "工程交易",
+      "ref": "trade-quality.metric-definition@1.0.1",
+      "contentHash": "6b82e8850f1dcab8c69bc1b252ef46007771a6f7514bc0af89dbe6722f36ef5d",
+      "sourceRef": "trade-proof.metric-definition@1.0.0",
+      "sourceAnchor": "case-scope",
+      "queries": [
+        "项目交易统计口径变化时如何留存计算依据",
+        "统计指标汇总要按哪个业务来源和周期复算"
+      ]
+    },
+    {
+      "domain": "工程交易",
+      "ref": "trade-quality.quality-issue-recurrence@1.0.1",
+      "contentHash": "fa7a155f36195cae032e54120e2cbbc606eb3ea39025e3598e8ccd9cd5ed7774",
+      "sourceRef": "trade-proof.quality-issue-recurrence@1.0.0",
+      "sourceAnchor": "case-scope",
+      "queries": [
+        "上次已销号的质量问题在下一批又出现怎样登记",
+        "跨批次重复交易异常应如何留痕"
+      ]
+    },
+    {
+      "domain": "工程交易",
+      "ref": "trade-quality.check-72f05ec738@1.0.1",
+      "contentHash": "d69263a06b4011266d64bbd45573f2d4cbf3a0682cdcadddfafcdc9bd729bf75",
+      "sourceRef": "trade-proof.check-72f05ec738@1.0.0",
+      "sourceAnchor": "case-scope",
+      "queries": [
+        "项目和标段登记归集时分别核对哪些字段",
+        "交易标段注册信息上传时如何检查关联项"
+      ]
+    },
+    {
+      "domain": "工程交易",
+      "ref": "trade-quality.check-11472f7006@1.0.1",
+      "contentHash": "249a09321ce059b3670dbf4e9515ce65b7c9be6abc510a4ed65e0c2427cb9dc2",
+      "sourceRef": "trade-proof.check-11472f7006@1.0.0",
+      "sourceAnchor": "case-scope",
+      "queries": [
+        "上传开标过程和开标明细应检查什么",
+        "开标登记字段缺失应回到哪一组归集清单核实"
+      ]
+    },
+    {
+      "domain": "工程交易",
+      "ref": "trade-quality.check-474194dda4@1.0.1",
+      "contentHash": "588ef4695f9948d486faed2ecfdc715d1acab29d80065843d4a69f7497fb2ca8",
+      "sourceRef": "trade-proof.check-474194dda4@1.0.0",
+      "sourceAnchor": "case-scope",
+      "queries": [
+        "最高投标限价公示上传时检查哪些数据项",
+        "限价公告在工程交易归集环节怎样核验"
+      ]
+    },
+    {
+      "domain": "工程交易",
+      "ref": "trade-quality.check-5d2cf34448@1.0.1",
+      "contentHash": "7267c3efe2d35d4d1d4209db75010a5e5482dffad8c9a0128fb179db0d510860",
+      "sourceRef": "trade-proof.check-5d2cf34448@1.0.0",
+      "sourceAnchor": "case-scope",
+      "queries": [
+        "专家评分明细和投标人得分合计分别检查哪些信息",
+        "联合体投标时标段专家打分表怎样检查入账单位"
+      ]
+    },
+    {
+      "domain": "工程交易",
+      "ref": "trade-quality.check-72b00db537@1.0.1",
+      "contentHash": "ef2cac8a8b589511a4317da5e3fe1732f7b2424330ba2890afbba8394ba4af16",
+      "sourceRef": "trade-proof.check-72b00db537@1.0.0",
+      "sourceAnchor": "case-scope",
+      "queries": [
+        "归集保证金缴费表时怎样核对缴费字典字段",
+        "投标保证金缴费记录上报需要检查哪些字段"
+      ]
+    },
+    {
+      "domain": "工程交易",
+      "ref": "trade-quality.check-b2664984c8@1.0.1",
+      "contentHash": "0822a563f859059d1c8936527268726477dd0729d0a738da2efe581e8aedc991",
+      "sourceRef": "trade-proof.check-b2664984c8@1.0.0",
+      "sourceAnchor": "case-scope",
+      "queries": [
+        "工程中标结果公示上报时如何检查记录地区",
+        "中标公示的地区代码和代理机构代码怎样核验"
+      ]
+    }
+  ],
+  "distinctCases": [
+    {
+      "domain": "水务",
+      "query": "将“换表前后水量不能重复结算”和“记录表具安装起止时间”整理为同一规则是否合适",
+      "distinctRefs": [
+        "water.meter-replacement-acceptance@1.0.3",
+        "water.metering-relationship@1.0.3"
+      ]
+    },
+    {
+      "domain": "水务",
+      "query": "档案借出需要归还和到期档案需要抽查监销是否属于同一处置步骤",
+      "distinctRefs": [
+        "water.archive-loan-record@1.0.1",
+        "water.archive-destruction-register@1.0.1"
+      ]
+    },
+    {
+      "domain": "投资",
+      "query": "储备项目出库审批能否直接复用储备项目成熟度评估的条件",
+      "distinctRefs": [
+        "invest-mgmt.reserve-pipeline@1.0.1",
+        "invest-mgmt.maturity-grading@1.0.1"
+      ]
+    },
+    {
+      "domain": "投资",
+      "query": "计算投资现金流收益率是否可以并入企业风险加权评分条目",
+      "distinctRefs": [
+        "invest-mgmt.investment-calc-model@1.0.1",
+        "invest-mgmt.risk-score-model@1.0.1"
+      ]
+    },
+    {
+      "domain": "行政审批",
+      "query": "受理行政许可的一次告知规则是否可原样用于企业项目备案成立时间",
+      "distinctRefs": [
+        "gov-approval.cn-acceptance-correction@1.1.0",
+        "gov-approval.cn-filing-information@1.0.0"
+      ]
+    },
+    {
+      "domain": "行政审批",
+      "query": "办件使用的投资项目代码与行政许可事项基本编码能否共用作废规则",
+      "distinctRefs": [
+        "gov-approval.cn-license-code-retirement@1.0.0",
+        "gov-approval.cn-investment-code-intake-check@1.0.0"
+      ]
+    },
+    {
+      "domain": "工程交易",
+      "query": "标段保证金条件必填和月度指标口径能否作为同一个数据校验",
+      "distinctRefs": [
+        "trade-quality.deposit-method-condition@1.0.1",
+        "trade-quality.metric-definition@1.0.1"
+      ]
+    },
+    {
+      "domain": "工程交易",
+      "query": "招标文件澄清与发布中标结果的归集检查能否合并成一条规则",
+      "distinctRefs": [
+        "trade-quality.clarification-completeness@1.0.1",
+        "trade-quality.check-b2664984c8@1.0.1"
+      ]
+    }
+  ]
+}

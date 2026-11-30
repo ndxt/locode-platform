@@ -2,6 +2,7 @@ package net.locode.platform.system.service.impl;
 
 import com.centit.support.common.ObjectException;
 import net.locode.platform.config.AuthProperties;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.mcptoken.McpAccessTokenRecord;
 import net.locode.platform.framework.mcptoken.McpAccessTokenStore;
@@ -10,8 +11,10 @@ import net.locode.platform.system.dto.McpAccessTokenCreateRequest;
 import net.locode.platform.system.dto.McpAccessTokenCreateResponse;
 import net.locode.platform.system.dto.McpAccessTokenPrincipal;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.service.McpAccessTokenManager;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -58,6 +61,46 @@ class McpAccessTokenManagerImplTest {
         Assertions.assertNotNull(stored.getLastUsedTime());
         Assertions.assertEquals("127.0.0.1", stored.getCreateIp());
         Assertions.assertEquals("127.0.0.2", stored.getLastUsedIp());
+    }
+
+    @Test
+    void issuesSpecialtyScopeOnlyToSystemResourceAdministratorsAndRechecksItOnUse() {
+        MemoryTokenStore tokenStore = new MemoryTokenStore();
+        McpAccessTokenManagerImpl manager = manager(tokenStore, activeUser());
+        McpAccessTokenCreateRequest request = new McpAccessTokenCreateRequest();
+        request.setScope(McpAccessTokenManager.SPECIALTY_SCOPE);
+        String system = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT;
+        try (MockedStatic<SecurityMetadata> security = Mockito.mockStatic(SecurityMetadata.class)) {
+            security.when(() -> SecurityMetadata.assertResourceAdmin(system, "user-1")).thenCallRealMethod();
+            Assertions.assertThrows(ObjectException.class, () -> manager.createToken("user-1", request, "127.0.0.1"));
+            Assertions.assertTrue(manager.listTokens("user-1").isEmpty());
+
+            security.when(() -> SecurityMetadata.isResourceAdmin(system, "user-1")).thenReturn(true);
+            McpAccessTokenCreateResponse response = manager.createToken("user-1", request, "127.0.0.1");
+            McpAccessTokenRecord stored = tokenStore.getById(response.getTokenId());
+            Assertions.assertEquals(McpAccessTokenManager.SPECIALTY_SCOPE, stored.getScopes());
+            Assertions.assertEquals(List.of(McpAccessTokenManager.SPECIALTY_SCOPE), response.getScopes());
+            Assertions.assertEquals(response.getScopes(), manager.listTokens("user-1").get(0).getScopes());
+
+            McpAccessTokenPrincipal principal = manager.authenticate(response.getToken(), "127.0.0.2");
+            Assertions.assertNotNull(principal);
+            Assertions.assertEquals(McpAccessTokenManager.SPECIALTY_SCOPE, principal.getScopes());
+
+            security.when(() -> SecurityMetadata.isResourceAdmin(system, "user-1")).thenReturn(false);
+            Assertions.assertNull(manager.authenticate(response.getToken(), "127.0.0.2"));
+            manager.revokeToken("user-1", response.getTokenId());
+            security.when(() -> SecurityMetadata.isResourceAdmin(system, "user-1")).thenReturn(true);
+            Assertions.assertNull(manager.authenticate(response.getToken(), "127.0.0.2"));
+        }
+    }
+
+    @Test
+    void cannotRequestMultipleOrUnknownTokenScopes() {
+        McpAccessTokenManagerImpl manager = manager(new MemoryTokenStore(), activeUser());
+        McpAccessTokenCreateRequest request = new McpAccessTokenCreateRequest();
+        request.setScope(McpAccessTokenManager.MCP_SCOPE + "," + McpAccessTokenManager.SPECIALTY_SCOPE);
+        Assertions.assertThrows(ObjectException.class, () -> manager.createToken("user-1", request, "127.0.0.1"));
+        Assertions.assertTrue(manager.listTokens("user-1").isEmpty());
     }
 
     @Test

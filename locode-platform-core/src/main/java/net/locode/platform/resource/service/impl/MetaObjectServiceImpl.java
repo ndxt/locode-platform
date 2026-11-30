@@ -234,21 +234,46 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         }
     }
 
+    /** Returns false only for the existing workflow lookup; errors contain metadata names, never input. */
+    private static boolean validatePrimaryKeyValues(MetaTable tableInfo, Map<String, Object> values,
+                                                     int errorCode, boolean allowWorkflowLookup) {
+        List<? extends TableField> primaryKeys = tableInfo.getColumns() == null
+            ? Collections.emptyList() : tableInfo.getPkFields();
+        if (primaryKeys.isEmpty()) {
+            throw new ObjectException(errorCode,
+                I18nSupport.getMessage("error.613.pk_not_configured", tableInfo.getTableName()));
+        }
+        List<String> missing = new ArrayList<>();
+        for (TableField field : primaryKeys) {
+            if (values == null || (values.get(field.getPropertyName()) == null
+                && values.get(field.getColumnName()) == null)) {
+                missing.add(field.getPropertyName());
+            }
+        }
+        if (missing.isEmpty()) {
+            return true;
+        }
+        // Preserve the existing workflow-instance lookup rather than requiring its business PK.
+        Object workflowId = values == null ? null : values.get(ConstValueRepo.WORKFLOW_INST_ID_PROP);
+        if (allowWorkflowLookup && workflowId instanceof String instanceId && StringUtils.isNotBlank(instanceId)
+            && tableInfo.findFieldByName(ConstValueRepo.WORKFLOW_INST_ID_PROP) != null) {
+            return false;
+        }
+        throw new ObjectException(errorCode,
+            I18nSupport.getMessage("error.613.pk_not_provided", tableInfo.getTableName(),
+                String.join(", ", missing)));
+    }
+
     private Map<String, Object> innerGetObjectById(final Connection conn, final MetaTable tableInfo, final Map<String, Object> pk)
         throws IOException, SQLException {
+        boolean primaryKeyLookup = validatePrimaryKeyValues(tableInfo, pk,
+            ObjectException.ORM_METADATA_EXCEPTION, true);
         GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
-        if (pk.isEmpty()) {
-            throw new ObjectException(ObjectException.ORM_METADATA_EXCEPTION,
-                I18nSupport.getMessage("error.613.pk_not_provided", tableInfo.getTableName()));
-        }
         Map<String, Object> dbObject;
-        if (dao.checkHasAllPkColumns(pk)) {
+        if (primaryKeyLookup) {
             dbObject = dao.getObjectById(pk);
-        } else if (pk.containsKey(ConstValueRepo.WORKFLOW_INST_ID_PROP)) {
-            dbObject = dao.getObjectByProperties(pk);
         } else {
-            throw new ObjectException(ObjectException.ORM_METADATA_EXCEPTION,
-                I18nSupport.getMessage("error.613.pk_not_configured", tableInfo.getTableName(), JSON.toJSONString(pk)));
+            dbObject = dao.getObjectByProperties(pk);
         }
         //添加数据字典转换
         return dbObject;//DictionaryMapUtils.mapJsonObject( dbObject, this.fetchDictionaryMapColumns(tableInfo));
@@ -258,24 +283,19 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                                                              final Map<String, Object> pk, String[] fields)
         throws IOException, SQLException {
 
-        if (pk.isEmpty()) {
-            throw new ObjectException(ObjectException.ORM_METADATA_EXCEPTION,
-                I18nSupport.getMessage("error.613.pk_not_provided", tableInfo.getTableName()));
-        }
+        boolean primaryKeyLookup = validatePrimaryKeyValues(tableInfo, pk,
+            ObjectException.ORM_METADATA_EXCEPTION, true);
         HashSet<String> fieldSet = collectPartFields(tableInfo, fields);
         Pair<String, TableField[]> q = GeneralJsonObjectDao.buildPartFieldSqlWithFields(tableInfo, fieldSet, null, false);
         String filter;
-        if (GeneralJsonObjectDao.checkHasAllPkColumns(tableInfo, pk)) {
+        if (primaryKeyLookup) {
             filter = GeneralJsonObjectDao.buildFilterSqlByPk(tableInfo, null);
-        } else if (pk.containsKey(ConstValueRepo.WORKFLOW_INST_ID_PROP)) {
+        } else {
             filter = GeneralJsonObjectDao.buildFilterSql(tableInfo, null,
                 CollectionsOpt.createHashMap(ConstValueRepo.WORKFLOW_INST_ID_PROP,
                     pk.get(ConstValueRepo.WORKFLOW_INST_ID_PROP),
                         ConstValueRepo.WORKFLOW_NODE_INST_ID_PROP,
                     pk.get(ConstValueRepo.WORKFLOW_NODE_INST_ID_PROP)));
-        } else {
-            throw new ObjectException(ObjectException.ORM_METADATA_EXCEPTION,
-                I18nSupport.getMessage("error.613.pk_not_provided", tableInfo.getTableName()));
         }
 
         String querySql = "select " + q.getLeft() +
@@ -602,6 +622,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
         checkFieldRule(tableInfo, object);
         prepareObjectForSave(object, tableInfo);
+        validatePrimaryKeyValues(tableInfo, object, ObjectException.DATABASE_OPERATE_EXCEPTION, false);
         DataService sourceInfo = metaDataCache.getDataService(tableInfo.getServiceId());
         try {
             GeneralJsonObjectDao dao;
@@ -655,6 +676,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     @Override
     public void deleteObject(String tableId, Map<String, Object> pk) {
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
+        validatePrimaryKeyValues(tableInfo, pk, ObjectException.DATABASE_OPERATE_EXCEPTION, false);
         //prepareObjectForSave(pk, tableInfo);
         DataService sourceInfo = metaDataCache.getDataService(tableInfo.getServiceId());
         try {
@@ -727,6 +749,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                 GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
                 makeObjectValueByGenerator(mainObj, extParams, tableInfo, dao, 1L, false, false);
                 prepareObjectForSave(mainObj, tableInfo);
+                validatePrimaryKeyValues(tableInfo, mainObj, ObjectException.DATABASE_OPERATE_EXCEPTION, false);
                 if (expectedVersionValues == null || expectedVersionValues.isEmpty()) {
                     dao.updateObject(mainObj);
                 } else {
@@ -870,6 +893,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     @SuppressWarnings("unchecked")
     public void deleteObjectWithChildren(String tableId, Map<String, Object> pk, int withChildrenDeep) {
         MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
+        validatePrimaryKeyValues(tableInfo, pk, ObjectException.DATABASE_OPERATE_EXCEPTION, false);
         DataService sourceInfo = metaDataCache.getDataService(tableInfo.getServiceId());
         try {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
@@ -927,6 +951,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                                            Map<String, Object> pk,
                                            Collection<String> relationPaths)
         throws SQLException, IOException {
+        validatePrimaryKeyValues(tableInfo, pk, ObjectException.DATABASE_OPERATE_EXCEPTION, false);
         GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
         Map<String, Object> mainObj = dao.getObjectById(pk);
         if (mainObj == null || mainObj.isEmpty() || relationPaths == null || relationPaths.isEmpty()) {
@@ -965,6 +990,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     @SuppressWarnings("unchecked")
     private void innerSoftDeleteObject(Connection conn, MetaTable tableInfo, Map<String, Object> pk, int withChildrenDeep)
         throws SQLException, IOException {
+        validatePrimaryKeyValues(tableInfo, pk, ObjectException.DATABASE_OPERATE_EXCEPTION, false);
         GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
         Map<String, Object> mainObj = dao.getObjectById(pk);
         if(StringUtils.isNotBlank(tableInfo.getDeleteTagField())){
@@ -1046,6 +1072,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                                                Map<String, Object> pk,
                                                Collection<String> relationPaths)
         throws SQLException, IOException {
+        validatePrimaryKeyValues(tableInfo, pk, ObjectException.DATABASE_OPERATE_EXCEPTION, false);
         GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
         Map<String, Object> mainObj = dao.getObjectById(pk);
         if (mainObj == null || mainObj.isEmpty()) return;

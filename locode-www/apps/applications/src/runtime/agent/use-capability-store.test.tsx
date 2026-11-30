@@ -53,6 +53,25 @@ it('broadcasts invalidation only and rebuilds the scope when identity changes', 
   expect(channels[0]!.postMessage).toHaveBeenCalledWith('invalidate');
   act(() => {
     window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'application-layout' }));
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: 'locode2_store',
+        oldValue: JSON.stringify({ user: firstIdentity, accessToken: 'old' }),
+        newValue: JSON.stringify({ user: firstIdentity, accessToken: 'new' }),
+      }),
+    );
+  });
+  expect(invalidate).toHaveBeenCalledTimes(2);
+  act(() => {
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: 'locode2_store',
+        oldValue: JSON.stringify({ user: firstIdentity, accessToken: 'old' }),
+        newValue: JSON.stringify({ user: { userCode: 'B' }, accessToken: 'new' }),
+      }),
+    );
   });
   expect(invalidate).toHaveBeenCalledTimes(3);
   hook.rerender({ identity: { userCode: 'B' } });

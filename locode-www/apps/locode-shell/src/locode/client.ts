@@ -24,33 +24,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-type ImportMetaWithOptionalEnv = ImportMeta & {
-  env?: {
-    PROD?: boolean;
-    VITE_LOCODE_API_PREFIX?: string;
-    VITE_LOCODE_REQUEST_TIMEOUT_MS?: string;
-  };
-};
-
-interface LocodeBootstrapAuthInfo {
-  topUnit?: string;
-  applicationId?: string;
-}
-
 export function isLocodeProductionEnvironment(): boolean {
-  return (import.meta as ImportMetaWithOptionalEnv).env?.PROD === true;
+  return import.meta.env.PROD;
 }
 
 export function resolveLocodeApiPrefix(isProduction = isLocodeProductionEnvironment()): string {
-  const configuredPrefix = (import.meta as ImportMetaWithOptionalEnv).env?.VITE_LOCODE_API_PREFIX;
+  const configuredPrefix = import.meta.env.VITE_LOCODE_API_PREFIX;
   if (configuredPrefix?.trim()) {
-    return configuredPrefix.trim();
+    return configuredPrefix.trim().replace(/\/+$/, '');
   }
   return isProduction ? '/locode2/api' : '/apis/locode';
 }
 
+export function resolveLocodeAgentPrefix(): string {
+  const prefix = import.meta.env.VITE_LOCODE_AGENT_PREFIX?.trim();
+  if (prefix) return ('/' + prefix.replace(/^\/+/, '')).replace(/\/+$/, '');
+  return isLocodeProductionEnvironment() ? '/locode2/agents' : '/api/agent';
+}
+
 export function resolveLocodeRequestTimeoutMs(
-  configuredValue = (import.meta as ImportMetaWithOptionalEnv).env?.VITE_LOCODE_REQUEST_TIMEOUT_MS,
+  configuredValue = import.meta.env.VITE_LOCODE_REQUEST_TIMEOUT_MS,
 ): number {
   const configured = Number(configuredValue);
   return Number.isFinite(configured) && configured > 0 && configured <= 2_147_483_647
@@ -59,20 +52,14 @@ export function resolveLocodeRequestTimeoutMs(
 }
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
-const LOCODE_CACHE_KEY = 'locode2_store';
+export const LOCODE_CACHE_KEY = 'locode2_store';
 // 独立存放 autoLogin 凭证（userCode/username/accessToken 三元组）：
 // 不能放进 locode2_store —— 任何 401 清缓存、以及响应头里的匿名 session id
 // 都不允许触碰它，否则 session 过期后无法再自动登录。
-const LOCODE_AUTO_LOGIN_KEY = 'locode2_autologin';
-const LOCODE_AUTH_CACHE_KEYS = ['accessToken', 'user', 'loginInfo', 'bootstrapAuth'] as const;
-const LOCODE_CURRENT_APPLICATION_KEYS = [
-  'applicationId',
-  'appName',
-  'topUnit',
-  'tenantName',
-  'appType',
-  'appStatus',
-] as const;
+export const LOCODE_AUTO_LOGIN_KEY = 'locode2_autologin';
+const LOCODE_AUTH_CACHE_KEYS = ['accessToken', 'user', 'loginInfo'] as const;
+// 匿名请求在退出前后可能都没有 token，用版本区分已失效的会话。
+let locodeAuthCacheVersion = 0;
 export interface LocodeTenantRoleInfo {
   roleCode?: string | undefined;
   roleName?: string | undefined;
@@ -108,25 +95,12 @@ function pickDefinedFields(
   return picked;
 }
 
-function compactCurrentApplication(value: unknown): Record<string, unknown> | undefined {
-  if (!isRecord(value)) {
-    return undefined;
-  }
-  const compacted = pickDefinedFields(value, LOCODE_CURRENT_APPLICATION_KEYS);
-  return Object.keys(compacted).length > 0 ? compacted : undefined;
-}
-
 function compactLocodeCache(cache: Record<string, unknown>): Record<string, unknown> {
-  const compacted = pickDefinedFields(cache, LOCODE_AUTH_CACHE_KEYS);
-  const currentApplication = compactCurrentApplication(cache.currentApplication);
-  if (currentApplication) {
-    compacted.currentApplication = currentApplication;
-  }
-  return compacted;
+  return pickDefinedFields(cache, LOCODE_AUTH_CACHE_KEYS);
 }
 
 function buildAuthOnlyCache(cache: Record<string, unknown>): Record<string, unknown> {
-  return pickDefinedFields(cache, ['accessToken', 'bootstrapAuth']);
+  return pickDefinedFields(cache, ['accessToken']);
 }
 
 function writeLocodeCache(cache: Record<string, unknown>): void {
@@ -164,6 +138,7 @@ export function setLocodeCache(patch: Record<string, unknown>): void {
 }
 
 export function clearLocodeAuthCache(): void {
+  locodeAuthCacheVersion += 1;
   if (typeof localStorage === 'undefined') {
     return;
   }
@@ -189,13 +164,33 @@ export function getAccessToken(): string | undefined {
   return typeof accessToken === 'string' && accessToken ? accessToken : undefined;
 }
 
+export function getCachedUserCode(cache = getLocodeCache()): string | undefined {
+  return isRecord(cache?.user) && typeof cache.user.userCode === 'string'
+    ? cache.user.userCode
+    : undefined;
+}
+
+export function captureLocodeRequestAuth() {
+  const cache = getLocodeCache();
+  const userCode = getCachedUserCode(cache);
+  const token = typeof cache?.accessToken === 'string' ? cache.accessToken : undefined;
+  const version = locodeAuthCacheVersion;
+  return {
+    token,
+    canUpdateAuth: () => {
+      const current = getLocodeCache();
+      return (
+        version === locodeAuthCacheVersion &&
+        getCachedUserCode(current) === userCode &&
+        (current?.accessToken || undefined) === (token || undefined)
+      );
+    },
+  };
+}
+
 export interface LocodeAutoLoginCredential {
   userCode: string;
-  username: string;
   accessToken: string;
-  loginSource?: string;
-  topUnit?: string;
-  applicationId?: string;
 }
 
 function pickCredentialString(record: Record<string, unknown>, key: string): string | undefined {
@@ -213,22 +208,11 @@ export function getLocodeAutoLoginCredential(): LocodeAutoLoginCredential | unde
       unknown
     >;
     const userCode = pickCredentialString(raw, 'userCode');
-    const username = pickCredentialString(raw, 'username');
     const accessToken = pickCredentialString(raw, 'accessToken');
-    if (!userCode || !username || !accessToken) {
+    if (!userCode || !accessToken) {
       return undefined;
     }
-    const loginSource = pickCredentialString(raw, 'loginSource');
-    const topUnit = pickCredentialString(raw, 'topUnit');
-    const applicationId = pickCredentialString(raw, 'applicationId');
-    return {
-      userCode,
-      username,
-      accessToken,
-      ...(loginSource ? { loginSource } : {}),
-      ...(topUnit ? { topUnit } : {}),
-      ...(applicationId ? { applicationId } : {}),
-    };
+    return { userCode, accessToken };
   } catch {
     return undefined;
   }
@@ -239,23 +223,12 @@ export function setLocodeAutoLoginCredential(credential: LocodeAutoLoginCredenti
     return;
   }
   const userCode = credential.userCode.trim();
-  const username = credential.username.trim();
   const accessToken = credential.accessToken.trim();
-  if (!userCode || !username || !accessToken) {
+  if (!userCode || !accessToken) {
     return;
   }
-  const payload: Record<string, string> = { userCode, username, accessToken };
-  if (credential.loginSource?.trim()) {
-    payload.loginSource = credential.loginSource.trim();
-  }
-  if (credential.topUnit?.trim()) {
-    payload.topUnit = credential.topUnit.trim();
-  }
-  if (credential.applicationId?.trim()) {
-    payload.applicationId = credential.applicationId.trim();
-  }
   try {
-    localStorage.setItem(LOCODE_AUTO_LOGIN_KEY, JSON.stringify(payload));
+    localStorage.setItem(LOCODE_AUTO_LOGIN_KEY, JSON.stringify({ userCode, accessToken }));
   } catch {
     // 凭证很小，写失败（如配额）时静默放弃，不影响正常请求
   }
@@ -322,63 +295,6 @@ export async function resolveLocodeTenantRole(
 
   tenantRoleRequests.set(cacheKey, request);
   return request;
-}
-
-function normalizeBootstrapAuthInfo(payload: unknown): LocodeBootstrapAuthInfo | undefined {
-  if (!isRecord(payload)) {
-    return undefined;
-  }
-  const topUnit =
-    typeof payload.topUnit === 'string' && payload.topUnit.trim()
-      ? payload.topUnit.trim()
-      : undefined;
-  const applicationId =
-    typeof payload.applicationId === 'string' && payload.applicationId.trim()
-      ? payload.applicationId.trim()
-      : undefined;
-  if (!topUnit && !applicationId) {
-    return undefined;
-  }
-  return {
-    ...(topUnit ? { topUnit } : {}),
-    ...(applicationId ? { applicationId } : {}),
-  };
-}
-
-export function setLocodeBootstrapAuth(input: {
-  accessToken?: string;
-  topUnit?: string;
-  applicationId?: string;
-}): void {
-  if (typeof localStorage === 'undefined') {
-    return;
-  }
-  const patch: Record<string, unknown> = {};
-  if (typeof input.accessToken === 'string' && input.accessToken.trim()) {
-    patch.accessToken = input.accessToken.trim();
-  }
-  const bootstrapAuth = normalizeBootstrapAuthInfo({
-    topUnit: input.topUnit,
-    applicationId: input.applicationId,
-  });
-  if (bootstrapAuth) {
-    patch.bootstrapAuth = bootstrapAuth;
-  }
-  if (Object.keys(patch).length > 0) {
-    setLocodeCache(patch);
-  }
-}
-
-export function clearLocodeBootstrapAuth(options: { clearAccessToken?: boolean } = {}): void {
-  if (typeof localStorage === 'undefined') {
-    return;
-  }
-  const cache = getLocodeCache();
-  delete cache.bootstrapAuth;
-  if (options.clearAccessToken) {
-    delete cache.accessToken;
-  }
-  writeLocodeCache(cache);
 }
 
 function appendQuery(url: URL, query?: Record<string, unknown>): void {
@@ -457,6 +373,7 @@ export interface LocodeRequestOptions {
   headers?: Record<string, string> | undefined;
   cache?: RequestCache | undefined;
   allowNotModified?: boolean | undefined;
+  responseType?: 'text' | undefined;
 }
 
 export class LocodeApiError extends Error {
@@ -576,6 +493,10 @@ export class LocodeApiClient {
     if (/^https?:\/\//.test(path)) {
       return path;
     }
+    // 已带当前前缀（或历史/后端原生前缀）的路径原样透传，避免重复拼接。
+    if (this.apiPrefix && (path === this.apiPrefix || path.startsWith(`${this.apiPrefix}/`))) {
+      return path;
+    }
     if (path.startsWith('/apis/') || path.startsWith('/locode/') || path.startsWith('/locode2/')) {
       return path;
     }
@@ -608,7 +529,7 @@ export class LocodeApiClient {
       ...options.headers,
       ...databaseHeaders,
     });
-    const token = getAccessToken();
+    const { token, canUpdateAuth } = captureLocodeRequestAuth();
     if (token) {
       headers.set('x-auth-token', token);
     }
@@ -640,13 +561,6 @@ export class LocodeApiClient {
       return undefined as T;
     }
 
-    // 仅在成功响应上采纳轮换后的 session id：401 等错误响应若伴随新匿名 session，
-    // 其 x-auth-token 是无价值的一次性 id，采纳会覆盖 autoLogin 凭证
-    const nextToken = response.headers.get('x-auth-token');
-    if (nextToken && response.ok) {
-      setAccessToken(nextToken);
-    }
-
     let text: string;
     try {
       text = await response.text();
@@ -654,7 +568,9 @@ export class LocodeApiClient {
       requestSignal.cleanup();
     }
     let payload: unknown = undefined;
-    if (text) {
+    if (response.ok && options.responseType === 'text') {
+      payload = text;
+    } else if (text) {
       try {
         payload = JSON.parse(text);
       } catch {
@@ -676,6 +592,7 @@ export class LocodeApiClient {
       );
       if (
         response.status === 401 &&
+        canUpdateAuth() &&
         (options.unauthorizedMode ?? this.unauthorizedMode) !== 'throw'
       ) {
         clearLocodeAuthCache();
@@ -690,6 +607,8 @@ export class LocodeApiClient {
 
     try {
       const value = unwrapResponseBody(payload);
+      const nextToken = response.headers.get('x-auth-token');
+      if (nextToken && canUpdateAuth()) setAccessToken(nextToken);
       trackDatabaseResourceIdentities(this, path, value);
       if (options.captureDatabaseGeneration === 'resource-list') {
         const rows = Array.isArray(value)
@@ -718,6 +637,7 @@ export class LocodeApiClient {
           : 400;
       if (
         [401, 302].includes(responseCode) &&
+        canUpdateAuth() &&
         (options.unauthorizedMode ?? this.unauthorizedMode) !== 'throw'
       ) {
         clearLocodeAuthCache();
@@ -737,7 +657,7 @@ export class LocodeApiClient {
   }
 
   /** 项目归档必须是经过摘要校验的ZIP；不能把业务错误JSON保存成下载文件。 */
-  async readProjectArchive(path: string): Promise<Blob> {
+  async readProjectArchive(path: string): Promise<{ blob: Blob; filename: string }> {
     const headers = new Headers({ Accept: 'application/zip' });
     const token = getAccessToken();
     if (token) headers.set('x-auth-token', token);
@@ -814,10 +734,25 @@ export class LocodeApiClient {
         throw shellError(() =>
           shellText('messages.theProjectArchiveDigestDoesNotMatchDownloadItAgain'),
         );
-      return blob;
+      const disposition = response.headers.get('Content-Disposition') ?? '';
+      const encodedName = /(?:^|;)\s*filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+      return {
+        blob,
+        filename: encodedName ? decodeURIComponent(encodedName) : 'project-package.zip',
+      };
     } finally {
       requestSignal.cleanup();
     }
+  }
+
+  async downloadProjectArchive(path: string, filenameOverride?: string): Promise<void> {
+    const { blob, filename } = await this.readProjectArchive(path);
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filenameOverride ?? filename;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   async createObjectUrl(path: string, options: LocodeRequestOptions = {}): Promise<string> {
@@ -825,7 +760,7 @@ export class LocodeApiClient {
     const url = new URL(this.resolvePath(path), window.location.origin);
     appendQuery(url, options.query);
     const headers = new Headers(options.headers);
-    const token = getAccessToken();
+    const { token, canUpdateAuth } = captureLocodeRequestAuth();
     if (token) {
       headers.set('x-auth-token', token);
     }
@@ -857,6 +792,7 @@ export class LocodeApiClient {
         }
         if (
           response.status === 401 &&
+          canUpdateAuth() &&
           (options.unauthorizedMode ?? this.unauthorizedMode) !== 'throw'
         ) {
           clearLocodeAuthCache();
@@ -868,8 +804,11 @@ export class LocodeApiClient {
         }
         throw new LocodeApiError(message, response.status);
       }
-      emitLocodeRequestSucceeded(url, method);
       const blob = await response.blob();
+      requestSignal.signal.throwIfAborted();
+      const nextToken = response.headers.get('x-auth-token');
+      if (nextToken && canUpdateAuth()) setAccessToken(nextToken);
+      emitLocodeRequestSucceeded(url, method);
       return URL.createObjectURL(blob);
     } finally {
       requestSignal.cleanup();
@@ -883,6 +822,7 @@ export async function createLocodeMcpAccessToken(
     tokenName?: string | undefined;
     clientName: string;
     expiresInDays?: number | undefined;
+    scope?: 'locode:specialty';
   },
 ): Promise<LocodeMcpAccessTokenCreateResponse> {
   return client.request<LocodeMcpAccessTokenCreateResponse>('/sys/mcp/tokens', {

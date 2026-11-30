@@ -14,7 +14,7 @@ Locode Shell 和 Preview 的文档路由使用。文档树、内容展示、编�
 
 文档目录和正文允许查看。维护权限由所属应用的实际 `topUnit` 及
 `/sys/auth/userPower/{topUnit}` 的 `userGroupRoles[分组ID].roleCode` 决定：租户的 `tenantOwner`、
-`tenantAdmin`，或当前应用的 `manager`、`developer` 可以新建、重命名、编辑、移动和删除。
+`tenantAdmin`，或当前应用的 `manager`、`member` 可以新建、重命名、编辑、移动和删除。
 登录状态本身不会授予维护权限；权限加载失败时页面保持只读，显式 `editable={false}`
 也会限制为只读。后台对每项修改再次鉴权，并检查父文档所属范围与层级。
 

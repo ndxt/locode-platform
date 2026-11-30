@@ -285,8 +285,8 @@ REST: POST /dde/job/backfill  { "optApiId":"<A>", "startDate":"2026-07-01", "end
 ```
 终态实例 runX (FAILED)
   → jobRunControl(rerun, runId=runX)
-  → 校验：runX 是终态 ✓ ；该作业当前无活动实例 (hasActive) ✓
-  → 创建新 PENDING runY：triggerType=MANUAL，requestKey="rerun-<uuid>"，parentRunId=null
+  → 校验：runX 是终态 ✓ ；同一事务确认该租户、应用和作业无活动实例 ✓
+  → 创建新 PENDING runY：triggerType=MANUAL，dedupeKey="rerun|<源 runId>|<新随机标识>"，parentRunId=null
   → runY 被 Poller 抢占执行 → SUCCESS 后 triggerDownstream 正常推下游
 ```
 
@@ -299,7 +299,7 @@ REST: POST /dde/job/backfill  { "optApiId":"<A>", "startDate":"2026-07-01", "end
 - `RETRY` 是失败后 agent **自动**按 `JobConfig.retryCount` 重试（`scheduleRetry`），**复制 progress 作断点**，triggerType=`RETRY`。
 - `rerun` 是**人工手动**重跑，干净新跑，不继承断点。
 
-**技术债**：rerun 跨进程存在极窄 TOCTOU 窗口——同进程内已用 JVM `synchronized`（按 `optApiId|topUnit`）消除，但主 API 与 agent 两个 JVM 同时 rerun 同一终态实例、且在 agent 抢占新 PENDING 之前的窗口，仍靠"目标作业幂等写入"兜底。**彻底闭合需为 `F_DDE_JOB_RUN` 增加活动实例唯一约束（当前 DDL 未实施）**。
+同一终态源 runId 的并发重跑通过一个数据库事务串行处理：锁定源行、复核终态和当前作用域活动数，再插入新的 PENDING 实例。进程内锁减少本 JVM 竞争。[数据库事务实现](../../../locode-platform-core/src/main/java/net/locode/platform/dde/service/impl/JobRunManagerImpl.java)
 
 **注意**：rerun 的新实例是 MANUAL，**不会自动触发下游**（除非它 SUCCESS 后 `triggerDownstream` 正常推）。要重跑整条链，需逐个 rerun 或对该区间重新 backfill。
 
@@ -371,7 +371,7 @@ REST: POST /dde/job/backfill  { "optApiId":"<A>", "startDate":"2026-07-01", "end
 
 - **TIMEOUT 是算子层、不是服务层**：`checkDependency` 服务层只返回 READY/BLOCKED/FAILED/NOT_FOUND 四态；`TIMEOUT` 是 `jobDependency` 算子在 `wait` 超时时自己构造的。
 
-- **dedupe 是 dedupeKey、不是状态检查**：`submit` 不看 PENDING/RUNNING，靠 `dedupeKey` 唯一约束；只有 `rerun` 用 `hasActive` 拒绝活动实例。
+- **dedupe 是 dedupeKey、不是状态检查**：`submit` 不看 PENDING/RUNNING，靠 `dedupeKey` 唯一约束；`rerun` 在锁定源实例的事务内检查该作业的活动数。
 
 - **BACKFILL 不走 jobSubmit 算子**：算子只 MANUAL/UPSTREAM；BACKFILL 走 REST `/dde/job/backfill` / `submitBackfill`。
 
@@ -395,7 +395,7 @@ REST: POST /dde/job/backfill  { "optApiId":"<A>", "startDate":"2026-07-01", "end
 - **租户隔离在 Orchestration 层强制**：`requireScopedRun` / `isInScope` / `queryRuns` 强制 `topUnit` 过滤；`Manager` 层是底层能力，留给 poller 做全局扫描。
 
 **已知技术债**：
-1. **rerun 跨进程 TOCTOU 窄窗口**：同进程 JVM `synchronized` 已消除，跨进程靠幂等兜底；彻底闭合需 `F_DDE_JOB_RUN` 活动实例唯一约束（**当前未实施**）。
+1. **不同源实例并发重跑。** 同源 runId 已有数据库行锁与双服务实例用例。若需覆盖多个进程同时重跑同一作业的不同终态源，应另按该场景验证活动实例约束。[DDE-06](../backlog.md)
 2. **全扫描 DAG trigger**：`triggerDownstream` 全表扫 `taskType=T` 作业解析 `upstreamDeps`；不检测循环依赖（配置保证无环）。
 3. **CallApiLog 是可丢失诊断通道**：执行明细日志在 ES、异步批量、定时清理；`JobRun` 才是状态/关系数据真源（`JobRun.runId = CallApiLog.runId`）。
 4. **DAG 跨租户只 WARN 不报错**：跨租户依赖打 `WARN` 日志跳过，不抛错。

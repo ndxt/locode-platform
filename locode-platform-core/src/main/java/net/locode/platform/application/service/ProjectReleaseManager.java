@@ -6,7 +6,8 @@ import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.system.po.UserInfo;
 
 public interface ProjectReleaseManager {
-    JSONObject plan(String appId, JSONObject request, UserInfo user) throws Exception;
+    JSONObject plan(String appId, UserInfo user) throws Exception;
+    byte[] downloadPlan(String appId, String planId, UserInfo user) throws Exception;
     JSONObject execute(String appId, JSONObject request, UserInfo user) throws Exception;
     JSONObject retry(String appId, String operationId, UserInfo user) throws Exception;
     JSONArray list(String appId, int limit, UserInfo user);

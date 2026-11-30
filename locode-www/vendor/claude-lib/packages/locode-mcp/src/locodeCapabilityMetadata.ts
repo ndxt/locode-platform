@@ -1,4 +1,5 @@
 import type { RuntimeTool } from '@local/claude-code-agent-runtime/browser';
+import { SAVED_ARTIFACT_PUBLICATION_DOC_TYPES } from './artifactPublication.js';
 import {
   isProjectVersionWriteTool,
   LOCODE_FILE_VERSION_RESTORE_TOOL_NAME,
@@ -108,7 +109,7 @@ export function locodeToolEffects(name: string): LocodeToolEffects {
         isRecord(input) &&
         typeof input.fileId === 'string' &&
         !!input.fileId.trim() &&
-        ['api', 'page', 'mobile', 'flow'].includes(String(input.docType)) &&
+        SAVED_ARTIFACT_PUBLICATION_DOC_TYPES.some((docType) => docType === input.docType) &&
         (input.confirmPublish === undefined || input.confirmPublish === false),
     };
   const pathRead = supportsWorkspaceArtifactPaths(name);

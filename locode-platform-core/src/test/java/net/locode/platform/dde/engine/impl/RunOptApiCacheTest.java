@@ -74,6 +74,23 @@ class RunOptApiCacheTest {
     }
 
     @Test
+    void draftExecutionBypassesPublishedResultCache() throws Exception {
+        var engine = Mockito.mock(BizOptFlowExecutor.class);
+        var cache = Mockito.mock(StringRedisTemplate.class);
+        var api = api();
+        var request = request(api);
+        request.setRunType(ConstantValue.RUN_TYPE_DEBUG);
+        var result = new DataOptResult();
+        result.setResultObject(JSONObject.of("value", "draft"));
+        Mockito.when(engine.run(api, request)).thenReturn(result);
+        try (var context = context(engine, cache)) {
+            Assertions.assertSame(result, context.getBean(RunOptApiImpl.class).callOptApi(api, request));
+            Mockito.verify(engine).run(api, request);
+            Mockito.verify(cache, Mockito.never()).opsForValue();
+        }
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void enabledCacheReturnsObservedHitWithoutExecutingEngine() throws Exception {
         var engine = Mockito.mock(BizOptFlowExecutor.class);

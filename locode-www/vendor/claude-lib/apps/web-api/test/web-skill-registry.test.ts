@@ -9,6 +9,8 @@ import { createWebSkillRegistry } from '../src/webSkillRegistry.ts';
 test('conditional skill references are listed and read back from the canonical source', async () => {
   const selectedPaths = [
     'locode/references/artifact-identity.md',
+    'locode-domain-knowledge-curation/references/authoring.md',
+    'locode-domain-knowledge-curation/references/maintenance.md',
     'locode/references/cross-domain-acceptance.md',
     'locode/assets/plan-template.md',
     'locode-api/references/semantic-acceptance.md',
@@ -182,7 +184,10 @@ test('active engine Skill routes share resources and provide their own reader in
   ]);
   assert.equal(genericSkills.status, 200);
   assert.equal(legacySkills.status, 200);
-  assert.deepEqual(await genericSkills.json(), await legacySkills.json());
+  const catalog = (await genericSkills.json()) as { skills: { name: string }[] };
+  assert.deepEqual(catalog, await legacySkills.json());
+  const curation = 'locode-domain-knowledge-curation';
+  assert.ok(catalog.skills.some((skill) => skill.name === curation));
   assert.equal(genericResources.status, 200);
   assert.equal(legacyResources.status, 200);
   assert.deepEqual(await genericResources.json(), await legacyResources.json());
@@ -196,13 +201,14 @@ test('active engine Skill routes share resources and provide their own reader in
   assert.match(((await genericRead.json()) as { resource?: string }).resource ?? '', /locode-api/i);
 
   const [genericSkill, legacySkill] = await Promise.all([
-    requestSkill('/api/agent/skill', 'locode-api'),
-    requestSkill('/api/agent/mcp/skill', 'locode-api'),
+    requestSkill('/api/agent/skill', curation),
+    requestSkill('/api/agent/mcp/skill', curation),
   ]);
   assert.match(genericSkill.content ?? '', /ReadSkillResource/);
   assert.doesNotMatch(genericSkill.content ?? '', /exposed as MCP resources/);
   assert.match(legacySkill.content ?? '', /exposed as MCP resources/);
   for (const skill of [genericSkill, legacySkill]) {
+    assert.ok(skill.content?.includes(`skill://${curation}/references/authoring.md`));
     assert.match(skill.content ?? '', /only when that route does not identify the needed file/);
     assert.doesNotMatch(skill.content ?? '', /compatibility fallback|_index\.md first/);
   }

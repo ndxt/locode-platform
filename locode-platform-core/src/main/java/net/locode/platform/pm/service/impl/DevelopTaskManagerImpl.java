@@ -11,6 +11,7 @@ import net.locode.platform.file.dao.FileFolderInfoDao;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.foundation.service.OptFlowNoInfoManager;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
@@ -34,6 +35,9 @@ import java.util.stream.Collectors;
 @Service
 @Transactional
 public class DevelopTaskManagerImpl implements DevelopTaskManager {
+    @Autowired
+    private FileFolderManager fileFolderManager;
+
 
     private static final String ISSUE_SERIAL_CODE = "PM_ISSUE";
     private static final int ISSUE_METADATA_VERSION = 1;
@@ -123,7 +127,7 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
             feedback.setReadPower("T");
             feedback.setWritePower("T");
             feedback.setLastUpdator(userCode);
-            fileLibraryManager.updateFileFolderInfo(feedback);
+            fileFolderManager.updateFileFolderInfo(feedback);
         }
         return feedback;
     }
@@ -144,7 +148,7 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
         folder.setWritePower(writePower);
         folder.setCreator(userCode);
         folder.setLastUpdator(userCode);
-        fileLibraryManager.saveFileFolderInfo(folder);
+        fileFolderManager.saveFileFolderInfo(folder);
         return folder;
     }
 

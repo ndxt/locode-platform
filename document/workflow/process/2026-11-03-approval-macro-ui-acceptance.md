@@ -14,10 +14,10 @@
 - 退回发起人以真实发起/补正节点为前提。业务单据状态须结合流程真实终态判断，不能把 submit-flow 成功或旧审批结论直接当作最终通过/否决。
 
 首次五流程的结构化记录与最终业务列表见本机测试产物
-[acceptance-evidence.json](../../../target/ui-approval-acceptance/acceptance-evidence.json)；
-本轮实例对应关系见 [runs.json](../../../target/ui-approval-improvements/runs.json)。
+acceptance-evidence.json（`target/ui-approval-acceptance/acceptance-evidence.json`）；
+本轮实例对应关系见 runs.json（`target/ui-approval-improvements/runs.json`）。
 `runs.json` 中的 `instState`、`updatedRows` 是创建时回执，不能作为办结状态。
-截图与网络明细保留在这两个 `target/` 目录，属于本机验收产物，不是生产资源或自动化输入。
+上述路径均相对于当时验收机的仓库根目录。截图与网络明细保存在两个本机 `target/` 目录，随源码检出可阅读本报告的验证条件与结果。
 应用资源保留在 TestOnt01；不在本文复制完整页面、API、流程 JSON 或账号凭据。
 
 ## 首次能力验收：修复前五个流程
@@ -33,7 +33,7 @@ UserA 通过实际页面保存并发起五张出库单，UserB、UserD、UserM �
 | F 动态 | B 指定 D、D 指定 M | 中途保持 N/pending；最后不指定下一人时 C/agree |
 
 最终业务列表实际显示五张出库单均为 `approved`，见
-[首次五张单据终态截图](../../../target/ui-approval-acceptance/10-five-outbound-approved.jpg)。
+首次五张单据终态截图（`target/ui-approval-acceptance/10-five-outbound-approved.jpg`）。
 首次还复现 M 将下一人设为 M 后再次收到新待办，随后留空下一人办结；当时没有修改该审批语义。
 宏插入时内部连线丢失，通过手工补线完成原有能力验收。这两项原始观察不能作为后续相邻合并、自动去重或宏自动连线已通过的证据。
 
@@ -60,32 +60,32 @@ UserA 通过实际页面保存并发起五张出库单，UserB、UserD、UserM �
 
 L 的审计进一步确认相邻合并与非相邻复审：B 于 18:22:13、D 于 18:23:46、B 于 18:31:50 分别实际办理，
 三轮均保留人工意见，没有自动通过记录。名单 B,B,D,D,B 最终形成三个真实轮次，而不是全局去重后的两轮。
-见 [L 三次真实办理截图](../../../target/ui-approval-improvements/11-l-three-real-rounds.jpg) 与
-[页面审计文本](../../../target/ui-approval-improvements/l-audit.txt)。
+见 L 三次真实办理截图（`target/ui-approval-improvements/11-l-three-real-rounds.jpg`） 与
+页面审计文本（`target/ui-approval-improvements/l-audit.txt`）。
 
 F 的真实审批记录显示三轮完成：B 于 18:35:25 人工同意，D 于 18:40:28 人工同意，随后 B 于 18:40:28 自动同意。
 自动轮次说明明确引用原 B 实例 `eb0d95a01a1f44de88bd6ae23e695210` 的同意结果；B 刷新待办为 0 条。
-见 [自动去重审批记录截图](../../../target/ui-approval-improvements/07-f-auto-dedup.jpg) 与
-[页面审计文本](../../../target/ui-approval-improvements/f-audit.txt)。这次实际办理覆盖 B→D→B，未把 L 的非相邻复审规则套用到 F。
+见 自动去重审批记录截图（`target/ui-approval-improvements/07-f-auto-dedup.jpg`） 与
+页面审计文本（`target/ui-approval-improvements/f-audit.txt`）。这次实际办理覆盖 B→D→B，未把 L 的非相邻复审规则套用到 F。
 
 S 的全员门槛通过 M 的实际待办再次核对：B/D 已办后，M 登录仅有 S 全员实例一条待办，见
-[M 最后一票办理前截图](../../../target/ui-approval-improvements/08-m-only-s-todo.jpg)；M 同意后待办为 0 条。
+M 最后一票办理前截图（`target/ui-approval-improvements/08-m-only-s-todo.jpg`）；M 同意后待办为 0 条。
 最后 UserA 回查业务总表共 14 张单据，其中首次 5 张均 approved，本轮 9 张为 **7 张 approved、2 张 rejected**，
 没有 pending。两个 rejected 分别对应 S 拒绝和 L 中途拒绝，退回补正的 L 最终为 approved。
-见 [最终业务状态截图](../../../target/ui-approval-improvements/09-final-business-state.jpg) 与
-[14 行原始 UI 文本](../../../target/ui-approval-improvements/final-business-state.txt)。
+见 最终业务状态截图（`target/ui-approval-improvements/09-final-business-state.jpg`） 与
+14 行原始 UI 文本（`target/ui-approval-improvements/final-business-state.txt`）。
 
 ### 并发证据与会话隔离
 
-第一次并发尝试的 [网络时序](../../../target/ui-approval-improvements/concurrent-network.json)
-确有重叠，但 [响应](../../../target/ui-approval-improvements/concurrent-responses.json)
+第一次并发尝试的 网络时序（`target/ui-approval-improvements/concurrent-network.json`）
+确有重叠，但 响应（`target/ui-approval-improvements/concurrent-responses.json`）
 对应同一 `nodeInstId`：一条成功，另一条返回节点状态 C、拒绝再次提交。
 进一步核对请求体后确认两次都是 D 的任务，原因是同一浏览器登录上下文串用。
 `loginTest` 与普通登录共用登录收尾：在当前 Session 上轮换 ID 后写入新用户；同 origin 的运行页还共享 token 存储。
 因此该轮只能证明同任务重复提交没有产生第二票，不能证明 B/D 并行投票。
 
 重做时分别从 localhost 和 127.0.0.1 登录并打开运行页，确认不同用户和不同待办。
-[独立会话完整证据](../../../target/ui-approval-improvements/independent-concurrent.json) 显示：
+独立会话完整证据（`target/ui-approval-improvements/independent-concurrent.json`） 显示：
 
 - 同一流程实例 `98b1bec0f2574d24bbbc65567c94cd1b` 的两个请求使用不同 `userCode` 和 `nodeInstId`。
 - 发出时间分别为 `125000.788192` 与 `125000.796219`，相差约 8.027 毫秒；两请求的执行时间重叠。
@@ -131,9 +131,9 @@ S 的全员门槛通过 M 的实际待办再次核对：B/D 已办后，M 登录
 | 审批方式 | `optParam` 字符串解析后分别为 S、L、F |
 | 节点码 | 分别为 APPROVE、APPROVE_2、APPROVE_3，没有相互覆盖 |
 
-证据：[插入后文档](../../../target/ui-approval-improvements/macro-inserted.json)、
-[重开后文档](../../../target/ui-approval-improvements/macro-reopened.json)、
-[重开画布截图](../../../target/ui-approval-improvements/10-macros-reopened.jpg)。
+证据：插入后文档（`target/ui-approval-improvements/macro-inserted.json`）、
+重开后文档（`target/ui-approval-improvements/macro-reopened.json`）、
+重开画布截图（`target/ui-approval-improvements/10-macros-reopened.jpg`）。
 此草稿专门验证宏内部组装与持久化，未配置人员、办理页面和组间外部连线，未发布。
 它显示的缺少配置提示符合草稿状态；不把该草稿算作已发布或可执行流程。真实办理验收使用的是前文已配置、发布的业务流程。
 

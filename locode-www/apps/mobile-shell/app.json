@@ -5,16 +5,16 @@
     "scheme": "locode",
     "version": "0.1.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
+    "icon": "./assets/locode-app-icon.png",
+    "userInterfaceStyle": "light",
     "assetBundlePatterns": ["**/*"],
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/locode-splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0B0B0B"
+      "backgroundColor": "#F5F7FF"
     },
     "ios": {
-      "icon": "./assets/icon.png",
+      "icon": "./assets/locode-app-icon.png",
       "supportsTablet": true,
       "bundleIdentifier": "net.locode.mobileshell",
       "infoPlist": {
@@ -28,22 +28,31 @@
       "package": "net.locode.mobileshell",
       "usesCleartextTraffic": true,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#110E0B"
+        "foregroundImage": "./assets/locode-adaptive-icon.png",
+        "backgroundColor": "#F5F7FF"
       }
     },
     "plugins": [
+      "./scripts/with-android-release.cjs",
       "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "允许 Locode 选择图片并发送给联系人",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-icon.png",
+          "image": "./assets/locode-splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#0B0B0B",
-          "imageWidth": 288,
+          "backgroundColor": "#F5F7FF",
+          "imageWidth": 176,
           "dark": {
-            "image": "./assets/splash-icon.png",
-            "backgroundColor": "#0B0B0B"
+            "image": "./assets/locode-splash-icon.png",
+            "backgroundColor": "#F5F7FF"
           }
         }
       ]

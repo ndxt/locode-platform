@@ -1870,13 +1870,12 @@ export class LocodeDatabaseService {
     let catalogCodes: string[] = [];
     if (referenceType === '1' && referenceData) {
       if (referenceData.trimStart().startsWith('{')) {
-        const mappings = parseMetadataReferenceObject(referenceData, {
-          label: `字段 ${columnName} 的 type-1 引用映射`,
-          requireNonEmpty: true,
-          requireCatalogValues: true,
-        });
+        const mappings = parseMetadataDictionaryMappings(
+          referenceData,
+          `字段 ${columnName} 的 type-1 引用映射`,
+        );
         derivedNames = mappings.map(([key]) => key);
-        catalogCodes = mappings.map(([, value]) => value!);
+        catalogCodes = mappings.map(([, value]) => value);
       } else {
         if (referenceData.trimStart().startsWith('[')) {
           throw new Error(`字段 ${columnName} 的 type-1 JSON 引用必须是对象。`);
@@ -1885,21 +1884,18 @@ export class LocodeDatabaseService {
         catalogCodes = [referenceData];
       }
     } else if (referenceType === '2' && referenceData) {
-      parseMetadataReferenceObject(referenceData, {
-        label: `字段 ${columnName} 的 type-2 JSON 引用`,
-      });
+      parseMetadataReferenceObject(referenceData, `字段 ${columnName} 的 type-2 JSON 引用`);
       derivedNames = [`${propertyName}Desc`];
     } else if (referenceType === '3' && referenceData) {
       derivedNames = [`${propertyName}Desc`];
     } else if (referenceType === '4' && referenceData) {
       if (referenceData.trimStart().startsWith('{')) {
-        const mappings = parseMetadataReferenceObject(referenceData, {
-          label: `字段 ${columnName} 的复合字典映射`,
-          requireNonEmpty: true,
-          requireCatalogValues: true,
-        });
+        const mappings = parseMetadataDictionaryMappings(
+          referenceData,
+          `字段 ${columnName} 的复合字典映射`,
+        );
         derivedNames = mappings.map(([key]) => key);
-        catalogCodes = mappings.map(([, value]) => value!);
+        catalogCodes = mappings.map(([, value]) => value);
       } else {
         derivedNames = [`${propertyName}Desc`];
         catalogCodes = [referenceData];
@@ -2082,32 +2078,28 @@ function toLowerCamelIdentifier(value: string): string {
     .join('')}`;
 }
 
-function parseMetadataReferenceObject(
-  value: string,
-  options: {
-    label: string;
-    requireNonEmpty?: boolean;
-    requireCatalogValues?: boolean;
-  },
-): Array<[string, string | undefined]> {
+function parseMetadataReferenceObject(value: string, label: string): Record<string, unknown> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(value);
   } catch {
-    throw new Error(`${options.label} 必须是合法 JSON 对象。`);
+    throw new Error(`${label} 必须是合法 JSON 对象。`);
   }
-  if (!isRecord(parsed)) throw new Error(`${options.label} 必须是合法 JSON 对象。`);
-  const entries = Object.entries(parsed);
-  if (options.requireNonEmpty && entries.length === 0) {
-    throw new Error(`${options.label} 不能为空。`);
+  if (!isRecord(parsed)) throw new Error(`${label} 必须是合法 JSON 对象。`);
+  return parsed;
+}
+
+function parseMetadataDictionaryMappings(value: string, label: string): Array<[string, string]> {
+  const entries = Object.entries(parseMetadataReferenceObject(value, label));
+  if (entries.length === 0) {
+    throw new Error(`${label} 不能为空。`);
   }
   return entries.map(([key, rawValue]) => {
     if (!/^[A-Za-z_$][\w$]*$/.test(key)) {
-      throw new Error(`${options.label} 包含非法派生属性名：${key}`);
+      throw new Error(`${label} 包含非法派生属性名：${key}`);
     }
-    if (!options.requireCatalogValues) return [key, undefined];
     const catalogCode = normalizeString(rawValue);
-    if (!catalogCode) throw new Error(`${options.label} 的字典代码不能为空：${key}`);
+    if (!catalogCode) throw new Error(`${label} 的字典代码不能为空：${key}`);
     return [key, catalogCode];
   });
 }

@@ -32,6 +32,7 @@ import {
   buildCommandSuggestions,
   appendRuntimeEvents,
   createWebUiEventBus,
+  fileToSuggestion,
   findAtMention,
   findCommandMatch,
   formatContextUsage,
@@ -126,7 +127,10 @@ import {
 import { resolveAgentApiPath, resolveApplicationAgentApiPath } from './agentApi.js';
 import { EMPTY_AGENT_MODEL_OPTIONS, useAgentModelOptions } from './useAgentModelOptions.js';
 import { isPersonalModel, usePersonalModelOptions } from './personalModels.js';
-import { filterLocodeUserSessions } from './locodeSessionOwner.js';
+import {
+  filterLocodeUserSessions,
+  resolveLocodeSessionResearchOwner,
+} from './locodeSessionOwner.js';
 import {
   forgetCurrentSession,
   forgetSessionModel,
@@ -170,6 +174,8 @@ import {
   describeRemovedWorkspaceAttachments,
   filterKnownExistingWorkspaceAttachments,
   filterWorkspaceAttachmentHistory,
+  getWorkspaceAttachmentPath,
+  textWithoutFileMentions,
   normalizeWorkspaceAttachment,
   pruneMissingWorkspaceAttachments,
   pruneWorkspaceAttachmentsForDeletedPath,
@@ -224,13 +230,6 @@ const DOCUMENT_STREAM_MIN_DELTA_CHARS = 96;
 const DESIGN_PLAN_FILE_NAME_MAX_LENGTH = 64;
 
 type ThinkingEffort = 'low' | 'medium' | 'high';
-
-interface ImportMetaWithOptionalLocodeEnv extends ImportMeta {
-  env?: {
-    DEV?: boolean;
-    VITE_LOCODE_API_PREFIX?: string;
-  };
-}
 
 function debugAgentPreferences(message: string, details: Record<string, unknown>): void {
   if (typeof console === 'undefined' || !isLocodePersistenceDebugEnabled()) return;
@@ -337,6 +336,7 @@ export function LocodeAgentPanel({
   const pluginContextRef = useRef(pluginContext);
   const allowedPermissionScopesRef = useRef<Set<LocodePermissionScope>>(new Set());
   const hostRef = useRef<LocodeRuntimeHost | undefined>(undefined);
+  const visibleSessionIds = useRef(new WeakMap<LocodeRuntimeHost, Set<string>>());
   const hostCacheRef = useRef<
     Map<AgentEngineId, { configurationKey: string; host: LocodeRuntimeHost }>
   >(new Map());
@@ -453,7 +453,6 @@ export function LocodeAgentPanel({
   const [queuedInputs, setQueuedInputs] = useState<QueuedUserInput[]>([]);
   const [queuedInputError, setQueuedInputError] = useState<string>();
   const composeTaskRef = useRef<LocodeAgentComposeRequest | undefined>(undefined);
-  const lastStructuredTaskRef = useRef<LocodeAgentComposeRequest | undefined>(undefined);
   const [attachments, setAttachments] = useState<RuntimeAttachment[]>([]);
   const [attachmentHistory, setAttachmentHistory] = useState<WebAttachmentRecord[]>([]);
   const [workspaceFiles, setWorkspaceFiles] = useState<
@@ -463,12 +462,33 @@ export function LocodeAgentPanel({
   const workspaceFilesRef = useRef<Awaited<ReturnType<LocodeWorkspaceAdapter['listFiles']>>>([]);
   const workspaceFilesRefreshRef = useRef(new LatestWorkspaceRefresh());
   const [timelineItems, setTimelineItems] = useState<TimelineItem[]>([]);
-  useEffect(
-    () =>
-      subscribeLocodeAgentCompose((request) => {
-        composeTaskRef.current = request;
-        setPrompt(request.prompt);
-      }),
+  const addMentions = useCallback(
+    (mentions: Pick<AtSuggestion, 'label' | 'attachment'>[], match?: AtMentionMatch) => {
+      if (!mentions.length) return;
+      setPrompt((current) =>
+        mentions.reduce((value, mention, index) => {
+          if (index === 0 && match) return insertAtMention(value, match, mention.label);
+          const prefix = value && !/\s$/.test(value) ? value + ' ' : value;
+          return insertAtMention(
+            prefix,
+            { query: '', start: prefix.length, end: prefix.length },
+            mention.label,
+          );
+        }, current),
+      );
+      setAttachments((current) => {
+        const next = [...current];
+        const paths = new Set(current.map(getWorkspaceAttachmentPath));
+        for (const mention of mentions) {
+          const attachment = normalizeWorkspaceAttachment(mention.attachment);
+          const path = getWorkspaceAttachmentPath(attachment);
+          if (path && paths.has(path)) continue;
+          if (path) paths.add(path);
+          next.push(attachment);
+        }
+        return next;
+      });
+    },
     [],
   );
   const [rawEvents, setRawEvents] = useState<RuntimeEventRecord[]>([]);
@@ -534,6 +554,23 @@ export function LocodeAgentPanel({
   }, [options, pluginContext]);
 
   useEffect(() => {
+    activeTraceContextRef.current = undefined;
+    selectAgentDebugTrace();
+    setAgentDebugActiveTraceId(undefined);
+    setAgentDebugRuns([]);
+    setAgentDebugMirror(undefined);
+    setAgentDebugRuntime(undefined);
+    setAgentDebugLoading(false);
+  }, [nativeUserCode, projectId]);
+
+  useEffect(() => {
+    promptRevisionRef.current++;
+    composeTaskRef.current = undefined;
+    setPrompt('');
+    setAttachments([]);
+    attachmentsRef.current = [];
+    setWorkspaceFiles([]);
+    workspaceFilesRef.current = [];
     const foreignHosts = [...hostCacheRef.current.values()].filter(
       ({ host: cachedHost }) => cachedHost.userCode !== nativeUserCode,
     );
@@ -551,11 +588,9 @@ export function LocodeAgentPanel({
     setAttachmentHistory([]);
     setSubagentRuns([]);
     setSubagentThread(undefined);
-    setAttachments([]);
-    attachmentsRef.current = [];
     clearPendingPermissions();
     setSessionTarget({});
-  }, [nativeUserCode]);
+  }, [nativeUserCode, projectId]);
 
   useEffect(
     () => () => {
@@ -651,6 +686,59 @@ export function LocodeAgentPanel({
   const activeWorkspaceRef = useRef(workspace);
   activeWorkspaceRef.current = workspace;
 
+  useEffect(() => {
+    if (projectId && !workspace) return;
+    let active = true;
+    const unsubscribe = subscribeLocodeAgentCompose(
+      async (request) => {
+        const current = () =>
+          active &&
+          activeWorkspaceRef.current === workspace &&
+          optionsRef.current.getProjectId() === projectId &&
+          optionsRef.current.getLocodeContext?.()?.userCode === nativeUserCode;
+        try {
+          const paths = [
+            ...new Set(request.workspacePaths?.map(toWorkspaceRelativePath).filter(Boolean)),
+          ];
+          const entries = paths.length && workspace ? await workspace.listFiles() : [];
+          if (!current()) return;
+          if (request.taskId || request.mode || request.context) composeTaskRef.current = request;
+          else if (!request.append) composeTaskRef.current = undefined;
+          if (request.prompt !== undefined) {
+            const value = request.prompt;
+            setPrompt((previous) =>
+              request.append && previous ? previous + '\n\n' + value : value,
+            );
+          }
+          if (paths.length) {
+            const files = new Map(
+              entries
+                .filter((file) => file.isFile && !isAgentRuntimeWorkspacePath(file.path))
+                .map((file) => [file.path, file]),
+            );
+            const missing: string[] = [];
+            const mentions = paths.flatMap((path) => {
+              const file = files.get(path);
+              if (file) return [fileToSuggestion(file)];
+              missing.push(path);
+              return [];
+            });
+            addMentions(mentions);
+            if (missing.length) notifyUnavailableWorkspaceFiles(missing.join('、'));
+          }
+          promptRevisionRef.current++;
+        } catch (error) {
+          if (current()) notifyUnavailableWorkspaceFiles(errorToMessage(error));
+        }
+      },
+      applicationId ?? projectId,
+      nativeUserCode,
+    );
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [projectId, workspace, applicationId, nativeUserCode, addMentions]);
   const activeFilePath = useMemo(() => {
     const activeFile = options.getActiveFile?.();
     const path = activeFile?.filePath ?? activeFile?.fileName;
@@ -1012,6 +1100,7 @@ export function LocodeAgentPanel({
           await refreshWorkspaceFiles();
         },
         prepareArtifactStage: (scope) => workspace.prepareArtifactStage(scope),
+        commands: pluginContextRef.current.commands,
         readFileProblems: async (request) => {
           const execute = pluginContextRef.current.commands?.execute;
           if (!execute) throw new Error('Locode command service is unavailable.');
@@ -1101,9 +1190,10 @@ export function LocodeAgentPanel({
       await Promise.all([
         refreshWorkspaceFiles(nextHost),
         refreshAttachmentHistory(nextHost, isCurrentInitialization),
-        refreshSessions(nextHost, isCurrentInitialization),
+        refreshSessions(nextHost, isCurrentInitialization).then(() =>
+          refreshAgentDebug(nextHost, undefined, undefined, isCurrentInitialization),
+        ),
         restoreConversation(nextHost, isCurrentInitialization),
-        refreshAgentDebug(nextHost, undefined, undefined, isCurrentInitialization),
       ]);
       if (!isCurrentInitialization()) return;
     })().catch((error) => {
@@ -1287,7 +1377,7 @@ export function LocodeAgentPanel({
     attachmentsRef.current = nextResult.attachments;
     setAttachments(nextResult.attachments);
     if (options.notify !== false && nextResult.removed.length > 0) {
-      notifyRemovedWorkspaceAttachments(nextResult.removed);
+      notifyUnavailableWorkspaceFiles(describeRemovedWorkspaceAttachments(nextResult.removed));
     }
     return nextResult.attachments;
   }
@@ -1297,12 +1387,15 @@ export function LocodeAgentPanel({
     if (result.removed.length === 0) return;
     attachmentsRef.current = result.attachments;
     setAttachments(result.attachments);
-    notifyRemovedWorkspaceAttachments(result.removed);
+    notifyUnavailableWorkspaceFiles(describeRemovedWorkspaceAttachments(result.removed));
   }
 
-  function notifyRemovedWorkspaceAttachments(removed: RuntimeAttachment[]) {
-    const detail = describeRemovedWorkspaceAttachments(removed);
-    appendLocalSystemMessageToState(setTimelineItems, '已移除不存在的上下文', detail || undefined);
+  function notifyUnavailableWorkspaceFiles(detail: string) {
+    appendLocalSystemMessageToState(
+      setTimelineItems,
+      i18n.t('composer.workspaceFilesUnavailable', { ns: 'agentChat' }),
+      detail || undefined,
+    );
   }
 
   async function syncWorkspaceChangeToEditor(change: LocodeWorkspaceChange) {
@@ -1513,14 +1606,15 @@ export function LocodeAgentPanel({
       await nextHost.db.sessions.toArray(),
     );
     if (!canApply() || !hostHasCurrentOwner(nextHost)) return;
+    const visible = records.filter(
+      (record) =>
+        record.metadata?.locodeProjectId === nextHost.projectId &&
+        record.visibility !== 'internal' &&
+        enabledAgentEngineSet.has(record.engineId ?? 'claude'),
+    );
+    visibleSessionIds.current.set(nextHost, new Set(visible.map((record) => record.sessionId)));
     setSessions(
-      records
-        .filter(
-          (record) =>
-            record.metadata?.locodeProjectId === nextHost.projectId &&
-            record.visibility !== 'internal' &&
-            enabledAgentEngineSet.has(record.engineId ?? 'claude'),
-        )
+      visible
         .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
         .map((record) => ({
           sessionId: record.sessionId,
@@ -1636,35 +1730,33 @@ export function LocodeAgentPanel({
       (hostRef.current === nextHost ||
         hostCacheRef.current.get(nextHost.engineId)?.host === nextHost);
     if (!isScopeCurrent()) return;
-    if (requestedTraceId) {
-      const current = agentDebugSelectionRef.current;
-      selectAgentDebugTrace(
-        requestedTraceId,
-        requestedRunId ?? (current.traceId === requestedTraceId ? current.runId : undefined),
-      );
-    }
-    const selection = agentDebugSelectionRef.current;
+    const current = agentDebugSelectionRef.current;
+    const selection = requestedTraceId
+      ? {
+          traceId: requestedTraceId,
+          runId:
+            requestedRunId ?? (current.traceId === requestedTraceId ? current.runId : undefined),
+        }
+      : current;
     const generation = ++agentDebugReadGenerationRef.current;
     const isCurrent = () => generation === agentDebugReadGenerationRef.current && isScopeCurrent();
     setAgentDebugLoading(true);
     try {
       // Read the committed local snapshot. Full flush also waits for a moving
       // event chain and the sidecar mirror; export keeps that stronger barrier.
-      const records = await nextHost.traceRecorder.listRuns({
-        projectId: nextHost.projectId,
-        limit: 200,
-        newestFirst: true,
-      });
+      const { runs: ownedRuns, sessionsByTrace } = await readOwnedTraceRuns(
+        nextHost,
+        visibleSessionIds.current.get(nextHost),
+      );
       if (!isCurrent()) return;
-      const requestRecords = await nextHost.db.aiRequestLogs
-        .where('projectId')
-        .equals(nextHost.projectId)
-        .toArray();
-      if (!isCurrent()) return;
-      const subagentRecords = await nextHost.subagentStore.list({
-        projectId: nextHost.projectId,
-        limit: 500,
-      });
+      const records = ownedRuns.slice(0, 200);
+      const traceIds = [...new Set(records.map((record) => record.traceId))];
+      const [requestRecords, subagentRecords] = traceIds.length
+        ? await Promise.all([
+            nextHost.db.aiRequestLogs.where('traceId').anyOf(traceIds).toArray(),
+            nextHost.db.subagentRuns.where('traceId').anyOf(traceIds).toArray(),
+          ])
+        : [[], []];
       if (!isCurrent()) return;
       const subagentsByRunId = new Map(subagentRecords.map((record) => [record.runId, record]));
       const requestSummaries = aggregateTraceRequestRecords(requestRecords);
@@ -1676,18 +1768,22 @@ export function LocodeAgentPanel({
           subagentsByRunId.get(record.runId),
         ),
       );
-      const activeTrace = activeTraceContextRef.current;
+      const activeTrace =
+        activeTraceContextRef.current?.sessionId === nextHost.session.id
+          ? activeTraceContextRef.current
+          : undefined;
       const traceId =
-        selection.traceId ??
-        (activeTrace?.sessionId === nextHost.session.id ? activeTrace.traceId : undefined) ??
-        runs[0]?.traceId;
-      const selectedRun = selection.runId
-        ? runs.find((run) => run.traceId === traceId && run.runId === selection.runId)
-        : (runs.find((run) => run.traceId === traceId && run.runId === run.rootRunId) ??
-          runs.find((run) => run.traceId === traceId));
+        selection.traceId &&
+        (sessionsByTrace.has(selection.traceId) || selection.traceId === activeTrace?.traceId)
+          ? selection.traceId
+          : (activeTrace?.traceId ?? runs[0]?.traceId);
+      const selectedRun =
+        runs.find((run) => run.traceId === traceId && run.runId === selection.runId) ??
+        runs.find((run) => run.traceId === traceId && run.runId === run.rootRunId) ??
+        runs.find((run) => run.traceId === traceId);
       let eventRecords: WebAgentTraceEventRecord[] = [];
       let totalEventRecords = 0;
-      if (traceId) {
+      if (traceId && sessionsByTrace.has(traceId)) {
         [eventRecords, totalEventRecords] = await Promise.all([
           nextHost.traceRecorder.listEvents({
             traceId,
@@ -1700,7 +1796,11 @@ export function LocodeAgentPanel({
       }
       if (!isCurrent()) return;
       setAgentDebugRuns(runs);
-      const resolvedSelection = { traceId, runId: selection.runId ?? selectedRun?.runId };
+      const resolvedSelection = {
+        traceId,
+        runId:
+          selectedRun?.runId ?? (traceId === activeTrace?.traceId ? activeTrace?.runId : undefined),
+      };
       agentDebugSelectionRef.current = resolvedSelection;
       setAgentDebugSelection(resolvedSelection);
       setAgentDebugEvents(dedupeTraceEventRecords(eventRecords).map(traceEventView));
@@ -2313,7 +2413,11 @@ export function LocodeAgentPanel({
         return;
       case 'chat.debug.visibility':
         setAgentDebugVisible(event.open);
-        if (event.open) await refreshAgentDebug();
+        if (event.open && hostRef.current) {
+          const currentHost = hostRef.current;
+          await refreshSessions(currentHost, () => hostRef.current === currentHost);
+          await refreshAgentDebug(currentHost);
+        }
         return;
       case 'chat.debug.level':
         hostRef.current?.traceRecorder.setLevel(event.level);
@@ -2390,14 +2494,20 @@ export function LocodeAgentPanel({
     source: 'uploaded' | 'pasted' = 'uploaded',
   ) {
     if (!files || files.length === 0) return;
+    const workspace = activeWorkspaceRef.current;
+    const owner = optionsRef.current.getLocodeContext?.()?.userCode;
     const nextAttachments = await runtimeAttachmentsFromFiles(files, source);
+    if (
+      workspace !== activeWorkspaceRef.current ||
+      owner !== optionsRef.current.getLocodeContext?.()?.userCode
+    )
+      return;
     setAttachments((current) => [...current, ...nextAttachments]);
   }
 
   function selectAtSuggestion(suggestion: AtSuggestion, match: AtMentionMatch) {
     promptRevisionRef.current += 1;
-    setPrompt((current) => insertAtMention(current, match, suggestion.label));
-    setAttachments((current) => [...current, normalizeWorkspaceAttachment(suggestion.attachment)]);
+    addMentions([suggestion], match);
   }
 
   function selectCommandSuggestion(suggestion: CommandSuggestion, match: CommandMatch) {
@@ -2482,6 +2592,7 @@ export function LocodeAgentPanel({
     const session = nextHost.session;
     const revision = promptRevisionRef.current;
     const inputAttachments = [...attachmentsRef.current];
+    const originatingRun = submissionScopeRef.current;
     queuedInputSubmittingRef.current = true;
     setQueuedInputSubmitting(true);
     setQueuedInputError(undefined);
@@ -2499,11 +2610,18 @@ export function LocodeAgentPanel({
         nextHost.session.id !== session.id
       )
         return;
+      if (originatingRun && submissionScopeRef.current === originatingRun) {
+        nextHost.specialty?.supplement(
+          session.id,
+          textWithoutFileMentions(text, inputAttachments, workspaceFilesRef.current),
+        );
+      }
       addRuntimeEvent({ type: 'user_input_status', ...receipt });
       if (
         promptRevisionRef.current === revision &&
         sameAttachmentReferences(attachmentsRef.current, inputAttachments)
       ) {
+        composeTaskRef.current = undefined;
         setPrompt((current) => (current.trim() === text ? '' : current));
         attachmentsRef.current = [];
         setAttachments([]);
@@ -2559,7 +2677,7 @@ export function LocodeAgentPanel({
     options: { autoTitle: boolean; attachments?: RuntimeAttachment[] },
   ) {
     const nextHost = hostRef.current;
-    if (!nextHost || running) return;
+    if (!nextHost || running || !hostHasCurrentOwner(nextHost)) return;
     if (
       applicationId &&
       (!modelReady ||
@@ -2588,6 +2706,7 @@ export function LocodeAgentPanel({
         addRuntimeError('Run failed', error);
       }
     } finally {
+      nextHost.specialty?.finish();
       finishConsumer();
       if (submissionScopeRef.current === scope) submissionScopeRef.current = undefined;
       setRunning(false);
@@ -2609,8 +2728,16 @@ export function LocodeAgentPanel({
     const scope = options.scope;
     scope.assertActive();
     const structuredTask = composeTaskRef.current;
-    if (structuredTask) lastStructuredTaskRef.current = structuredTask;
     composeTaskRef.current = undefined;
+    const previous = [...timelineItems]
+      .reverse()
+      .find((item) => item.type === 'assistant' || item.type === 'user');
+    nextHost.specialty?.begin(
+      nextHost.session.id,
+      textWithoutFileMentions(text, options.attachments ?? attachments, workspaceFilesRef.current),
+      previous?.type === 'assistant' ? previous.text : '',
+    );
+    const { executionPolicy } = options;
     let inputAttachments = options.attachments ?? attachments;
     if (inputAttachments.length > 0) {
       const pruned = await scope.waitRead(
@@ -2627,7 +2754,7 @@ export function LocodeAgentPanel({
           attachmentsRef.current = pruned.attachments;
           setAttachments(pruned.attachments);
         }
-        notifyRemovedWorkspaceAttachments(pruned.removed);
+        notifyUnavailableWorkspaceFiles(describeRemovedWorkspaceAttachments(pruned.removed));
       }
     }
     if (options.attachments === undefined) {
@@ -2720,9 +2847,16 @@ export function LocodeAgentPanel({
         runtimeChatMode,
         designPlanFilePath,
       );
-      const locodePrompt = structuredTask
-        ? `${baseLocodePrompt}\n\n<locode_structured_task>\n${JSON.stringify(structuredTask)}\n</locode_structured_task>`
-        : baseLocodePrompt;
+      const locodePrompt = [
+        baseLocodePrompt,
+        structuredTask
+          ? '<locode_structured_task>\n' +
+            JSON.stringify(structuredTask) +
+            '\n</locode_structured_task>'
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
       const inputText = migration.prompt ? `${migration.prompt}\n\n${locodePrompt}` : locodePrompt;
       const inputMetadata = {
         source: 'locode',
@@ -2733,7 +2867,7 @@ export function LocodeAgentPanel({
         toolRegistryFingerprint: nextHost.runtimeIdentity.toolRegistryFingerprint,
         pageWorkflowMigrationCount: migration.count,
         ...(structuredTask ? { structuredTask } : {}),
-        ...(options.executionPolicy ? { executionPolicy: options.executionPolicy } : {}),
+        ...(executionPolicy ? { executionPolicy } : {}),
       };
       const input =
         inputAttachments.length > 0
@@ -2743,14 +2877,14 @@ export function LocodeAgentPanel({
               attachments: inputAttachments,
               metadata: inputMetadata,
               trace,
-              ...(options.executionPolicy ? { executionPolicy: options.executionPolicy } : {}),
+              ...(executionPolicy ? { executionPolicy } : {}),
             }
           : {
               text: inputText,
               createdAt: messageCreatedAt,
               metadata: inputMetadata,
               trace,
-              ...(options.executionPolicy ? { executionPolicy: options.executionPolicy } : {}),
+              ...(executionPolicy ? { executionPolicy } : {}),
             };
       scope.assertActive();
       for await (const event of nextHost.session.send(input)) {
@@ -2880,7 +3014,10 @@ export function LocodeAgentPanel({
   }
 
   function hostHasCurrentOwner(nextHost: LocodeRuntimeHost): boolean {
-    return nextHost.userCode === optionsRef.current.getLocodeContext?.()?.userCode;
+    return (
+      nextHost.userCode === optionsRef.current.getLocodeContext?.()?.userCode &&
+      nextHost.projectId === optionsRef.current.getProjectId()
+    );
   }
 
   function handleAgentDebugCommand(command: LocodeAgentDebugCommand): void {
@@ -2924,7 +3061,11 @@ export function LocodeAgentPanel({
     }
     if (
       command === 'clear' &&
-      window.confirm(agentDebugSelectedTraceId ? '清理当前 Trace？' : '清理全部本地 Trace？')
+      window.confirm(
+        i18n.t(agentDebugSelectedTraceId ? 'debug.clearCurrentConfirm' : 'debug.clearAllConfirm', {
+          ns: 'agentChat',
+        }),
+      )
     ) {
       bus.publish({ type: 'chat.debug.clear', traceId: agentDebugSelectedTraceId });
     }
@@ -2933,35 +3074,38 @@ export function LocodeAgentPanel({
   async function exportAgentTrace(traceId = agentDebugSelectedTraceId ?? agentDebugActiveTraceId) {
     if (agentDebugExportingRef.current) return;
     const nextHost = hostRef.current;
-    if (!nextHost || !traceId) {
+    if (!nextHost || !traceId || !hostHasCurrentOwner(nextHost)) {
       setAgentDebugWarning('尚无可导出的 Trace。');
       return;
     }
     agentDebugExportingRef.current = true;
     setAgentDebugExporting(true);
     try {
-      const rootRun =
-        agentDebugRuns.find((run) => run.traceId === traceId && run.runId === run.rootRunId) ??
-        agentDebugRuns.find((run) => run.traceId === traceId);
-      const sessionId = rootRun?.rootSessionId ?? rootRun?.sessionId;
-      const sessionRecord = sessionId ? await nextHost.db.sessions.get(sessionId) : undefined;
+      const { sessionsByTrace } = await readOwnedTraceRuns(
+        nextHost,
+        visibleSessionIds.current.get(nextHost),
+        traceId,
+      );
+      const sessionId = sessionsByTrace.get(traceId);
+      const session = sessionId ? await nextHost.db.sessions.get(sessionId) : undefined;
+      if (hostRef.current !== nextHost || !hostHasCurrentOwner(nextHost)) return;
+      if (!session || session.metadata?.locodeProjectId !== nextHost.projectId) {
+        setAgentDebugWarning(i18n.t('debug.traceUnavailable', { ns: 'agentChat' }));
+        return;
+      }
+      await resolveLocodeSessionResearchOwner(nextHost.userCode, session);
+      if (hostRef.current !== nextHost || !hostHasCurrentOwner(nextHost)) return;
       const result = await nextHost.traceRecorder.exportTrace(traceId, {
         includeDetail: true,
-        session: sessionRecord?.messages,
+        session: session.messages,
       });
+      if (hostRef.current !== nextHost || !hostHasCurrentOwner(nextHost)) return;
       downloadBlob(result.blob, result.fileName);
-      const warnings = [
-        ...result.warnings,
-        ...(!sessionId
-          ? ['该 Trace 没有关联的会话 ID，导出包未包含 session.json 正文。']
-          : !sessionRecord
-            ? [`找不到 Trace 关联会话 ${sessionId}，导出包未包含会话正文。`]
-            : []),
-      ];
-      if (hostRef.current === nextHost)
-        setAgentDebugWarning(
-          warnings.length ? warnings.join('\n') : i18n.t('debug.exportReady', { ns: 'agentChat' }),
-        );
+      setAgentDebugWarning(
+        result.warnings.length
+          ? result.warnings.join('\n')
+          : i18n.t('debug.exportReady', { ns: 'agentChat' }),
+      );
     } catch (error) {
       if (hostRef.current === nextHost)
         setAgentDebugWarning(`Trace 导出失败：${errorToMessage(error)}`);
@@ -2973,50 +3117,76 @@ export function LocodeAgentPanel({
 
   async function clearAgentTrace(traceId?: string): Promise<void> {
     const nextHost = hostRef.current;
-    if (!nextHost) return;
+    if (!nextHost || !hostHasCurrentOwner(nextHost)) return;
+    const isCurrent = () => hostRef.current === nextHost && hostHasCurrentOwner(nextHost);
     setAgentDebugLoading(true);
     try {
-      await nextHost.traceRecorder.clear({
-        projectId: nextHost.projectId,
-        ...(traceId ? { traceId } : {}),
-        includeAiRequests: true,
-      });
-      let sidecarWarning: string | undefined;
-      try {
-        const response = await fetch(
-          traceId
-            ? resolveAgentApiPath(`/api/agent-traces/${encodeURIComponent(traceId)}`)
-            : resolveAgentApiPath('/api/agent-traces'),
-          { method: 'DELETE' },
-        );
-        if (!response.ok) {
-          let failure = `HTTP ${response.status}`;
-          try {
-            const payload = (await response.json()) as { code?: unknown; error?: unknown };
-            const details = [payload.code, payload.error]
-              .filter((value): value is string => typeof value === 'string' && value.length > 0)
-              .join(': ');
-            if (details) failure = `${failure} ${details}`;
-          } catch {
-            // The HTTP status remains enough to explain that sidecar cleanup failed.
-          }
-          sidecarWarning = `浏览器本地 Trace 已清理，但 sidecar 清理失败（${failure}），服务端 JSONL 可能仍有残留。`;
+      const { sessionsByTrace } = await readOwnedTraceRuns(
+        nextHost,
+        visibleSessionIds.current.get(nextHost),
+        traceId,
+      );
+      if (!isCurrent()) return;
+      const activeTraceId = activeTraceContextRef.current?.traceId;
+      const runningTraceId = submissionScopeRef.current ? activeTraceId : undefined;
+      if (runningTraceId) {
+        sessionsByTrace.delete(runningTraceId);
+        if (traceId === runningTraceId) {
+          setAgentDebugWarning(i18n.t('debug.clearRunningTrace', { ns: 'agentChat' }));
+          return;
         }
-      } catch (error) {
-        sidecarWarning = `浏览器本地 Trace 已清理，但无法连接 sidecar 完成清理（${errorToMessage(error)}），服务端 JSONL 可能仍有残留。`;
       }
-      if (traceId === agentDebugActiveTraceId) setAgentDebugActiveTraceId(undefined);
-      selectAgentDebugTrace();
+      if (traceId && !sessionsByTrace.has(traceId)) {
+        setAgentDebugWarning(i18n.t('debug.traceUnavailable', { ns: 'agentChat' }));
+        return;
+      }
+      let sidecarWarning: string | undefined;
+      for (const id of sessionsByTrace.keys()) {
+        if (!isCurrent()) return;
+        await nextHost.traceRecorder.clear({
+          projectId: nextHost.projectId,
+          traceId: id,
+          includeAiRequests: true,
+        });
+        if (!isCurrent()) return;
+        if (activeTraceContextRef.current?.traceId === id) {
+          activeTraceContextRef.current = undefined;
+          setAgentDebugActiveTraceId(undefined);
+        }
+        if (agentDebugSelectionRef.current.traceId === id) selectAgentDebugTrace();
+        try {
+          const response = await fetch(
+            resolveAgentApiPath(`/api/agent-traces/${encodeURIComponent(id)}`),
+            { method: 'DELETE' },
+          );
+          if (!response.ok) {
+            let failure = `HTTP ${response.status}`;
+            try {
+              const payload = (await response.json()) as { code?: unknown; error?: unknown };
+              const details = [payload.code, payload.error]
+                .filter((value): value is string => typeof value === 'string' && value.length > 0)
+                .join(': ');
+              if (details) failure = `${failure} ${details}`;
+            } catch {
+              // The HTTP status remains enough to explain that sidecar cleanup failed.
+            }
+            sidecarWarning = `浏览器本地 Trace 已清理，但 sidecar 清理失败（${failure}），服务端 JSONL 可能仍有残留。`;
+          }
+        } catch (error) {
+          sidecarWarning = `浏览器本地 Trace 已清理，但无法连接 sidecar 完成清理（${errorToMessage(error)}），服务端 JSONL 可能仍有残留。`;
+        }
+      }
+      if (!isCurrent()) return;
       await refreshAgentDebug(nextHost);
-      if (sidecarWarning) {
+      if (isCurrent() && sidecarWarning) {
         setAgentDebugWarning((current) =>
           current ? `${current}\n${sidecarWarning}` : sidecarWarning,
         );
       }
     } catch (error) {
-      setAgentDebugWarning(`Trace 清理失败：${errorToMessage(error)}`);
+      if (isCurrent()) setAgentDebugWarning(`Trace 清理失败：${errorToMessage(error)}`);
     } finally {
-      setAgentDebugLoading(false);
+      if (isCurrent()) setAgentDebugLoading(false);
     }
   }
 
@@ -3261,6 +3431,7 @@ export function LocodeAgentPanel({
     const nextHost = hostRef.current;
     if (!nextHost || !running) return;
     stopRequestedRef.current = true;
+    nextHost.specialty?.finish();
     submissionScopeRef.current?.stop();
     const context = activeTraceContextRef.current;
     const decision: PermissionDecision = {
@@ -3311,7 +3482,6 @@ export function LocodeAgentPanel({
     setAttachments([]);
     setAttachmentHistory([]);
     composeTaskRef.current = undefined;
-    lastStructuredTaskRef.current = undefined;
     allowedPermissionScopesRef.current.clear();
     setSessionTarget({
       projectId,
@@ -3739,11 +3909,32 @@ function normalizeAgentRuntimePreferences(
 }
 
 function defaultAgentTraceLevel(): AgentTraceLevel {
-  return (import.meta as ImportMetaWithOptionalLocodeEnv).env?.DEV === true ? 'metadata' : 'off';
+  return import.meta.env?.DEV === true ? 'metadata' : 'off';
 }
 
 function isAgentTraceLevel(value: unknown): value is AgentTraceLevel {
   return value === 'off' || value === 'metadata' || value === 'detailed';
+}
+
+/** The root run binds a whole Trace, including child runs, to its saved conversation. */
+async function readOwnedTraceRuns(
+  host: LocodeRuntimeHost,
+  visibleSessions: ReadonlySet<string> | undefined,
+  traceId?: string,
+) {
+  const runs = await host.traceRecorder.listRuns({
+    projectId: host.projectId,
+    traceId,
+    newestFirst: true,
+  });
+  const sessionsByTrace = new Map<string, string>();
+  for (const run of runs) {
+    const sessionId = run.rootSessionId ?? run.sessionId;
+    if (run.runId === run.rootRunId && sessionId && visibleSessions?.has(sessionId)) {
+      sessionsByTrace.set(run.traceId, sessionId);
+    }
+  }
+  return { sessionsByTrace, runs: runs.filter((run) => sessionsByTrace.has(run.traceId)) };
 }
 
 function aggregateTraceRequestRecords(

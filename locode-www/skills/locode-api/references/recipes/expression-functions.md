@@ -108,7 +108,7 @@ Rules:
   sorted object keys; array order remains significant; null or no argument returns null.
 - `uuid()`: returns a 32-character id string; prefer built-in id generation for API document ids.
 - `dict(catalogCode, value)`: the two-argument baseline resolves one or comma-separated codes to
-  display text using the authenticated tenant and request language. `catalogCode` may be an
+  display text using the target API's tenant and request language. `catalogCode` may be an
   ordinary dictionary, `userCode`, or `unitCode`. Optional third/fourth arguments select a field
   and null handling, but never omit the first two arguments.
 - `dictTrans(catalogCode, expression)`: translates a dictionary expression; use the simpler binary

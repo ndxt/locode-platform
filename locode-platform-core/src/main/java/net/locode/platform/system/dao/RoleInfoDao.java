@@ -47,6 +47,15 @@ public class RoleInfoDao extends BaseDaoImpl<RoleInfo, String>{
                 new Object[]{applicationId});
     }
 
+    public List<RoleInfo> listMemberAssignableApplicationRoles(String applicationId, String topUnit) {
+        return super.listObjectsByFilter(
+                " where ROLE_TYPE = 'S' and APPLICATION_ID = ? and TOP_UNIT = ?"
+                        + " and ROLE_CODE not in (?, ?, ?, ?) order by ROLE_CODE",
+                new Object[]{applicationId, topUnit, ConstValueRepo.ROLE_CODE_PUBLIC,
+                        ConstValueRepo.ROLE_CODE_ANONYMOUS, ConstValueRepo.ROLE_CODE_LOGGED_IN,
+                        ConstValueRepo.ROLE_CODE_FORBIDDEN});
+    }
+
     public List<RoleInfo> listAssignableRolesByApplication(String applicationId, String topUnit) {
         return super.listObjectsByFilter(
                 " where ((ROLE_TYPE = 'S' and APPLICATION_ID = ? and TOP_UNIT = ?)"

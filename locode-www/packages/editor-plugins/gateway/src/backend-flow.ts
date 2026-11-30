@@ -3,12 +3,14 @@ import {
   gatewayContracts,
   gatewayContractByKind,
   normalizeGatewayApiDescription,
+  restoreGatewayParameterEdges,
 } from '@shenbi/schema';
 import type {
   GatewayBranchCondition,
   GatewayDocumentMeta,
   GatewayDocumentSchema,
   GatewayEdge,
+  GatewayEdgeType,
   GatewayNodeKind,
   GatewayTaskType,
 } from './types';
@@ -41,7 +43,7 @@ export interface BackendOptFlowEdge {
   sourceNodeId: string;
   targetNodeId: string;
   stepOrder: string;
-  edgeType: 'T' | 'P';
+  edgeType: GatewayEdgeType;
   expression?: string | undefined;
   description?: string | undefined;
   layout: BackendOptFlowEdgeLayout;
@@ -660,7 +662,7 @@ export function gatewayDocumentToBackendFlow(
         sourceNodeId: edge.source,
         targetNodeId: edge.target,
         stepOrder: branchInfo.stepOrder,
-        edgeType: 'T',
+        edgeType: edge.edgeType ?? 'T',
         ...(branchInfo.label ? { label: branchInfo.label } : {}),
         ...(branchInfo.expression ? { expression: branchInfo.expression } : {}),
         layout: buildEdgeLayout(sourceNode, targetNode),
@@ -678,6 +680,10 @@ export function backendDraftToGatewayDocument(
   if (storedDocument) {
     const mergedDocument: GatewayDocumentSchema = {
       ...storedDocument,
+      edges: restoreGatewayParameterEdges(
+        storedDocument.edges,
+        isRecord(draft.dataOptDescJson) ? draft.dataOptDescJson.edges : undefined,
+      ),
       ...(isRecord(draft.extProps) ? { extProps: structuredClone(draft.extProps) } : {}),
       id: draft.optApiId ?? storedDocument.id ?? fallback?.id ?? 'gateway',
       name: draft.optName ?? storedDocument.name ?? fallback?.name ?? 'API Workflow',
@@ -781,6 +787,7 @@ export function backendDraftToGatewayDocument(
       sourceHandle,
       target: edge.targetNodeId,
       targetHandle: targetNode ? findDefaultTargetHandle(targetNode.kind) : 'input',
+      ...(edge.edgeType !== undefined && edge.edgeType !== 'T' ? { edgeType: edge.edgeType } : {}),
     };
   });
 
@@ -935,6 +942,7 @@ export function mapGatewayEdgeToRuntime(edge: GatewayDocumentSchema['edges'][num
     sourceHandle: edge.sourceHandle,
     target: edge.target,
     targetHandle: edge.targetHandle,
+    ...(edge.edgeType !== undefined ? { edgeType: edge.edgeType } : {}),
     type: 'typed',
   };
 }

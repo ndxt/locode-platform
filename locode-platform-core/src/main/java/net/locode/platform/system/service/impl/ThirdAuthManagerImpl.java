@@ -806,21 +806,9 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
     @Override
     public QrCodeLoginDto checkQrCodeStatus(String qrToken, HttpServletRequest httpRequest) {
         ThirdAuthState state = thirdAuthStateDao.getObjectById(qrToken);
-        if (state == null) {
-            QrCodeLoginDto dto = new QrCodeLoginDto();
-            dto.setQrToken(qrToken);
-            dto.setStatus("EXPIRED");
-            return dto;
-        }
-
-        // 检查是否过期
-        if (state.getExpireTime().before(DatetimeOpt.currentUtilDate())) {
-            QrCodeLoginDto dto = new QrCodeLoginDto();
-            dto.setQrToken(qrToken);
-            dto.setStatus("EXPIRED");
-            return dto;
-        }
-        if (!isQrBrowserSession(state, httpRequest)) {
+        if (state == null || state.getExpireTime() == null
+                || !state.getExpireTime().after(DatetimeOpt.currentUtilDate())
+                || !isQrBrowserSession(state, httpRequest)) {
             QrCodeLoginDto dto = new QrCodeLoginDto();
             dto.setQrToken(qrToken);
             dto.setStatus("EXPIRED");
@@ -926,7 +914,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         }
 
         // 先原子消费已确认状态，避免并发 complete 创建多个 Session。
-        if (thirdAuthStateDao.updateStatusFrom(qrToken, "C", "U") != 1) {
+        if (thirdAuthStateDao.consumeConfirmedQrCode(qrToken) != 1) {
             return null;
         }
 

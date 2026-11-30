@@ -1,6 +1,7 @@
 package net.locode.platform.dde.controller;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONException;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
@@ -16,6 +17,7 @@ import net.locode.platform.dde.dto.ApiPublicationStatus;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.OptApiInfoManager;
+import net.locode.platform.dde.utils.McpToolBuilder;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -133,7 +135,7 @@ public class OptApiInfoController extends ResourceBaseController {
     @PostMapping("/draft")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "optApiDraft.topUnit", projectId = "optApiDraft.applicationId",
-        groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
+        groupRole = ConstValueRepo.GROUP_ROLE_MEMBER)
     @RecordOperationLog(content = "创建API：{optApiDraft.optName}", module = "optApi", method = "create", topUnit = "optApiDraft.topUnit")
     @Transactional
     public OptApiDraft createOptApiDraft(
@@ -161,7 +163,7 @@ public class OptApiInfoController extends ResourceBaseController {
     @PutMapping("/draft")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "optApiDraft.topUnit", projectId = "optApiDraft.applicationId",
-        groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
+        groupRole = ConstValueRepo.GROUP_ROLE_MEMBER)
     @RecordOperationLog(content = "修改API：{optApiDraft.optName}", module = "optApi", method = "update", topUnit = "optApiDraft.topUnit")
     @Transactional
     public OptApiDraft updateOptApiDraft(
@@ -194,6 +196,23 @@ public class OptApiInfoController extends ResourceBaseController {
         SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
                 optApiDraft.getApplicationId(), currentUser.getUserCode());
         return optApiDraft;
+    }
+
+    @Operation(summary = "读取 API 草稿及业务助手的输入合同")
+    @GetMapping(value = "/draft/{optApiId}", params = "include=agent-input-schema")
+    @WrapUpResponseBody
+    public JSONObject getDraftWithAgentInputSchema(@PathVariable String optApiId, HttpServletRequest request) {
+        OptApiDraft draft = getOptApiDraft(optApiId, request);
+        JSONObject result = JSONObject.of("draft", draft);
+        try {
+            result.put("agentInputSchema", McpToolBuilder.buildInputSchema(draft.getExtProps()));
+        } catch (ObjectException e) {
+            // The tool's body argument conflicts with a parameter. Keep the draft readable for repair.
+            result.put("agentInputSchemaError", JSONObject.of("reason", e.getMessage(), "path", "$.body"));
+        } catch (JSONException e) {
+            result.put("agentInputSchemaError", JSONObject.of("reason", "invalid-input-metadata", "path", "$"));
+        }
+        return result;
     }
 
     @Operation(summary = "获取已发布接口开发合同", description = "读取真实正式接口定义，要求所属应用的租户成员及管理员或开发权限")

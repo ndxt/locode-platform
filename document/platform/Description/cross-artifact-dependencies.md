@@ -9,7 +9,7 @@
 | API→流程 | 工作流算子使用flowCode与模块上下文 | 正式流程版本/角色/变量/办理规则就绪，不能只创建开始节点 |
 | 流程→页面/API | PageBinding和业务处理引用 | 页面公开/本人访问、办理API/权限、待办绑定分别核验 |
 | 模块/角色→菜单/API/范围 | ModuleInfo、RolePower A/M、OptDataScope | 目录移动不授予权限；菜单可见不代替API授权 |
-| 本体→工件 | 发布模型、绑定与来源 | 批准/来源/诊断/漂移按本体合同，未采用本体仍可开发 |
+| 本体→工件 | 草稿内声明的来源和工件关联；发布快照的依赖索引 | 编辑器可按需核对已保存工件，后端影响分析使用发布索引；业务工件的权限、发布和运行分别核验。[本体合同](../../ontology/Description/contracts.md) |
 | 包/版本→工件 | manifest对象键、artifact-index、声明引用与来源映射 | 预检固定身份/依赖/版本，跨项目类型化重写，正文不做UUID子串替换 |
 
 详细引用字段、复合主键与目标绑定见 [application引用映射](../../application/Description/reference-mapping.md)。现有工件模型和发布约束见 [artifact-model](artifact-model.md)、各领域contracts。

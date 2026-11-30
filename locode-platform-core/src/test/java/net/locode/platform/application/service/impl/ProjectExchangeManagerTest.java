@@ -14,6 +14,8 @@ import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -169,12 +171,14 @@ class ProjectExchangeManagerTest {
         }
     }
 
-    @Test
-    void uploadOnlyPreviewsOriginalNativePackageAndCannotBeReusedByAnotherOwnerOrTargetIdentity() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void zipUploadAndServerRegistrationUseTheSameTargetScopedFrozenSource(boolean serverSource) throws Exception {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             ProjectArchivePackage original = snapshots.assemble(ProjectSnapshotManagerTest.mixed(),
                     new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "source");
-            JSONObject uploaded = manager.upload("app", ProjectArchiveIO.writeZip(original), user);
+            JSONObject uploaded = serverSource ? manager.registerUpload("app", original, user)
+                    : manager.upload("app", ProjectArchiveIO.writeZip(original), user);
             ProjectArchivePackage frozen = manager.uploadedArchive("app", uploaded.getString("uploadId"), user);
             Assertions.assertEquals(original.manifest(), frozen.manifest());
             for (Map.Entry<String, byte[]> file : original.files().entrySet()) Assertions.assertArrayEquals(file.getValue(), frozen.files().get(file.getKey()));

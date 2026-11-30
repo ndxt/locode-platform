@@ -8,7 +8,7 @@
 
 | 能力 | 实现入口 | 当前边界 |
 | --- | --- | --- |
-| 普通登录/测试登录 | AuthController、UserAuthManager | 校验真实密码、账号状态与验证码；测试名单显式受限 |
+| 普通登录/测试登录 | AuthController、UserAuthManager | 普通登录按部署配置核验验证码；测试入口固定免验证码，限指定账号。两者均验证真实密码。[登录合同](authentication.md) |
 | 企业目录 | TenantUserDirectoryController、LdapUserManagerImpl、SsoManagerImpl | 租户目录是企业身份源；CAS/OIDC适配器负责协议验证与一次性state |
 | 第三方登录 | 第三方绑定控制器与对应Manager | 已有平台账号的附加绑定；WX/DD/QQ/FS不是企业目录类型 |
 | M2M | OAuthTokenController、JwtTokenService、JwtAuthenticationFilter | client_credentials、请求作用域机器身份、租户/应用/角色三重边界 |

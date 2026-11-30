@@ -1,1 +1,0 @@
-{"schema":"dsh-sdd/event@1","id":"ac18c4f7-2b77-482e-9e6e-b6cd3da5c27e","time":"2026-10-30T09:09:05.520Z","type":"project.initialized","subject":"locode-platform","detail":{"projectFile":".sdd/project.yaml"}}

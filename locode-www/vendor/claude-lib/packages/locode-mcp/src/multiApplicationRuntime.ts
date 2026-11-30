@@ -1,3 +1,4 @@
+import { SpecialtyTools } from './specialtyTools.js';
 import { LocodeArtifactService, type LocodeArtifactServiceOptions } from './artifactService.js';
 import {
   LocodeBackendClient,
@@ -90,6 +91,7 @@ interface CachedApplicationList {
 
 export class LocodeMultiApplicationRuntime {
   private readonly client: LocodeBackendClient;
+  readonly specialtyTools: SpecialtyTools;
   private readonly fetchImpl: typeof fetch;
   private readonly defaultApplicationId?: string;
   private readonly applicationCacheTtlMs: number;
@@ -108,6 +110,7 @@ export class LocodeMultiApplicationRuntime {
 
   constructor(private readonly options: LocodeMultiApplicationRuntimeOptions = {}) {
     this.client = options.client ?? new LocodeBackendClient(options);
+    this.specialtyTools = new SpecialtyTools(this.client);
     this.fetchImpl = resolveLocodeFetch(options.fetchImpl);
     this.defaultApplicationId = normalizeString(options.defaultApplicationId);
     this.applicationCacheTtlMs = normalizeCacheTtl(options.applicationCacheTtlMs);

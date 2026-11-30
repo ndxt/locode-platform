@@ -8,6 +8,7 @@ import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.utils.GitConfigValidator;
 import net.locode.platform.application.utils.ProjectArchiveIO;
+import net.locode.platform.application.utils.ProjectArchiveLayout;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.config.ApplicationProperties;
 import org.eclipse.jgit.api.Git;
@@ -18,6 +19,8 @@ import org.eclipse.jgit.lib.*;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -84,6 +87,55 @@ class GitVersionPackageTest {
         }
         ProjectArchivePackage version = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
         return ProjectArchiveIO.treeFiles(version);
+    }
+
+    @Test
+    void gitRejectsUnlistedFilesInTheReservedStaticDirectory() throws Exception {
+        GitRepoManagerImpl manager = manager();
+        ApplicationInfo app = app();
+        String branch = GitConfigValidator.DEVELOPMENT_BRANCH;
+        Map<String, byte[]> files = new LinkedHashMap<>(nativeFiles("正文", "资料/计划.md.json", "DRAFT"));
+        files.put(ProjectArchiveLayout.STATIC_PREFIX + "unlisted.bin", new byte[]{(byte) 0xff});
+        String commit = seedRepositoryCommit(app, Path.of(manager.buildLocalRepoPath(app)), branch, null, files);
+        Assertions.assertThrows(ObjectException.class, () -> manager.readCommit(app, commit));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"development,DRAFT", "release,RELEASE"})
+    void gitTreesFreezeStaticAssetsAndRemoveMissingFilesOnlyFromTheNewCommit(String branch, String type) throws Exception {
+        GitRepoManagerImpl manager = manager();
+        ApplicationInfo app = app();
+        String fixture = "RELEASE".equals(type) ? "release-package" : "full-package";
+        ProjectArchivePackage baseline = ProjectArchiveIO.readDirectory(
+                Path.of(getClass().getResource("/project-version-v2/" + fixture).toURI()));
+        String replacedPath = ProjectArchiveLayout.STATIC_PREFIX + "images/logo.png";
+        String removedPath = ProjectArchiveLayout.STATIC_PREFIX + "templates/template.bin";
+        byte[] oldBytes = {(byte) 0x89, 0x50, 0x4e, 0x47};
+        byte[] newBytes = {(byte) 0x89, 0x50, 0x4e, 0x47, 0x01};
+        byte[] removed = {(byte) 0xff};
+        Map<String, byte[]> firstFiles = new LinkedHashMap<>(baseline.files());
+        firstFiles.put(replacedPath, oldBytes);
+        firstFiles.put(removedPath, removed);
+        String first = manager.createSnapshotCommit(app, treeWithFiles(baseline.manifest(), firstFiles),
+                branch, null, "0000000000000000000001", "first").getString("commitId");
+        Map<String, byte[]> secondFiles = new LinkedHashMap<>(baseline.files());
+        secondFiles.put(replacedPath, newBytes);
+        String second = manager.createSnapshotCommit(app, treeWithFiles(baseline.manifest(), secondFiles),
+                branch, first, "0000000000000000000002", "second").getString("commitId");
+
+        Map<String, byte[]> historical = manager.readCommit(app, first);
+        Map<String, byte[]> current = manager.readCommit(app, second);
+        Assertions.assertArrayEquals(oldBytes, historical.get(replacedPath));
+        Assertions.assertArrayEquals(removed, historical.get(removedPath));
+        Assertions.assertArrayEquals(newBytes, current.get(replacedPath));
+        Assertions.assertFalse(current.containsKey(removedPath));
+        Assertions.assertNotEquals(ProjectArchiveIO.readTree(historical).manifest().getString("contentDigest"),
+                ProjectArchiveIO.readTree(current).manifest().getString("contentDigest"));
+    }
+
+    private static Map<String, byte[]> treeWithFiles(JSONObject manifest, Map<String, byte[]> files) {
+        manifest.put("files", ProjectArchiveSupport.fileInventory(files));
+        return ProjectArchiveIO.treeFiles(ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files)));
     }
 
     @Test

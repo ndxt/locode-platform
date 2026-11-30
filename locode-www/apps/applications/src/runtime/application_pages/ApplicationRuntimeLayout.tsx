@@ -1,3 +1,4 @@
+import { buildRuntimePath } from '../../../../application-runtime-path';
 import { ApplicationHeader } from '../../builtin_pages/shared/ApplicationChrome';
 import {
   PlatformApplicationPage,
@@ -6,6 +7,7 @@ import {
 import {
   readApplicationPageReference,
   DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+  isAssistantFramework,
   type ApplicationPageReference,
   readApplicationWorkspaceConfiguration,
 } from '@shenbi/schema';
@@ -31,12 +33,13 @@ import {
   type ReactNode,
 } from 'react';
 import * as AntdIcons from '@ant-design/icons';
-import { ConfigProvider, theme as antdTheme, type ThemeConfig } from 'antd';
+import { Button, ConfigProvider, theme as antdTheme, type ThemeConfig } from 'antd';
 import type { ItemType, MenuItemType } from 'antd/es/menu/interface';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useHref, useLocation, useNavigate } from 'react-router-dom';
 import type { LocodeSessionUser } from '../../../../locode-shell/src/locode/auth';
 import { ApplicationSettingsDrawer } from './ApplicationSettingsDrawer';
 import {
+  applicationLayoutSettingsKey,
   readApplicationLayoutSettings,
   writeApplicationLayoutSettings,
   normalizeApplicationLayoutSettings,
@@ -52,16 +55,22 @@ import {
 } from './application-menu';
 import {
   buildRuntimeDraftPreviewSearch,
-  buildRuntimePagePath,
+  buildRuntimePageSearch,
   isRuntimeDraftPreviewSearch,
+  RUNTIME_PREVIEW_QUERY_KEY,
 } from '../runtime-router';
 import type { ApplicationImPlacement } from '@shenbi/im/config';
 import { resolveRuntimeMenuPageId } from '../runtime-menu-context';
 import {
   ApplicationWorkspace,
   type ApplicationWorkspaceHandle,
+  type ApplicationWorkspaceTemporaryTab,
 } from '../workspace/ApplicationWorkspace';
 import type { WorkspacePageSnapshot } from '../workspace/controller';
+import type { CapabilityStore } from '../agent/capability-store';
+import type { AgentRuntimeContextValue } from '../agent/agent-runtime-context';
+import { AssistantPageWorkspace } from '../agent/assistant-page-workspace';
+import { AgentFrameworkAssistant } from './AgentFrameworkAssistant';
 
 const ApplicationIm = lazy(() => import('../../im/ApplicationIm'));
 const RuntimeIssueFeedbackModal = lazy(() => import('../../issues/RuntimeIssueFeedbackModal'));
@@ -72,6 +81,15 @@ const MIN_SIDER_WIDTH = 200;
 const MAX_SIDER_WIDTH = 360;
 const DEFAULT_DARK_MENU_BACKGROUND = '#0f172a';
 const DEFAULT_LIGHT_MENU_BACKGROUND = '#ffffff';
+const AGENT_RESERVED_ROUTE_PARAMS = [
+  'token',
+  'accessToken',
+  'unit',
+  'applicationId',
+  'pageId',
+  'fileId',
+  RUNTIME_PREVIEW_QUERY_KEY,
+];
 
 type MenuTheme = 'dark' | 'light';
 type AdminLayoutStyle = CSSProperties & {
@@ -147,17 +165,19 @@ function getTopMenuTheme(settings: ApplicationLayoutSettings): MenuTheme {
   return getMenuTheme(settings);
 }
 
-function useApplicationLayoutSettings(): [
-  ApplicationLayoutSettings,
-  (settings: ApplicationLayoutSettings) => void,
-] {
-  const [settings, setSettings] = useState(readApplicationLayoutSettings);
+function useApplicationLayoutSettings(
+  storageKey: string | undefined,
+): [ApplicationLayoutSettings, (settings: ApplicationLayoutSettings) => void] {
+  const [settings, setSettings] = useState(() => readApplicationLayoutSettings(storageKey));
 
-  const updateSettings = useCallback((nextSettings: ApplicationLayoutSettings) => {
-    const normalizedSettings = normalizeApplicationLayoutSettings(nextSettings);
-    setSettings(normalizedSettings);
-    writeApplicationLayoutSettings(normalizedSettings);
-  }, []);
+  const updateSettings = useCallback(
+    (nextSettings: ApplicationLayoutSettings) => {
+      const normalizedSettings = normalizeApplicationLayoutSettings(nextSettings);
+      setSettings(normalizedSettings);
+      writeApplicationLayoutSettings(storageKey, normalizedSettings);
+    },
+    [storageKey],
+  );
 
   return [settings, updateSettings];
 }
@@ -167,9 +187,11 @@ export interface ApplicationRuntimeLayoutProps {
   onWorkspaceReload?: (() => void) | undefined;
   configuration?: Record<string, unknown> | undefined;
   frameworkPage?: ApplicationPageReference | undefined;
+  agentCapabilityStore?: CapabilityStore | undefined;
   roleRuntime?: Omit<PlatformApplicationPageProps, 'pageId' | 'role'> | undefined;
   imEnabled?: boolean | undefined;
   imPlacement?: ApplicationImPlacement | undefined;
+  unitAsImGroup?: boolean | undefined;
   topUnit?: string | undefined;
   user?: LocodeSessionUser | undefined;
   onLogin?: (() => void) | undefined;
@@ -298,11 +320,28 @@ function buildModuleMenuItems(
   return getApplicationRootMenuModules(modules, applicationId, childrenByParent).map(toItem);
 }
 
-export function ApplicationRuntimeLayout({
+export function ApplicationRuntimeLayout(props: ApplicationRuntimeLayoutProps) {
+  const { topUnit, user, applicationId } = props;
+  const storageKey =
+    topUnit && user?.userCode && applicationId
+      ? applicationLayoutSettingsKey(topUnit, user.userCode, applicationId)
+      : undefined;
+  return (
+    <ScopedApplicationRuntimeLayout
+      key={JSON.stringify([topUnit, user?.userCode, applicationId])}
+      {...props}
+      settingsStorageKey={storageKey}
+    />
+  );
+}
+
+function ScopedApplicationRuntimeLayout({
+  settingsStorageKey,
   workspacePage,
   onWorkspaceReload,
   configuration,
   frameworkPage = DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+  agentCapabilityStore,
   roleRuntime,
   user,
   onLogout,
@@ -315,16 +354,88 @@ export function ApplicationRuntimeLayout({
   children,
   imEnabled = false,
   imPlacement = 'right-bottom',
+  unitAsImGroup,
   topUnit,
-}: ApplicationRuntimeLayoutProps) {
+}: ApplicationRuntimeLayoutProps & { settingsStorageKey: string | undefined }) {
   useCurrentLocale();
+  const frameworkReference = useMemo(
+    () => readApplicationPageReference(frameworkPage),
+    [frameworkPage],
+  );
+  const assistantFramework = isAssistantFramework(frameworkReference);
   const workspaceConfiguration = useMemo(
-    () => readApplicationWorkspaceConfiguration(configuration?.workspace),
-    [configuration?.workspace],
+    () => readApplicationWorkspaceConfiguration(configuration?.workspace, frameworkReference),
+    [configuration?.workspace, frameworkReference],
   );
   const workspaceEnabled =
     workspaceConfiguration.mode === 'tabs' && Boolean(applicationId && workspacePage);
   const workspaceRef = useRef<ApplicationWorkspaceHandle>(null);
+  const [formTab, setFormTab] = useState<ApplicationWorkspaceTemporaryTab>();
+  const [businessRequest, setBusinessRequest] = useState(0);
+  const requestBusinessPane = useCallback(() => setBusinessRequest((request) => request + 1), []);
+  useEffect(() => {
+    if (formTab?.id) requestBusinessPane();
+  }, [formTab?.id, formTab?.openRequest, requestBusinessPane]);
+  const pageWorkspace = useMemo(() => new AssistantPageWorkspace(), [agentCapabilityStore]);
+  const agentPageRoute = useCallback(
+    ({
+      applicationId: targetApplication,
+      pageId,
+      params,
+    }: {
+      applicationId: string;
+      pageId: string;
+      params: Record<string, string>;
+    }) => {
+      if (
+        !applicationId ||
+        targetApplication !== applicationId ||
+        !/^[A-Za-z0-9_-]{1,128}$/.test(pageId)
+      ) {
+        throw new Error(applicationsText('thePageDoesNotBelongToThe'));
+      }
+      if (
+        AGENT_RESERVED_ROUTE_PARAMS.some((key) => Object.hasOwn(params, key)) ||
+        params.view === 'standalone'
+      ) {
+        throw new Error(applicationsText('assistantFrameworkInvalidPageParameters'));
+      }
+      if (!workspaceRef.current) {
+        throw new Error(applicationsText('theCurrentRuntimeDoesNotSupportPage'));
+      }
+      return {
+        pathname: buildRuntimePath('', applicationId, 'page', pageId),
+        search: buildRuntimePageSearch('', params),
+        hash: '',
+        workspace: { target: 'tab', reuse: 'match' },
+      };
+    },
+    [applicationId],
+  );
+  const openAgentPage = useCallback<NonNullable<AgentRuntimeContextValue['navigate']>>(
+    async (target) => {
+      const route = agentPageRoute(target);
+      await workspaceRef.current!.open(route);
+      requestBusinessPane();
+    },
+    [agentPageRoute, requestBusinessPane],
+  );
+  const openActionPage = useCallback<NonNullable<AgentRuntimeContextValue['openActionPage']>>(
+    async (target) => {
+      const route = agentPageRoute(target);
+      const receipt = await workspaceRef.current!.openForAssistant(route, target.definitionDigest);
+      if (!receipt) throw new Error(applicationsText('assistantPageChanged'));
+      requestBusinessPane();
+      const binding = await pageWorkspace.whenReady(
+        receipt.tabId,
+        target.pageId,
+        target.definitionDigest,
+        receipt.stillSelected,
+      );
+      return { target: binding, created: receipt.created };
+    },
+    [agentPageRoute, requestBusinessPane, pageWorkspace],
+  );
   const guardedLogout = useCallback(async () => {
     if (!workspaceRef.current || (await workspaceRef.current.confirmLeave())) await onLogout();
   }, [onLogout]);
@@ -336,7 +447,7 @@ export function ApplicationRuntimeLayout({
   const [modules, setModules] = useState<ApplicationMenuModule[]>([]);
   const [menuLoading, setMenuLoading] = useState(Boolean(applicationId));
   const [openKeys, setOpenKeys] = useState<string[]>([]);
-  const [settings, setSettings] = useApplicationLayoutSettings();
+  const [settings, setSettings] = useApplicationLayoutSettings(settingsStorageKey);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [feedbackSession, setFeedbackSession] = useState<{ scope: string } | null>(null);
   const feedbackScope = JSON.stringify([topUnit, applicationId, user?.userCode]);
@@ -350,6 +461,9 @@ export function ApplicationRuntimeLayout({
   const isTopNavigation = settings.navigationMode === 'top';
   const location = useLocation();
   const navigate = useNavigate();
+  const projectDocumentsUrl = useHref(
+    applicationId ? buildRuntimePath('', applicationId, 'helpdoc') : '/',
+  );
   const menuPageId = resolveRuntimeMenuPageId(modules, currentPageId, location, applicationId);
   const draftPreviewSearch = buildRuntimeDraftPreviewSearch(
     isRuntimeDraftPreviewSearch(location.search),
@@ -437,13 +551,16 @@ export function ApplicationRuntimeLayout({
             false,
             module.moduleId,
           )
+          .then(() => {
+            if (assistantFramework) requestBusinessPane();
+          })
           .catch(() => undefined);
         return;
       }
       const pageId = key.startsWith('page-') ? key.slice(5) : '';
-      if (pageId && pageId !== currentPageId) {
+      if (applicationId && pageId && pageId !== currentPageId) {
         navigate({
-          pathname: buildRuntimePagePath(applicationId, pageId),
+          pathname: buildRuntimePath('', applicationId, 'page', pageId),
           search: draftPreviewSearch,
           hash: '',
         });
@@ -455,6 +572,8 @@ export function ApplicationRuntimeLayout({
       draftPreviewSearch,
       navigate,
       modules,
+      assistantFramework,
+      requestBusinessPane,
       workspaceEnabled,
       workspaceConfiguration,
     ],
@@ -472,15 +591,21 @@ export function ApplicationRuntimeLayout({
       : [];
   const outlet = workspaceEnabled ? (
     <ApplicationWorkspace
+      key={JSON.stringify([draftPreviewSearch, workspaceConfiguration.restoreTabs])}
       ref={workspaceRef}
       applicationId={applicationId!}
-      scope={JSON.stringify([
-        topUnit,
-        user?.userCode ?? 'guest',
-        applicationId,
-        draftPreviewSearch,
-      ])}
-      restoreTabs={workspaceConfiguration.restoreTabs}
+      temporaryTab={assistantFramework ? formTab : undefined}
+      assistantWorkspace={
+        assistantFramework && !draftPreviewSearch && agentCapabilityStore
+          ? pageWorkspace
+          : undefined
+      }
+      storageKey={
+        workspaceConfiguration.restoreTabs && topUnit && user?.userCode
+          ? 'locode:applications:workspace:v1:' +
+            JSON.stringify([topUnit, user.userCode, applicationId, draftPreviewSearch])
+          : undefined
+      }
       page={{
         ...workspacePage!,
         title:
@@ -568,7 +693,42 @@ export function ApplicationRuntimeLayout({
       claimOutlet,
     ],
   );
-  const frameworkReference = readApplicationPageReference(frameworkPage);
+  const agentWorkspace =
+    assistantFramework && workspaceEnabled
+      ? {
+          businessRequest,
+          assistant:
+            applicationId &&
+            topUnit &&
+            user?.userCode &&
+            agentCapabilityStore &&
+            roleRuntime &&
+            !draftPreviewSearch ? (
+              <AgentFrameworkAssistant
+                applicationId={applicationId}
+                topUnit={topUnit}
+                capabilityStore={agentCapabilityStore}
+                fetcher={roleRuntime.fetcher}
+                navigate={openAgentPage}
+                pageWorkspace={pageWorkspace}
+                openActionPage={openActionPage}
+                onLogin={onLogin}
+                setFormTab={setFormTab}
+                onFlushBlocked={requestBusinessPane}
+              />
+            ) : (
+              <div className="assistant-framework-status">
+                {draftPreviewSearch ? (
+                  <p>{applicationsText('assistantFrameworkPublishedOnly')}</p>
+                ) : user ? (
+                  <p role="status">{applicationsText('assistantFrameworkPreparing')}</p>
+                ) : (
+                  <Button onClick={onLogin}>{applicationsText('assistantFrameworkSignIn')}</Button>
+                )}
+              </div>
+            ),
+        }
+      : undefined;
   const Framework =
     frameworkReference?.source === 'builtin'
       ? builtinFrameworkPages[frameworkReference.id as keyof typeof builtinFrameworkPages]
@@ -591,6 +751,9 @@ export function ApplicationRuntimeLayout({
             handleResizeKeyDown={handleResizeKeyDown}
             handleResizeStart={handleResizeStart}
             applicationName={applicationName}
+            applicationId={applicationId}
+            topUnit={topUnit}
+            projectDocumentsUrl={applicationId ? projectDocumentsUrl : undefined}
             siderWidth={siderWidth}
             menuLoading={menuLoading}
             menuItems={menuItems}
@@ -610,6 +773,7 @@ export function ApplicationRuntimeLayout({
             feedbackAvailable={feedbackAvailable}
             setFeedbackSession={setFeedbackSession}
             feedbackScope={feedbackScope}
+            agentWorkspace={agentWorkspace}
           >
             {showIm ? (
               <Suspense fallback={null}>
@@ -618,7 +782,9 @@ export function ApplicationRuntimeLayout({
                   applicationId={applicationId!}
                   topUnit={topUnit!}
                   currentUserCode={user?.userCode!}
+                  currentUserName={user?.displayName}
                   placement={imPlacement}
+                  unitAsImGroup={unitAsImGroup}
                   headerContainer={imHeaderContainer}
                 />
               </Suspense>
@@ -664,7 +830,9 @@ export function ApplicationRuntimeLayout({
                   applicationId={applicationId!}
                   topUnit={topUnit!}
                   currentUserCode={user?.userCode!}
+                  currentUserName={user?.displayName}
                   placement={imPlacement}
+                  unitAsImGroup={unitAsImGroup}
                   headerContainer={imHeaderContainer}
                 />
               </Suspense>

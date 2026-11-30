@@ -13,6 +13,26 @@ class ResizeObserverStub {
 globalThis.ResizeObserver ??= ResizeObserverStub as typeof ResizeObserver;
 afterEach(cleanup);
 
+it('explains a fixed-width digit constraint and keeps leading zeroes in the edited value', () => {
+  const onChange = vi.fn();
+  render(
+    <AgentActionForm
+      inputSchema={{
+        type: 'object',
+        properties: { code: { title: '编码', type: 'string', pattern: '^[0-9]{6}$' } },
+        required: ['code'],
+      }}
+      values={{ code: 'A12345' }}
+      onChange={onChange}
+    />,
+  );
+  const input = screen.getByRole('textbox', { name: 'code' });
+  expect(input).toHaveAttribute('inputmode', 'numeric');
+  expect(screen.getByRole('alert')).toHaveTextContent('请输入 6 位半角数字（0–9）');
+  fireEvent.change(input, { target: { value: '000123' } });
+  expect(onChange).toHaveBeenCalledWith({ code: '000123' });
+});
+
 it('changes conditional missing fields without losing known values and renders a real upload control', () => {
   const inputSchema = {
     type: 'object',

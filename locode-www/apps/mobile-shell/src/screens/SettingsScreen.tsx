@@ -14,7 +14,13 @@ import { displayShellMessage, shellError, shellText } from '../i18n';
 import { useCurrentLocale } from '@shenbi/i18n/core';
 import { defaultShellSettings, parseShellSettings } from '../settings';
 import { useShellSession } from '../session';
-import { clearAutoLoginCredential, clearStoredToken, saveStoredSettings } from '../storage';
+import { clearNativeImSessions } from '../im/lifecycle';
+import {
+  clearAutoLoginCredential,
+  clearStoredToken,
+  clearStoredLoginMeta,
+  saveStoredSettings,
+} from '../storage';
 import { sharedStyles } from '../styles';
 import type { RootStackParamList } from '../types';
 
@@ -34,7 +40,13 @@ export function SettingsScreen({
   const [saving, setSaving] = useState(false);
 
   async function save() {
-    const parsed = parseShellSettings({ apiBaseUrl, h5BaseUrl, applicationId });
+    const parsed = parseShellSettings({
+      apiBaseUrl,
+      h5BaseUrl,
+      applicationId,
+      entryPageId:
+        applicationId.trim() === settings?.applicationId ? settings.entryPageId : undefined,
+    });
     if (!parsed.ok) {
       setError(shellText(parsed.key));
       return;
@@ -44,8 +56,10 @@ export function SettingsScreen({
     try {
       await saveStoredSettings(parsed.settings);
       await clearStoredToken();
+      await clearStoredLoginMeta();
       await clearAutoLoginCredential();
 
+      clearNativeImSessions();
       setSettings(parsed.settings);
       setToken(null);
       navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'Login' }] }));

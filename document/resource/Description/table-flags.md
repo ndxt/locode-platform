@@ -170,12 +170,12 @@ checkVersionField = LAST_UPDATE_DATE    -- 列名/属性名均可，统一规范
 | 逻辑删除实现 | `MetaObjectServiceImpl.innerSoftDeleteObject` / `softDeleteObjectWithRelations` |
 | DDE 入口分支 | `dde/engine/bizopt/data/MetadataUpdateOperation`（`softDelete` / `updateWithVersion`） |
 | 批量配置接口 | `MetaDataController#batchUpdateTableAttrs` |
-| 前端配置界面 | `locode-www/packages/editor-plugins/admin/src/components/AdminDatabaseView.tsx` |
-| 字段级帮助文档 | `document/help-doc/chapter2-database/2.2-metadata.md` §2.4 / §2.5 |
+| 前端配置界面 | [数据库管理界面](../../../locode-www/packages/editor-plugins/admin/src/components/AdminDatabaseView.tsx) |
+| 配置参考 | [元数据字段行为](metadata-behavior.md) · [数据库操作指南](../../app-development/database.md) |
 
 > 注：`centit-persistence` 框架的 `EntityWithDeleteTag` / `EntityWithVersionTag` 是 PO 接口层（BaseDaoImpl）的另一套机制，
 > 与本文所述元数据驱动（MetaTable 配置）机制无关，勿混淆。
 
-## 6. 与帮助文档的已知出入
+## 6. 列名和属性名
 
-`document/help-doc/chapter2-database/2.2-metadata.md` §2.5 称"字段值为一个或多个**列名**"——2026-09-28 统一改造后该说法与代码行为一致（列名/属性名均可）；改造前仅属性名可用。§2.4 的 deleteTagField 说明与代码一致。后续修订帮助文档时请以本文为准。
+2026-09-28 调整后，版本字段可使用列名或属性名，实际匹配优先级见上表。复核已有配置时同时检查 `checkVersionField` 的配置值、元数据字段映射和调用方传入的期望版本。

@@ -35,7 +35,8 @@ class BootstrapSqlTest {
         assertEquals(1, manifest.getIntValue("lowerCaseTableNames"));
         List<String> scripts = manifest.getJSONArray("scripts").toJavaList(String.class);
         assertEquals("db/bootstrap/createTables.sql", scripts.get(0));
-        assertEquals(1, scripts.size());
+        assertEquals(List.of("db/bootstrap/createTables.sql", "db/bootstrap/specialty-mysql.sql",
+                "db/bootstrap/specialty-submission-mysql.sql"), scripts);
         for (String script : scripts) {
             assertFalse(script.contains("cleanup"));
             assertFalse(script.contains("initData"));
@@ -52,6 +53,7 @@ class BootstrapSqlTest {
         var manifest = BootstrapSql.manifest(new BootstrapDatabase("vastbase").manifest());
         String sql = BootstrapSql.read(manifest.getJSONArray("scripts").getString(0));
         var statements = BootstrapSql.statements(sql);
+        assertEquals("db/bootstrap/specialty-submission-postgresql.sql",manifest.getJSONArray("scripts").getString(1));
         assertEquals(84, statements.stream().filter(value -> value.startsWith("CREATE TABLE ")).count());
         assertTrue(sql.contains("CREATE TABLE f_application_import_session"));
         assertTrue(sql.contains("CONTEXT_JSON text NOT NULL"));

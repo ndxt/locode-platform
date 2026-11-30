@@ -1,7 +1,7 @@
 # 前端分层与应用装配
 
 所属领域：frontend。范围：React 前端与跨包编辑器架构。状态：当前实现。
-更新日期与代码核验：2026-10-14。代码真源：[前端工作区](../../../locode-www/README.md)、[AppShell](../../../locode-www/packages/editor-ui/src/ui/AppShell.tsx)、[插件协议](../../../locode-www/packages/editor-plugins/api/src/index.ts)。
+分层说明核验于 2026-10-14，移动应用壳入口于 2026-11-10 对照源码补充。代码真源：[前端工作区](../../../locode-www/README.md)、[AppShell](../../../locode-www/packages/editor-ui/src/ui/AppShell.tsx)、[插件协议](../../../locode-www/packages/editor-plugins/api/src/index.ts)。
 
 ## 应用边界
 
@@ -11,7 +11,8 @@
 | locode-shell | 登录、租户/应用上下文、原生 Locode VFS、草稿同步；复用 PreviewShellApp | [App.tsx](../../../locode-www/apps/locode-shell/src/App.tsx)、[宿主适配](../../../locode-www/apps/locode-shell/src/locode/useLocodePreviewHost.tsx) |
 | applications | 已发布应用的业务运行门户、移动页缓存与业务助手 | [App.tsx](../../../locode-www/apps/applications/src/App.tsx) |
 | documents | 研发和使用说明展示；其 Markdown 站点属于文档工具 | [目录](../../../locode-www/apps/documents) |
-| mobile-agent | 保留的 Expo 手机客户端；当前 IDE 不提供配对入口 | [残存范围](mobile-agent.md) |
+| mobile-shell | Expo 原生登录、会话恢复与菜单；WebView 带应用与页面身份打开 H5 设计稿（`__locodePreview=draft`） | [移动壳](../../../locode-www/apps/mobile-shell/App.tsx)、[页面 URL 构造](../../../locode-www/apps/mobile-shell/src/page-url.ts) |
+| mobile-agent | 保留的 Expo 手机开发助手客户端，IDE 配对入口已移除 | [客户端与 relay](mobile-agent.md) |
 
 现代前端为 React、TypeScript、Vite 与 pnpm workspace。依赖版本以 package.json、锁文件和工程 AGENTS 为准。旧 base/base_vue、admin 和独立 apps/im 已删除；IM 由 applications、编辑器 IM 插件和 packages/im 共享承载。
 

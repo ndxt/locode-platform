@@ -1912,7 +1912,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Open Documents|打开文档/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Project Documents|项目文档/ }));
 
     expect(openSpy).toHaveBeenCalledWith(
       'https://docs.example.test/',
@@ -3555,6 +3555,7 @@ describe('AppShell', () => {
   it('keeps admin title bar focused on tenant help and personal settings', () => {
     const execute = vi.fn();
     const onOpenDocuments = vi.fn();
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     const adminTab = {
       kind: 'workbench' as const,
       fileId: 'workbench:admin.myApplications',
@@ -3593,6 +3594,7 @@ describe('AppShell', () => {
         pluginContext={{ commands: { execute } }}
         userName="杨准生"
         userTenantRoleName="租户管理员"
+        documentsUrl="https://docs.example.test/product/"
         onOpenDocuments={onOpenDocuments}
         onOpenSwaggerDocs={vi.fn()}
       >
@@ -3600,14 +3602,22 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    expect(screen.getByRole('button', { name: /打开文档|Open Documents/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /文档中心|Documentation Center/ }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /导入项目包|Import Project Package/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /导出项目包|Export Project Package/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Swagger 文档' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Locode MCP 配置|Locode MCP Setup/ })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /打开文档|Open Documents/ }));
-    expect(onOpenDocuments).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: /文档中心|Documentation Center/ }));
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://docs.example.test/product/',
+      '_blank',
+      'noopener,noreferrer',
+    );
+    expect(onOpenDocuments).not.toHaveBeenCalled();
+    openSpy.mockRestore();
 
     fireEvent.click(screen.getByRole('button', { name: /个人设置|Personal Settings/ }));
     expect(execute).toHaveBeenCalledWith('admin.openView', {

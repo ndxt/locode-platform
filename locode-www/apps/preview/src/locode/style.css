@@ -33,6 +33,8 @@
   --text-secondary: #6b7280;
   --border-ide: rgba(203, 213, 225, 0.82);
   --primary: #1677ff;
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   width: 400px;
@@ -40,10 +42,20 @@
   color: var(--text-primary);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0);
-  backdrop-filter: blur(10px) saturate(132%);
-  -webkit-backdrop-filter: blur(10px) saturate(132%);
   border: 1px solid rgba(203, 213, 225, 0.62);
   box-shadow: 0 22px 64px rgba(71, 85, 105, 0.2);
+}
+
+/* Keep the decorative filter off the form's positioning ancestors. */
+.locode-login-dialog::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(10px) saturate(132%);
+  backdrop-filter: blur(10px) saturate(132%);
 }
 
 .locode-login-dialog input:-webkit-autofill,

@@ -624,6 +624,7 @@ class ProjectImportSessionStagesH2Test {
             ProjectImportIdentityResolver identities = new ProjectImportIdentityResolver(); ReflectionTestUtils.setField(identities, "targets", targets);
             ReflectionTestUtils.setField(plans, "identities", identities); ReflectionTestUtils.setField(plans, "workspace", base.workspace); ReflectionTestUtils.setField(plans, "verifier", verifier); ReflectionTestUtils.setField(plans, "references", references);
             ProjectImportApplyManagerImpl apply = new ProjectImportApplyManagerImpl(); ReflectionTestUtils.setField(apply, "applications", base.applications);
+            ReflectionTestUtils.setField(apply, "staticAssets", Mockito.mock(ProjectStaticAssets.class));
             ReflectionTestUtils.setField(apply, "gate", base.gate); ReflectionTestUtils.setField(apply, "operations", operations); ReflectionTestUtils.setField(apply, "references", references);
             ReflectionTestUtils.setField(apply, "verifier", verifier); ReflectionTestUtils.setField(apply, "targets", targets); ReflectionTestUtils.setField(apply, "mappings", mappings);
             ReflectionTestUtils.setField(apply, "drafts", Mockito.mock(ProjectImportDraftWriter.class));

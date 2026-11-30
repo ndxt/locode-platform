@@ -5,7 +5,6 @@ import com.centit.support.algorithm.*;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
-import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.metadata.TableInfo;
 import com.centit.support.database.utils.DatabaseAccess;
 import com.centit.support.database.utils.FieldType;
@@ -404,41 +403,10 @@ public class WriteSqlOperation implements BizOperation {
         return service.getServiceType() + ":" + service.getDatabaseCode();
     }
 
-    // ======================== 数据类型转换 ========================
-    private static Map<String, Object> prepareObjectForSave(TableInfo tableInfo, Map<String, Object> object) {
-        for (TableField col : tableInfo.getColumns()) {
-            Object fieldValue = object.get(col.getPropertyName());
-            if (fieldValue != null) {
-                switch (col.getFieldType()) {
-                    case FieldType.DATE, FieldType.DATETIME ->
-                        object.put(col.getPropertyName(), DatetimeOpt.castObjectToDate(fieldValue));
-                    case FieldType.TIMESTAMP ->
-                        object.put(col.getPropertyName(), DatetimeOpt.castObjectToSqlTimestamp(fieldValue));
-                    case FieldType.INTEGER, FieldType.LONG ->
-                        object.put(col.getPropertyName(), NumberBaseOpt.castObjectToLong(fieldValue));
-                    case FieldType.MONEY, FieldType.NUMBER ->
-                        object.put(col.getPropertyName(), NumberBaseOpt.castObjectToBigDecimal(fieldValue));
-                    case FieldType.FLOAT, FieldType.DOUBLE ->
-                        object.put(col.getPropertyName(), NumberBaseOpt.castObjectToNumber(fieldValue));
-                    case FieldType.STRING, FieldType.TEXT ->
-                        object.put(col.getPropertyName(), StringBaseOpt.castObjectToString(fieldValue));
-                    case FieldType.BOOLEAN ->
-                        object.put(col.getPropertyName(),
-                                BooleanBaseOpt.castObjectToBoolean(fieldValue, false) ?
-                                        BooleanBaseOpt.ONE_CHAR_TRUE : BooleanBaseOpt.ONE_CHAR_FALSE);
-                    case FieldType.BYTE_ARRAY, FieldType.FILE ->
-                        object.put(col.getPropertyName(), ByteBaseOpt.castObjectToBytes(fieldValue));
-                    default -> { }
-                }
-            }
-        }
-        return object;
-    }
-
-    /** 准备单行数据：字段映射 + 类型转换 */
+    /** 准备单行数据：字段映射 + 类型转换（类型规范化由 GeneralJsonObjectDao.prepareObjectForSave 统一承担） */
     private static Map<String, Object> prepareRow(WriteContext ctx,
             Map<String, Object> object, int rowIndex, int rowCount) {
-        return prepareObjectForSave(ctx.tableInfo,
+        return GeneralJsonObjectDao.prepareObjectForSave(ctx.tableInfo,
                 MapDataOperation.mapDataRow(ctx.varTrans, object, rowIndex, rowCount, ctx.fieldMap.entrySet()));
     }
 
@@ -1010,7 +978,7 @@ public class WriteSqlOperation implements BizOperation {
                 + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(ctx.tableInfo, null);
         LeftRightPair<String, List<String>> updateSqlPair = ParamsDrivenSQL.transNamedParamSqlToParamSql(sql);
         return executeOneByOne(ctx, (conn, object) -> {
-            Map<String, Object> objectForSave = prepareObjectForSave(ctx.tableInfo,
+            Map<String, Object> objectForSave = GeneralJsonObjectDao.prepareObjectForSave(ctx.tableInfo,
                     MapDataOperation.mapDataRow(ctx.varTrans, object, 0, 1, ctx.fieldMap.entrySet()));
             try (PreparedStatement updateStmt = prepareStatement(ctx, conn, updateSqlPair.getLeft())) {
                 DatabaseAccess.setQueryStmtParameters(updateStmt, updateSqlPair.getRight(), objectForSave);
@@ -1040,7 +1008,7 @@ public class WriteSqlOperation implements BizOperation {
             Map<String, Object> object,
             LeftRightPair<String, List<String>> sqlPair) throws SQLException {
         Map<String, Object> objectForSave =
-                prepareObjectForSave(ctx.tableInfo,
+                GeneralJsonObjectDao.prepareObjectForSave(ctx.tableInfo,
                         MapDataOperation.mapDataRow(ctx.varTrans, object, 0, 1, ctx.fieldMap.entrySet()));
         if (ctx.tableInfo.hasGeneratedKeys()) {
             MetaColumn column = ctx.tableInfo.fetchGeneratedKey();
@@ -1068,7 +1036,7 @@ public class WriteSqlOperation implements BizOperation {
             LeftRightPair<String, List<String>> insertSqlPair,
             LeftRightPair<String, List<String>> updateSqlPair) throws SQLException {
         Map<String, Object> objectForSave =
-                prepareObjectForSave(ctx.tableInfo,
+                GeneralJsonObjectDao.prepareObjectForSave(ctx.tableInfo,
                         MapDataOperation.mapDataRow(ctx.varTrans, object, 0, 1, ctx.fieldMap.entrySet()));
         try (PreparedStatement checkStmt = prepareStatement(ctx, conn, checkSqlPair.getLeft())) {
             DatabaseAccess.setQueryStmtParameters(checkStmt, checkSqlPair.getRight(), objectForSave);

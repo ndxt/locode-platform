@@ -80,13 +80,11 @@ public abstract class ConstValueRepo {
     public static final String GROUP_ROLE_TENANT_ADMIN = "tenantAdmin"; //租户管理员
     public static final String GROUP_ROLE_ORGANIZE_ADMIN = "orgAdmin"; //组织管理员
     public static final String GROUP_ROLE_RESOURCE_ADMIN = "resourceAdmin"; //资源管理员
-
     public static final String GROUP_ROLE_TENANT_MEMBER = "tenantMember"; //普通成员
 
-    public static final String GROUP_ROLE_PROJECT_MANAGER = "manager";//项目管理员
-    public static final String GROUP_ROLE_PROJECT_DEVELOP = "developer"; //项目开发人员
+    public static final String GROUP_ROLE_MANAGER = "manager"; //工作组管理员
+    public static final String GROUP_ROLE_MEMBER = "member"; //工作组成员（项目开发人员）
 
-    public static final String GROUP_ROLE_PROJECT_MEMBER = "projectMember"; //普通成员
     public static final String GROUP_ROLE_LOGGED_IN_USER = "logged"; //已登录用户
     public static final String GROUP_ROLE_ANONYMOUS = "anonymous";
     public static final String GROUP_ROLE_ANY_TEAM_MEMBER = "anyTeam"; //普通成员

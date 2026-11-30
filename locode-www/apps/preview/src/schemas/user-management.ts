@@ -2,7 +2,12 @@
 
 import type { PageSchema } from '@shenbi/schema';
 
-const PREVIEW_API_BASE = import.meta.env.PROD ? '/locode2/api' : '/api';
+const CONFIGURED_API_BASE = import.meta.env.VITE_LOCODE_API_PREFIX?.trim();
+const PREVIEW_API_BASE = CONFIGURED_API_BASE
+  ? CONFIGURED_API_BASE.replace(/\/$/, '')
+  : import.meta.env.PROD
+    ? '/locode2/api'
+    : '/api';
 
 export const userManagementSchema: PageSchema = {
   id: 'user-management',

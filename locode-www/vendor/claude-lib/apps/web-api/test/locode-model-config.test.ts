@@ -6,6 +6,7 @@ import { RuntimeIdentityError } from '../src/runtimeIdentity.js';
 import { RuntimeScopeError } from '../src/runtimeScope.js';
 import {
   loadApplicationModelCatalog,
+  loadRuntimeModelOptions,
   resolveLocodeModelConnection,
 } from '../src/locodeModelConfig.js';
 import { discoverTenantModels, testTenantModel } from '../src/modelDiscovery.js';
@@ -215,7 +216,7 @@ test('rejects unapproved managed upstreams and a backend response without model 
     Response.json({ code: 0, data: { config: { ...row, source: 'PLATFORM', managed: true } } }),
   );
   await assert.rejects(resolveLocodeModelConnection({ ...request(), tenantOrigins: undefined }), {
-    code: 'LLM_UPSTREAM_NOT_ALLOWED',
+    code: 'LLM_CONFIG_INVALID',
   });
   fetchMock.mock.mockImplementation(async () =>
     Response.json({
@@ -265,15 +266,13 @@ test('keeps same-named tenant and platform suppliers distinct in a scoped catalo
   assert.deepEqual(result.providers[0]?.modelLabels, { 'tenant-default': 'Tenant Chat' });
 });
 
-test('lists all application-global suppliers alongside the tenant default', async (t) => {
-  const global = { ...row, source: 'PLATFORM', managed: true, defaultModel: 'global-default' };
-  const backup = { ...global, provider: 'global-backup', defaultModel: 'global-backup-model' };
+test('lists the deployment provider alongside the tenant default', async (t) => {
+  const global = { ...row, source: 'PLATFORM', defaultModel: 'global-default' };
   t.mock.method(globalThis, 'fetch', async () =>
     Response.json({
       code: 0,
       data: {
         tenant: [{ ...row, defaultConfig: true }],
-        platformProviders: [global, backup],
         platform: global,
       },
     }),
@@ -284,37 +283,28 @@ test('lists all application-global suppliers alongside the tenant default', asyn
     result.providers.map(({ provider, source }) => ({ provider, source })),
     [
       { provider: 'tenant:internal', source: 'TENANT' },
-      { provider: 'platform:internal', source: 'PLATFORM' },
-      { provider: 'platform:global-backup', source: 'PLATFORM' },
+      { provider: 'deployment:internal', source: 'DEPLOYMENT' },
     ],
   );
 });
 
-test('keeps deployment and saved global choices distinct when their supplier IDs match', async (t) => {
-  const global = { ...row, source: 'PLATFORM', managed: true, defaultModel: 'global-model' };
-  const deployment = { ...global, managed: false, defaultModel: 'deployment-default' };
-  t.mock.method(globalThis, 'fetch', async (url: URL) => {
-    if (!url.searchParams.has('source')) {
-      return Response.json({
-        code: 0,
-        data: { platformProviders: [global], platform: deployment },
-      });
-    }
+test('uses the deployment key for global selections and rejects a removed selection source', async (t) => {
+  const deployment = { ...row, source: 'PLATFORM', defaultModel: 'deployment-default' };
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (url: URL) => {
     assert.equal(url.searchParams.get('source'), 'DEPLOYMENT');
     return Response.json({ code: 0, data: { config: deployment, apiKey: 'test-deployment-key' } });
   });
-  const result = await loadApplicationModelCatalog(request());
-  assert.equal(result.defaultProvider, 'deployment:internal');
-  assert.deepEqual(
-    result.providers.map(({ provider }) => provider),
-    ['platform:internal', 'deployment:internal'],
-  );
   const resolved = await resolveLocodeModelConnection({
     ...request(),
     selectedProvider: 'deployment:internal',
     requestedModel: 'deployment-default',
   });
   assert.equal(resolved.apiKey, 'test-deployment-key');
+  await assert.rejects(
+    resolveLocodeModelConnection({ ...request(), selectedProvider: 'platform:internal' }),
+    { code: 'LLM_PROVIDER_UNAVAILABLE' },
+  );
+  assert.equal(fetchMock.mock.callCount(), 1);
 });
 
 function discovery(credential: 'draft' | 'stored' = 'draft') {
@@ -452,4 +442,45 @@ test('model check stops before calling the provider when tenant access is denied
     code: 'LLM_CONFIG_FORBIDDEN',
   });
   assert.equal(mock.mock.callCount(), 1);
+});
+
+
+test('runtime catalog projects only routable metadata for the verified application tenant', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url: URL, init: RequestInit) => {
+    assert.equal(url.pathname, '/apis/sys/llm/resolve');
+    assert.equal(url.searchParams.get('topUnit'), 'application-tenant');
+    assert.equal(init.method ?? 'GET', 'GET');
+    assert.equal(new Headers(init.headers).get('x-auth-token'), 'viewer');
+    return Response.json({ code: 0, data: { ...row, apiKey: 'never-serialize', ignored: true } });
+  });
+  const input = {
+    endpoint: 'http://backend.example/apis/sys/llm/resolve',
+    topUnit: 'application-tenant',
+    headers: new Headers({ 'x-auth-token': 'viewer' }),
+    signal: new AbortController().signal,
+    tenantOrigins: new URL(row.baseUrl).origin,
+  };
+  const result = await loadRuntimeModelOptions(input);
+  assert.equal(result.defaultProvider, row.provider);
+  assert.equal(result.defaultModel, row.defaultModel);
+  assert.deepEqual(result.providers[0]?.models, [row.defaultModel, 'tenant-extra']);
+  assert.ok(!JSON.stringify(result).includes('never-serialize'));
+  assert.ok(!JSON.stringify(result).includes(row.baseUrl));
+  await assert.rejects(loadRuntimeModelOptions({ ...input, tenantOrigins: undefined }), {
+    code: 'LLM_UPSTREAM_NOT_ALLOWED',
+  });
+});
+
+test('rejects runtime selection if the authoritative provider changed after selecting the model', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ code: 0, data: { config: row } }));
+  const input = {
+    ...request(),
+    runtime: true,
+    selectedProvider: row.provider,
+    requestedModel: 'tenant-extra',
+  };
+  assert.equal((await resolveLocodeModelConnection(input)).model, 'tenant-extra');
+  await assert.rejects(resolveLocodeModelConnection({ ...input, selectedProvider: 'former' }), {
+    code: 'LLM_MODEL_UNAVAILABLE',
+  });
 });

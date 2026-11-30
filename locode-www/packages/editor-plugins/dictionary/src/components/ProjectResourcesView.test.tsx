@@ -44,7 +44,7 @@ function setup(initialRows: unknown[] = []) {
       request: vi.fn(),
     },
     commands: { execute },
-    notifications: { error: vi.fn(), success: vi.fn() },
+    notifications: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
   } as unknown as PluginContext;
   return { execute, context };
 }
@@ -103,12 +103,18 @@ describe('project resource configuration', () => {
     expect(screen.queryByLabelText('引用资源')).toBeNull();
   });
 
-  it('creates through the existing host command and refreshes workspace before hiding the action', async () => {
+  it('pulls the new remote design directory once after creating the local database', async () => {
     const { context, execute } = setup();
     render(<ProjectResourcesView context={context} />);
     fireEvent.click(await screen.findByLabelText('添加本地文件数据库'));
     fireEvent.click(await screen.findByRole('button', { name: '确认创建' }));
-    await waitFor(() => expect(execute).toHaveBeenCalledWith('fs.refreshTree', undefined));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith('fs.syncSharedFileTree', { mode: 'pullManifest' }),
+    );
+    expect(
+      execute.mock.calls.filter(([command]) => command === 'fs.syncSharedFileTree'),
+    ).toHaveLength(1);
+    expect(execute).not.toHaveBeenCalledWith('fs.refreshTree', undefined);
     expect(execute).toHaveBeenCalledWith('locode.admin.application.createLocalDatabase', {
       applicationId: 'app',
       topUnit: 'tenant',
@@ -116,6 +122,87 @@ describe('project resource configuration', () => {
     });
     expect(screen.queryByLabelText('添加本地文件数据库')).toBeNull();
     expect(screen.queryByLabelText('解除资源关联')).toBeNull();
+  });
+
+  it('keeps successful creation and lets Refresh retry a failed directory pull without recreating', async () => {
+    const { context, execute } = setup();
+    const original = execute.getMockImplementation()!;
+    let pullAttempts = 0;
+    execute.mockImplementation(async (command) => {
+      if (command === 'fs.syncSharedFileTree' && ++pullAttempts === 1)
+        throw new Error('directory unavailable');
+      return original(command);
+    });
+    render(<ProjectResourcesView context={context} />);
+    fireEvent.click(await screen.findByLabelText('添加本地文件数据库'));
+    fireEvent.click(await screen.findByRole('button', { name: '确认创建' }));
+    await waitFor(() =>
+      expect(context.notifications?.warning).toHaveBeenCalledWith(
+        expect.stringContaining('无需重复创建数据库'),
+      ),
+    );
+    expect(context.notifications?.error).not.toHaveBeenCalled();
+    expect(pullAttempts).toBe(1);
+    expect(screen.queryByLabelText('添加本地文件数据库')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '刷新项目资源', exact: true }));
+    await waitFor(() => expect(pullAttempts).toBe(2));
+    expect(
+      execute.mock.calls.filter(
+        ([command]) => command === 'locode.admin.application.createLocalDatabase',
+      ),
+    ).toHaveLength(1);
+    expect(execute.mock.calls.filter(([command]) => command === 'fs.syncSharedFileTree')).toEqual([
+      ['fs.syncSharedFileTree', { mode: 'pullManifest' }],
+      ['fs.syncSharedFileTree', { mode: 'pullManifest' }],
+    ]);
+  });
+
+  it('does not pull or retry creation when the backend creation fails', async () => {
+    const { context, execute } = setup();
+    const original = execute.getMockImplementation()!;
+    execute.mockImplementation(async (command) => {
+      if (command === 'locode.admin.application.createLocalDatabase')
+        throw new Error('binding incomplete');
+      return original(command);
+    });
+    render(<ProjectResourcesView context={context} />);
+    fireEvent.click(await screen.findByLabelText('添加本地文件数据库'));
+    fireEvent.click(await screen.findByRole('button', { name: '确认创建' }));
+    await waitFor(() =>
+      expect(context.notifications?.error).toHaveBeenCalledWith('binding incomplete'),
+    );
+    expect(
+      execute.mock.calls.filter(([command]) => command === 'fs.syncSharedFileTree'),
+    ).toHaveLength(0);
+    expect(
+      execute.mock.calls.filter(
+        ([command]) => command === 'locode.admin.application.createLocalDatabase',
+      ),
+    ).toHaveLength(1);
+    expect(screen.getByLabelText('添加本地文件数据库')).toBeTruthy();
+  });
+
+  it('ignores a completed creation after leaving its project view', async () => {
+    const { context, execute } = setup();
+    const original = execute.getMockImplementation()!;
+    let finishCreation!: () => void;
+    execute.mockImplementation(async (command) => {
+      if (command === 'locode.admin.application.createLocalDatabase')
+        await new Promise<void>((resolve) => {
+          finishCreation = resolve;
+        });
+      return original(command);
+    });
+    const view = render(<ProjectResourcesView context={context} />);
+    fireEvent.click(await screen.findByLabelText('添加本地文件数据库'));
+    fireEvent.click(await screen.findByRole('button', { name: '确认创建' }));
+    await waitFor(() => expect(finishCreation).toBeDefined());
+    view.unmount();
+    await act(async () => finishCreation());
+    expect(
+      execute.mock.calls.filter(([command]) => command === 'fs.syncSharedFileTree'),
+    ).toHaveLength(0);
+    expect(context.notifications?.success).not.toHaveBeenCalled();
   });
 
   it('recognizes an existing local database after its name has been changed', async () => {

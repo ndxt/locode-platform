@@ -8,7 +8,7 @@ export interface RestoredSession {
 export async function restoreSession(input: {
   sessionToken?: string;
   credential?: AutoLoginCredential;
-  currentUser: (token: string) => Promise<void>;
+  currentUser: (token: string) => Promise<unknown>;
   autoLogin: (credential: AutoLoginCredential) => Promise<{ token: string; userCode: string }>;
 }): Promise<RestoredSession | undefined> {
   if (input.sessionToken) {
@@ -27,7 +27,6 @@ export async function restoreSession(input: {
       credential: {
         userCode: next.userCode,
         accessToken: next.token,
-        loginSource: input.credential.loginSource,
       },
     };
   } catch {

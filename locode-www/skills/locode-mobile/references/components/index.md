@@ -4,7 +4,7 @@ Use this catalog to locate an unknown contract. Reuse sufficient current recipe/
 
 Every listed component reference is marked `已完成`; contract components are generated from current mobile contracts, and resource-only entries are explicitly labeled.
 
-Generated from `packages/schema/contracts/mobile` plus resource-only catalog entries. Total components: 96.
+Generated from `packages/schema/contracts/mobile` plus resource-only catalog entries. Total components: 97.
 
 ## data-display
 
@@ -40,6 +40,7 @@ Generated from `packages/schema/contracts/mobile` plus resource-only catalog ent
 - [x] `CheckList` -> `data-entry/check-list.md` - <https://mobile.ant.design/zh/components/check-list/> - 移动端选项较多，需要按列表展示并勾选时使用。
 - [x] `CheckList.Item` -> `data-entry/check-list-item.md` - <https://mobile.ant.design/zh/components/check-list/> - 需要为可勾选列表定义选项值和选项内容时使用。
 - [x] `DatePicker` -> `data-entry/date-picker.md` - <https://mobile.ant.design/zh/components/picker/> - 日期、时间、月份、季度等时间值需要移动端滚轮选择时使用。
+- [x] `FileUpload` -> `data-entry/file-upload.md` - 需要对接后台文件接口、保存 fileId 并回显文件信息的表单上传字段
 - [x] `Form` -> `data-entry/form.md` - <https://mobile.ant.design/zh/components/form/> - 需要收集、校验并提交用户输入时使用。
 - [x] `Form.Header` -> `data-entry/form-header.md` - <https://mobile.ant.design/zh/components/form/> - 需要把表单项拆分为多个分组并展示分组标题时使用。
 - [x] `Form.Item` -> `data-entry/form-item.md` - <https://mobile.ant.design/zh/components/form/> - 需要为输入控件绑定字段名、标签、说明、校验和点击行为时使用。

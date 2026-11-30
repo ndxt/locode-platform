@@ -33,11 +33,52 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
                new Object[]{topUnit, userCode}) , 0) > 0;
     }
 
+    /** Effective membership requires an active user and an active institution in this tenant. */
+    public boolean hasActiveTenantMembership(String topUnit, String userCode) {
+        return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(this,
+                "select count(1) from F_USER_UNIT m"
+                        + " join F_UNIT_INFO u on u.UNIT_CODE=m.UNIT_CODE and u.TOP_UNIT=m.TOP_UNIT"
+                        + " join F_USER_INFO p on p.USER_CODE=m.USER_CODE"
+                        + " where m.TOP_UNIT=? and m.USER_CODE=? and u.UNIT_STATUS='T' and p.USER_STATUS='T'",
+                new Object[]{topUnit, userCode}), 0) > 0;
+    }
+
     @Transactional
     public boolean isInUnit(String unitCode, String userCode) {
        return NumberBaseOpt.castObjectToInteger(
                DatabaseOptUtils.getScalarObjectQuery(this, " SELECT COUNT(1) FROM F_USER_UNIT WHERE UNIT_CODE = ? AND USER_CODE = ? ",
                new Object[]{unitCode, userCode}) , 0) > 0;
+    }
+
+    /** Active user and active institution, with an exact tenant-scoped direct relationship. */
+    public boolean hasDirectMembership(String topUnit, String userCode, String unitCode) {
+        return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(this,
+                "select count(1) from F_USER_UNIT m"
+                        + " join F_UNIT_INFO u on u.UNIT_CODE=m.UNIT_CODE and u.TOP_UNIT=m.TOP_UNIT"
+                        + " join F_USER_INFO p on p.USER_CODE=m.USER_CODE"
+                        + " where m.TOP_UNIT=? and m.USER_CODE=? and m.UNIT_CODE=?"
+                        + " and u.UNIT_STATUS='T' and p.USER_STATUS='T'",
+                new Object[]{topUnit, userCode, unitCode}), 0) > 0;
+    }
+
+    public List<UserUnit> listActiveUnitUsers(String topUnit, String unitCode) {
+        return listObjectsBySql("select m.* from F_USER_UNIT m"
+                        + " join F_UNIT_INFO u on u.UNIT_CODE=m.UNIT_CODE and u.TOP_UNIT=m.TOP_UNIT"
+                        + " join F_USER_INFO p on p.USER_CODE=m.USER_CODE"
+                        + " where m.TOP_UNIT=? and m.UNIT_CODE=? and u.UNIT_STATUS='T' and p.USER_STATUS='T'",
+                new Object[]{topUnit, unitCode});
+    }
+
+    /** Lock the effective relationship during initialization; administrator roles are irrelevant. */
+    public boolean lockDirectMembership(String topUnit, String userCode, String unitCode) {
+        List<?> rows = DatabaseOptUtils.listObjectsBySql(this,
+                "select m.USER_UNIT_ID from F_USER_UNIT m"
+                        + " join F_UNIT_INFO u on u.UNIT_CODE=m.UNIT_CODE and u.TOP_UNIT=m.TOP_UNIT"
+                        + " join F_USER_INFO p on p.USER_CODE=m.USER_CODE"
+                        + " where m.TOP_UNIT=? and m.USER_CODE=? and m.UNIT_CODE=?"
+                        + " and u.UNIT_STATUS='T' and p.USER_STATUS='T' order by m.USER_UNIT_ID for update",
+                new Object[]{topUnit, userCode, unitCode});
+        return rows != null && !rows.isEmpty();
     }
 
     @Transactional

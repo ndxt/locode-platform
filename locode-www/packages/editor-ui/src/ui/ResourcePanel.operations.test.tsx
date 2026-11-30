@@ -520,11 +520,11 @@ describe('文件服务器文件系统操作', () => {
     });
   });
 
-  it('文件属性展示路径与真实 ID，不将上传时间显示为修改时间', async () => {
+  it('文件属性展示路径、真实 ID 和最近更新信息', async () => {
     const host = createFileServer();
     Object.assign(host.rows.find((row) => row.fileId === 'dashboard')!, {
-      createTime: '2026-10-03 10:00:00',
-      creator: 'developer',
+      lastUpdateTime: '2026-10-03 10:00:00',
+      lastUpdator: 'developer',
     });
     await renderFileSystem(host);
     fireEvent.click(resourceContent().getByText('static'));
@@ -535,16 +535,24 @@ describe('文件服务器文件系统操作', () => {
     await waitFor(() => expect(within(dialog).getByRole('button', { name: '保存' })).toBeEnabled());
     expect(within(dialog).getByText('/static/dashboard.png')).toBeInTheDocument();
     expect(within(dialog).getByText('dashboard')).toBeInTheDocument();
-    expect(within(dialog).getByText('2026-10-03 10:00:00')).toBeInTheDocument();
-    expect(within(dialog).getByText('修改时间').nextElementSibling).toHaveTextContent('—');
+    expect(within(dialog).getByText('更新时间').nextElementSibling).toHaveTextContent(
+      '2026-10-03 10:00:00',
+    );
+    expect(within(dialog).getByText('更新人').nextElementSibling).toHaveTextContent('developer');
+    expect(within(dialog).queryByText('创建人')).toBeNull();
     expect(host.execute).toHaveBeenCalledWith('locode.projectFiles.detail', { id: 'dashboard' });
   });
 
   it('某个版本在属性中改名只更新其 ID，其他同名版本保留', async () => {
     const host = createFileServer();
     host.rows.push(
-      { fileId: 'contract-old', fileName: '合同.pdf', folderId: 'root', createTime: '2026-10-01' },
-      { fileId: 'contract-new', fileName: '合同.pdf', folderId: 'root', createTime: '2026-10-04' },
+      { fileId: 'contract-old', fileName: '合同.pdf', folderId: 'root' },
+      {
+        fileId: 'contract-new',
+        fileName: '合同.pdf',
+        folderId: 'root',
+        lastUpdateTime: '2026-10-04',
+      },
     );
     await renderFileSystem(host);
     openResourceMenu('合同.pdf');
@@ -552,7 +560,7 @@ describe('文件服务器文件系统操作', () => {
     const versions = screen.getByRole('dialog', { name: '合同.pdf 的属性' });
     expect(within(versions).getByText('/合同.pdf')).toBeInTheDocument();
     const oldVersion = within(versions).getByRole('group', { name: '版本 contract-old' });
-    expect(within(oldVersion).getByText('修改时间：—')).toBeInTheDocument();
+    expect(within(oldVersion).getByText('更新时间：—')).toBeInTheDocument();
     fireEvent.click(within(oldVersion).getByRole('button', { name: '属性' }));
     const properties = screen.getByRole('dialog', { name: '文件属性' });
     await waitFor(() =>
@@ -576,18 +584,23 @@ describe('文件服务器文件系统操作', () => {
   it('文件系统删除指定版本后保留其余版本并回退到剩余最新版本', async () => {
     const host = createFileServer();
     host.rows.push(
-      { fileId: 'old', fileName: '合同.pdf', folderId: 'root', createTime: '2026-10-01 09:00:00' },
+      {
+        fileId: 'old',
+        fileName: '合同.pdf',
+        folderId: 'root',
+        lastUpdateTime: '2026-10-01 09:00:00',
+      },
       {
         fileId: 'middle',
         fileName: '合同.pdf',
         folderId: 'root',
-        createTime: '2026-10-02 09:00:00',
+        lastUpdateTime: '2026-10-02 09:00:00',
       },
       {
         fileId: 'latest',
         fileName: '合同.pdf',
         folderId: 'root',
-        createTime: '2026-10-03 09:00:00',
+        lastUpdateTime: '2026-10-03 09:00:00',
       },
     );
     await renderFileSystem(host);

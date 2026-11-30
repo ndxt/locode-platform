@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 @SpringBootTest(classes = IdePlatformApplication.class)
 @ActiveProfiles("test")
-class MultiInstValueExpandIntegrationTest {
+class MultiInstValueExpandIntegrationTest extends WorkflowStationFixture {
 
     private static final String TOP_UNIT = "test-tenant-miv-001";
     private static final String APPLICATION_ID = "test-app-miv-001";
@@ -65,6 +65,7 @@ class MultiInstValueExpandIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        seedStation(TOP_UNIT, UNIT_CODE, "TEST_ROLE", "creator");
         flowVariableDao.deleteObjectsByProperties(new HashMap<>());
         flowInstanceDao.deleteObjectsByProperties(new HashMap<>());
         nodeInstanceDao.deleteObjectsByProperties(new HashMap<>());
@@ -188,7 +189,6 @@ class MultiInstValueExpandIntegrationTest {
         nodeMv.setOptType(NodeInfo.ROUTER_TYPE_MULTI_INST);
         nodeMv.setMultiInstType(NodeInfo.ROUTER_MULTI_TYPE_VALUE);
         nodeMv.setMultiInstParam("userList");
-        nodeMv.setStageCode("S1");
         nodeMv.setApplicationId(APPLICATION_ID);
         nodeMv.setModuleId(MODULE_ID);
         nodeInfoDao.saveNewObject(nodeMv);
@@ -209,7 +209,6 @@ class MultiInstValueExpandIntegrationTest {
         node.setOptType(NodeInfo.OPT_RUN_TYPE_DYNAMIC);
         node.setRoleType("GW");
         node.setRoleCode("TEST_ROLE");
-        node.setStageCode("S1");
         node.setApplicationId(APPLICATION_ID);
         node.setModuleId(MODULE_ID);
         nodeInfoDao.saveNewObject(node);
@@ -224,7 +223,6 @@ class MultiInstValueExpandIntegrationTest {
         node.setNodeCode(nodeCode);
         node.setNodeName(nodeName);
         node.setNodeType(NodeInfo.NODE_TYPE_OPT);
-        node.setStageCode("S1");
         node.setApplicationId(APPLICATION_ID);
         node.setModuleId(MODULE_ID);
         nodeInfoDao.saveNewObject(node);
@@ -238,7 +236,6 @@ class MultiInstValueExpandIntegrationTest {
         node.setNodeCode("END");
         node.setNodeName("结束");
         node.setNodeType(NodeInfo.NODE_TYPE_END);
-        node.setStageCode("S1");
         node.setApplicationId(APPLICATION_ID);
         node.setModuleId(MODULE_ID);
         nodeInfoDao.saveNewObject(node);

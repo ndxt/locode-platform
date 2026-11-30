@@ -1,8 +1,35 @@
-import { describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
-import { queryBusinessOptions } from './FlowBusinessField';
+import { FlowBusinessOptionsProvider, queryBusinessOptions } from './FlowBusinessField';
+import { UnitSuggestField } from './FlowFields';
+import { FlowRoleField } from './FlowRoleField';
+
+vi.mock('@shenbi/formula-tools', () => ({
+  FormulaDialog: ({ topUnit }: { topUnit?: string }) => <output>{topUnit}</output>,
+}));
 
 describe('workflow business resource identity', () => {
+  it('passes the owning tenant to both the unit and permission formula editors', () => {
+    const fields = (topUnit: string) => (
+      <FlowBusinessOptionsProvider pluginContext={{ backend: { topUnit, request: vi.fn() } }}>
+        <UnitSuggestField label="Unit" value="" options={[]} onChange={vi.fn()} />
+        <FlowRoleField
+          roleType="EN"
+          roleCode=""
+          powerExp=""
+          fieldError={() => undefined}
+          onChange={vi.fn()}
+          onPowerExpChange={vi.fn()}
+        />
+      </FlowBusinessOptionsProvider>
+    );
+    const { rerender } = render(fields('tenant-a'));
+    expect(screen.getAllByText('tenant-a')).toHaveLength(2);
+    rerender(fields('tenant-b'));
+    expect(screen.getAllByText('tenant-b')).toHaveLength(2);
+  });
+
   it.each(['page', 'api', 'flow'] as const)(
     'uses artifact IDs for %s and omits unsynced nodes',
     (source) => {

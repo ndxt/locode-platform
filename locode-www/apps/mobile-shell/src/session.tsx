@@ -9,11 +9,13 @@ import { logoutSession } from './api';
 import {
   clearAutoLoginCredential,
   clearStoredToken,
+  clearStoredLoginMeta,
   loadAutoLoginCredential,
   saveAutoLoginCredential,
   saveStoredToken,
 } from './storage';
 import { clearRegisteredWebViews } from './webview-clean';
+import { clearNativeImSessions } from './im/lifecycle';
 import type { ShellSettings } from './settings';
 
 export interface ShellSessionValue {
@@ -61,21 +63,22 @@ export function useSignOut(): () => void {
     const apiBaseUrl = settings?.apiBaseUrl;
     const currentToken = token;
     clearRegisteredWebViews();
+    clearNativeImSessions();
     void (async () => {
+      await Promise.allSettled([
+        clearStoredToken(),
+        clearStoredLoginMeta(),
+        clearAutoLoginCredential(),
+      ]);
+      setToken(null);
+      findRootNavigation(navigation).dispatch(
+        CommonActions.reset({ index: 0, routes: [{ name: 'Login' }] }),
+      );
       if (apiBaseUrl && currentToken) {
-        try {
-          await logoutSession(apiBaseUrl, currentToken);
-        } catch {
-          // Local credentials are still removed when the server is unreachable.
-        }
+        // A slow remote logout must not clear credentials from the next login.
+        void logoutSession(apiBaseUrl, currentToken).catch(() => undefined);
       }
-      await clearStoredToken();
-      await clearAutoLoginCredential();
     })();
-    setToken(null);
-    findRootNavigation(navigation).dispatch(
-      CommonActions.reset({ index: 0, routes: [{ name: 'Login' }] }),
-    );
   }, [navigation, setToken, settings, token]);
 }
 

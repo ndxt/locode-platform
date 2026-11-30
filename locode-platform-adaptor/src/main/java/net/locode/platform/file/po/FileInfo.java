@@ -1,5 +1,8 @@
 package net.locode.platform.file.po;
 
+import com.alibaba.fastjson2.JSONWriter;
+import com.alibaba.fastjson2.annotation.JSONField;
+import com.alibaba.fastjson2.writer.ObjectWriter;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
 import com.centit.support.file.FileType;
@@ -11,6 +14,7 @@ import jakarta.persistence.Table;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
 
+import java.lang.reflect.Type;
 import java.util.Date;
 
 @Data
@@ -81,13 +85,14 @@ public class FileInfo {
     @Schema(title = "一般用于关联到业务主体", description = "一般用于关联到业务主体")
     private String optTag;
 
-    @Column(name = "creator")
-    @Schema(title = "创建人")
-    private String creator;
+    @Column(name = "last_updator")
+    @Schema(title = "最后更新人")
+    private String lastUpdator;
 
-    @Column(name = "create_time")
-    @Schema(title = "创建时间")
-    private Date createTime;
+    @Column(name = "last_update_time")
+    @JSONField(serializeUsing = LastUpdateTimeWriter.class)
+    @Schema(title = "最后更新时间")
+    private Date lastUpdateTime;
 
     @Column(name = "file_owner")
     @Schema(title = "文件属主")
@@ -170,13 +175,6 @@ public class FileInfo {
         if (StringUtils.isNotBlank(other.getOptTag())) {
             this.optTag = other.getOptTag();
         }
-        if (other.getCreator() != null) {
-            this.creator = other.getCreator();
-        }
-        if (other.getCreateTime() != null) {
-            this.createTime = other.getCreateTime();
-        }
-
         if (StringUtils.isNotBlank(other.getFileOwner())) {
             this.fileOwner = other.getFileOwner();
         }
@@ -193,4 +191,15 @@ public class FileInfo {
         }
     }
 
+    /** Keep the HTTP epoch value without Fastjson's null-unsafe millis conversion to JSONObject. */
+    public static final class LastUpdateTimeWriter implements ObjectWriter<Date> {
+        @Override
+        public void write(JSONWriter writer, Object value, Object fieldName, Type fieldType, long features) {
+            if (value == null) {
+                writer.writeNull();
+            } else {
+                writer.writeInt64(((Date) value).getTime());
+            }
+        }
+    }
 }

@@ -1,12 +1,16 @@
 package net.locode.platform.file.controller;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.file.service.FileManager;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
@@ -17,8 +21,12 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.Date;
+import java.util.List;
+
 class FileControllerDirectoryPermissionTest {
     private final FileLibraryManager manager = Mockito.mock(FileLibraryManager.class);
+    private final FileFolderManager folderManager = Mockito.mock(FileFolderManager.class);
     private final FileManager files = Mockito.mock(FileManager.class);
     private final FileController controller = new FileController();
     private final HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
@@ -26,6 +34,27 @@ class FileControllerDirectoryPermissionTest {
     private FileFolderInfo change;
     private FileLibraryInfo library;
     private UserInfo user;
+
+    @Test
+    void folderFileListSerializesUpdateTimeAndOperator() {
+        long uploadedAt = 1_793_664_000_101L;
+        FileInfo previous = new FileInfo();
+        FileInfo uploaded = new FileInfo();
+        uploaded.setLastUpdator("staff-uploader");
+        uploaded.setLastUpdateTime(new Date(uploadedAt));
+        Mockito.when(folderManager.checkWebAccessFolderPower(user, stored, "R")).thenReturn(true);
+        Mockito.when(folderManager.listFilesByFolderId("materials")).thenReturn(List.of(previous, uploaded));
+
+        try (MockedStatic<SessionDataUtils> session = Mockito.mockStatic(SessionDataUtils.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user);
+            String json = ResponseData.makeResponseData(controller.listFolderFiles("materials", request))
+                    .toJSONString();
+            JSONArray rows = JSON.parseObject(json).getJSONArray("data");
+            Assertions.assertNull(rows.getJSONObject(0).get("lastUpdateTime"));
+            Assertions.assertEquals(uploadedAt, rows.getJSONObject(1).get("lastUpdateTime"));
+            Assertions.assertEquals("staff-uploader", rows.getJSONObject(1).getString("lastUpdator"));
+        }
+    }
 
     @Test
     void applicationAndTenantLibrariesRetainDirectoryWritePermission() {
@@ -40,9 +69,9 @@ class FileControllerDirectoryPermissionTest {
                 controller.updateFileFolder(change, request);
                 controller.deleteFileFolder("materials", request);
             }
-            Mockito.verify(manager, Mockito.times(2)).saveFileFolderInfo(change);
-            Mockito.verify(manager, Mockito.times(2)).updateFileFolderInfo(stored);
-            Mockito.verify(manager, Mockito.times(2)).deleteFileFolder("materials");
+            Mockito.verify(folderManager, Mockito.times(2)).saveFileFolderInfo(change);
+            Mockito.verify(folderManager, Mockito.times(2)).updateFileFolderInfo(stored);
+            Mockito.verify(folderManager, Mockito.times(2)).deleteFileFolder("materials");
             Mockito.verify(manager, Mockito.never()).checkWebManageLibraryPower(Mockito.any(), Mockito.any());
         }
     }
@@ -50,22 +79,23 @@ class FileControllerDirectoryPermissionTest {
     @Test
     void nonStandaloneLibraryCannotBypassDirectoryWritePermission() {
         Mockito.when(manager.isStandaloneFileLibrary(library)).thenReturn(false);
-        Mockito.when(manager.checkWebAccessFolderPower(user, stored, "W")).thenReturn(false);
+        Mockito.when(folderManager.checkWebAccessFolderPower(user, stored, "W")).thenReturn(false);
         Mockito.when(manager.checkWebManageLibraryPower(user, library)).thenReturn(true);
         try (MockedStatic<SessionDataUtils> session = Mockito.mockStatic(SessionDataUtils.class)) {
             session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user);
             Assertions.assertThrows(ObjectException.class, () -> controller.createFileFolder(change, request));
             Assertions.assertThrows(ObjectException.class, () -> controller.updateFileFolder(change, request));
             Assertions.assertThrows(ObjectException.class, () -> controller.deleteFileFolder("materials", request));
-            Mockito.verify(manager, Mockito.never()).saveFileFolderInfo(Mockito.any());
-            Mockito.verify(manager, Mockito.never()).updateFileFolderInfo(Mockito.any());
-            Mockito.verify(manager, Mockito.never()).deleteFileFolder(Mockito.anyString());
+            Mockito.verify(folderManager, Mockito.never()).saveFileFolderInfo(Mockito.any());
+            Mockito.verify(folderManager, Mockito.never()).updateFileFolderInfo(Mockito.any());
+            Mockito.verify(folderManager, Mockito.never()).deleteFileFolder(Mockito.anyString());
         }
     }
 
     @BeforeEach
     void setup() {
         ReflectionTestUtils.setField(controller, "fileLibraryManager", manager);
+        ReflectionTestUtils.setField(controller, "fileFolderManager", folderManager);
         ReflectionTestUtils.setField(controller, "fileManager", files);
         stored = new FileFolderInfo();
         stored.setFolderId("materials");
@@ -85,9 +115,9 @@ class FileControllerDirectoryPermissionTest {
         library.setTopUnit("tenant-a");
         user = new UserInfo();
         user.setUserCode("reviewer");
-        Mockito.when(manager.getFileFolderInfoById("materials")).thenReturn(stored);
+        Mockito.when(folderManager.getFileFolderInfoById("materials")).thenReturn(stored);
         Mockito.when(manager.getFileLibraryInfoById("approval-library")).thenReturn(library);
-        Mockito.when(manager.checkWebAccessFolderPower(user, stored, "W")).thenReturn(true);
+        Mockito.when(folderManager.checkWebAccessFolderPower(user, stored, "W")).thenReturn(true);
     }
 
     @Test
@@ -100,9 +130,9 @@ class FileControllerDirectoryPermissionTest {
             Assertions.assertThrows(ObjectException.class, () -> controller.deleteFileFolder("materials", request));
             Assertions.assertEquals("W", stored.getReadPower());
             Assertions.assertEquals("W", stored.getWritePower());
-            Mockito.verify(manager, Mockito.never()).saveFileFolderInfo(Mockito.any());
-            Mockito.verify(manager, Mockito.never()).updateFileFolderInfo(Mockito.any());
-            Mockito.verify(manager, Mockito.never()).deleteFileFolder(Mockito.anyString());
+            Mockito.verify(folderManager, Mockito.never()).saveFileFolderInfo(Mockito.any());
+            Mockito.verify(folderManager, Mockito.never()).updateFileFolderInfo(Mockito.any());
+            Mockito.verify(folderManager, Mockito.never()).deleteFileFolder(Mockito.anyString());
             Mockito.verify(manager, Mockito.never()).getFileLibraryInfoById("forged-library");
         }
     }
@@ -118,9 +148,9 @@ class FileControllerDirectoryPermissionTest {
             Assertions.assertEquals("approval-library", change.getLibraryId());
             controller.updateFileFolder(change, request);
             controller.deleteFileFolder("materials", request);
-            Mockito.verify(manager).saveFileFolderInfo(change);
-            Mockito.verify(manager).updateFileFolderInfo(stored);
-            Mockito.verify(manager).deleteFileFolder("materials");
+            Mockito.verify(folderManager).saveFileFolderInfo(change);
+            Mockito.verify(folderManager).updateFileFolderInfo(stored);
+            Mockito.verify(folderManager).deleteFileFolder("materials");
         }
     }
 
@@ -132,7 +162,7 @@ class FileControllerDirectoryPermissionTest {
         try (MockedStatic<SessionDataUtils> session = Mockito.mockStatic(SessionDataUtils.class)) {
             session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user);
             Assertions.assertThrows(ObjectException.class, () -> controller.deleteFileFolder("materials", request));
-            Mockito.verify(manager, Mockito.never()).deleteFileFolder(Mockito.anyString());
+            Mockito.verify(folderManager, Mockito.never()).deleteFileFolder(Mockito.anyString());
         }
     }
 
@@ -202,10 +232,10 @@ class FileControllerDirectoryPermissionTest {
         FileLibraryInfo isolated = new FileLibraryInfo();
         isolated.setLibraryId("isolated");
         isolated.setTopUnit("tenant-a");
-        Mockito.when(manager.getFileFolderInfoById("target")).thenReturn(target);
+        Mockito.when(folderManager.getFileFolderInfoById("target")).thenReturn(target);
         Mockito.when(manager.getFileLibraryInfoById("isolated")).thenReturn(isolated);
         Mockito.when(manager.isStandaloneFileLibrary(isolated)).thenReturn(true);
-        Mockito.when(manager.checkWebAccessFolderPower(user, target, "W")).thenReturn(true);
+        Mockito.when(folderManager.checkWebAccessFolderPower(user, target, "W")).thenReturn(true);
         FileInfo move = new FileInfo();
         move.setFileId("document");
         move.setFolderId("target");

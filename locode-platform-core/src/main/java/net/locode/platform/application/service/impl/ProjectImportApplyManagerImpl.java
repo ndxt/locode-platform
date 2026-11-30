@@ -26,13 +26,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
-/** 仅执行服务端冻结的APPEND计划；域内容、来源映射、项目计数和DB_APPLIED共享平台事务。 */
+/** 仅执行服务端冻结的APPEND计划；域内容、静态文件元数据、来源映射、项目计数和DB_APPLIED共享平台事务。 */
 @Service("projectImportApplyManager")
-@Transactional(timeout = 90)
+@Transactional(timeout = 90, isolation = Isolation.READ_COMMITTED)
 public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager {
     private static final Logger logger = LoggerFactory.getLogger(ProjectImportApplyManagerImpl.class);
     @Autowired private ApplicationInfoDao applications;
@@ -45,6 +46,7 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
     @Autowired private ProjectImportDraftWriter drafts;
     @Autowired private ApplicationDocumentManager documents;
     @Autowired private WorkspaceSyncManager workspace;
+    @Autowired private ProjectStaticAssets staticAssets;
     @Autowired private org.springframework.beans.factory.ObjectProvider<ProjectImportSessionManager> sessions;
 
     @Override
@@ -103,7 +105,9 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
                 .sorted(Comparator.comparingInt(ProjectImportApplyManagerImpl::writeOrder)).toList();
         for (ConvertedDefinition definition : writes) drafts.write(application, definition, actions.get(definition.sourceKey()).decision(), plan.bindings().get(definition.sourceKey()).expectedTargetDigest(), user);
         boolean directoryChanged = appendNodes(application, plan, definitions, actions, writes, user);
-        if (!writes.isEmpty() || directoryChanged) gate.markChanged(applicationId);
+        int staticFiles = staticAssets.importFiles(application, plan.archive(), user);
+        boolean changed = !writes.isEmpty() || directoryChanged || staticFiles > 0;
+        if (changed) gate.markChanged(applicationId);
         List<ImportMappingObjectKey> targetKeys = definitions.values().stream().filter(value -> actions.get(value.sourceKey()).decision() != Decision.KEEP_TARGET && !sharedResource(value.sourceKey().kind()))
                 .map(value -> value.targetKey().projectMappingKey()).distinct().toList();
         Map<ImportMappingObjectKey, ProjectImportMappingTargetLoader.TargetProof> proofs = targets.loadTargets(application, targetKeys, true);
@@ -121,7 +125,7 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
         mappings.recordMappings(applicationId, plan.expectedProjectIdentity(), sourceIdentity, plan.operationId(), mappingWrites, targets);
         if (sessionContent) sessions.getObject().preparePublicationsWithinImport(applicationId, plan.operationId(), user);
         JSONObject result = JSONObject.of("operationId", plan.operationId(), "contentDigest", plan.archive().manifest().getString("contentDigest"), "applyPlanDigest", plan.digest(),
-                "changed", !writes.isEmpty() || directoryChanged, "objects", actions.size(), "counts", actionCounts(plan.actions()),
+                "changed", changed, "objects", actions.size(), "counts", actionCounts(plan.actions()), "staticFiles", staticFiles,
                 "retention", ProjectImportRetentionReport.summaryOf(plan),
                 "scope", plan.actions().stream().anyMatch(value -> value.decision() == Decision.SKIP) ? "PARTIAL" : plan.archive().manifest().getString("packageScope"),
                 "skippedObjects", plan.actions().stream().filter(value -> value.decision() == Decision.SKIP).count(),

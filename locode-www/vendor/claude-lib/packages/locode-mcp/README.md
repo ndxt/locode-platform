@@ -3,8 +3,10 @@
 Project Git tools reuse the native `/app/git` and `/app/version` services. Public wire names are
 `project_version_read`, `project_version_save`, `project_version_publish`, `file_version_read`,
 `file_version_create`, and `file_version_restore`; the registry maps their internal names.
-Project save/publish default to a preview. Execute with `confirmWrite:true` and the unchanged
-plan command, CAS values and stable idempotency key. Project save captures all server-saved drafts;
+Project save/publish preview the frozen content with just `applicationId`. Execute with
+`confirmWrite:true` and include the unchanged plan fields, stable `idempotencyKey` and optional
+`note` in `command`. Release confirmation also requires `command.versionLabel`.
+Project save captures all server-saved drafts;
 project publication archives existing publication sources without invoking domain publishers.
 Read the original operation after an uncertain response; do not allocate a new key to replay it.
 
@@ -80,7 +82,7 @@ storage or changing a stage flag is not a recovery action.
 
 Missing native drafts fail readback instead of becoming ID-only documents; a diff with an unavailable baseline reports `changed: null`.
 
-Confirmed API/page/mobile/flow publication and DB publication may provide only the `published`
+Confirmed API/page/mobile/react-page/flow publication and DB publication may provide only the `published`
 layer through actual native status/readback and DB attempt identities. Save/static validation cannot
 provide runtime or published proof. Approval business dual
 terminal acceptance has no independently readable native terminal contract wired to these tools;
@@ -256,10 +258,25 @@ partial read failures. No data/DDL/sync writes occur. CHECK constraints, trigger
 listed as unknown and runtime behavior remain unverified; these reads are not atomic DDL snapshots.
 
 Gateway runtime results retain actual HTTP `status`, a separate `businessCode`, and the original
-response body in `data` exactly once. `failureKind` distinguishes HTTP, business, protocol and
+JSON/text response body in `data` exactly once. `failureKind` distinguishes HTTP, business, protocol and
 transport errors; failures are marked `isError` in embedded and stdio responses. No request is
 replayed to classify a result. No HTTP response means `status: null`, never a fabricated 500/422;
 an attempted request does not prove delivery or committed side effects.
+
+Successful attachments (an attachment disposition or declared non-text MIME) instead return
+`file: {fileName, mimeType, byteLength, sha256, encoding:"base64", base64}` without text decoding.
+Read the complete file at `structuredContent.result.file` over stdio or `ToolResult.data.file`
+in the embedded runtime; ordinary text `content` contains metadata and the base64 location only.
+The filename is a safe basename, falling back to `download.bin`, never an output path. Delivery is
+bounded to 1 MiB = 1048576 raw bytes, before base64 expansion. An oversized response cancels reading
+and returns `GATEWAY_RESPONSE_TOO_LARGE` with the original HTTP status and no partial file. It does
+not retry or write a file; execution may already have completed. Decode once and verify byte length,
+SHA-256 and the requested file format/content before reporting acceptance.
+JSON business-error envelopes retain their original diagnostics even under an export MIME and
+attachment header; successful JSON attachments remain files. HTTP errors never expose binary
+error bytes as files. Responses without a declared MIME or attachment header retain existing
+JSON/text `data` and empty-body behavior.
+
 The development tool defaults to the saved draft. When `method` is omitted, it reads only the
 selected draft/published native definition and derives the HTTP method from its task type. Select
 `mode:"published"` explicitly for a published-version test; no failure switches versions. An explicit
@@ -294,7 +311,11 @@ that are absent from the editor document. Explicit editor changes take precedenc
 their existing defaults. Omitting a stored `exceptionAsError: false` would change Java's behavior.
 
 `api_read_contract_context` / `api_save_contract_metadata` manage the shared API contract.
-Read returns current canonical metadata plus inference candidates for review. Save requires explicit
+Read returns current canonical metadata plus inference candidates for review. Its `agentForm` result
+checks the draft inputs using the same parameter schema builder and card compiler as the runtime.
+A supported schema returns `supported: true`. An unsupported one also returns the first field path
+and reason so the author can choose a business page. Runtime permissions and publication are separate.
+Save requires explicit
 `reviewedMetadata` fields: omitted fields are preserved; `params: []`, `responses: []`,
 `requestBody: null`, and empty `optDesc` / `fakeData` strings explicitly clear those fields.
 `fakeData` is text (JSON examples are JSON text). Saving requires at least one reviewed field
@@ -627,6 +648,8 @@ with its JSON pointer before any draft write. Custom node labels use the current
 the native JSON. A field the current transport cannot preserve is retained in author intent
 and rejected with its pointer before saving, rather than dropped to make readback match. Open attrs and declared groups/stages/roles/organizes/variables
 remain in flowJsonDesc even when layout is absent. Null, blank, false and zero are supplied values.
+A stored node with a missing or null `nodeCode` has no business code. Preserve that on read and save
+so its runtime variable names stay stable.
 
 Root name is the business name authority and a title edit updates name and attrs.flowName
 together. The workspace filename/path is separate: ordinary save preserves it, and an explicit

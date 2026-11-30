@@ -99,7 +99,7 @@
   height: 100%;
 }
 
-.chat-panel__chat .Composer {
+.chat-panel__chat:not(.chat-panel__chat--text-only) .Composer {
   padding-left: 48px;
 }
 

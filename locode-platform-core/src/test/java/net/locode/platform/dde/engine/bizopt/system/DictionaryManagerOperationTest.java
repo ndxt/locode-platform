@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.system;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -24,11 +25,12 @@ class DictionaryManagerOperationTest {
     void defaultsToOneItemAndReturnsThePersistedValueWithContextScope() throws Exception {
         Fixture f = new Fixture();
         DataDictionary stored = new DataDictionary(); stored.setCatalogCode("catalog"); stored.setDataCode("one"); stored.setDataValue("Saved");
-        Mockito.when(f.manager.createDataDictionary(Mockito.eq("tenant"), Mockito.any())).thenReturn(stored);
-        JSONObject data = JSONObject.of("catalogCode", "other", "dataCode", "other", "dataValue", "Requested");
+        Mockito.when(f.manager.createDataDictionary(Mockito.eq("app"), Mockito.eq("tenant"), Mockito.any())).thenReturn(stored);
+        JSONObject data = JSONObject.of("applicationId", "another-app", "topUnit", "another-tenant",
+                "catalogCode", "other", "dataCode", "other", "dataValue", "Requested");
         Assertions.assertEquals(ResponseData.RESULT_OK, f.run(JSONObject.of("optType", "create", "catalogCode", "catalog", "dataCode", "one", "data", data)).getCode());
         ArgumentCaptor<DataDictionary> created = ArgumentCaptor.forClass(DataDictionary.class);
-        Mockito.verify(f.manager).createDataDictionary(Mockito.eq("tenant"), created.capture());
+        Mockito.verify(f.manager).createDataDictionary(Mockito.eq("app"), Mockito.eq("tenant"), created.capture());
         Assertions.assertEquals("catalog", created.getValue().getCatalogCode());
         Assertions.assertEquals("one", created.getValue().getDataCode());
         Assertions.assertEquals("Saved", ((JSONObject) f.model.getDataSet("write")).getString("dataValue"));
@@ -40,11 +42,11 @@ class DictionaryManagerOperationTest {
         Fixture f = new Fixture();
         DataDictionary dictionary = new DataDictionary(); dictionary.setCatalogCode("catalog"); dictionary.setDataCode("one");
         DataCatalog catalog = new DataCatalog(); catalog.setCatalogCode("generated");
-        Mockito.when(f.manager.createDataDictionary(Mockito.anyString(), Mockito.any())).thenReturn(dictionary);
-        Mockito.when(f.manager.updateDataDictionary(Mockito.anyString(), Mockito.any(), Mockito.any())).thenReturn(dictionary);
+        Mockito.when(f.manager.createDataDictionary(Mockito.anyString(), Mockito.anyString(), Mockito.any())).thenReturn(dictionary);
+        Mockito.when(f.manager.updateDataDictionary(Mockito.anyString(), Mockito.anyString(), Mockito.any(), Mockito.any())).thenReturn(dictionary);
         Mockito.when(f.manager.createDataCatalog(Mockito.any())).thenReturn(catalog);
         Mockito.when(f.manager.updateDataCatalog(Mockito.any(), Mockito.any())).thenReturn(catalog);
-        Mockito.when(f.manager.deleteDataDictionary("tenant", "catalog", "one")).thenReturn(1);
+        Mockito.when(f.manager.deleteDataDictionary("app", "tenant", "catalog", "one")).thenReturn(1);
         Mockito.when(f.manager.deleteDataCatalog("tenant", "catalog")).thenReturn(1);
         for (String object : List.of("item", "catalog")) {
             for (String action : List.of("create", "update", "delete")) {
@@ -54,9 +56,9 @@ class DictionaryManagerOperationTest {
                         "catalogCode", "catalog", "dataCode", "one", "data", data)).getCode());
             }
         }
-        Mockito.verify(f.manager).createDataDictionary(Mockito.eq("tenant"), Mockito.any());
-        Mockito.verify(f.manager).updateDataDictionary(Mockito.eq("tenant"), Mockito.any(), Mockito.eq(new String[]{"parentCode", "dataValue"}));
-        Mockito.verify(f.manager).deleteDataDictionary("tenant", "catalog", "one");
+        Mockito.verify(f.manager).createDataDictionary(Mockito.eq("app"), Mockito.eq("tenant"), Mockito.any());
+        Mockito.verify(f.manager).updateDataDictionary(Mockito.eq("app"), Mockito.eq("tenant"), Mockito.any(), Mockito.eq(new String[]{"parentCode", "dataValue"}));
+        Mockito.verify(f.manager).deleteDataDictionary("app", "tenant", "catalog", "one");
         ArgumentCaptor<DataCatalog> created = ArgumentCaptor.forClass(DataCatalog.class);
         Mockito.verify(f.manager).createDataCatalog(created.capture());
         Assertions.assertNull(created.getValue().getDataDictionaries());
@@ -90,10 +92,25 @@ class DictionaryManagerOperationTest {
         Mockito.verifyNoInteractions(f.manager);
     }
 
+    @Test
+    void anItemWriteCannotSupplyItsOwnMissingApplicationContext() throws Exception {
+        Fixture f = new Fixture();
+        Mockito.when(f.api.getApplicationId()).thenReturn(null);
+        JSONObject params = JSONObject.of("applicationId", "app", "optType", "delete",
+                "catalogCode", "catalog", "dataCode", "one");
+        Assertions.assertEquals(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, f.run(params).getCode());
+        Mockito.when(f.context.getOptApiInfo()).thenReturn(null);
+        ResponseData missingContext = f.run(params);
+        Assertions.assertEquals(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, missingContext.getCode());
+        Assertions.assertTrue(missingContext.getMessage().contains("applicationId"));
+        Mockito.verifyNoInteractions(f.manager);
+    }
+
     private static class Fixture {
         final DictionaryManager manager = Mockito.mock(DictionaryManager.class);
         final DictionaryManagerOperation operation = new DictionaryManagerOperation();
         final DataOptContext context = Mockito.mock(DataOptContext.class);
+        final IOptApiInfo api = Mockito.mock(IOptApiInfo.class);
         final BizModel model = new BizModel();
 
         Fixture() {
@@ -102,6 +119,8 @@ class DictionaryManagerOperationTest {
             ReflectionTestUtils.setField(operation, "dictionaryManager", manager);
             ReflectionTestUtils.setField(operation, "messageSource", messages);
             Mockito.when(context.fetchTopUnit()).thenReturn("tenant");
+            Mockito.when(context.getOptApiInfo()).thenReturn(api);
+            Mockito.when(api.getApplicationId()).thenReturn("app");
             Mockito.when(context.getCurrentUserCode()).thenReturn("developer");
             Mockito.when(context.getLocale()).thenReturn(Locale.CHINA);
         }

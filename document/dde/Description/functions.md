@@ -163,7 +163,7 @@ today()                          // 零参函数
 |---|---|---|
 | `uuid()` | 32 位 UUID（建议改用 `random('str','uuid')`） | |
 | `sha256(value)` | 稳定 SHA-256 摘要；字符串按 UTF-8 计算，非字符串按对象键排序后序列化为 JSON；返回 64 位小写十六进制，空值或无参数返回 null | `sha256('abc')` → `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad` |
-| `dict(catalogCode, valueCsv, [field], [keepNull])` | 字典翻译；前两个参数必填；catalogCode 可为普通数据字典或系统目录 `userCode` / `unitCode`；field: `auto/value/code/dataValue/dataCode/extraCode/parentCode/dataOrder/dataDesc/dataStatus`；租户和语言取自认证运行上下文 | `dict('orderStatus', status)` |
+| `dict(catalogCode, valueCsv, [field], [keepNull])` | 字典翻译；前两个参数必填；catalogCode 可为普通数据字典或系统目录 `userCode` / `unitCode`；field: `auto/value/code/dataValue/dataCode/extraCode/parentCode/dataOrder/dataDesc/dataStatus` | `dict('orderStatus', status)` |
 | `dictTrans(catalogCode, expression)` | 字典表达式翻译 | |
 | `size(obj)` | Collection/Map/Array.size()；null=0；其他=1（字符串建议用 `strlen`） | |
 | `fileToText(fileObjOrMap)` | 用 Tika 从文件流提取文本 | |
@@ -175,7 +175,7 @@ today()                          // 零参函数
 `append.fieldMap` 可用 `dict('orderStatus', status)` 生成 `statusDesc`，用
 `dict('userCode', creatorCode)` 生成用户名，用 `dict('unitCode', unitCode)` 生成机构名。
 `valueCsv` 支持逗号分隔的多个 code，并返回逗号分隔的显示值。不要从客户端传入
-`topUnit` 来切换租户；表达式通过当前认证上下文读取 `__topUnit` 和请求语言。
+`topUnit` 来切换租户；表达式中的 `__topUnit` 取自目标 API 的租户，请求语言取自本次请求。
 
 ### 2. 工作流上下文扩展（`FlowOptUtils`，工作流表达式专用）
 

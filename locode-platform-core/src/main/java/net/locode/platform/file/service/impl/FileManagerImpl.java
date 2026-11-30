@@ -17,6 +17,7 @@ import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.AbstractOfficeToPdf;
+import net.locode.platform.file.utils.FileVersionOrder;
 import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Date;
 import java.util.List;
 
 /**
@@ -40,8 +42,7 @@ import java.util.List;
 @Service("fileManager")
 @Transactional
 public class FileManagerImpl implements FileManager {
-    @Autowired
-    private FileLibraryInfoDao fileLibraryInfoDao;
+    private static final String ATTACHMENT_CATALOG = "C";
 
     @Autowired
     private FileStore fileStore;
@@ -143,7 +144,7 @@ public class FileManagerImpl implements FileManager {
         fileInfo.setFileMd5(fileMd5);
         FileStoreInfo fileStoreInfo = fileStore.saveFile(fileMd5, filePath, false);
         fileInfo.setFileSize(fileStoreInfo.getFileSize());
-        fileStoreInfoDao.mergeFileStoreInfo(fileStoreInfo);
+        saveFileStoreInfo(fileStoreInfo, true);
         saveFileInfo(fileInfo);
         return fileInfo.getFileId();
     }
@@ -207,6 +208,7 @@ public class FileManagerImpl implements FileManager {
 
     @Override
     public void saveFileInfo(FileInfo fileInfo) {
+        fileInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         if (StringUtils.isBlank(fileInfo.getFileId())) {
             //检测重复文件
             FileInfo dbFileInfo = fileInfoDao.fetchFileInfoByContent(fileInfo);
@@ -215,11 +217,66 @@ public class FileManagerImpl implements FileManager {
                 updateFileInfo(fileInfo);
                 return;
             }
-            fileInfo.setFileId(UuidOpt.getUuidAsString32());
-            fileInfoDao.saveNewObject(fileInfo);
+            saveNewFileInfo(fileInfo);
             return;
         }
         updateFileInfo(fileInfo);
+    }
+
+    @Override
+    public boolean saveUploadedFileInfo(FileInfo fileInfo) {
+        List<FileInfo> versions = fileInfoDao.listFileVersions(
+                fileInfo.getLibraryId(), fileInfo.getFolderId(), fileInfo.getFileName()).stream()
+                .filter(file -> Strings.CS.equals(fileInfo.getTopUnit(), file.getTopUnit()))
+                .sorted(FileVersionOrder.LATEST_FIRST)
+                .toList();
+        Date latest = versions.isEmpty() ? null : versions.get(0).getLastUpdateTime();
+        Date uploadedAt = DatetimeOpt.currentUtilDate();
+        if (latest != null && !uploadedAt.after(latest)) {
+            uploadedAt = new Date(latest.getTime() + 1);
+        }
+        fileInfo.setLastUpdateTime(uploadedAt);
+
+        if (StringUtils.isNotBlank(fileInfo.getFileId())) {
+            FileInfo existing = fileInfoDao.getObjectById(fileInfo.getFileId());
+            if (existing == null) {
+                throw new ObjectException(I18nSupport.getMessage("error.604.file_info_not_found"));
+            }
+            boolean newReference = !Strings.CI.equals(existing.getFileMd5(), fileInfo.getFileMd5());
+            if (!newReference) {
+                fileInfo.setFileMd5(existing.getFileMd5());
+                fileInfo.setPreviewFileMd5(existing.getPreviewFileMd5());
+                fileInfo.setPreviewType(existing.getPreviewType());
+            }
+            updateFileInfo(fileInfo);
+            return newReference;
+        }
+
+        if (!ATTACHMENT_CATALOG.equals(fileInfo.getFileCatalog())) {
+            for (FileInfo existing : versions) {
+                if (!ATTACHMENT_CATALOG.equals(existing.getFileCatalog())
+                        && Strings.CI.equals(fileInfo.getFileMd5(), existing.getFileMd5())) {
+                    refreshUploadedFileInfo(existing, fileInfo);
+                    return false;
+                }
+            }
+        }
+        saveNewFileInfo(fileInfo);
+        return true;
+    }
+
+    private void refreshUploadedFileInfo(FileInfo existing, FileInfo upload) {
+        existing.setFileDesc(upload.getFileDesc() == null ? existing.getFileDesc() : upload.getFileDesc());
+        existing.setFileCatalog(StringUtils.defaultIfBlank(upload.getFileCatalog(), existing.getFileCatalog()));
+        existing.setFileType(upload.getFileType());
+        existing.setFileSize(upload.getFileSize());
+        existing.setFileState(upload.getFileState());
+        existing.setLastUpdator(upload.getLastUpdator());
+        existing.setLastUpdateTime(upload.getLastUpdateTime());
+        fileInfoDao.updateObject(new String[]{"fileDesc", "fileCatalog", "fileType", "fileSize",
+                "fileState", "lastUpdator", "lastUpdateTime"}, existing);
+        upload.setFileId(existing.getFileId());
+        upload.setFileMd5(existing.getFileMd5());
     }
 
     @Override
@@ -276,14 +333,13 @@ public class FileManagerImpl implements FileManager {
     }
 
     @Override
-    public void saveFileStoreInfo(FileStoreInfo fileStoreInfo) {
-        fileStoreInfoDao.mergeFileStoreInfo(fileStoreInfo);
+    public void saveFileStoreInfo(FileStoreInfo fileStoreInfo, boolean newReference) {
+        fileStoreInfoDao.mergeFileStoreInfo(fileStoreInfo, newReference);
     }
 
     @Override
     public void increaseFileStoreReference(FileStoreInfo fileStoreInfo) {
-        fileStoreInfoDao.updateFileReferenceCount(fileStoreInfo.getFileMd5(),
-                fileStoreInfo.getFileReferenceCount() + 1);
+        fileStoreInfoDao.incrementFileReferenceCount(fileStoreInfo.getFileMd5());
     }
 
     @Override
@@ -306,7 +362,7 @@ public class FileManagerImpl implements FileManager {
             fileInfo.setPreviewFileMd5(pdfFileInfo.getFileMd5());
             fileInfo.setPreviewType(AbstractOfficeToPdf.PDF);
             this.updateFileInfo(fileInfo);
-            this.saveFileStoreInfo(pdfFileInfo);
+            this.saveFileStoreInfo(pdfFileInfo, true);
             return pdfFileInfo;
         }
         return null;

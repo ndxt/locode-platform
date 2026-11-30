@@ -1,15 +1,6 @@
-type ImportMetaWithEnv = ImportMeta & {
-  env?: {
-    DEV?: boolean;
-    VITE_LOCODE_IDE_URL?: string;
-    VITE_LOCODE_IDE_ORIGIN?: string;
-  };
-};
-
 export function resolveTrustedIdeOrigin(sourceIdeOrigin?: string): string {
-  const env = (import.meta as ImportMetaWithEnv).env;
-  const configured = env?.VITE_LOCODE_IDE_ORIGIN?.trim();
-  const fallback = env?.DEV ? 'http://localhost:5173' : window.location.origin;
+  const configured = import.meta.env.VITE_LOCODE_IDE_ORIGIN?.trim();
+  const fallback = import.meta.env.DEV ? 'http://localhost:5173' : window.location.origin;
   const allowed = configured || fallback;
   if (!sourceIdeOrigin) return new URL(allowed, window.location.href).origin;
   try {
@@ -22,17 +13,17 @@ export function resolveTrustedIdeOrigin(sourceIdeOrigin?: string): string {
   }
 }
 
-function resolveIdeBaseUrl(targetOrigin: string): URL {
-  const configured = (import.meta as ImportMetaWithEnv).env?.VITE_LOCODE_IDE_URL?.trim();
-  return new URL(configured || '/', targetOrigin);
-}
-
 export function buildIssueReturnUrl(
   applicationId: string,
   taskId: string,
   targetOrigin: string,
 ): string {
-  const url = resolveIdeBaseUrl(targetOrigin);
+  const base =
+    import.meta.env.VITE_LOCODE_IDE_URL?.trim() ||
+    import.meta.env.VITE_PREVIEW_PUBLIC_BASE?.trim() ||
+    '/';
+  const url = new URL(base, targetOrigin);
+  url.pathname = `${url.pathname.replace(/\/+$/, '')}/ide`;
   url.searchParams.set('id', applicationId);
   url.searchParams.set('issueAction', 'view');
   url.searchParams.set('issueTaskId', taskId);

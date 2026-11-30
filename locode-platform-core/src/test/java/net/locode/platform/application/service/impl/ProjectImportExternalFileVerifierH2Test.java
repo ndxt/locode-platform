@@ -50,11 +50,31 @@ class ProjectImportExternalFileVerifierH2Test {
     @Test void workgroupAndUnexpiredUserGrantsUseActualStoredScope() {
         UserInfo user = new UserInfo(); user.setUserCode("developer"); Binding binding = binding(); jdbc.update("update F_FILE_FOLDER_INFO set READ_POWER='W'");
         try (MockedStatic<SecurityMetadata> permissions = Mockito.mockStatic(SecurityMetadata.class)) {
+            permissions.when(() -> SecurityMetadata.isTenantUser("tenant", "developer")).thenReturn(true);
             Assertions.assertFalse(verifier.prove(app, user, List.of(binding)).get(binding.source()).authorized());
-            permissions.when(() -> SecurityMetadata.getUserGroupRoleCode("tenant", "developer", "B")).thenReturn("D"); Assertions.assertTrue(verifier.prove(app, user, List.of(binding)).get(binding.source()).authorized());
-            permissions.when(() -> SecurityMetadata.getUserGroupRoleCode("tenant", "developer", "B")).thenReturn(null);
+            permissions.when(() -> SecurityMetadata.getUserGroupRoleCode("tenant", "developer", "B")).thenReturn("member");
+            Assertions.assertFalse(verifier.prove(app, user, List.of(binding)).get(binding.source()).authorized());
+            permissions.when(() -> SecurityMetadata.getUserGroupRoleCode("tenant", "developer", "lib")).thenReturn("member"); Assertions.assertTrue(verifier.prove(app, user, List.of(binding)).get(binding.source()).authorized());
+            permissions.when(() -> SecurityMetadata.getUserGroupRoleCode("tenant", "developer", "lib")).thenReturn(null);
             jdbc.update("insert into F_FILE_DOWNLOAD_AUTH(FILE_ID,USER_CODE,AUTH_TIME) values('target','developer',CURRENT_TIMESTAMP)"); Assertions.assertTrue(verifier.prove(app, user, List.of(binding)).get(binding.source()).authorized());
+            permissions.when(() -> SecurityMetadata.isTenantUser("tenant", "developer")).thenReturn(false);
+            Assertions.assertFalse(verifier.prove(app, user, List.of(binding)).get(binding.source()).authorized());
+            permissions.when(() -> SecurityMetadata.isTenantUser("tenant", "developer")).thenReturn(true);
             jdbc.update("update F_FILE_DOWNLOAD_AUTH set AUTH_TIME=DATEADD('DAY',-31,CURRENT_TIMESTAMP)"); Assertions.assertFalse(verifier.prove(app, user, List.of(binding)).get(binding.source()).authorized());
+        }
+    }
+
+    @Test void unsupportedWorkgroupRolesDoNotProveExternalFileAccess() {
+        UserInfo user = new UserInfo(); user.setUserCode("reviewer");
+        Binding binding = binding(); jdbc.update("update F_FILE_FOLDER_INFO set READ_POWER='W'");
+        try (MockedStatic<SecurityMetadata> permissions = Mockito.mockStatic(SecurityMetadata.class)) {
+            permissions.when(() -> SecurityMetadata.isTenantUser("tenant", "reviewer")).thenReturn(true);
+            for (String role : List.of("developer", "projectMember", "D", "tenantMember", "unknown")) {
+                permissions.when(() -> SecurityMetadata.getUserGroupRoleCode("tenant", "reviewer", "lib")).thenReturn(role);
+                Assertions.assertFalse(verifier.prove(app, user, List.of(binding)).get(binding.source()).authorized(), role);
+            }
+            permissions.when(() -> SecurityMetadata.getUserGroupRoleCode("tenant", "reviewer", "lib")).thenReturn("manager");
+            Assertions.assertTrue(verifier.prove(app, user, List.of(binding)).get(binding.source()).authorized());
         }
     }
     private static Binding binding() { return new Binding(TypedKey.of("external-file", JSONObject.of("fileId", "source")), TypedKey.of("external-file", JSONObject.of("fileId", "target")), "EXTERNAL_FILE", "R", "a".repeat(64)); }

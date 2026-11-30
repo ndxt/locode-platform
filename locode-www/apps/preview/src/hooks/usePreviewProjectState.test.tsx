@@ -91,4 +91,25 @@ describe('usePreviewProjectState', () => {
     });
     expect(result.current.activeProjectId).toBeNull();
   });
+
+  it('uses only the verified host project in a platform IDE tab', () => {
+    const hostProject: ActiveProjectConfig = {
+      vfsProjectId: 'app-a',
+      applicationId: 'app-a',
+      projectName: 'A',
+      topUnit: 'tenant-a',
+      lastOpenedAt: 1,
+    };
+    mockLoadActiveProject.mockResolvedValue({ ...hostProject, vfsProjectId: 'other-tab' });
+    const { result, rerender } = renderHook(
+      (project: ActiveProjectConfig | undefined) =>
+        usePreviewProjectState({ urlProjectId: 'app-a', localPreview: false, hostProject: project }),
+      { initialProps: hostProject as ActiveProjectConfig | undefined },
+    );
+    expect(result.current.activeProjectConfig).toBe(hostProject);
+    rerender(undefined);
+    expect(result.current.activeProjectConfig).toBeNull();
+    expect(mockLoadProjectList).not.toHaveBeenCalled();
+    expect(mockLoadActiveProject).not.toHaveBeenCalled();
+  });
 });

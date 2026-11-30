@@ -1,5 +1,8 @@
 export interface LocodeAgentComposeRequest {
-  prompt: string;
+  prompt?: string | undefined;
+  /** VFS paths added just like files selected from the composer @ menu. */
+  workspacePaths?: string[] | undefined;
+  append?: boolean | undefined;
   taskId?: string | undefined;
   mode?: 'page' | 'api' | 'all' | undefined;
   applicationId?: string | undefined;
@@ -8,32 +11,50 @@ export interface LocodeAgentComposeRequest {
   autoSubmit?: false | undefined;
 }
 
-type Listener = (request: LocodeAgentComposeRequest) => void;
+type Listener = (request: LocodeAgentComposeRequest) => void | Promise<void>;
+type PanelOwner = { applicationId?: string | undefined; userCode?: string | undefined };
 
-const pendingRequests: LocodeAgentComposeRequest[] = [];
-const listeners = new Set<Listener>();
+const pendingRequests = new Map<LocodeAgentComposeRequest, string | undefined>();
+const listeners = new Map<Listener, PanelOwner>();
 
-export function publishLocodeAgentCompose(request: LocodeAgentComposeRequest): {
-  accepted: true;
-  pending: boolean;
-} {
-  if (listeners.size > 0) {
-    for (const listener of listeners) listener(request);
-  } else {
-    pendingRequests.push(request);
-  }
-  return { accepted: true, pending: listeners.size === 0 };
+function matches(
+  request: LocodeAgentComposeRequest,
+  userCode: string | undefined,
+  panel: PanelOwner,
+) {
+  return (
+    userCode === panel.userCode &&
+    (!request.applicationId || request.applicationId === panel.applicationId)
+  );
 }
 
-export function subscribeLocodeAgentCompose(listener: Listener): () => void {
-  listeners.add(listener);
-  if (pendingRequests.length > 0) {
-    const requests = pendingRequests.splice(0, pendingRequests.length);
-    for (const request of requests) {
-      queueMicrotask(() => {
-        if (listeners.has(listener)) listener(request);
-      });
-    }
+export async function publishLocodeAgentCompose(
+  request: LocodeAgentComposeRequest,
+  userCode?: string,
+): Promise<{
+  accepted: true;
+  pending: boolean;
+}> {
+  const recipients = [...listeners].filter(([, panel]) => matches(request, userCode, panel));
+  if (recipients.length === 0) pendingRequests.set(request, userCode);
+  else await Promise.all(recipients.map(([listener]) => listener(request)));
+  return { accepted: true, pending: recipients.length === 0 };
+}
+
+export function subscribeLocodeAgentCompose(
+  listener: Listener,
+  applicationId?: string,
+  userCode?: string,
+): () => void {
+  const panel = { applicationId, userCode };
+  listeners.set(listener, panel);
+  for (const [request, owner] of pendingRequests) {
+    if (!matches(request, owner, panel)) continue;
+    queueMicrotask(() => {
+      if (listeners.get(listener) === panel && pendingRequests.delete(request)) listener(request);
+    });
   }
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }

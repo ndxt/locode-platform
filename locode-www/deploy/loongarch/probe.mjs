@@ -219,8 +219,11 @@ export async function probeSmoke(options = {}) {
   for (const [name, url] of [
     ['backend-login-config', 'http://backend:8080/apis/sys/auth/loginConfig'],
     ['agent', 'http://agent:3100/health'],
-    ['web', 'http://web/locode2/'],
-    ['portal', 'http://web/locode2/applications/'],
+    ['web', 'http://web/home'],
+    ['documents', 'http://web/documents/'],
+    ['application-shell', 'http://web/applications/route-check/app'],
+    ['application-page', 'http://web/applications/route-check/page/route-check'],
+    ['application-help', 'http://web/applications/route-check/helpdoc'],
     ['web-backend-proxy', 'http://web/locode2/api/sys/auth/loginConfig'],
     ['web-agent-proxy', 'http://web/locode2/agents/health'],
   ]) {

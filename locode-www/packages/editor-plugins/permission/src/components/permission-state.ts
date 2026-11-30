@@ -822,8 +822,6 @@ async function loadBackendPermissionState(context: PluginContext) {
       userIds: roleUserIdsByCode.get(role.code) ?? [],
       memberGrants: (roleUserIdsByCode.get(role.code) ?? []).map((userId) => ({
         userId,
-        effectiveAt: '',
-        expireAt: '',
         description: '',
       })),
     }));

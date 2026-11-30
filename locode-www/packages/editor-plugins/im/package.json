@@ -14,9 +14,7 @@
   "dependencies": {
     "@shenbi/editor-plugin-api": "workspace:*",
     "@shenbi/editor-ui": "workspace:*",
-    "antd": "^6.3.0",
     "lucide-react": "^0.575.0",
-    "react-draggable": "^4.7.0",
     "@shenbi/im": "workspace:*",
     "@shenbi/i18n": "workspace:*"
   },

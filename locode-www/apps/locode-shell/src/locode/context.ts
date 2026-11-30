@@ -1,5 +1,13 @@
+import {
+  buildPlatformPageUrl,
+  platformBasePath,
+  resolvePlatformPage,
+} from '../../../documents/site-path';
+
 export interface LocodeShellContext {
   source: 'locode';
+  /** Bare IDE entry for selecting an application before opening the editor. */
+  applicationPicker?: true;
   /** Canonical route/public entry key from the shell URL. */
   projectId?: string;
   /** Locode backend application identifier used by auth/VFS/API calls. */
@@ -43,48 +51,19 @@ export function resolveLocodeHostTopUnit(input: {
   );
 }
 
-function readLocodeProjectId(params: URLSearchParams): string | undefined {
-  return normalizeQueryValue(params.get('id')) ?? normalizeQueryValue(params.get('applicationId'));
-}
-
-function readLocodeTopUnit(params: URLSearchParams): string | undefined {
-  return normalizeQueryValue(params.get('topUnit')) ?? normalizeQueryValue(params.get('unit'));
-}
-
-export function resolveLocodeShellWorkspaceId(
-  input:
-    | Pick<LocodeShellContext, 'projectId' | 'applicationId' | 'bootstrapTopUnit'>
-    | string = window.location.search,
-): string {
-  if (typeof input === 'string') {
-    const params = new URLSearchParams(input);
-    if (readLocodeProjectId(params)) {
-      return LOCODE_IDE_WORKSPACE_ID;
-    }
-    if (readLocodeTopUnit(params)) {
-      return LOCODE_ADMIN_WORKSPACE_ID;
-    }
-    return LOCODE_ADMIN_WORKSPACE_ID;
-  }
-
-  const hasProjectId = Boolean(
-    normalizeQueryValue(input.projectId ?? null) ??
-    normalizeQueryValue(input.applicationId ?? null),
-  );
-  if (hasProjectId) {
-    return LOCODE_IDE_WORKSPACE_ID;
-  }
-  if (normalizeQueryValue(input.bootstrapTopUnit ?? null)) {
-    return LOCODE_ADMIN_WORKSPACE_ID;
-  }
-  return LOCODE_ADMIN_WORKSPACE_ID;
+export function resolveLocodeShellWorkspaceId(context = parseLocodeShellContext()): string {
+  return context.projectId || context.applicationPicker
+    ? LOCODE_IDE_WORKSPACE_ID
+    : LOCODE_ADMIN_WORKSPACE_ID;
 }
 
 /** Return from an application editor without carrying file or application routing state. */
-export function buildLocodeTenantWorkbenchUrl(pathname: string, topUnit?: string): string | null {
+export function buildLocodeTenantWorkbenchUrl(topUnit?: string): string | null {
   const normalizedTopUnit = normalizeQueryValue(topUnit ?? null);
   if (!normalizedTopUnit) return null;
-  return `${pathname}?${new URLSearchParams({ topUnit: normalizedTopUnit })}`;
+  return buildPlatformPageUrl('admin', platformBasePath(import.meta.env.BASE_URL), {
+    topUnit: normalizedTopUnit,
+  });
 }
 
 export function buildCanonicalLocodeAdminUrl(
@@ -94,62 +73,44 @@ export function buildCanonicalLocodeAdminUrl(
   hash = '',
 ): string | null {
   const normalizedTopUnit = normalizeQueryValue(topUnit ?? null);
-  if (!normalizedTopUnit) {
+  if (
+    !normalizedTopUnit ||
+    resolvePlatformPage(pathname, search, import.meta.env.BASE_URL) !== 'admin'
+  ) {
     return null;
   }
-
-  const currentSearch = search ? (search.startsWith('?') ? search : `?${search}`) : '';
-  const currentUrl = `${pathname}${currentSearch}${hash}`;
-  const currentParams = new URLSearchParams(currentSearch);
-  if (readLocodeProjectId(currentParams)) {
-    return null;
-  }
-
-  const nextParams = new URLSearchParams();
-  nextParams.set('topUnit', normalizedTopUnit);
-  for (const [key, value] of currentParams.entries()) {
-    if (
-      key === 'id' ||
-      key === 'applicationId' ||
-      key === 'token' ||
-      key === 'unit' ||
-      key === 'topUnit' ||
-      key === 'mode'
-    ) {
-      continue;
-    }
-    nextParams.append(key, value);
-  }
-
-  const nextSearch = nextParams.toString();
-  const nextUrl = `${pathname}${nextSearch ? `?${nextSearch}` : ''}${hash}`;
-  return nextUrl === currentUrl ? null : nextUrl;
+  const params = new URLSearchParams(search);
+  if (params.get('topUnit') === normalizedTopUnit) return null;
+  params.set('topUnit', normalizedTopUnit);
+  params.delete('token');
+  return `${pathname}?${params}${hash}`;
 }
 
-export function parseLocodeShellContext(search = window.location.search): LocodeShellContext {
+export function parseLocodeShellContext(
+  search = window.location.search,
+  pathname = window.location.pathname,
+): LocodeShellContext {
   const params = new URLSearchParams(search);
-  const routeId = readLocodeProjectId(params);
-  const applicationId = routeId;
-  const bootstrapTopUnit = readLocodeTopUnit(params);
+  const page = resolvePlatformPage(pathname, search, import.meta.env.BASE_URL);
+  const routeId =
+    page === 'ide' || page === 'helpdoc' ? normalizeQueryValue(params.get('id')) : undefined;
+  const bootstrapTopUnit = page === 'admin' ? normalizeQueryValue(params.get('topUnit')) : undefined;
   const bootstrapToken = normalizeQueryValue(params.get('token'));
   const resourceType = params.get('resourceType');
   const normalizedResourceType =
     resourceType === 'api' ? 'api' : resourceType === 'page' ? 'page' : undefined;
-  const fileId =
-    normalizeQueryValue(params.get('fileId')) ??
-    normalizeQueryValue(params.get('pageId')) ??
-    normalizeQueryValue(params.get('optApiId'));
+  const fileId = normalizeQueryValue(params.get('fileId'));
 
   return {
     source: 'locode',
-    ...(routeId ? { projectId: routeId } : {}),
+    ...(page === 'ide' && !routeId ? { applicationPicker: true as const } : {}),
+    ...(routeId ? { projectId: routeId, applicationId: routeId } : {}),
     resourceTypeLabel:
       normalizedResourceType === 'api'
         ? '后台接口'
         : normalizedResourceType === 'page'
           ? '后台页面'
           : '后台资源',
-    ...(applicationId ? { applicationId } : {}),
     ...(bootstrapTopUnit ? { bootstrapTopUnit } : {}),
     ...(bootstrapToken ? { bootstrapToken } : {}),
     ...(params.get('moduleId') ? { moduleId: params.get('moduleId')! } : {}),

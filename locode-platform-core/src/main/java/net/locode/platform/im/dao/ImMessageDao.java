@@ -4,12 +4,14 @@ import com.alibaba.fastjson2.JSONArray;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.im.po.ImMessage;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -18,7 +20,7 @@ public class ImMessageDao extends BaseDaoImpl<ImMessage, String> {
 
     @Override
     public Map<String, String> getFilterField() {
-        Map<String, String> filterField = super.getFilterField();
+        Map<String, String> filterField = new HashMap<>();
         filterField.put("receiver", "RECEIVER = :receiver");
         filterField.put("sender", "SENDER = :sender");
         filterField.put("msgType", "MSG_TYPE = :msgType");
@@ -93,12 +95,11 @@ public class ImMessageDao extends BaseDaoImpl<ImMessage, String> {
         return messages.isEmpty() ? null : messages.get(0);
     }
 
-    public ImMessage getLastGroupMessage(String groupId) {
-        Map<String, Object> filterMap = CollectionsOpt.createHashMap(
-            "groupId", groupId,
-            "msgType", "G"
-        );
-        List<ImMessage> messages = super.listObjectsByProperties(filterMap, new PageDesc(0, 1));
+    public ImMessage getLastGroupMessage(String groupId, String receiver) {
+        Map<String, Object> filters = CollectionsOpt.createHashMap(
+                "groupId", groupId, "receiver", receiver, "msgType", "G",
+                GeneralJsonObjectDao.SELF_ORDER_BY, "sendTime desc, msgId desc");
+        List<ImMessage> messages = super.listObjectsByProperties(filters, new PageDesc(0, 1));
         return messages.isEmpty() ? null : messages.get(0);
     }
 

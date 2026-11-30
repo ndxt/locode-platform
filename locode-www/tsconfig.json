@@ -24,6 +24,9 @@
       "@shenbi/editor-ui": ["packages/editor-ui/src/index.ts"],
       "@shenbi/editor-plugin-api": ["packages/editor-plugins/api/src/index.ts"],
       "@shenbi/editor-plugin-admin": ["packages/editor-plugins/admin/src/typecheck-shim.ts"],
+      "@shenbi/editor-plugin-app-settings/template-center": [
+        "packages/editor-plugins/app-settings/src/template-center.ts"
+      ],
       "@shenbi/editor-plugin-app-settings": ["packages/editor-plugins/app-settings/src/index.ts"],
       "@shenbi/editor-plugin-files": ["packages/editor-plugins/files/src/index.ts"],
       "@shenbi/editor-plugin-workflow": ["packages/editor-plugins/workflow/src/index.ts"],

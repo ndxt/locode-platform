@@ -3,9 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS } from '../../../preview/src/features/admin/authorization-admin-host';
 import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from '../../../preview/src/features/admin/application-admin-host';
 import { LOCODE_ADMIN_TENANT_COMMAND_IDS } from '../../../preview/src/features/admin/tenant-admin-host';
-import { MEMBER_COMMAND_IDS } from '@shenbi/editor-plugin-im';
+import {
+  defaultFormulaDialogService,
+  FORMULA_DIALOG_HOST_COMMAND_IDS,
+} from '@shenbi/formula-tools';
 import {
   APP_SETTINGS_GIT_COMMAND_IDS,
+  PROJECT_MEMBER_COMMAND_IDS,
   PROJECT_VERSION_COMMANDS,
 } from '@shenbi/editor-plugin-app-settings';
 import { LOCODE_PROJECT_FILE_COMMAND_IDS } from '../../../preview/src/features/project-files/project-files-host';
@@ -15,6 +19,80 @@ import type { LocodeApiClient } from './client';
 import type { LocodeFlowModuleApi } from './flow-module-resources';
 
 describe('createLocodeAdminCommandBindings', () => {
+  it('scopes formula requests without a host command to the supplied tenant', async () => {
+    localStorage.setItem(
+      'locode2_store',
+      JSON.stringify({
+        loginInfo: { topUnit: 'system' },
+        currentApplication: { topUnit: 'stale-tenant' },
+      }),
+    );
+    const fetcher = vi.fn(async (_url: string, _init: RequestInit) => ({
+      ok: true,
+      json: async () => ({ code: 0, data: [{ userCode: 'user-a' }] }),
+    }));
+    vi.stubGlobal('fetch', fetcher);
+    const service = defaultFormulaDialogService;
+    const formula = {
+      id: 'staff',
+      name: 'Staff',
+      expression: 'staff',
+      description: '',
+      topUnit: 'system',
+    };
+    for (const topUnit of ['tenant-a', 'tenant-b']) {
+      const context = { apiPrefix: '/api', topUnit };
+      await service.listFormulas!(context);
+      expect(await service.loadReferences!({ ...context, kind: 'user' })).toMatchObject([
+        { code: 'user-a' },
+      ]);
+      expect(await service.previewUsers!({ ...context, formula: 'staff' })).toMatchObject([
+        { userCode: 'user-a' },
+      ]);
+      expect(await service.updateFormula!(formula, context)).toEqual({ ...formula, topUnit });
+    }
+    const requestScopes = fetcher.mock.calls.map(([url, init]) =>
+      init.body
+        ? JSON.parse(String(init.body)).topUnit
+        : new URL(url, location.origin).searchParams.get('topUnit'),
+    );
+    expect(requestScopes).toEqual([
+      'tenant-a',
+      'tenant-a',
+      'tenant-a',
+      'tenant-a',
+      'tenant-b',
+      'tenant-b',
+      'tenant-b',
+      'tenant-b',
+    ]);
+    expect(await service.loadReferences!({ kind: 'user' })).toEqual([]);
+    expect(await service.previewUsers!({ formula: 'staff' })).toEqual([]);
+    await expect(service.updateFormula!(formula, {})).rejects.toThrow();
+    expect(fetcher).toHaveBeenCalledTimes(8);
+  });
+
+  it('previews formula users in the host tenant for each application', async () => {
+    const fetcher = vi.fn(async (_input: string) => ({
+      ok: true,
+      json: async () => ({ code: 0, data: [{ userCode: 'user-a', primaryUnit: 'department' }] }),
+    }));
+    vi.stubGlobal('fetch', fetcher);
+    for (const owner of ['tenant-a', 'tenant-b']) {
+      const bindings = createLocodeAdminCommandBindings({
+        locodeDatabaseHost: { applicationId: `app-${owner}`, topUnit: owner },
+      });
+      const hits = await bindings[FORMULA_DIALOG_HOST_COMMAND_IDS.previewUsers]!({
+        formula: 'staff',
+        topUnit: 'system',
+      });
+      expect(hits).toMatchObject([{ id: 'user-a', organization: 'department' }]);
+    }
+    expect(
+      fetcher.mock.calls.map(([url]) => new URL(url, location.origin).searchParams.get('topUnit')),
+    ).toEqual(['tenant-a', 'tenant-b']);
+  });
+
   it('refreshes workspace publication indicators after retrying imported publications', async () => {
     const receipt = { sessionId: 'session-1', publication: { state: 'SUCCEEDED' } };
     const request = vi.fn(async () => receipt);
@@ -89,9 +167,11 @@ describe('createLocodeAdminCommandBindings', () => {
       );
     });
     vi.stubGlobal('fetch', fetchMock);
+    vi.stubEnv('PROD', true);
+    setAccessToken('runtime-options-reader');
     vi.stubGlobal('window', {
       location: {
-        pathname: '/locode2/',
+        pathname: '/admin',
         origin: 'https://cloud.centit.com',
       },
     });
@@ -100,7 +180,7 @@ describe('createLocodeAdminCommandBindings', () => {
       locodeDatabaseApi: undefined,
       locodeFlowApi: undefined,
       locodeFlowInstanceApi: undefined,
-      locodeDatabaseHost: undefined,
+      locodeDatabaseHost: { applicationId: 'demo-app' },
       locodeDatabaseCommandContext: undefined,
       locodeFlowCommandContext: undefined,
     });
@@ -108,7 +188,10 @@ describe('createLocodeAdminCommandBindings', () => {
     const result = await bindings['locode.agent.listRuntimeModelOptions']!();
 
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
-      'https://cloud.centit.com/locode2/agents/model/options',
+      'https://cloud.centit.com/locode2/agents/runtime/model/options?applicationId=demo-app',
+    );
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('x-auth-token')).toBe(
+      'runtime-options-reader',
     );
     expect(result).toEqual({
       options: [
@@ -142,9 +225,10 @@ describe('createLocodeAdminCommandBindings', () => {
       );
     });
     vi.stubGlobal('fetch', fetchMock);
+    vi.stubEnv('PROD', true);
     vi.stubGlobal('window', {
       location: {
-        pathname: '/locode2/',
+        pathname: '/admin',
         origin: 'https://cloud.centit.com',
       },
     });
@@ -223,6 +307,26 @@ describe('createLocodeAdminCommandBindings', () => {
     await bindings[LOCODE_ADMIN_TENANT_COMMAND_IDS.stat]!({ topUnit: 'Txuy9xgj' });
 
     expect(request).toHaveBeenCalledWith('/sys/tenant/stat/Txuy9xgj');
+  });
+
+  it('loads and discovers models for system through the tenant routes', async () => {
+    const request = vi.fn(async () => []);
+    const fetchModels = vi.fn(async (_url: string) => Response.json({ models: [] }));
+    vi.stubGlobal('fetch', fetchModels);
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: { request } as unknown as LocodeApiClient,
+    });
+
+    await bindings[LOCODE_ADMIN_TENANT_COMMAND_IDS.listModels]!({ topUnit: 'system' });
+    await bindings[LOCODE_ADMIN_TENANT_COMMAND_IDS.discoverModels]!({
+      topUnit: 'system',
+      provider: 'openai',
+    });
+
+    expect(request).toHaveBeenCalledExactlyOnceWith('/sys/llm/tenant/system');
+    const discovery = new URL(fetchModels.mock.calls[0]![0]);
+    expect(discovery.pathname).toMatch(/\/model\/discover$/);
+    expect([...discovery.searchParams]).toEqual([['topUnit', 'system']]);
   });
 
   it('passes topUnit as a query parameter when adding role power', async () => {
@@ -634,7 +738,7 @@ describe('createLocodeAdminCommandBindings', () => {
     });
 
     expect(result).toEqual({
-      url: '/locode2/applications/#/app/app-1?token=token+%2B%2F%3D&unit=tenant%2F1',
+      url: '/applications/app-1/app#token=token+%2B%2F%3D',
     });
   });
 
@@ -663,17 +767,17 @@ describe('createLocodeAdminCommandBindings', () => {
     });
 
     expect(result).toEqual({
-      url: 'http://localhost:3000/?id=P0dqwjri',
+      url: 'http://localhost:3000/ide?id=P0dqwjri',
     });
   });
 
-  it('opens the Docker /locode2 IDE entry with the application id', async () => {
-    vi.stubEnv('DEV', false);
+  it('opens the default Docker IDE entry with the application id', async () => {
+    vi.stubEnv('BASE_URL', '/');
     vi.stubEnv('VITE_LOCODE_IDE_ORIGIN', '');
     vi.stubEnv('VITE_PREVIEW_PUBLIC_BASE', '');
     vi.stubGlobal('window', {
       location: {
-        href: 'http://127.0.0.1:28080/locode2/?topUnit=Txuy9xgj',
+        href: 'http://127.0.0.1:28080/admin?topUnit=Txuy9xgj',
         origin: 'http://127.0.0.1:28080',
         hostname: '127.0.0.1',
       },
@@ -695,44 +799,12 @@ describe('createLocodeAdminCommandBindings', () => {
     });
 
     expect(result).toEqual({
-      url: 'http://127.0.0.1:28080/locode2/?id=P5r46zx8',
-    });
-  });
-
-  it('opens the production IDE entry with only the application id online', async () => {
-    vi.stubEnv('DEV', false);
-    vi.stubEnv('VITE_LOCODE_IDE_ORIGIN', '');
-    vi.stubEnv('VITE_PREVIEW_PUBLIC_BASE', '');
-    vi.stubGlobal('window', {
-      location: {
-        href: 'https://cloud.centit.com/locode/admin',
-        origin: 'https://cloud.centit.com',
-        hostname: 'cloud.centit.com',
-      },
-    });
-    const bindings = createLocodeAdminCommandBindings({
-      locodeDatabaseApiClient: undefined,
-      locodeDatabaseApi: undefined,
-      locodeFlowApi: undefined,
-      locodeFlowInstanceApi: undefined,
-      locodeDatabaseHost: undefined,
-      locodeDatabaseCommandContext: undefined,
-      locodeFlowCommandContext: undefined,
-    });
-    const openIde = bindings[LOCODE_ADMIN_APPLICATION_COMMAND_IDS.openIde]!;
-
-    const result = await openIde({
-      applicationId: 'P0dqwjri',
-      topUnit: 'tenant-a',
-    });
-
-    expect(result).toEqual({
-      url: 'https://cloud.centit.com/locode2/?id=P0dqwjri',
+      url: 'http://127.0.0.1:28080/ide?id=P5r46zx8',
     });
   });
 
   it('opens the configured cloud IDE entry with the application id', async () => {
-    vi.stubEnv('VITE_PREVIEW_PUBLIC_BASE', '/locode/shenbi/');
+    vi.stubEnv('VITE_PREVIEW_PUBLIC_BASE', 'https://assets.example/locode/shenbi/');
     vi.stubGlobal('window', {
       location: {
         href: 'https://cloud.centit.com/locode/admin',
@@ -757,7 +829,7 @@ describe('createLocodeAdminCommandBindings', () => {
     });
 
     expect(result).toEqual({
-      url: 'https://cloud.centit.com/locode/shenbi/?id=P0dqwjri',
+      url: 'https://cloud.centit.com/locode/shenbi/ide?id=P0dqwjri',
     });
   });
 
@@ -778,7 +850,7 @@ describe('createLocodeAdminCommandBindings', () => {
       locodeFlowCommandContext: undefined,
     });
 
-    await bindings[MEMBER_COMMAND_IDS.list]!({});
+    await bindings[PROJECT_MEMBER_COMMAND_IDS.listMembers]!({});
 
     expect(request).toHaveBeenCalledWith('/sys/group/app-1', {
       query: {
@@ -806,7 +878,7 @@ describe('createLocodeAdminCommandBindings', () => {
       locodeFlowCommandContext: undefined,
     });
 
-    await bindings[MEMBER_COMMAND_IDS.add]!({
+    await bindings[PROJECT_MEMBER_COMMAND_IDS.addMember]!({
       userCode: 'user-1',
     });
 
@@ -816,7 +888,7 @@ describe('createLocodeAdminCommandBindings', () => {
         userCode: 'user-1',
         topUnit: 'tenant-a',
         groupId: 'app-1',
-        roleCode: 'developer',
+        roleCode: 'member',
       },
     });
   });
@@ -838,7 +910,7 @@ describe('createLocodeAdminCommandBindings', () => {
       locodeFlowCommandContext: undefined,
     });
 
-    await bindings[MEMBER_COMMAND_IDS.remove]!({
+    await bindings[PROJECT_MEMBER_COMMAND_IDS.removeMember]!({
       userCode: 'user-1',
     });
 
@@ -847,37 +919,6 @@ describe('createLocodeAdminCommandBindings', () => {
       query: {
         topUnit: 'tenant-a',
         groupId: 'app-1',
-        userCode: 'user-1',
-      },
-    });
-  });
-
-  it('removes a group member through DELETE /im/group/{groupId}/members/{userCode}', async () => {
-    const request = vi.fn(async () => ({}));
-    const bindings = createLocodeAdminCommandBindings({
-      locodeDatabaseApiClient: {
-        request,
-      } as never,
-      locodeDatabaseApi: undefined,
-      locodeFlowApi: undefined,
-      locodeFlowInstanceApi: undefined,
-      locodeDatabaseHost: {
-        topUnit: 'tenant-a',
-      } as never,
-      locodeDatabaseCommandContext: undefined,
-      locodeFlowCommandContext: undefined,
-    });
-
-    await bindings[MEMBER_COMMAND_IDS.removeGroupMember]!({
-      groupId: 'group-1',
-      userCode: 'user-1',
-    });
-
-    expect(request).toHaveBeenCalledWith('/im/group/group-1/members/user-1', {
-      method: 'DELETE',
-      query: {
-        topUnit: 'tenant-a',
-        groupId: 'group-1',
         userCode: 'user-1',
       },
     });
@@ -908,17 +949,22 @@ describe('file server command bindings', () => {
 
   it('uses the backend library identity as its root folder identity', async () => {
     const library = { libraryId: 'app-1', libraryName: '项目文件库' };
-    const request = vi.fn(async () => library);
+    const request = vi.fn(async () => ({
+      libraryInfo: library,
+      rootFolder: { folderId: 'app-1', libraryId: 'app-1' },
+    }));
     const bindings = createFileBindings(request);
 
     expect(await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.loadLibrary]!()).toEqual({
       ...library,
       folderId: 'app-1',
     });
-    expect(request).toHaveBeenCalledExactlyOnceWith('/file/info/library/app-1');
+    expect(request).toHaveBeenCalledExactlyOnceWith('/file/library/app-1', {
+      query: { applicationId: 'app-1' },
+    });
   });
 
-  it.each([null, [], {}, { libraryId: '' }])(
+  it.each([null, [], {}, { libraryId: 'app-1' }, { libraryInfo: { libraryId: '' } }])(
     'rejects malformed library response %j',
     async (result) => {
       const bindings = createFileBindings(vi.fn(async () => result));
@@ -930,13 +976,34 @@ describe('file server command bindings', () => {
   );
 
   it('rejects a library response belonging to a different project without falling back', async () => {
-    const request = vi.fn(async () => ({ libraryId: 'another-project' }));
+    const request = vi.fn(async () => ({
+      libraryInfo: { libraryId: 'another-project' },
+      rootFolder: { libraryId: 'another-project', folderId: 'another-project' },
+    }));
     const bindings = createFileBindings(request);
 
     await expect(bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.loadLibrary]!()).rejects.toThrow(
       '后台返回的文件库不属于当前项目',
     );
-    expect(request).toHaveBeenCalledExactlyOnceWith('/file/info/library/app-1');
+    expect(request).toHaveBeenCalledExactlyOnceWith('/file/library/app-1', {
+      query: { applicationId: 'app-1' },
+    });
+  });
+
+  it.each([
+    undefined,
+    { folderId: 'foreign-root', libraryId: 'app-1' },
+    { folderId: 'app-1', libraryId: 'another-project' },
+  ])('rejects an absent or mismatched native library root %j', async (rootFolder) => {
+    const bindings = createFileBindings(
+      vi.fn(async () => ({
+        libraryInfo: { libraryId: 'app-1' },
+        rootFolder,
+      })),
+    );
+    await expect(bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.loadLibrary]!()).rejects.toThrow(
+      '后台返回的文件库不属于当前项目',
+    );
   });
 
   it('loads files in the library root as well as folders', async () => {
@@ -953,7 +1020,11 @@ describe('file server command bindings', () => {
 
   it('keeps the visited project directory available when another caller reloads the same library', async () => {
     const request = vi.fn(async (path: string) => {
-      if (path === '/file/info/library/app-1') return { libraryId: 'app-1' };
+      if (path === '/file/library/app-1')
+        return {
+          libraryInfo: { libraryId: 'app-1' },
+          rootFolder: { libraryId: 'app-1', folderId: 'app-1' },
+        };
       if (path === '/file/info/folder/app-1/sub') {
         return [{ folderId: 'folder-1', libraryId: 'app-1' }];
       }

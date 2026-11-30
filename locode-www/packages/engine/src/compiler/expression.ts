@@ -82,9 +82,8 @@ function createExpressionExecutor(expr: string): (ctx: ExpressionContext) => any
     return () => undefined;
   }
 
-  let evaluator: ((ctx: ExpressionContext) => any) | null = null;
   try {
-    evaluator = new Function(
+    return new Function(
       'ctx',
       `
         try {
@@ -100,13 +99,8 @@ function createExpressionExecutor(expr: string): (ctx: ExpressionContext) => any
       `,
     ) as (ctx: ExpressionContext) => any;
   } catch (_error) {
-    evaluator = null;
-  }
-
-  if (!evaluator) {
     return () => undefined;
   }
-  return (ctx: ExpressionContext) => evaluator?.(ctx) ?? undefined;
 }
 
 export function compileExpression(raw: string): CompiledExpression {
@@ -126,9 +120,8 @@ export function compileJSFunction(
     VALID_IDENTIFIER_RE.test(param) ? param : `arg${index}`,
   );
 
-  let compiled: ((ctx: ExpressionContext, ...args: any[]) => any) | null = null;
   try {
-    compiled = new Function(
+    return new Function(
       'ctx',
       ...safeParams,
       `
@@ -145,14 +138,8 @@ export function compileJSFunction(
       `,
     ) as (ctx: ExpressionContext, ...args: any[]) => any;
   } catch (_error) {
-    compiled = null;
-  }
-
-  if (!compiled) {
     return () => undefined;
   }
-
-  return (ctx: ExpressionContext, ...args: any[]) => compiled?.(ctx, ...args) ?? undefined;
 }
 
 export function compilePropValue(

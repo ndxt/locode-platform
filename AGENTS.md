@@ -2,6 +2,13 @@
 
 Guidance for AI coding agents operating in this repository.
 
+## Application tenant context
+
+One login can open applications from multiple tenants concurrently. Bind application requests to
+the target application's server-provided tenant. Use the selected tenant for tenant-management
+operations without an application. Keep the login tenant for audit only. Follow the
+[platform tenant contract](document/platform/Description/permission-model.md#应用请求的租户上下文).
+
 ## Pre-release Simplification
 
 Before introducing any new application or control database table, discuss its purpose, necessity,
@@ -252,4 +259,6 @@ No static imports. Wildcard imports used selectively for annotation-heavy packag
 
 ## Documentation Retrieval
 
-Start at `document/README.md`, then read the owning module README and current contracts/development/testing notes. Each module has at most one `backlog.md`; old process reports are recoverable from Git and are not current authority. Production resources, build inputs and automated fixtures belong to code directories, never `document/`. Keep current callers, skills, docs and tests in sync when moving contracts.
+Start at [the documentation index](document/README.md). For application development, use [the task guides](document/app-development/README.md). For platform behavior, read the owning module's current contract, implementation and scoped verification evidence. [Development methods](document/methods/README.md) distinguishes available practices from research. Consult [unimplemented items](document/unimplemented.md) when planning work. Label proposals at the point of use and update the planning index when their implementation status changes.
+
+Each module has at most one `backlog.md` for detailed status. Keep historical results scoped to their recorded version and environment. Production resources, build inputs and automated fixtures belong to code directories. Keep current callers, skills, docs and tests in sync when moving contracts.

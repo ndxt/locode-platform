@@ -11,7 +11,9 @@ LOCODE_API_PRESET=localhost
 LOCODE_API_REWRITE_PREFIX=/apis
 ```
 
-Shell、Preview 与 applications 的开发配置共用该主机名，分别生成 Java API `http://localhost:8080`、应用运行门户 `http://localhost:8890`、IDE `http://localhost:5173` 和 Agent `http://localhost:3100`。预览应用与 Swagger 文档均进入应用门户，文档入口沿用 IDE 的 `/documents` 路径。服务启动仍使用各自原有命令；配置地址不会自动启动服务。修改环境文件后重启相关前端。
+Shell、Preview 与 applications 共用开发服务配置。本机默认端口为 Java API `8080`、应用运行门户 `8890`、IDE `5173` 和 Agent `3100`。预览应用与 Swagger 文档进入应用门户。5173 的 `/documents` 打开产品文档中心，`/helpdoc?id=<应用ID>` 打开开发态项目文档。运行态项目文档位于应用门户的 `/applications/<应用ID>/helpdoc`。服务启动仍使用各自原有命令；配置地址不会自动启动服务。修改环境文件后重启相关前端。
+
+浏览器从管理端或 IDE 打开应用运行门户时，开发环境沿用当前页面的协议和主机名，端口取 `APPLICATIONS_PORT`（默认 `8890`）。运行门户独立部署时可显式配置 `VITE_APPLICATIONS_ORIGIN`。生产环境沿用 `VITE_APPLICATIONS_PUBLIC_BASE`，默认使用同源路径 `/applications/`。
 
 使用同一台服务主机时，只需修改 `LOCODE_DEV_HOST` 为该机器的 IP 或域名。实际配置只维护 `locode-www/.env.local`，参数模板为根目录 `.env.example`；应用和 vendor 目录不再有独立环境文件。启动器、Vite、文档构建和 LLM 服务共用 `scripts/locode-dev-config.mjs`，进程环境变量可覆盖文件值，显式启动参数可覆盖对应启动项。远端 API 预设继续使用其自身目标；服务分布在不同机器时，在根文件设置 `LOCODE_API_TARGET`、`VITE_APPLICATIONS_ORIGIN`、`WEB_API_ORIGIN` 或 `VITE_LOCODE_IDE_ORIGIN`。浏览器只接收公开配置白名单，模型密钥留在 Node 进程中。
 

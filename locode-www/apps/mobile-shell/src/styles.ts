@@ -1,12 +1,12 @@
-import { StyleSheet, useColorScheme } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 export const colors = {
-  bg: '#f6f3ed',
-  panel: '#fffdf9',
-  text: '#241f1a',
-  muted: '#756d62',
-  border: '#e2d8cb',
-  primary: '#23785a',
+  bg: '#F7F8FC',
+  panel: '#FFFFFF',
+  text: '#111522',
+  muted: '#687080',
+  border: '#E1E5EF',
+  primary: '#284BFA',
   danger: '#b34438',
 };
 
@@ -190,18 +190,18 @@ export type ShellPalette = {
 };
 
 export const lightColors = {
-  primary: '#1B5FC1',
+  primary: '#284BFA',
   onPrimary: '#FFFFFF',
   primaryContainer: '#D8E2FF',
   onPrimaryContainer: '#001A41',
   secondaryContainer: '#DCE2F9',
-  surface: '#F9F9FF',
+  surface: '#FFFFFF',
   surfaceContainerLow: '#F3F3FA',
   surfaceContainer: '#EDEDF4',
   surfaceContainerHigh: '#E7E8EE',
   onSurface: '#191C20',
   onSurfaceVariant: '#44474F',
-  outline: '#74777F',
+  outline: '#BBC4DA',
   outlineVariant: '#C4C6D0',
   error: '#BA1A1A',
   onError: '#FFFFFF',
@@ -229,11 +229,11 @@ export const darkColors: ShellPalette = {
 };
 
 export function useShellColors(): ShellPalette {
-  return useColorScheme() === 'dark' ? darkColors : lightColors;
+  return lightColors;
 }
 
 export function useShellScheme(): 'light' | 'dark' {
-  return useColorScheme() === 'dark' ? 'dark' : 'light';
+  return 'light';
 }
 
 export function fade(hex: string, alpha: number): string {

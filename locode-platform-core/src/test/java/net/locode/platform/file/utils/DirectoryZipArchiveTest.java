@@ -4,7 +4,7 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileStoreInfo;
-import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.system.po.UserInfo;
@@ -30,7 +30,7 @@ import java.util.zip.ZipInputStream;
 class DirectoryZipArchiveTest {
     @TempDir
     Path temporary;
-    private final FileLibraryManager libraries = Mockito.mock(FileLibraryManager.class);
+    private final FileFolderManager libraries = Mockito.mock(FileFolderManager.class);
     private final FileManager files = Mockito.mock(FileManager.class);
     private final FileStore storage = Mockito.mock(FileStore.class);
     private final UserInfo user = new UserInfo();
@@ -89,19 +89,54 @@ class DirectoryZipArchiveTest {
     }
 
     @Test
-    void sameDayUploadChangesManifestAndCachedBytesImmediately() throws Exception {
+    void reuploadingExistingVersionsChangesManifestAndCachedBytesImmediately() throws Exception {
         FileInfo old = file("old", "a.txt", "old", 1);
-        Mockito.when(libraries.listFilesByFolderId("library")).thenReturn(List.of(old));
-        DirectoryZipArchive first = archive(true);
-        Path firstFile = first.materialize();
         FileInfo newest = file("new", "a.txt", "new", 2);
         Mockito.when(libraries.listFilesByFolderId("library")).thenReturn(List.of(old, newest));
+        DirectoryZipArchive first = archive(true);
+        Path firstFile = first.materialize();
+        old.setLastUpdateTime(new Date(3));
         DirectoryZipArchive second = archive(true);
 
         Assertions.assertNotEquals(first.entityTag(), second.entityTag());
         Assertions.assertNotEquals(firstFile, second.materialize());
-        Assertions.assertEquals("new", unzip(second.materialize()).get("a.txt"));
-        Assertions.assertEquals("old", unzip(firstFile).get("a.txt"));
+        Assertions.assertEquals(Map.of("a.txt", "old"), unzip(second.materialize()));
+        Assertions.assertEquals(Map.of("a.txt", "new"), unzip(firstFile));
+
+        newest.setLastUpdateTime(new Date(4));
+        DirectoryZipArchive third = archive(true);
+        Assertions.assertEquals(first.entityTag(), third.entityTag());
+        Assertions.assertEquals(firstFile, third.materialize());
+    }
+
+    @Test
+    void boundedSnapshotReadsOnlyLatestQualifiedFilesAndRejectsTotalBeforeContentReads() throws Exception {
+        FileInfo old = file("old", "a.txt", "old", 1);
+        FileInfo newest = file("new", "a.txt", "new", 2);
+        FileFolderInfo child = folder("sub", "nested", "library");
+        FileInfo nested = file("nested", "a.txt", "child", 1);
+        Mockito.when(libraries.listSubFoldersByFolderId("library")).thenReturn(List.of(child));
+        Mockito.when(libraries.listFilesByFolderId("library")).thenReturn(List.of(old, newest));
+        Mockito.when(libraries.listFilesByFolderId("sub")).thenReturn(List.of(nested));
+        DirectoryZipArchive scoped = new DirectoryZipArchive(root, libraries, files, storage, user, true, "tenant");
+
+        Assertions.assertThrows(ObjectException.class, () -> scoped.readFiles(4, 20));
+        Assertions.assertThrows(ObjectException.class, () -> scoped.readFiles(5, 7));
+        Mockito.verify(storage, Mockito.never()).loadFileStream(Mockito.any());
+        Map<String, byte[]> contents = scoped.readFiles(5, 8);
+        Assertions.assertEquals(List.of("a.txt", "nested/a.txt"), List.copyOf(contents.keySet()));
+        Assertions.assertArrayEquals("new".getBytes(StandardCharsets.UTF_8), contents.get("a.txt"));
+        Assertions.assertArrayEquals("child".getBytes(StandardCharsets.UTF_8), contents.get("nested/a.txt"));
+    }
+
+    @Test
+    void projectSnapshotRejectsForeignMetadataEvenUnderPublicStaticFolder() throws Exception {
+        FileInfo foreign = file("foreign", "wrong.txt", "data", 1);
+        foreign.setTopUnit("foreign-tenant");
+        Mockito.when(libraries.listFilesByFolderId("library")).thenReturn(List.of(foreign));
+        Assertions.assertThrows(ObjectException.class,
+                () -> new DirectoryZipArchive(root, libraries, files, storage, user, true, "tenant"));
+        Mockito.verify(storage, Mockito.never()).loadFileStream(Mockito.any());
     }
 
     @Test
@@ -207,7 +242,9 @@ class DirectoryZipArchiveTest {
         FileInfo file = new FileInfo();
         file.setFileId(id);
         file.setFileName(name);
-        file.setCreateTime(new Date(time));
+        file.setLibraryId("library");
+        file.setTopUnit("tenant");
+        file.setLastUpdateTime(new Date(time));
         file.setFileMd5(id + "-md5");
         byte[] content = text.getBytes(StandardCharsets.UTF_8);
         file.setFileSize((long) content.length);

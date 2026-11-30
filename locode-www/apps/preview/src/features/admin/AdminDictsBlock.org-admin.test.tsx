@@ -31,8 +31,8 @@ describe('organization administrator dictionary options', () => {
     return { invoke, execute, context, command, plugin };
   }
 
-  it('keeps developer page access checks while forwarding valid operations to the backend', async () => {
-    const { plugin, command, invoke, context, execute } = setup(false, 'developer');
+  it('keeps ordinary tenant member access checks while forwarding valid operations to the backend', async () => {
+    const { plugin, command, invoke, context, execute } = setup(false, 'tenantMember');
     const openView = plugin.contributes!.commands!.find((item) => item.id === 'admin.openView')!;
     expect(
       await openView.execute(context, { viewId: 'admin.application.authorization' }),

@@ -116,14 +116,23 @@ CREATE TABLE `f_application_template` (
   `TEMPLATE_ID` varchar(32) NOT NULL COMMENT '模版ID',
   `TEMPLATE_NAME` varchar(500) NOT NULL COMMENT '模版名称',
   `TEMPLATE_TYPE` varchar(4) NOT NULL COMMENT '模版类型',
-  `TEMPLATE_TAGS` varchar(500) DEFAULT NULL COMMENT '模版标签',
+  `TEMPLATE_TAGS` text COMMENT '模板标签',
   `TEMPLATE_MEMO` longtext COMMENT '模版说明',
-  `TEMPLATE_CONTENT` varchar(2000) DEFAULT NULL COMMENT '模版内容',
-  `PIC_ID` varchar(64) DEFAULT NULL COMMENT '模版图片文件ID',
+  `PICTURE_FILE_ID` varchar(64) DEFAULT NULL COMMENT '模板封面文件ID',
   `TEMPLATE_STATUS` varchar(1) DEFAULT NULL COMMENT '模版状态',
-  `updator` varchar(32) DEFAULT NULL COMMENT '跟新人',
-  `LAST_UPDATE_TIME` datetime DEFAULT NULL COMMENT '最后更新时间',
-  PRIMARY KEY (`TEMPLATE_ID`)
+  `CREATOR` varchar(32) DEFAULT NULL COMMENT '创建人',
+  `LAST_UPDATOR` varchar(32) DEFAULT NULL COMMENT '最后编辑人员/申请人',
+  `CREATE_TIME` datetime DEFAULT NULL COMMENT '创建时间',
+  `REVIEWER` varchar(32) DEFAULT NULL COMMENT '审核人',
+  `REVIEW_TIME` datetime DEFAULT NULL COMMENT '审核时间',
+  `REVIEW_COMMENTS` text COMMENT '审核意见',
+  `LAST_UPDATE_TIME` datetime(3) DEFAULT NULL COMMENT '上次成功同步时间',
+  `REL_APPLICATION_ID` varchar(32) DEFAULT NULL COMMENT '来源应用ID',
+  `GIT_URL` varchar(2048) DEFAULT NULL COMMENT 'Git仓库地址',
+  `GIT_ACCESS_TOKEN` text COMMENT '加密只读令牌',
+  `GIT_INFO_BRANCH` varchar(255) DEFAULT NULL COMMENT '说明分支',
+  PRIMARY KEY (`TEMPLATE_ID`),
+  UNIQUE KEY `uk_template_application` (`REL_APPLICATION_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 
@@ -456,8 +465,8 @@ CREATE TABLE `f_file_info` (
   `download_times` bigint DEFAULT NULL COMMENT '下载次数',
   `module_id` varchar(64) DEFAULT NULL COMMENT '模块，或者表',
   `opt_tag` varchar(200) DEFAULT NULL COMMENT '一般用于关联到业务主体',
-  `creator` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  `last_updator` varchar(32) DEFAULT NULL COMMENT '最近更新人',
+  `last_update_time` datetime(3) DEFAULT NULL COMMENT '最近更新时间',
   `file_owner` varchar(32) DEFAULT NULL COMMENT '文件属主',
   `file_unit` varchar(32) DEFAULT NULL COMMENT '文件所属机构',
   `preview_file_md5` varchar(36) DEFAULT NULL COMMENT '预览文件MD5',
@@ -796,7 +805,7 @@ CREATE TABLE `f_flow_work_team` (
   `AUTH_DESC` varchar(255) DEFAULT NULL COMMENT '授权描述',
   `AUTH_TIME` datetime DEFAULT NULL COMMENT '授权时间',
   `RUN_TOKEN` varchar(100) NOT NULL COMMENT '运行令牌',
-  PRIMARY KEY (`FLOW_INST_ID`,`ROLE_CODE`,`USER_CODE`)
+  PRIMARY KEY (`FLOW_INST_ID`,`ROLE_CODE`,`RUN_TOKEN`,`USER_CODE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 

@@ -5,10 +5,12 @@ import com.centit.support.database.utils.QueryAndNamedParams;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataPowerFilter;
 import net.locode.platform.dde.service.DataScopePowerManager;
+import net.locode.platform.dde.service.DataScopePowerManager.ApiScope;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
 
+import java.lang.reflect.Array;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,10 +35,8 @@ import java.util.Objects;
  *       判断单条数据是否在当前用户的数据范围内，用于单对象查询（get）和写入前的行级白名单校验。</li>
  * </ul>
  *
- * <p>语义约定：数据范围解析返回 {@code null} 或空集表示该主体在此 API 上
- * 无数据范围限制（全权限，默认开放），此时本工具的所有方法均不过滤——
- * {@code translateXxx} 返回 {@code null}（调用方应回退到不带范围的普通翻译）、
- * {@code checkObjectInDataScope} 返回 {@code true}（允许访问）。
+ * <p>显式全量满足 SQL 的 required 锚点；无配置或无主体时仍由普通翻译将 required 锚点查空。
+ * 元数据查询与对象校验仅在解析出过滤条件时注入范围。
  * 主体角色优先取 {@link DataOptContext#getDataScopeRoleCodes()}（API Client/匿名等
  * 显式角色），否则取当前登录用户的角色。</p>
  *
@@ -68,53 +68,62 @@ public final class DataScopePowerUtil {
     public static ResolvedDataScope resolveDataScopeFilter(DataScopePowerManager manager,
                                                            Map<String, Object> sourceData,
                                                            DataOptContext context) {
+        ResolvedDataScope scope = resolveSqlDataScope(manager, sourceData, context);
+        return scope != null && scope.grant().unrestricted() ? null : scope;
+    }
+
+    /** 为 SQL 保留显式全量授权；未配置范围仍返回 null。 */
+    public static ResolvedDataScope resolveSqlDataScope(DataScopePowerManager manager,
+                                                       Map<String, Object> sourceData, DataOptContext context) {
         UserInfo user = context.getCurrentUser();
         List<String> explicitRoleCodes = context.getDataScopeRoleCodes();
         if (user == null && (explicitRoleCodes == null || explicitRoleCodes.isEmpty())) {
             return null;
         }
         String topUnit = context.fetchTopUnit();
-        List<String> filters = explicitRoleCodes == null || explicitRoleCodes.isEmpty()
+        ApiScope grant = explicitRoleCodes == null || explicitRoleCodes.isEmpty()
             ? manager.listUserDataFiltersByApiId(topUnit, user.getUserCode(),
                 context.getOptApiInfo().getOptApiId())
             : manager.listRoleDataFiltersByApiId(topUnit, explicitRoleCodes,
                 context.getOptApiInfo().getOptApiId());
-        if (filters == null || filters.isEmpty()) {
+        if (grant == null) {
             return null;
+        }
+        if (grant.unrestricted()) {
+            return new ResolvedDataScope(null, grant);
         }
         DataPowerFilter filter = manager.createUserDataPowerFilter(user, topUnit,
             context.getOptApiInfo().getApplicationId());
         if (sourceData != null) {
             filter.addSourceData(sourceData);
         }
-        return new ResolvedDataScope(filter, filters);
+        return new ResolvedDataScope(filter, grant);
     }
 
     /**
      * 参数驱动 SQL 锚点模式：把数据范围过滤条件注入 SQL 的 {@code {table alias}} 锚点。
      *
-     * <p>SQL 中未书写锚点时，即使配置了数据范围也不会注入（与既有行为一致）；锚点是过滤条件的
-     * "挂载点"。此方法用于 QuerySqlOperation、RunSqlOperation 等 SQL 直接由用户书写的算子。</p>
+     * <p>过滤态须有 required 锚点，显式全量可直接满足锚点。</p>
      *
      * @param manager 数据范围权限管理器
      * @param sql     待翻译的参数驱动 SQL（可含 {@code {table alias}} 锚点）
      * @param params  查询参数（同时并入过滤器变量源）
      * @param context 数据操作上下文
-     * @return 注入数据范围后的 SQL 与参数；当前用户为空或无数据范围限制时返回 {@code null}，
+     * @return 注入数据范围后的 SQL 与参数；无主体或未配置范围时返回 {@code null}，
      *         调用方应回退到 {@link com.centit.support.database.utils.ParamsDrivenSQL#translateQuery}
      *         做不带范围的普通参数翻译
      */
     public static QueryAndNamedParams translateSqlWithDataScope(DataScopePowerManager manager,
                                                                 String sql, Map<String, Object> params,
                                                                 DataOptContext context) {
-        ResolvedDataScope scope = resolveDataScopeFilter(manager, params, context);
-        return scope == null ? null : scope.filter().translateQuery(sql, scope.filters());
+        ResolvedDataScope scope = resolveSqlDataScope(manager, null, context);
+        return scope == null ? null : translateSqlWithResolvedScope(scope, sql, params);
     }
 
     /**
      * 参数驱动 SQL 锚点模式（复用已解析的数据范围，供批量逐行场景）。
      *
-     * <p>批量场景下每行参数不同但数据范围相同：循环外用 {@link #resolveDataScopeFilter} 解析一次
+     * <p>批量场景下每行参数不同但数据范围相同：循环外用 {@link #resolveSqlDataScope} 解析一次
      * 得到 {@code scope}，循环内每行调用本方法。内部对当前行参数做快照式注入（翻译后还原过滤器
      * 上下文），避免多次 {@code addSourceData} 造成变量累积导致取值错乱。这样只需一次数据范围
      * 解析（一次 DB 查询），而非每行重复解析。</p>
@@ -127,6 +136,9 @@ public final class DataScopePowerUtil {
      */
     public static QueryAndNamedParams translateSqlWithResolvedScope(ResolvedDataScope scope,
                                                                     String sql, Map<String, Object> rowParams) {
+        if (scope.grant().unrestricted()) {
+            return DataPowerFilter.translateUnrestrictedQuery(sql, rowParams);
+        }
         DataPowerFilter filter = scope.filter();
         Map<String, Object> snapshot = filter.getSourceData();
         Map<String, Object> backup = snapshot == null ? null : new HashMap<>(snapshot);
@@ -197,17 +209,21 @@ public final class DataScopePowerUtil {
     /**
      * 数据范围解析结果：过滤器与过滤条件。
      *
-     * @param filter  数据范围过滤器，已装载当前用户上下文
-     * @param filters 过滤条件表达式列表
+     * @param filter 已装载当前用户上下文的过滤器；显式全量无需构造过滤器
+     * @param grant 当前主体的 API 范围授权
      */
-    public record ResolvedDataScope(DataPowerFilter filter, List<String> filters) {
+    public record ResolvedDataScope(DataPowerFilter filter, ApiScope grant) {
+        public List<String> filters() {
+            return grant.filters();
+        }
     }
 
     /**
      * 合并翻译产出的参数与调用方参数，数据范围注入的参数不可被调用方参数覆盖。
      *
-     * <p>同名且值相等（equals）时保留一份；同名且值不同抛出异常拒绝执行——
-     * 防止调用方（尤其是外部请求参数）用同名参数覆盖注入的行级过滤值。</p>
+     * <p>同名且值相等时保留翻译值；数组须运行时类型、长度、元素类型、顺序和值一致，
+     * 其余值沿用 {@code equals}。同名且值不同抛出异常拒绝执行——防止调用方
+     * （尤其是外部请求参数）用同名参数覆盖注入的行级过滤值。</p>
      *
      * @param translated 翻译结果（含注入参数，{@code __rs_} 前缀命名空间）
      * @param sourceParams 调用方参数（可为 {@code null}）
@@ -224,7 +240,7 @@ public final class DataScopePowerUtil {
         }
         for (Map.Entry<String, Object> entry : sourceParams.entrySet()) {
             if (merged.containsKey(entry.getKey())) {
-                if (!Objects.equals(merged.get(entry.getKey()), entry.getValue())) {
+                if (!areParameterValuesEqual(merged.get(entry.getKey()), entry.getValue())) {
                     throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
                         I18nSupport.getMessage("dde.611.datascope_param_conflict", entry.getKey()));
                 }
@@ -233,5 +249,34 @@ public final class DataScopePowerUtil {
             merged.put(entry.getKey(), entry.getValue());
         }
         return merged;
+    }
+
+    private static boolean areParameterValuesEqual(Object translated, Object source) {
+        if (translated == source) {
+            return true;
+        }
+        if (translated == null || source == null) {
+            return false;
+        }
+        if (!translated.getClass().isArray() && !source.getClass().isArray()) {
+            return Objects.equals(translated, source);
+        }
+        if (translated.getClass() != source.getClass()) {
+            return false;
+        }
+        int length = Array.getLength(translated);
+        if (length != Array.getLength(source)) {
+            return false;
+        }
+        for (int index = 0; index < length; index++) {
+            Object translatedItem = Array.get(translated, index);
+            Object sourceItem = Array.get(source, index);
+            if ((translatedItem != null && sourceItem != null
+                    && translatedItem.getClass() != sourceItem.getClass())
+                    || !areParameterValuesEqual(translatedItem, sourceItem)) {
+                return false;
+            }
+        }
+        return true;
     }
 }

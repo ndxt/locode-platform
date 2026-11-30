@@ -320,6 +320,7 @@ interface AppShellProps {
   onLogout?: (() => void) | undefined;
   /** Called when user clicks project name to open project manager */
   onOpenProjectManager?: (() => void) | undefined;
+  onOpenProjectDropdown?: (() => void) | undefined;
   /** Project list for the TitleBar dropdown */
   projectList?: ProjectDropdownItem[] | undefined;
   /** Tenant application quick access list for the TitleBar dropdown */
@@ -330,9 +331,9 @@ interface AppShellProps {
   onSwitchProject?: ((projectId: string) => void) | undefined;
   /** Opens the active page file in the standalone applications runtime. */
   onOpenRuntimePage?: ((file: FileTabState) => void) | undefined;
-  /** URL to open user-facing IDE documents */
+  /** URL of the product documentation center. */
   documentsUrl?: string | undefined;
-  /** Called when user clicks the documents help button */
+  /** Opens the current project's documents from the IDE title bar. */
   onOpenDocuments?: (() => void) | undefined;
   /** Preferred workbench mode for entries that intentionally start outside the designer. */
   initialWorkbenchModeId?: WorkbenchModeId | undefined;
@@ -993,6 +994,7 @@ export function AppShell({
   userTenantRoleName,
   onLogout,
   onOpenProjectManager,
+  onOpenProjectDropdown,
   projectList,
   tenantApplications,
   activeProjectId,
@@ -4549,14 +4551,6 @@ export function AppShell({
       workspaceId,
     ],
   );
-  const resolvedDocumentsUrl = documentsUrl ?? '/documents/';
-  const handleOpenDocuments = React.useCallback(() => {
-    if (onOpenDocuments) {
-      onOpenDocuments();
-      return;
-    }
-    window.open(resolvedDocumentsUrl, '_blank', 'noopener,noreferrer');
-  }, [onOpenDocuments, resolvedDocumentsUrl]);
   const handleOpenUserSettings = React.useCallback(() => {
     if (!isAdminWorkbenchMode) {
       return;
@@ -4787,12 +4781,20 @@ export function AppShell({
         userTenantRoleName={userTenantRoleName}
         onLogout={onLogout}
         onOpenProjectManager={onOpenProjectManager}
+        onOpenProjectDropdown={onOpenProjectDropdown}
         projectList={projectList}
         tenantApplications={tenantApplications}
         activeProjectId={activeProjectId}
         onSwitchProject={onSwitchProject}
-        documentsUrl={resolvedDocumentsUrl}
-        onOpenDocuments={handleOpenDocuments}
+        documentsUrl={
+          documentsUrl ??
+          (isAdminWorkbenchMode
+            ? `${import.meta.env.BASE_URL}documents/`
+            : activeProjectId
+              ? `${import.meta.env.BASE_URL}helpdoc?${new URLSearchParams({ id: activeProjectId })}`
+              : undefined)
+        }
+        onOpenDocuments={isAdminWorkbenchMode ? undefined : onOpenDocuments}
         onOpenUserSettings={isAdminWorkbenchMode ? handleOpenUserSettings : undefined}
         onOpenSwaggerDocs={isAdminWorkbenchMode ? undefined : onOpenSwaggerDocs}
       />

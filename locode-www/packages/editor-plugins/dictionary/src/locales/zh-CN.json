@@ -33,7 +33,7 @@
   "invalidResourceList": "项目资源列表格式无效，请刷新重试。",
   "resourcesUnavailable": "当前环境不支持后台接口请求或未打开项目。",
   "resourceReadFailed": "项目资源读取失败。",
-  "fileRefreshFailed": "资源已更新，文件列表刷新失败，请在文件面板刷新。",
+  "fileRefreshFailed": "资源列表已更新，但表结构文件目录同步失败。请点击本页“刷新”重试，无需重复创建数据库。",
   "databaseCreated": "本地文件数据库已创建。",
   "databaseCreateFailed": "本地文件数据库创建失败。",
   "associationRemoved": "资源关联已解除。",

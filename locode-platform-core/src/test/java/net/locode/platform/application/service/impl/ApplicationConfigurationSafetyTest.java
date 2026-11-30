@@ -10,6 +10,7 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.utils.ApplicationConfigurationFields;
 import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.im.dao.ImGroupDao;
 import net.locode.platform.system.dao.WorkGroupDao;
@@ -129,6 +130,7 @@ class ApplicationConfigurationSafetyTest {
         ReflectionTestUtils.setField(manager, "imGroupDao", Mockito.mock(ImGroupDao.class));
         ReflectionTestUtils.setField(manager, "tenantManager", Mockito.mock(TenantManager.class));
         ReflectionTestUtils.setField(manager, "fileLibraryManager", Mockito.mock(FileLibraryManager.class));
+        ReflectionTestUtils.setField(manager, "fileFolderManager", Mockito.mock(FileFolderManager.class));
         ApplicationInfo request = application(); request.setProjectManager("manager");
         request.setProjectIdentity("attacker"); request.setProjectRevision(999L); request.setImGroupId("attacker-group");
         try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
@@ -143,6 +145,8 @@ class ApplicationConfigurationSafetyTest {
 
     private static ApplicationManagerImpl manager(ApplicationInfoDao dao) {
         ApplicationManagerImpl manager = new ApplicationManagerImpl();
+        ReflectionTestUtils.setField(manager, "fileLibraryManager", Mockito.mock(FileLibraryManager.class));
+        ReflectionTestUtils.setField(manager, "fileFolderManager", Mockito.mock(FileFolderManager.class));
         ReflectionTestUtils.setField(manager, "applicationInfoDao", dao);
         ReflectionTestUtils.setField(manager, "runtimePageValidator", new ApplicationRuntimePageValidator());
         ProjectWriteGateManager gate = Mockito.mock(ProjectWriteGateManager.class);

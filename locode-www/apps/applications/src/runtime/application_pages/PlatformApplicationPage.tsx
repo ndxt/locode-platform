@@ -202,6 +202,7 @@ export function PlatformApplicationPage({
           entryFileName={detail.reactPageProject?.entryFileName}
           pageId={pageId}
           appId={applicationId}
+          draftPreview={draftPreview}
           fetcher={access.fetcher}
           params={hostParams}
         />

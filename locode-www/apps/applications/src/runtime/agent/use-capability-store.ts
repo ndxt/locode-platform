@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo } from 'react';
+import { changedWorkspaceAuthIdentity } from '../../../../locode-shell/src/locode/auth-identity';
 import { CapabilityStore } from './capability-store';
 
 let loginEpoch = 0;
@@ -42,23 +43,23 @@ export function useCapabilityStore(
         ? undefined
         : new BroadcastChannel('locode-capability-invalidation');
     const invalidate = () => store?.invalidate();
-    const visible = () => {
-      if (document.visibilityState === 'visible') invalidate();
-    };
-    const authChanged = () => {
+    const authChanged = (event: StorageEvent) => {
+      if (
+        event.key !== null &&
+        (event.key !== 'locode2_store' ||
+          !changedWorkspaceAuthIdentity(event.oldValue, event.newValue))
+      )
+        return;
       invalidate();
       channel?.postMessage('invalidate');
     };
     if (channel) channel.onmessage = invalidate;
-    window.addEventListener('focus', invalidate);
     window.addEventListener('storage', authChanged);
-    document.addEventListener('visibilitychange', visible);
+    // Focus and visibility changes need no eager work. Each source checks its TTL on use.
     return () => {
-      authChanged();
+      invalidate();
       channel?.close();
-      window.removeEventListener('focus', invalidate);
       window.removeEventListener('storage', authChanged);
-      document.removeEventListener('visibilitychange', visible);
     };
   }, [store]);
   return store;

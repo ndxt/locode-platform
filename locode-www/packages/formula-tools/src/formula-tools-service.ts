@@ -112,29 +112,6 @@ function resolveAccessToken(): string {
   );
 }
 
-export function resolveFormulaDialogTopUnit(input?: FormulaDialogServiceOptions): string {
-  if (input?.topUnit?.trim()) {
-    return input.topUnit.trim();
-  }
-  const locodeCache = parseStorageJSON('locode2_store');
-  const currentApplication = getNestedRecord(locodeCache, 'currentApplication');
-  const loginInfo = getNestedRecord(locodeCache, 'loginInfo');
-  const loginInfoRaw = getNestedRecord(loginInfo, 'raw');
-  const bootstrapAuth = getNestedRecord(locodeCache, 'bootstrapAuth');
-  const adminUserInfo = parseStorageJSON('userInfo');
-  const appSet = getNestedRecord(adminUserInfo, 'appSet');
-  const locodeAppSet = getNestedRecord(appSet, 'locode');
-  return (
-    firstString(currentApplication, ['topUnit']) ||
-    firstString(loginInfo, ['topUnit']) ||
-    firstString(loginInfoRaw, ['topUnit']) ||
-    firstString(bootstrapAuth, ['topUnit']) ||
-    firstString(locodeAppSet, ['topUnit']) ||
-    firstString(adminUserInfo, ['topUnit']) ||
-    ''
-  );
-}
-
 function resolveApiPrefix(input?: FormulaDialogServiceOptions): string {
   if (input?.apiPrefix?.trim()) {
     return input.apiPrefix.trim().replace(/\/$/, '');
@@ -241,12 +218,14 @@ function toBackendFormula(
   value: FormulaExpressionValue,
   options: FormulaDialogServiceOptions,
 ): BackendRoleFormula {
+  const topUnit = options.topUnit?.trim();
+  if (!topUnit) throw new Error(formulaToolsText('missingTargetTenant'));
   return {
     formulaCode: value.id,
     formulaName: value.name,
     roleFormula: value.expression,
     formulaDesc: value.description,
-    topUnit: value.topUnit || resolveFormulaDialogTopUnit(options),
+    topUnit,
   };
 }
 
@@ -317,7 +296,7 @@ async function runHostCommand<T>(commandId: string, payload: unknown): Promise<T
 async function loadReferencesFromBackend(
   payload: FormulaDialogLoadReferencesPayload,
 ): Promise<FormulaReferenceItem[]> {
-  const topUnit = resolveFormulaDialogTopUnit(payload);
+  const topUnit = payload.topUnit?.trim();
   if (!topUnit) {
     return [];
   }
@@ -415,6 +394,21 @@ function toPreviewHit(item: unknown, index: number): FormulaPreviewHit {
   };
 }
 
+export async function previewFormulaUsers(
+  payload: FormulaDialogServiceOptions & { formula: string },
+): Promise<FormulaPreviewHit[]> {
+  const topUnit = payload.topUnit?.trim();
+  if (!topUnit || !payload.formula.trim()) return [];
+  const rows = getPayloadRows(
+    await requestJSON<unknown>('GET', '/res/roleFormula/calcUsers', payload, {
+      topUnit,
+      formula: payload.formula,
+      unitCode: payload.unitCode,
+    }),
+  );
+  return rows.map(toPreviewHit);
+}
+
 export const defaultFormulaDialogService: FormulaDialogService = {
   async listFormulas(options) {
     const hostResult = await runHostCommand<FormulaExpressionValue[]>(
@@ -424,7 +418,7 @@ export const defaultFormulaDialogService: FormulaDialogService = {
     if (hostResult) {
       return hostResult;
     }
-    const topUnit = resolveFormulaDialogTopUnit(options);
+    const topUnit = options.topUnit?.trim();
     if (!topUnit) {
       return [];
     }
@@ -465,14 +459,9 @@ export const defaultFormulaDialogService: FormulaDialogService = {
     if (hostResult) {
       return hostResult;
     }
-    await requestJSON<unknown>(
-      'PUT',
-      '/res/roleFormula',
-      options,
-      undefined,
-      toBackendFormula(value, options),
-    );
-    return value;
+    const formula = toBackendFormula(value, options);
+    await requestJSON<unknown>('PUT', '/res/roleFormula', options, undefined, formula);
+    return toFormulaValue(formula);
   },
 
   async deleteFormula(formulaCode, options) {
@@ -498,18 +487,7 @@ export const defaultFormulaDialogService: FormulaDialogService = {
     if (hostResult) {
       return hostResult;
     }
-    const topUnit = resolveFormulaDialogTopUnit(payload);
-    if (!topUnit || !payload.formula.trim()) {
-      return [];
-    }
-    const rows = getPayloadRows(
-      await requestJSON<unknown>('GET', '/res/roleFormula/calcUsers', payload, {
-        topUnit,
-        formula: payload.formula,
-        ...(payload.unitCode ? { unitCode: payload.unitCode } : {}),
-      }),
-    );
-    return rows.map(toPreviewHit);
+    return previewFormulaUsers(payload);
   },
 
   async loadReferences(payload) {

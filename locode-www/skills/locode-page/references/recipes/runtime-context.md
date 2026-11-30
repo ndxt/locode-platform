@@ -3,6 +3,14 @@
 Use this when writing expressions inside props, events, table renderers, dialogs,
 methods, Gateway callbacks, or watchers.
 
+## Current application
+
+In an application-hosted PageSchema, `app.applicationId` identifies the current application.
+The host supplies it for published pages, draft previews and nested Model pages. Business
+route parameters and method arguments remain under `params`. For an application-scoped HTTP
+endpoint use, for example, `"url": "{{ '/sys/power/appRole/' + encodeURIComponent(app.applicationId) }}"`.
+An offline host with no application binding can check `typeof app !== 'undefined'` before calling the endpoint.
+
 ## Table render context
 
 Inside `Table.props.columns[].render`, the renderer injects:

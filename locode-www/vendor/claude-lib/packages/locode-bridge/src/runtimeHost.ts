@@ -45,6 +45,7 @@ import {
   type WebAttachmentRecord,
 } from '@local/claude-code-agent-web';
 import {
+  LocodeBackendClient,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
@@ -83,8 +84,12 @@ import {
   type LocodeArtifactStageScope,
 } from '@local/claude-code-agent-locode-mcp/runtime-tools';
 import { resolveAgentApiPath, resolveApplicationAgentApiPath } from './agentApi.js';
-import { readLocodeAccessToken } from './locodeBrowserArtifactService.js';
-import { withSessionRunOwnership } from './sessionRunOwnership.js';
+import {
+  readLocodeAccessToken,
+  resolveBrowserLocodeApiPrefix,
+} from './locodeBrowserArtifactService.js';
+import { LocodeSpecialtySession, SPECIALTY_READ_TOOL_NAMES } from './locodeSpecialtyTools.js';
+import { recoverIdleSession, withSessionRunOwnership } from './sessionRunOwnership.js';
 import { withUncertainArtifactWriteProtection } from './nativeWriteProtection.js';
 import { createLocodeBrowserResearchSourceService } from './locodeResearchSourceService.js';
 import { resolveLocodeSessionResearchOwner } from './locodeSessionOwner.js';
@@ -101,6 +106,7 @@ import {
 } from './locodePlanCreationTools.js';
 import { normalizeWorkspaceAttachmentRecord } from './workspaceAttachmentPruning.js';
 import type { LocodeAgentContext } from './plugin.js';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
 import {
   LOCODE_DB_HOST_GET_SELECTION_TOOL_NAME,
   LOCODE_DB_HOST_LIST_DESIGN_DOCUMENTS_TOOL_NAME,
@@ -127,7 +133,6 @@ import {
   createLocodePageRuntimeToolFactory,
 } from './locodePageRuntimeTools.js';
 import {
-  LOCODE_PAGE_WORKFLOW_PROTOCOL_VERSION,
   createLocodeRuntimeIdentity,
   instrumentLocodeToolRegistry,
   type LocodeRuntimeIdentity,
@@ -155,6 +160,7 @@ const DESIGN_MODE_ALLOWED_TOOL_NAMES = new Set([
   'SearchAttachments',
   'ListMcpResources',
   'ReadMcpResource',
+  ...SPECIALTY_READ_TOOL_NAMES,
   'LSP',
   LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME,
   LOCODE_DB_HOST_GET_SELECTION_TOOL_NAME,
@@ -191,6 +197,7 @@ const DESIGN_MODE_ALLOWED_TOOL_NAMES = new Set([
 ]);
 
 export interface LocodeRuntimeHost {
+  specialty?: Pick<LocodeSpecialtySession, 'begin' | 'supplement' | 'finish'> | undefined;
   engineId: AgentEngineId;
   runtime: AgentRuntime;
   session: AgentSession;
@@ -231,6 +238,7 @@ export interface LocodeRuntimeHostOptions {
   thinking?: ThinkingRuntimeOptions | undefined;
   context?: ContextRuntimeOptions | undefined;
   locodeContext?: LocodeAgentContext | undefined;
+  commands?: PluginContext['commands'];
   applicationName?: string | undefined;
   creditMultiplier?: number | undefined;
   pricing?: ModelPricingMetadata | undefined;
@@ -262,6 +270,27 @@ export interface LocodeRuntimeHostOptions {
   runtimeIdentity?: LocodeRuntimeIdentity | undefined;
 }
 
+function createSpecialtySession(
+  applicationId: string | undefined,
+  commands: PluginContext['commands'],
+) {
+  if (!applicationId || typeof window === 'undefined' || !window.location?.origin) return;
+  const catalog = new LocodeBackendClient({
+    baseUrl: window.location.origin,
+    apiPrefix: resolveBrowserLocodeApiPrefix(),
+    credentials: 'omit',
+  });
+  return new LocodeSpecialtySession(
+    applicationId,
+    (action, body, signal) =>
+      catalog.request('/specialty/' + action, { method: 'POST', body, signal }),
+    async (preview) => {
+      if (!commands) throw new Error('Project draft storage is unavailable.');
+      return commands.execute('locode.specialtySubmission.preview', preview);
+    },
+  );
+}
+
 export async function createLocodeRuntimeHost(
   options: LocodeRuntimeHostOptions,
 ): Promise<LocodeRuntimeHost> {
@@ -275,14 +304,6 @@ export async function createLocodeRuntimeHost(
       console.warn('[agent-subagent-store] persistence degraded', error);
     },
   });
-  await subagentStore
-    .recoverInterrupted({
-      projectId: options.projectId,
-      ...(options.sessionId ? { sessionId: options.sessionId } : {}),
-    })
-    .catch((error) => {
-      console.warn('[agent-subagent-store] interrupted-run recovery degraded', error);
-    });
   const localStorage = createIndexedDbStorageAdapter({ db });
   const attachmentFactory = createIndexedDbAttachmentServiceFactory({
     db,
@@ -433,7 +454,9 @@ export async function createLocodeRuntimeHost(
     listEndpoint: resolveAgentApiPath('/api/agent/skill-resources'),
     readEndpoint: resolveAgentApiPath('/api/agent/skill-resource'),
   });
+  const specialty = createSpecialtySession(options.locodeContext?.applicationId, options.commands);
   const baseToolRegistry = createLocodeRuntimeToolRegistry({
+    specialty,
     createPlanDocument: options.createPlanDocument ?? options.workspace.createPlanDocument,
     locodeDatabaseMcpTools: databaseBridge ?? options.locodeDatabaseMcpTools,
     locodeMenuMcpTools: options.locodeMenuMcpTools,
@@ -604,22 +627,31 @@ export async function createLocodeRuntimeHost(
           toolRegistryFingerprint: runtimeIdentity.toolRegistryFingerprint,
         },
       });
-      await markLegacyPageRunsHistorical({
-        db,
-        sessionId: nextSession.id,
-        currentProtocolVersion: LOCODE_PAGE_WORKFLOW_PROTOCOL_VERSION,
-        currentBuildId: runtimeIdentity.clientBuildId,
+      const ownerScope = await artifactDiffDigest({
+        projectId: options.projectId,
+        applicationId: options.locodeContext?.applicationId,
+        topUnit: options.locodeContext?.topUnit,
+        userCode: sessionUserCode,
+        engineId,
       });
-      return withSessionRunOwnership(
-        nextSession,
-        await artifactDiffDigest({
-          projectId: options.projectId,
-          applicationId: options.locodeContext?.applicationId,
-          topUnit: options.locodeContext?.topUnit,
-          userCode: sessionUserCode,
-          engineId,
-        }),
-      );
+      if (
+        sessionOptions.resume !== false &&
+        researchOwnerFingerprint &&
+        previousRecord?.metadata?.locodeProjectId === options.projectId &&
+        previousRecord.engineId === engineId &&
+        previousRecord.visibility !== 'internal' &&
+        !previousRecord.parentSessionId
+      ) {
+        await recoverIdleSession(ownerScope, nextSession.id, async () => {
+          await subagentStore.recoverInterrupted({
+            projectId: options.projectId,
+            sessionId: nextSession.id,
+          });
+        }).catch((error) => {
+          console.warn('[agent-subagent-store] interrupted-run recovery degraded', error);
+        });
+      }
+      return withSessionRunOwnership(nextSession, ownerScope);
     };
 
     const session = await createSession({
@@ -629,6 +661,7 @@ export async function createLocodeRuntimeHost(
 
     return {
       engineId,
+      specialty,
       runtime: activeRuntime,
       session,
       workspace: options.workspace,
@@ -677,6 +710,7 @@ export async function createLocodeRuntimeHost(
 }
 
 export type LocodeRuntimeToolRegistryOptions = {
+  specialty?: LocodeSpecialtySession | undefined;
   readFileProblems?: LocodeFileProblemsReader | undefined;
   databaseTargets?: LocodeDatabaseTargetStore;
   createPlanDocument?: LocodePlanDocumentCreator | undefined;
@@ -787,6 +821,7 @@ export function createLocodeRuntimeToolRegistry(
       );
       const tools = dedupeRuntimeToolsByName([
         ...coreTools,
+        ...(registryOptions.specialty?.tools() ?? []),
         ...pageTools.createTools(
           coreTools.find((tool) => tool.name === 'Write'),
           artifactTools.find((tool) => tool.name.endsWith('artifact__validate')),
@@ -858,6 +893,7 @@ function isRuntimeToolRegistryOptions(
     return false;
   }
   return (
+    'specialty' in value ||
     'locodeDatabaseMcpTools' in value ||
     'readFileProblems' in value ||
     'locodeMenuMcpTools' in value ||
@@ -964,39 +1000,6 @@ async function ensureSessionRecord(input: {
       messages: [],
     });
   });
-}
-
-async function markLegacyPageRunsHistorical(input: {
-  db: ClaudeWebDatabase;
-  sessionId: string;
-  currentProtocolVersion: string;
-  currentBuildId: string;
-}): Promise<void> {
-  const records = await input.db.subagentRuns.where('sessionId').equals(input.sessionId).toArray();
-  const transientCodes = new Set([
-    'AGENT_TIMEOUT',
-    'AGENT_PERMISSION_TIMEOUT',
-    'AGENT_HOST_RESTARTED',
-  ]);
-  const historical = records.filter((record) => {
-    if (record.role !== 'locode-page-writer') return false;
-    if (record.pageWorkflowProtocolVersion === input.currentProtocolVersion) return false;
-    if (record.errorCode) return transientCodes.has(record.errorCode);
-    return /write permission|waiting_permission|权限等待|permission timeout/i.test(
-      `${record.summary ?? ''}\n${record.errorMessage ?? ''}\n${record.latestActivity ?? ''}`,
-    );
-  });
-  if (historical.length === 0) return;
-  await input.db.subagentRuns.bulkPut(
-    historical.map((record) => ({
-      ...record,
-      historicalRuntime: true,
-      updatedAt: new Date().toISOString(),
-      latestActivity:
-        record.latestActivity ??
-        `旧版本运行结果（当前 ${input.currentProtocolVersion}/${input.currentBuildId}）`,
-    })),
-  );
 }
 
 function createPiSessionEntryStore(db: ClaudeWebDatabase): PiSessionEntryStore {

@@ -6,7 +6,7 @@ import { createAdminPlugin } from './plugin';
 vi.mock('./components/AdminWorkbenchView', () => ({ AdminWorkbenchView: () => null }));
 
 describe('admin plugin navigation visibility', () => {
-  it.each(['developer', 'orgAdmin', 'tenantOwner'])(
+  it.each(['tenantMember', 'orgAdmin', 'tenantOwner'])(
     'registers management navigation only in admin mode for %s',
     (tenantRole) => {
       const plugin = createAdminPlugin({ runtimeContext: { topUnit: 'system', tenantRole } });
@@ -84,7 +84,7 @@ describe('admin plugin navigation visibility', () => {
     const groupIds = getVisibleAdminNavigationGroups(
       ADMIN_NAVIGATION_GROUPS,
       'system',
-      'developer',
+      'tenantMember',
     ).map((group) => group.id);
 
     expect(groupIds).not.toContain('department');

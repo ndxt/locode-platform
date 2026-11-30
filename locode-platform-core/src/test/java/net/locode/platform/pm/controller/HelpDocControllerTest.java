@@ -79,7 +79,7 @@ class HelpDocControllerTest {
     @Test
     void projectDeveloperCanCreateWithoutBeingTenantAdmin() {
         security.when(() -> SecurityMetadata.getUserGroupRoleCode("tenant-a", "user-a", "app-a"))
-                .thenReturn(ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP);
+                .thenReturn(ConstValueRepo.GROUP_ROLE_MEMBER);
         controller.createHelpDoc(doc(), request);
         Mockito.verify(docs).createHelpDoc(Mockito.any());
     }

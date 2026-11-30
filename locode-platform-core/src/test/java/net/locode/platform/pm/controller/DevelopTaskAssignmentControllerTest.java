@@ -48,9 +48,7 @@ class DevelopTaskAssignmentControllerTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"developer,developer", "developer,manager", "developer,projectMember",
-        "manager,developer", "manager,manager", "manager,projectMember",
-        "projectMember,developer", "projectMember,manager", "projectMember,projectMember"})
+    @CsvSource({"member,member", "member,manager", "manager,member", "manager,manager"})
     void allProjectParticipantsCanAssignOrCreateWithAnyProjectAssignee(String callerRole, String targetRole) {
         DevelopTaskInfo existing = stubScope(callerRole);
         when(groups.getMember("app", "target")).thenReturn(member("target", targetRole));
@@ -66,7 +64,7 @@ class DevelopTaskAssignmentControllerTest {
             session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user());
 
             assertTrue(controller.getIssueCapabilities("app", null, request).getBooleanValue("canAssign"));
-            boolean canManage = !"projectMember".equals(callerRole);
+            boolean canManage = true;
             assertEquals(canManage, controller.getIssueCapabilities("app", null, request).getBooleanValue("canEditAny"));
             assertEquals(canManage, controller.getIssueCapabilities("app", null, request).getBooleanValue("canManageLabels"));
             assertEquals(canManage, controller.getIssueCapabilities("app", null, request).getBooleanValue("canChangeState"));
@@ -81,7 +79,7 @@ class DevelopTaskAssignmentControllerTest {
 
     @Test
     void participantInAnotherProjectCannotBeAssigneeInThisProject() {
-        stubScope("projectMember");
+        stubScope("member");
         when(groups.getMember("app", "target")).thenReturn(null);
         DevelopTaskInfo created = issue();
         created.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_BUG);
@@ -120,9 +118,35 @@ class DevelopTaskAssignmentControllerTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"developer", "projectMember", "unknown"})
+    void retiredOrUnknownRolesDoNotGrantProjectIssueAccess(String callerRole) {
+        stubScope(callerRole);
+        try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user());
+            assertThrows(ObjectException.class, () -> controller.getIssueCapabilities("app", null, request));
+            assertThrows(ObjectException.class, () -> controller.assignIssue("task", target("target"), request));
+            verify(tasks, never()).assignIssue(anyString(), any(), any());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"developer", "projectMember", "unknown"})
+    void assigneeMustHaveACurrentProjectGroupRole(String targetRole) {
+        stubScope("member");
+        when(groups.getMember("app", "target")).thenReturn(member("target", targetRole));
+        try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user());
+            assertThrows(ObjectException.class, () -> controller.assignIssue("task", target("target"), request));
+            verify(tasks, never()).assignIssue(anyString(), any(), any());
+        }
+    }
+
     @Test
-    void assignmentPermissionDoesNotGrantGeneralEditingLabelsStateOrBlankCreation() {
-        stubScope("projectMember");
+    void nonProjectMemberCannotEditLabelsStateOrCreateBlankIssues() {
+        stubScope(null);
         try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
              MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
             session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user());
@@ -147,7 +171,7 @@ class DevelopTaskAssignmentControllerTest {
     @NullAndEmptySource
     @ValueSource(strings = {"   "})
     void ordinaryProjectMemberCanClearAssigneeWithoutTargetMembershipLookup(String targetCode) {
-        DevelopTaskInfo existing = stubScope("projectMember");
+        DevelopTaskInfo existing = stubScope("member");
         when(tasks.assignIssue(eq("task"), eq(targetCode), any())).thenReturn(existing);
         try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
              MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class);
@@ -164,7 +188,7 @@ class DevelopTaskAssignmentControllerTest {
 
     @Test
     void ordinaryProjectMemberCanClearAssigneeWithAnEmptyRequest() {
-        DevelopTaskInfo existing = stubScope("projectMember");
+        DevelopTaskInfo existing = stubScope("member");
         when(tasks.assignIssue(eq("task"), isNull(), any())).thenReturn(existing);
         try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
              MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class);

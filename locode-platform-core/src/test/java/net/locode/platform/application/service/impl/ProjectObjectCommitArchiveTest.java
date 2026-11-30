@@ -6,6 +6,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.utils.ProjectArchiveIO;
+import net.locode.platform.application.utils.ProjectArchiveLayout;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -72,6 +73,25 @@ class ProjectObjectCommitArchiveTest {
         }
         Assertions.assertArrayEquals(current.files().get(path), result.files().get(path));
         ProjectArchiveIO.decodeDefinitions(result);
+    }
+
+    @Test
+    void singleDocumentCommitKeepsThePreviouslyCommittedStaticBlob() {
+        String asset = ProjectArchiveLayout.STATIC_PREFIX + "logo.png";
+        byte[] binary = {(byte) 0x89, 0x50, 0x4e, 0x47};
+        Map<String, byte[]> previousFiles = new LinkedHashMap<>(source.files());
+        previousFiles.put(asset, binary);
+        JSONObject manifest = source.manifest();
+        manifest.put("files", ProjectArchiveSupport.fileInventory(previousFiles));
+        ProjectArchivePackage previous = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, previousFiles));
+        String document = bodyPath(object(source, "document", "doc-plan"));
+        ProjectArchivePackage current = changeBody(source, document, "docContent", "changed text");
+
+        ProjectArchivePackage result = ProjectObjectCommitArchive.merge(previous, current, "document", "doc-plan");
+
+        Assertions.assertArrayEquals(binary, result.files().get(asset));
+        Assertions.assertArrayEquals(current.files().get(document), result.files().get(document));
+        Assertions.assertDoesNotThrow(() -> ProjectArchiveIO.decodeDefinitions(result));
     }
 
     @Test

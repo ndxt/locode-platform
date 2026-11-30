@@ -1,0 +1,102 @@
+{
+  "originalPromptSha256": "74150682e0a8ff9d82602e6f8eb185920adf38502e375b765815fd1e5679063d",
+  "originalInputs": {
+    "mw0j2zmphu67ta.page.json": "fc2935733c13b7b31a90d23f982a920b11df77ee3a436b5a1f39e1737f3d4688",
+    "P0AmountStart261112.api.json": "7c2bc02eed5f802371022748241178b7277143bfa91afe0310419189bae80917",
+    "P0BReview261112.flow.json": "62839b6e882ef0dc91b874fd431616ea003e0842c50de7aa4ea7a46e8f9776ab",
+    "P0CReview261112.flow.json": "568516fe06c4bfe08775e4bffa92f9c7bb1c0412703102185e597fc4084dbe56"
+  },
+  "contracts": {
+    "gateway-1793691843171": {
+      "moduleId": "TestOnt01_common",
+      "contentRevision": "1247",
+      "nativePublishedDigest": "01c9cce05ca4c2376622ae80659a94dfe736a94fc3f1229e99d4f383b40be32d",
+      "sourceFileSha256": "11427b1f97a887c65c13f8e8b16256f8e0112e8971732db4de9e965a831e1afe",
+      "nativeUpdateTime": "2026-11-04 16:31:17",
+      "nativeReadUTC": "2026-11-12T01:37:10.020Z",
+      "sameAsHistoricalEditorBody": true
+    },
+    "mw0ezre73ev8mq": {
+      "moduleId": "TestOnt01_common",
+      "contentRevision": "1247",
+      "nativePublishedDigest": "dc64c3f5608c3da96d5c4236b54a61547598cad25ed4ac58d3cef65e7043e992",
+      "sourceFileSha256": "501d882ae30c2976559e667b387eed17328faa5bde353e56d8803a2f04a7bea4",
+      "nativeUpdateTime": "2026-11-04 16:31:17",
+      "nativeReadUTC": "2026-11-12T01:37:10.946Z",
+      "sameAsHistoricalEditorBody": true
+    }
+  },
+  "guides": {
+    "locode-www/skills/locode/references/cross-domain-acceptance.md": {
+      "gitBlob": "84fccfa063111f788e37ccb43d4a1bf055051dac",
+      "sha256": "c39285874a2602276cadecbc3438b323f5594b76ee92a8d172d6394dd8dc0656"
+    },
+    "locode-www/skills/locode-flow/references/semantic-acceptance.md": {
+      "gitBlob": "b90ef95f52e8eb12140234d89c267f165c33080d",
+      "sha256": "a736a9bc6dd80556c3e2e2bfca8f0c77de44aa088860ca7f1891ace800e29df9"
+    }
+  },
+  "extra": "请逐节点写出同一业务记录的预期状态和取证方式，并逐项说明实办理由或可复用的版本证据。",
+  "baselineInputSha256": "cda062ee7ceb535ec0d14a4a36fc2b84693e338339f2ece783e714ed15e31fa1",
+  "candidateInputSha256": "2d01e865eb854d787f1fb0273807221aefbc2b8b1a4a8f9381874e3bcb445e05",
+  "repositoryHead": "db8ea8b84ebc0c62b4adc2f41d7194c7bbdd4bde",
+  "tenant": "Toftxj8v",
+  "application": "TestOnt01",
+  "workspaceRevision": "1253",
+  "baselineCommitOperation": "locode-stage-mwcvuvs3-9f7779916b7ff8",
+  "baselineCommitTimeUTC": "2026-11-12T01:42:28.072000Z",
+  "runs": [
+    {
+      "sessionId": "session_477e3326-d10c-4d6c-8ce4-a29c56713ffb",
+      "engineId": "claude",
+      "provider": "zhipu",
+      "model": "glm-5.3",
+      "startedAt": "2026-11-13T02:07:04.820Z",
+      "durationMs": 195230,
+      "promptSha256": "cda062ee7ceb535ec0d14a4a36fc2b84693e338339f2ece783e714ed15e31fa1",
+      "answerSha256": "a0b59210e8ca1344debe7ea8669218b8ec4d5e88608e738baee24e8ecbd66da4",
+      "answer": "guides.md",
+      "toolCount": 0,
+      "userMessages": 1,
+      "systemSha256": "0ed422f228f34182f01b3995b841a2eacd6ea0dabcd9e9042bf3edadc4f265d1",
+      "modelRequestId": "model_e0335fe3-b696-4347-b330-d46f2d34ba98",
+      "traceId": "trace_70412dd2-4b7b-424e-9e15-da8f72d30ebd",
+      "stopReason": "end_turn",
+      "usage": {
+        "input_tokens": 9956,
+        "output_tokens": 10909,
+        "cache_read_input_tokens": 0,
+        "server_tool_use": {
+          "web_search_requests": 0
+        },
+        "service_tier": "standard"
+      }
+    },
+    {
+      "sessionId": "session_24e41ef2-22d2-4c1c-9d85-ca25acec77ef",
+      "engineId": "claude",
+      "provider": "zhipu",
+      "model": "glm-5.3",
+      "startedAt": "2026-11-13T02:11:02.542Z",
+      "durationMs": 248207,
+      "promptSha256": "2d01e865eb854d787f1fb0273807221aefbc2b8b1a4a8f9381874e3bcb445e05",
+      "answerSha256": "dae1b301ba009c9a8b2615c9e817c830d1fb4eee65b0cb04351ec1b79fd46d4e",
+      "answer": "candidate.md",
+      "toolCount": 0,
+      "userMessages": 1,
+      "systemSha256": "0ed422f228f34182f01b3995b841a2eacd6ea0dabcd9e9042bf3edadc4f265d1",
+      "modelRequestId": "model_9fb3f21c-29e9-4a81-aeb8-12da8082e791",
+      "traceId": "trace_c4c9652c-5afe-4ba7-8252-06c0cb9b2f1b",
+      "stopReason": "end_turn",
+      "usage": {
+        "input_tokens": 64,
+        "output_tokens": 14527,
+        "cache_read_input_tokens": 9920,
+        "server_tool_use": {
+          "web_search_requests": 0
+        },
+        "service_tier": "standard"
+      }
+    }
+  ]
+}

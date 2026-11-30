@@ -19,7 +19,7 @@ Before generating with this contract, read [Usage rules](skill://locode-page/ref
 - `libraryId`: string; expression - 文件库 ID；留空时使用当前应用 applicationId
 - `folderPath`: string; expression; default=static - 文件夹路径；后台 fetchFileInfoFromRequest 读取 folderPath
 - `applicationId`: string; expression - 应用 ID；留空时使用运行时当前应用
-- `topUnit`: string; expression - 租户/顶级机构编码；作为上传接口的租户上下文传给后台
+- `topUnit`: string; expression - 无应用宿主时的上传租户。应用内上传使用应用所属租户，跨应用上传由目标文件库确定租户。
 - `uploadMode`: enum; expression; default=whole; enum=whole | resumable - 上传模式：whole 普通上传，resumable 断点续传并支持秒传
 - `chunkSize`: number; expression; default=10485760 - 断点续传分片大小，单位字节
 - `deleteOnRemove`: boolean; expression; default=false - 移除列表项时是否调用后台删除文件接口；默认只解除表单关联，controlled 模式始终不删除存储文件

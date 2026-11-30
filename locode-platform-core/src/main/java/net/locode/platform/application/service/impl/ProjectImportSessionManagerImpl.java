@@ -978,7 +978,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
     }
     private static boolean canReview(ApplicationInfo app, UserInfo user) {
         return user != null && (SecurityMetadata.isTenantAdmin(app.getTopUnit(), user.getUserCode())
-                || ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER.equals(SecurityMetadata.getUserGroupRoleCode(app.getTopUnit(), user.getUserCode(), app.getApplicationId())));
+                || ConstValueRepo.GROUP_ROLE_MANAGER.equals(SecurityMetadata.getUserGroupRoleCode(app.getTopUnit(), user.getUserCode(), app.getApplicationId())));
     }
     private static JSONObject summary(ApplicationImportSession session, boolean canTakeOver) {
         return JSONObject.of("sessionId", session.getSessionId(), "state", session.getSessionState(), "sessionRevision", session.getSessionRevision().toString(),

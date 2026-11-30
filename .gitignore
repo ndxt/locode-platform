@@ -62,6 +62,6 @@ xuanc
 .DS_Store
 /D:/
 
-# DSH SDD per-requirement isolated checkouts and unconfirmed import previews
+# DSH SDD per-requirement isolated checkouts (deprecated .sdd project config removed)
 .sdd-workspaces/
-.sdd/imports/pending/
+.sdd/

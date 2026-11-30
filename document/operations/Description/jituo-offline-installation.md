@@ -1,5 +1,7 @@
 # 济拓 Ubuntu 离线安装手册
 
+适用版本为 2026-10-19 的 Ubuntu 24.04 历史首装包。济拓后续交付使用 Ubuntu 22.04 和客户已有的 Docker/Compose，按制品日期选[对应手册](../deliveries/README.md)。
+
 本手册面向首次安装的实施人员和平台管理员。标准包用于 **Ubuntu 24.04、amd64/x86_64、单机 Docker Compose**，外网不可用但允许访问客户内网模型。安装包包含后台、Web、Node Agent、MySQL、Redis及主机离线依赖。ARM和其他Ubuntu版本需要重新制作并验证相应制品，不能直接使用本包。
 
 内网模型参数按用户要求留待现场配置。未配置模型不阻止基础平台安装；AI能力必须在配置后单独验收。安装过程不下载镜像、npm包或系统依赖，宿主机无需JDK、Maven或Node。

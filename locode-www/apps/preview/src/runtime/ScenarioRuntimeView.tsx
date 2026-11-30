@@ -24,6 +24,7 @@ import { Line, Column, Bar, Area, Pie, Gauge } from '@ant-design/charts';
 import type { BubbleItemType } from '@ant-design/x';
 import {
   mobileBuiltinContracts,
+  parseAgentRuntimeModelSelection,
   resolvePageSchemaSurface,
   type ActionChain,
   type PageSchema,
@@ -100,7 +101,7 @@ function AgentBubblePreview(props: AgentBubblePreviewProps) {
   const {
     welcomeMessage = '您好，请问有什么可以帮您？',
     agentProfileId: _profile,
-    modelSelection: _model,
+    modelSelection,
     knowledgeBaseId: _knowledge,
     knowledgeFileIds: _files,
     toolSetId: _tools,
@@ -108,6 +109,8 @@ function AgentBubblePreview(props: AgentBubblePreviewProps) {
     onToolSuccess: _success,
     ...viewProps
   } = props;
+  const previewModel =
+    parseAgentRuntimeModelSelection(modelSelection)?.model ?? previewText('agentDefaultModel');
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<AgentChatAttachment[]>([]);
   const nextFileId = useRef(0);
@@ -131,6 +134,7 @@ function AgentBubblePreview(props: AgentBubblePreviewProps) {
     <AgentChatView
       {...viewProps}
       preview
+      modelPicker={<span title={previewModel}>{previewModel}</span>}
       messages={messages}
       input={input}
       attachments={attachments}
@@ -466,6 +470,7 @@ function createAntdMobileResolver() {
     }
   }
   mobileResolver.register('Container', Container);
+  mobileResolver.register('FileUpload', FileUploadPreview);
   mobileResolver.register('Icon', AntdSchemaIcon);
   mobileResolver.register('Toast', () => null);
   return mobileResolver;
@@ -562,6 +567,7 @@ export function ScenarioRuntimeView({
     <RuntimeBoundary
       schema={schema}
       options={{
+        applicationId,
         message: messageApi,
         notification: notificationApi,
         getPopupContainer,

@@ -58,9 +58,15 @@
     "unavailable": "暂时无法核实来源权限，分析数据已隐藏，请稍后重试。"
   },
   "businessAssistant": {
+    "model": {
+      "switch": "切换模型",
+      "applicationDefault": "应用默认模型",
+      "followDefault": "跟随默认模型",
+      "retry": "重试"
+    },
     "cleanup": {
       "title": "管理会话",
-      "explanation": "仅管理当前应用下您自己的会话。清理会删除会话、消息和参数卡片，不会撤销或重新执行业务。",
+      "explanation": "您可以清除本机普通问答并保留办理记录，也可以删除当前应用中自己的服务端会话。",
       "empty": "暂无可管理的会话。",
       "loadFailed": "暂时无法读取清理信息，请刷新后重试。",
       "changed": "会话已变化或正在执行，请重新读取后确认；本次未删除。",
@@ -70,12 +76,17 @@
       "hasForm": "该会话包含参数卡片或已收到的回执，将一并删除。",
       "noForm": "该会话及其中的消息将被删除。",
       "confirmTitle": "确认清理此会话？",
-      "confirmDescription": "聊天记录和参数卡片无法恢复；已发生的业务不会撤销。",
+      "confirmDescription": "这会删除服务端会话、办理卡、回执和本机文字。已发生的业务仍然有效。",
       "delete": "删除会话记录",
       "confirmDelete": "确认删除",
       "keep": "保留"
     },
     "form": {
+      "openWorkspace": "打开补参表单",
+      "changed": "当前草稿已变化，请重新读取会话。",
+      "syncConflict": "服务端草稿已更新，尚未同步的修改仍保留在此表单。",
+      "syncDenied": "当前权限无法保存草稿，尚未同步的修改仍保留在此表单。",
+      "discardLocalChanges": "放弃本地修改并重新读取",
       "restoreFailed": "暂时无法读取参数或回执，请重试；若仍失败，请检查权限或接口版本。重新读取不会提交业务。",
       "retryRestore": "重新读取"
     },
@@ -112,8 +123,7 @@
       "receipts": "调用回执",
       "refresh": "刷新事项",
       "refreshFailed": "刷新失败，当前列表可能已过时，请重试。",
-      "loadMore": "加载更多会话",
-      "loadedOnly": "筛选当前已加载的会话"
+      "loadMore": "加载更多会话"
     }
   },
   "header": {
@@ -284,7 +294,6 @@
       "summaryCounts": "进行中 {{active}} / 已完成 {{completed}} / 错误 {{failed}}",
       "closeDetails": "关闭子代理详情",
       "closeThread": "关闭子代理线程",
-      "historicalRuntime": "旧版本运行",
       "stopAll": "全部停止",
       "roleModels": "角色模型（同一提供方）",
       "inheritModel": "继承主模型 · {{model}}",
@@ -346,6 +355,7 @@
     "inputApplied": "已加入本轮模型请求；不代表已经执行或完成。",
     "supplementaryMessage": "补充消息",
     "pendingInputs": "{{count}} 条补充消息等待下一次模型调用；停止后仍保留，需由你手动继续。",
+    "workspaceFilesUnavailable": "部分工作区文件当前不可用",
     "inputQueueSaveFailed": "补充消息未确认保存，草稿与附件已保留：{{reason}}",
     "inputQueueReadFailed": "补充消息队列读取失败，原记录保留：{{reason}}",
     "runningPlaceholder": "{{agent}} 正在运行；可使用 /context",
@@ -470,7 +480,6 @@
     "personalProvider": "个人 · {{provider}}",
     "tenantProvider": "租户 · {{provider}}",
     "platformProvider": "应用全局 · {{provider}}",
-    "deploymentProvider": "部署兜底 · {{provider}}",
     "retry": "重试加载模型配置"
   },
   "status": {
@@ -570,7 +579,9 @@
     "copyEvent": "复制事件",
     "export": "导出 Trace",
     "clearCurrentConfirm": "清理当前 Trace？",
-    "clearAllConfirm": "清理全部本地 Trace？",
+    "clearAllConfirm": "清理本人在当前项目中的全部 Trace？",
+    "traceUnavailable": "当前账号没有可用的这条 Trace。",
+    "clearRunningTrace": "此 Trace 仍在运行，结束后可清理。",
     "clear": "清理",
     "cause": {
       "delegationUnused": "本轮已记录委派能力，但模型没有启动页面子 Agent，也没有执行页面提交；历史失败不能代表当前 Runtime。",
@@ -604,7 +615,7 @@
       "export": "导出 Agent Trace",
       "exportDescription": "导出当前 Trace 的本地调试包。",
       "clear": "清理本地 Agent Trace",
-      "clearDescription": "清理当前项目保存的 Agent Trace。",
+      "clearDescription": "清理本人在当前项目中保存的 Agent Trace。",
       "console": "切换 Agent Trace Console 镜像",
       "consoleDescription": "将结构化 Trace 同步输出到浏览器 Console。"
     },

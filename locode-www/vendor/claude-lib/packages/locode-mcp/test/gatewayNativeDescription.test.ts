@@ -20,6 +20,22 @@ function document() {
   });
 }
 
+test('reading and saving an embedded graph retains its native parameter dependency', () => {
+  const draft = structuredClone(nativeDetail);
+  const edge = draft.dataOptDescJson.edges[0];
+  edge.edgeType = 'P';
+
+  const read = backendDraftToGatewayDocument(draft, { id: draft.optApiId, name: draft.optName });
+  const embeddedEdge = draft.schemaProps.gatewayEditorDocument.edges.find(
+    (item: { id: string }) => item.id === edge.id,
+  );
+  assert.deepEqual(read.edges[0], { ...embeddedEdge, edgeType: 'P' });
+  assert.deepEqual(
+    gatewayDocumentToDraftFields(read, draft.dataOptDescJson).dataOptDescJson,
+    draft.dataOptDescJson,
+  );
+});
+
 test('canonical body metadata migration preserves the complete captured DETAIL graph', () => {
   const edited = document();
   edited.extProps = {

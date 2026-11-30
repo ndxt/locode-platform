@@ -10,15 +10,20 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createLocodeApiProxy } from '../locode-proxy.config';
 import { createLocodePublicDefines } from '../locode-public-config';
+import { productDocumentsPlugin } from '../documents/vite-plugin';
+import { productHomepagePlugin } from '../documents/homepage/vite-plugin';
+import { specialtyMcpArtifactPlugin } from '../documents/homepage/specialty-mcp-artifact';
 import { readLocodeDevEnv, resolveLocodeServiceOrigin } from '../../scripts/locode-dev-config.mjs';
-import { assertApplicationsRuntimeTarget } from '../../scripts/applications-runtime-port-utils.mjs';
+import {
+  assertApplicationsRuntimeTarget,
+  resolveApplicationsPort,
+} from '../../scripts/applications-runtime-port-utils.mjs';
 import { locodeSkillsManifestPlugin } from '../../packages/locode-skills/src/vite-plugin.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 
 const DEFAULT_PREVIEW_PORT = 5173;
-const DEFAULT_APPLICATIONS_PORT = 8890;
 
 function resolvePort(value: string | undefined, fallback: number): number {
   const parsed = Number(value);
@@ -27,8 +32,8 @@ function resolvePort(value: string | undefined, fallback: number): number {
 
 const locodeClientBuildId = resolveLocodeClientBuildId();
 
-function normalizePublicBase(value: string | undefined, fallback: string): string {
-  const trimmed = value?.trim() || fallback;
+function normalizePublicBase(value: string | undefined): string {
+  const trimmed = value?.trim() || '/';
   const normalized =
     trimmed.startsWith('/') || /^[a-z][a-z\d+\-.]*:\/\//i.test(trimmed) ? trimmed : `/${trimmed}`;
   return normalized.endsWith('/') ? normalized : `${normalized}/`;
@@ -89,11 +94,11 @@ const quietWebApiRefusals: NonNullable<ProxyOptions['configure']> = (proxy) => {
   });
 };
 
-export default defineConfig(({ command, mode }) => {
+export default defineConfig(({ command, mode, isPreview }) => {
   const devEnv = readLocodeDevEnv();
   const previewPort = resolvePort(devEnv.PREVIEW_PORT, DEFAULT_PREVIEW_PORT);
-  const applicationsPort = resolvePort(devEnv.APPLICATIONS_PORT, DEFAULT_APPLICATIONS_PORT);
-  const applicationsOrigin =
+  const applicationsPort = resolveApplicationsPort(devEnv);
+  const applicationsProbeOrigin =
     devEnv.VITE_APPLICATIONS_ORIGIN?.trim() || resolveLocodeServiceOrigin(devEnv, applicationsPort);
   const agentOrigin =
     devEnv.WEB_API_ORIGIN?.trim() ||
@@ -105,12 +110,12 @@ export default defineConfig(({ command, mode }) => {
     envPrefix: [],
     customLogger: createDevNoiseFilteredLogger(),
     base:
-      command === 'build' ? normalizePublicBase(devEnv.VITE_PREVIEW_PUBLIC_BASE, '/locode2/') : '/',
+      command === 'build' || isPreview ? normalizePublicBase(devEnv.VITE_PREVIEW_PUBLIC_BASE) : '/',
     define: {
       ...createLocodePublicDefines(devEnv),
       __LOCODE_CLIENT_BUILD_ID__: JSON.stringify(locodeClientBuildId),
       ...(command === 'serve'
-        ? { 'import.meta.env.VITE_APPLICATIONS_ORIGIN': JSON.stringify(applicationsOrigin) }
+        ? { 'import.meta.env.VITE_APPLICATIONS_DEV_PORT': JSON.stringify(String(applicationsPort)) }
         : {}),
       global: 'globalThis',
       process: JSON.stringify({
@@ -120,6 +125,9 @@ export default defineConfig(({ command, mode }) => {
       }),
     },
     plugins: [
+      productDocumentsPlugin(),
+      productHomepagePlugin(devEnv.VITE_SHOW_BRAND_FOOTER !== 'false'),
+      specialtyMcpArtifactPlugin(),
       vditorAssetsPlugin(),
       monacoLocalePlugin(),
       locodeSkillsManifestPlugin(),
@@ -129,7 +137,7 @@ export default defineConfig(({ command, mode }) => {
         name: 'check-applications-runtime-target',
         async configureServer() {
           const proxy = createLocodeApiProxy({ appName: 'preview' });
-          await assertApplicationsRuntimeTarget(applicationsOrigin, proxy.target);
+          await assertApplicationsRuntimeTarget(applicationsProbeOrigin, proxy.target);
         },
       },
     ],
@@ -159,10 +167,9 @@ export default defineConfig(({ command, mode }) => {
         }),
       },
     },
-    appType: 'spa',
+    appType: 'mpa',
     optimizeDeps: {
       exclude: ['monaco-editor'],
-      include: ['react-draggable'],
     },
     resolve: {
       dedupe: ['react', 'react-dom'],
@@ -200,6 +207,10 @@ export default defineConfig(({ command, mode }) => {
         '@shenbi/editor-plugin-admin': path.resolve(
           __dirname,
           '../../packages/editor-plugins/admin/src/index.ts',
+        ),
+        '@shenbi/editor-plugin-app-settings/template-center': path.resolve(
+          __dirname,
+          '../../packages/editor-plugins/app-settings/src/template-center.ts',
         ),
         '@shenbi/editor-plugin-app-settings': path.resolve(
           __dirname,
@@ -311,10 +322,6 @@ export default defineConfig(({ command, mode }) => {
         '@shenbi/editor-plugin-page-canvas': path.resolve(
           __dirname,
           '../../packages/editor-plugins/page-canvas/src/index.ts',
-        ),
-        '@shenbi/editor-plugin-react-page': path.resolve(
-          __dirname,
-          '../../packages/editor-plugins/react-page/src/index.ts',
         ),
         'monaco-editor': path.resolve(
           __dirname,

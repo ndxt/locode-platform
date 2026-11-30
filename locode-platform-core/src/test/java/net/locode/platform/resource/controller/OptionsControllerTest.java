@@ -197,9 +197,10 @@ class OptionsControllerTest {
     }
 
     @Test
-    void requestWithoutApplicationKeepsSessionTenantResolution() {
-        MockHttpServletRequest request = sessionRequest("user-1", "tenant-a");
+    void requestWithoutApplicationUsesSelectedTenantWithMembershipCheck() {
+        MockHttpServletRequest request = sessionRequest("user-1", "login-tenant");
         OptionQueryRequest query = query(null);
+        query.setTopUnit("tenant-a");
 
         try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
             controller.queryOptions(query, request);
@@ -209,6 +210,25 @@ class OptionsControllerTest {
 
         verify(optionQueryManager).queryOptions(eq("tenant-a"), anyString(), same(query));
         verifyNoInteractions(applicationManager, userUnitDao);
+    }
+
+    @Test
+    void multiTenantSessionMustSelectTenantWhenThereIsNoApplication() {
+        MockHttpServletRequest request = sessionRequest("user-1", "tenant-a");
+        when(userUnitDao.listUserTenantCodes("user-1")).thenReturn(List.of("tenant-a", "tenant-b"));
+
+        assertThrows(ObjectException.class, () -> controller.queryOptions(query(null), request));
+        verifyNoInteractions(optionQueryManager);
+    }
+
+    @Test
+    void explicitTenantCannotOverrideApiClientTenant() {
+        MockHttpServletRequest request = m2mRequest("app-a", "tenant-a");
+        OptionQueryRequest query = query(null);
+        query.setTopUnit("tenant-b");
+
+        assertThrows(ObjectException.class, () -> controller.queryOptions(query, request));
+        verifyNoInteractions(optionQueryManager);
     }
 
     @Test

@@ -1,19 +1,25 @@
+@import '../../../src/brand-footer.css';
+@import '../../../src/portal-header.css';
+@import '../../../src/portal-theme.css';
+
 :root {
-  --vp-c-brand-1: #13936d;
-  --vp-c-brand-2: #18a77d;
-  --vp-c-brand-3: #27c08f;
-  --vp-c-brand-soft: rgba(24, 167, 125, 0.14);
-  --vp-home-hero-name-color: #0f2f45;
-  --vp-font-family-base:
-    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
-    'Microsoft YaHei', sans-serif;
+  --vp-nav-height: var(--portal-nav-height);
+  --vp-c-brand-1: var(--portal-accent);
+  --vp-c-brand-2: var(--portal-accent-hover);
+  --vp-c-brand-3: var(--portal-accent-bright);
+  --vp-c-brand-soft: var(--portal-accent-soft);
+  --vp-home-hero-name-color: var(--portal-text-strong);
+  --vp-font-family-base: var(--portal-font-family);
 }
 
-.dark {
-  --vp-c-brand-1: #2fd19b;
-  --vp-c-brand-2: #27c08f;
-  --vp-c-brand-3: #18a77d;
-  --vp-home-hero-name-color: #d8fff0;
+.Layout:has(> .documents-site-header),
+body:has(> [data-portal-docs]) .Layout {
+  --vp-layout-top-height: var(--public-portal-header-height);
+}
+
+.documents-site-header {
+  position: fixed;
+  inset: 0 0 auto;
 }
 
 .VPDoc h1 {
@@ -29,9 +35,11 @@
   border-color: var(--vp-c-brand-2);
 }
 
-.vp-doc table {
-  display: table;
-  width: 100%;
+@media (min-width: 768px) {
+  .vp-doc table {
+    display: table;
+    width: 100%;
+  }
 }
 
 .vp-doc th,
@@ -40,28 +48,258 @@
   line-height: 1.7;
 }
 
+.vp-doc figure.tutorial-media {
+  margin: 20px 0 24px;
+}
+
+.vp-doc video.tutorial-video {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--vp-c-divider);
+  background: #0f172a;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.1);
+}
+
+.vp-doc figure.tutorial-media figcaption {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--vp-c-text-2);
+}
+
 .VPSidebarItem.level-0 > .items {
   border-left: 1px solid var(--vp-c-divider);
   padding-left: 16px;
 }
-.documents-locale {
-  display: inline-flex;
-  margin-inline-start: 12px;
-  padding: 8px 0;
+
+.VPSidebar a[aria-current='page'] {
+  padding-inline: 8px;
+  border-radius: 5px;
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+  box-shadow: inset 2px 0 var(--vp-c-brand-1);
 }
 
-.documents-locale select {
+.VPSidebar a[aria-current='page'],
+.VPSidebar a[aria-current='page'] .text {
+  font-weight: 600;
+}
+
+.documents-sidebar-current {
+  display: block;
+  margin-bottom: 12px;
+  padding-block: 6px;
+  font-size: 14px;
+}
+
+.documents-nav-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--vp-nav-height);
+  border-bottom: 1px solid transparent;
   color: var(--vp-c-text-1);
-  background: var(--vp-c-bg);
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 6px;
-  padding: 4px 8px;
+  font-size: 16px;
+  font-weight: 600;
 }
 
-.documents-locale .sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+.VPNavBar .content {
+  min-width: 0;
+}
+
+.VPNavBar .VPNavBarSearch {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 36rem;
+  margin-inline-end: auto;
+  padding-inline: 12px;
+}
+
+.VPNavBar #local-search {
+  width: 100%;
+  min-width: 0;
+}
+
+.VPNavBar .DocSearch-Button {
+  justify-content: space-between;
+  width: 100%;
+}
+
+.VPNavBar .DocSearch-Button-Placeholder {
+  display: inline-block;
+  padding: 0;
+}
+
+.VPNavBar .VPNavBarAppearance,
+.VPNavBar .VPNavBarExtra,
+.VPNavBar .VPNavBarHamburger,
+.VPNavScreen .VPNavScreenAppearance {
+  display: none;
+}
+
+.Layout .VPSidebar {
+  bottom: var(--portal-footer-height, 0px);
+}
+
+@media (min-width: 960px) {
+  .VPNavBar.has-sidebar .documents-nav-title {
+    border-bottom-color: var(--vp-c-divider);
+  }
+
+  .Layout .VPSidebar {
+    top: calc(var(--vp-layout-top-height, 0px) + var(--vp-nav-height));
+    padding-block: 8px 24px;
+  }
+
+  .VPSidebar .curtain {
+    display: none;
+  }
+
+  .VPDoc .content-container {
+    max-width: 960px;
+  }
+
+  .VPDoc .content {
+    padding-bottom: 48px;
+  }
+
+  .Layout .VPLocalNav:not(.empty) {
+    display: block;
+  }
+
+  .VPLocalNav .VPLocalNavOutlineDropdown {
+    position: relative;
+  }
+
+  .VPLocalNavOutlineDropdown .items {
+    inset-inline-start: 32px;
+  }
+}
+
+@media (max-width: 767px) {
+  .VPNavBar .wrapper {
+    padding-inline: 12px;
+  }
+
+  .VPNavBar .content-body {
+    gap: 2px;
+  }
+
+  .VPNavBar .VPNavBarSearch {
+    padding-inline: 8px;
+  }
+
+  .VPNavBar .DocSearch-Button {
+    height: 36px;
+    padding-inline: 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background-color: var(--vp-c-bg-alt);
+  }
+
+  .VPNavBar .DocSearch-Button:hover {
+    border-color: var(--vp-c-brand-1);
+  }
+
+  .VPNavBar .DocSearch-Search-Icon {
+    margin-inline-end: 6px;
+  }
+}
+
+@media (max-width: 479px) {
+  .VPNavBar .wrapper {
+    padding-inline: 6px;
+  }
+
+  .VPNavBar .container > .title {
+    min-width: 0;
+    flex-shrink: 1;
+  }
+
+  .documents-nav-title {
+    gap: 4px;
+    font-size: 14px;
+  }
+
+  .documents-nav-title a {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (max-width: 419px) {
+  .VPNavBar .wrapper {
+    padding-inline: 3px;
+  }
+
+  .VPNavBar .content-body {
+    gap: 0;
+  }
+
+  .VPNavBar .documents-toolbar-icon {
+    width: 28px;
+  }
+
+  .documents-nav-title {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 359px) {
+  .VPNavBar .documents-toolbar-icon {
+    width: 24px;
+  }
+}
+
+.tutorial-media {
+  margin: 18px 0 24px;
+}
+
+.tutorial-video,
+.vp-doc img[src*='/screenshots/zero-to-one/'] {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--vp-c-divider);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+}
+
+.tutorial-media figcaption {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--vp-c-text-2);
+  text-align: center;
+}
+
+.tutorial-phone-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 20px;
+  margin: 18px 0 24px;
+  align-items: start;
+}
+
+.tutorial-phone-pair figure {
+  margin: 0;
+  text-align: center;
+}
+
+.vp-doc .tutorial-phone-pair img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-height: 520px;
+  max-width: 100%;
+  margin-inline: auto;
+  border-radius: 18px;
+  border: 1px solid var(--vp-c-divider);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+.tutorial-phone-pair figcaption {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--vp-c-text-2);
 }

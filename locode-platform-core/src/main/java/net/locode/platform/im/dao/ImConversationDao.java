@@ -4,23 +4,36 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
+import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.im.po.ImConversation;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Map;
+import java.util.Date;
 
 @Repository("imConversationDao")
 public class ImConversationDao extends BaseDaoImpl<ImConversation, JSONObject> {
+    private static final int TARGET_NAME_LENGTH = 64;
 
-    public ImConversation getConversation(String userCode, String conversationType, String targetId) {
-        return super.getObjectById(Map.of("userCode", userCode, "conversationType", conversationType, "targetId", targetId));
+    @Transactional
+    public void createConversationIfAbsent(String userCode, String conversationType, String targetId,
+                                           String targetName, Date openedAt) {
+        String sql = "INSERT INTO f_im_conversation (USER_CODE, CONVERSATION_TYPE, TARGET_ID, TARGET_NAME, LAST_MSG_TIME, UNREAD_COUNT)"
+            + " VALUES (?, ?, ?, ?, ?, 0) " + (getDBtype() == DBType.PostgreSql
+                ? "ON CONFLICT DO NOTHING" : "ON DUPLICATE KEY UPDATE USER_CODE = USER_CODE");
+        DatabaseOptUtils.doExecuteSql(this, sql,
+                new Object[]{userCode, conversationType, targetId, fitTargetName(targetName), openedAt});
     }
 
     @Transactional
-    public void mergeConversation(ImConversation conv) {
-        super.mergeObject(conv);
+    public void recordConversationMessage(String userCode, String conversationType, String targetId,
+                                          String targetName, String content, Date sentAt, String contentType,
+                                          boolean incrementUnread) {
+        String sql = "UPDATE f_im_conversation SET TARGET_NAME = ?, LAST_MSG_CONTENT = ?, LAST_MSG_TIME = ?, LAST_MSG_TYPE = ?,"
+            + " UNREAD_COUNT = COALESCE(UNREAD_COUNT, 0) + ? WHERE USER_CODE = ? AND CONVERSATION_TYPE = ? AND TARGET_ID = ?";
+        DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{fitTargetName(targetName), content, sentAt, contentType,
+            incrementUnread ? 1 : 0, userCode, conversationType, targetId});
     }
 
     @Transactional
@@ -42,5 +55,16 @@ public class ImConversationDao extends BaseDaoImpl<ImConversation, JSONObject> {
         String sql = "SELECT COALESCE(SUM(UNREAD_COUNT), 0) FROM f_im_conversation WHERE USER_CODE = ?";
         Object result = DatabaseOptUtils.getScalarObjectQuery(this, sql, new Object[]{userCode});
         return result != null ? ((Number) result).intValue() : 0;
+    }
+
+    private String fitTargetName(String targetName) {
+        if (targetName == null || targetName.length() <= TARGET_NAME_LENGTH) {
+            return targetName;
+        }
+        int end = TARGET_NAME_LENGTH;
+        if (Character.isSurrogatePair(targetName.charAt(end - 1), targetName.charAt(end))) {
+            end--;
+        }
+        return targetName.substring(0, end);
     }
 }

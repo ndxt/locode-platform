@@ -639,6 +639,10 @@ class ProjectRestoreApplyManagerH2Test {
         Environment env = new Environment();
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             FrozenPlan plan = env.prepareReplacement();
+            String staticPath = ".locode/static/current.bin";
+            byte[] currentStaticContent = {0, -1, 2};
+            Mockito.when(env.staticAssets.capture(Mockito.any(ApplicationInfo.class), Mockito.same(env.user)))
+                    .thenReturn(Map.of(staticPath, currentStaticContent));
             Assertions.assertEquals(Decision.UPDATE, decision(plan, UPDATED));
             Assertions.assertEquals(Decision.REMOVE, decision(plan, REMOVED));
             Assertions.assertEquals(Decision.CREATE, decision(plan, CREATED));
@@ -655,6 +659,8 @@ class ProjectRestoreApplyManagerH2Test {
             Assertions.assertEquals("DB_APPLIED", env.phase());
             ProjectArchivePackage frozen = ProjectRestoreAppliedArchiveSupport.read(env.operation());
             assertCapturedModule(frozen, "Historical module", "8");
+            Assertions.assertArrayEquals(currentStaticContent, frozen.files().get(staticPath));
+            Mockito.verify(env.staticAssets, Mockito.never()).importFiles(Mockito.any(), Mockito.any(), Mockito.any());
             Assertions.assertEquals(frozen.manifest().getString("contentDigest"), result.getString("restoreContentDigest"));
             JSONObject workspace = env.workspace();
             JSONObject sync = workspace.getJSONObject("workspaceSync");
@@ -741,7 +747,7 @@ class ProjectRestoreApplyManagerH2Test {
         LoadedProject loaded = new LoadedProject(historical, JSON.parseObject(document.getString("docContent")).getJSONObject("fileTree"), nativeRows, new JSONArray());
         // Materialize the same frozen-definition path used for stored archives, before export-only supplementation.
         ProjectArchivePackage original = ReflectionTestUtils.invokeMethod(new ProjectSnapshotManagerImpl(), "assemble", loaded,
-                new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "snapshot-author", true, null);
+                new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "snapshot-author", true, null, Map.of());
         Assertions.assertNotNull(original); ProjectArchiveIO.validate(original);
         byte[] originalBytes = ProjectArchiveIO.writeZip(original);
         Assertions.assertNull(ProjectArchiveIO.decodeDefinitions(original).stream().filter(row -> UPDATED.key().equals(row.sourceKey())).findFirst().orElseThrow().body().get("sourceId"));
@@ -1164,6 +1170,7 @@ class ProjectRestoreApplyManagerH2Test {
         final ProjectImportBindingVerifierImpl verifier = new ProjectImportBindingVerifierImpl();
         final ApplicationVersionOperationManager journal = Mockito.mock(ApplicationVersionOperationManager.class);
         final ProjectRestoreApplyManagerImpl restore = new ProjectRestoreApplyManagerImpl();
+        final ProjectStaticAssets staticAssets = Mockito.mock(ProjectStaticAssets.class);
         final ApplicationResourcesManager permissions = Mockito.mock(ApplicationResourcesManager.class);
         final UserInfo user = new UserInfo();
         JSONObject operationFacts;
@@ -1310,6 +1317,7 @@ class ProjectRestoreApplyManagerH2Test {
                 } catch (ReflectiveOperationException error) { throw new AssertionError("Cannot construct real snapshot domain DAO", error); }
             }
             ProjectSnapshotManagerImpl target = new ProjectSnapshotManagerImpl(); wire(target, "applicationInfoDao", applications); wire(target, "loader", loader); wire(target, "writeGate", gate);
+            wire(target, "staticAssets", staticAssets);
             ProxyFactory proxy = new ProxyFactory(target);
             proxy.addAdvice(new TransactionInterceptor(new DataSourceTransactionManager(data), new AnnotationTransactionAttributeSource()));
             return (ProjectSnapshotManager) proxy.getProxy();

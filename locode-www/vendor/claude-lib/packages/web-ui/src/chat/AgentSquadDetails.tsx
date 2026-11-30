@@ -335,7 +335,6 @@ function AgentRunSection({
               <div className="agent-run-title">
                 <strong>{run.displayName}</strong>
                 <span>{roleLabel(run.role, t)}</span>
-                {run.historicalRuntime && <span>{t('subagent.squad.historicalRuntime')}</span>}
                 {run.access === 'write' && <ShieldAlert size={13} />}
               </div>
               <div className="agent-run-description">{run.description}</div>

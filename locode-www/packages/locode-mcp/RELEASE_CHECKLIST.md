@@ -1,15 +1,34 @@
-# Locode MCP 5.0.0 / Skills 5.0.0 发布检查清单
+# Locode MCP 6.0.0 / Skills 6.0.0 发布检查清单
 
-发布状态由 `release.json` 记录。本次须单独记录 5.0.0 的最终安装包摘要和验证结果；
+发布状态由 `release.json` 记录。本次须单独记录 6.0.0 的最终安装包摘要和验证结果；
 `VALIDATION-3.0.0.md` 等历史记录不能替代本次验收。
-仅在两个 5.0.0 包通过官方 registry 下载后的隔离验收后，才将状态切换为 `published`。
+仅在两个 6.0.0 包通过官方 registry 下载后的隔离验收后，才将状态切换为 `published`。
 npm 发布不包含后端或浏览器编辑器部署；这些组件需要独立部署与验收。
 部署前端连接向导前还应确认目标后端支持所需契约。
+
+5.0.4 本地候选的历史结果见[012、013 验收记录](../../../document/mcp/process/migration-issues-012-013.md)。
 
 以下保留完整发布流程。新的 `npm publish` 与 dist-tag 变更需要用户明确授权；
 不得把旧 1.6.1 重新标记为包含本次重构。
 
-## 本次删除项
+## 本次协议与校验
+
+- 核对 Gateway 时序边支持独立取参，参数边保留 P 并检查端口类型。
+
+- 核对 `project_version_publish` 无版本号获取发布计划，确认时在 `command` 内一次提交原计划凭据、版本号和说明。
+- 用 PAT 读取工作流模块上下文，核对合法路由的方法和模块归属。
+- 读取已存流程后再次保存，缺失业务编码的节点保持空值，已有业务编码保持原值。
+
+- 对原生二进制响应核对 `structuredContent.result.file` 的原始长度、SHA-256、base64 解码和文件可解析性。超过 1 MiB 时应返回大小诊断，检查执行次数。
+- type-2 JSON 值键不按派生属性名限制；保留 Desc 碰撞、type-1/type-4 字典及字段名拒绝检查。
+- React 页面用真实 `react-page` 类型预览和发布；验证 source/modules/metadata、原生摘要与 generation，保留未知不重放。
+- 工具 schema、目录节点、内容读取只使用真实 `docType`，明确拒绝旧 `fileType`。
+- plan/requirement/tableDesign 按 ID 和路径读取、混合目录分页及应用/类型/ID 身份负例通过。
+- define-data 使用 `input:any/output:any`，依赖执行顺序及对象/数组/标量输出通过。
+- 分页检查限定实际绑定位置，currentPhase/currentStatus 和普通文本不误报；metadata get
+  接受请求体/前序数据集映射，错误形态和明显模板错误有定位提醒，不猜测离线主键。
+- 运行 `pnpm skills:check-contracts`，确认节点参考、手写 Usage 与 canonical 合同一致。
+- 重跑 Gateway 整包，核对原生 JSON 夹具、归档端口快照和 palette 描述。
 
 - 核对成品工具列表不含旧 `mcp__locode_test__*`，且没有兼容别名。
 - 核对 11 个 Skills 内容与 canonical 摘要完全一致，不含 saved-test/API-test 旧指引。
@@ -18,9 +37,9 @@ npm 发布不包含后端或浏览器编辑器部署；这些组件需要独立�
 
 ## 候选准备
 
-- MCP package/plugin 与 Skills 版本统一为 5.0.0，精确依赖 `workspace:5.0.0`。
+- MCP package/plugin 与 Skills 版本统一为 6.0.0，精确依赖 `workspace:6.0.0`。
   同步 pnpm lockfile 的依赖声明、当前版本测试和安装示例；历史版本记录保持原样。
-  不修改 vendor 私有包的 0.1.0。pack 后依赖必须为精确 `5.0.0`，不得含 `workspace:`。
+  不修改 vendor 私有包的 0.1.0。pack 后依赖必须为精确 `6.0.0`，不得含 `workspace:`。
 - `release.json` 默认 `candidate`，绑定这一对精确版本。前端不请求 registry；候选或
   版本不匹配时拒绝所有配置生成，禁用令牌创建并复制、Session 和高级手工配置复制，
   保留历史令牌查看与撤销。不推荐旧 npm 包连接新后端。
@@ -29,7 +48,8 @@ npm 发布不包含后端或浏览器编辑器部署；这些组件需要独立�
 - README 与新 release notes 统一：有效 Workspace V2 是前提；Commit 原子保存草稿和
   目录节点，不自动 publish；菜单不创建隐藏权限 API，不级联回收业务页面/API；
   `gateway_run mode: "draft"` 与 published 独立，草稿实测不代替运行权限验收。
-- 明确 5.0.0 的破坏性契约：文件树移除 `flatNodes/children`，差异移除原始 `before/after`，
+- 保留 5.0.1 引入的破坏性契约：`fileType` 改为语义 `docType`，不增加兼容分支。
+  保留更早版本的迁移要求：文件树移除 `flatNodes/children`，差异移除原始 `before/after`，
   按 revision/digest 绑定续页；数据库字段保存必须携带 `expectedFingerprint`。
   未知提交按 `read-before-retry` 只查原回执，不能照旧重新发送 commit POST。
 - 保留从更早版本迁移的说明：`context_get` 不再返回 `artifacts`，消费端改用
@@ -53,7 +73,7 @@ npm 发布不包含后端或浏览器编辑器部署；这些组件需要独立�
 ## 自动化验证
 
 - 运行 shared MCP、Bridge、公开 MCP/Skills 的针对性测试、类型检查，以及 Preview
-  配置向导测试；包括当前 10 个 Skills，保留特殊 legacy 工具名，不依靠固定工具数量验收。
+  配置向导测试；包括当前全部 canonical Skills，保留特殊工具名，不依靠固定工具数量验收。
 - 验证 `context_get` 没有 `artifacts`，模块分页和全量计数正确，默认省略描述、显式请求返回
   需求全文；`file_search` 按 `hasMore` / `nextOffset` 完整枚举，`file_read` 保留稳定身份。
   验证 `gateway_run` 原始信封/无信封/数组/空响应及 HTTP/业务/传输失败，不重复执行。
@@ -87,12 +107,12 @@ npm 发布不包含后端或浏览器编辑器部署；这些组件需要独立�
 --no-fund <skills.tgz> <mcp.tgz>`）。不得 link 工作区，不使用 NODE_PATH，不改 tarball
 package.json 来绕过依赖。使用安装后的真实 CLI：
 
-- `--version` 与 stdio initialize 返回 5.0.0；dummy auth `doctor --offline` 退出 0。
+- `--version` 与 stdio initialize 返回 6.0.0；dummy auth `doctor --offline` 退出 0。
 - 实际调用紧凑 `context_get`、分页 `file_search`、稳定 ID `file_read` 以及带描述的上下文，
   确认不存在依赖 `context.artifacts` 的旧消费路径；`gateway_run` 断言保留原始响应信封。
-- skill_list/read 和资源读取能取得全部 10 个技能，包含 ontology、无 application-map；原生安装回归使用
+- skill_list/read 和资源读取能取得全部 canonical 技能，包含 ontology、无 application-map；原生安装回归使用
   隔离 home，不写真实用户目录。检查 gateway_run schema 包含 draft/published。
-- `skill_list.bundleVersion` 为 5.0.0，所有目录摘要与候选真源一致；实际调用 `flow_layout` 验证
+- `skill_list.bundleVersion` 为 6.0.0，所有目录摘要与候选真源一致；实际调用 `flow_layout` 验证
   operation/scope/manualRoutes、保护诊断与完整候选文档。新图无节点穿透，旧图默认保护；
   工具不发起项目读写，不能只依赖 tools/list 或连接绿灯判定新版本生效。
 - 同一大于 64 KiB 的 API 分别走 inline 和 localFiles 的 Validate、Diff、Stage、Commit；
@@ -101,7 +121,7 @@ package.json 来绕过依赖。使用安装后的真实 CLI：
   提交后能重新发现并读取文件；已完成请求重试不产生第二次业务写入。
 - 额外显式发布场景验证预览零写入、确认摘要匹配、独立回读；与草稿提交的零自动发布断言分开。
   按新分页契约枚举文件树和差异；未知 commit/resolver 场景准确统计 POST，禁止绕过验证。
-- draft 命中 `/dde/runDraft/{id}`，默认 published 命中 `/dde/run/{id}`；菜单变更不生成
+- 默认和显式 draft 命中 `/dde/runDraft/{id}`，显式 published 命中 `/dde/run/{id}`；菜单变更不生成
   隐藏 API，删除菜单不主动回收业务页面/API。
 - localFiles 错误保持脱敏诊断，stage/应用身份隔离和 PAT/Session 认证模式保持原约定。
 

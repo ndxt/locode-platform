@@ -348,6 +348,7 @@ export function AgentActionForm({
         <Input
           {...props}
           type={field.format === 'date' ? 'date' : 'text'}
+          inputMode={field.digitCount !== undefined ? 'numeric' : undefined}
           value={typeof value === 'string' ? value : ''}
           onChange={(e) => change(path, e.target.value)}
         />
@@ -362,7 +363,9 @@ export function AgentActionForm({
         )}
         {fieldErrors.map((e, i) => (
           <div key={i} role="alert">
-            {issueLabels[e.code] ?? applicationsText('theInputDoesNotMeetTheRequirements')}
+            {e.code === 'fixed-digits' && field.digitCount !== undefined
+              ? applicationsText('enterExactlyAsciiDigits', { count: field.digitCount })
+              : (issueLabels[e.code] ?? applicationsText('theInputDoesNotMeetTheRequirements'))}
           </div>
         ))}
         {!field.required && value !== undefined && (

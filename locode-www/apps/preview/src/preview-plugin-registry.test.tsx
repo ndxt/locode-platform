@@ -271,6 +271,7 @@ describe('preview-plugin-registry', () => {
         'project-version.releases',
         'project-version.export',
         'project-version.import',
+        'project-version.knowledge',
       ],
     });
     const versionPlugin = manifests.find((manifest) => manifest.id === 'project-version');
@@ -282,12 +283,14 @@ describe('preview-plugin-registry', () => {
       'project-version.releases',
       'project-version.export',
       'project-version.import',
+      'project-version.knowledge',
     ]);
     expect(versionPlugin?.contributes?.workbenchViews?.map((view) => view.label)).toEqual([
       'Git 保存',
       '版本发布',
       '导出内容',
       '导入模块',
+      '项目领域知识',
     ]);
     for (const view of versionPlugin?.contributes?.workbenchViews ?? []) {
       expect(view).toMatchObject({
@@ -447,6 +450,7 @@ describe('preview-plugin-registry', () => {
       'project-version.export',
       'project-version.git',
       'project-version.import',
+      'project-version.knowledge',
       'project-version.releases',
     ]);
     expect(

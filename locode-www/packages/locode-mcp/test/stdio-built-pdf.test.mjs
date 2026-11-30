@@ -8,10 +8,13 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const packageRoot = fileURLToPath(new URL('..', import.meta.url));
-const cliPath = join(packageRoot, 'dist/cli.cjs');
+const sourcePackageRoot = fileURLToPath(new URL('..', import.meta.url));
+const cliPath = process.env.LOCODE_MCP_TEST_CLI
+  ? resolve(process.env.LOCODE_MCP_TEST_CLI)
+  : join(sourcePackageRoot, 'dist/cli.cjs');
+const packageRoot = dirname(dirname(cliPath));
 const pdfPath = resolve(
-  packageRoot,
+  sourcePackageRoot,
   '../../test/fixtures/documents/low-code-engine-whitepaper.pdf',
 );
 const originalPDFSHA256 = '15e2e9da04b165e952ab9eaec8f431d684d1ecfe8133be187812bb4fa18a5990';
@@ -60,6 +63,7 @@ test(
       const fixtures = {
         '/api/sys/auth/userTenants': [{ topUnit: tenant }],
         '/api/sys/auth/currentUser': { userCode: 'local-fixture-owner' },
+        '/api/specialty/capabilities': { channel: 'mcp', actions: ['search', 'read'] },
         '/api/app/info': { list: [application], pageDesc: { totalRows: 1 } },
         [`/api/app/info/${app}`]: application,
       };
@@ -147,6 +151,7 @@ test(
     const listed = await rpc.request('tools/list', {});
     assert.ok(listed.tools.some((entry) => entry.name === extractTool));
     assert.ok(listed.tools.some((entry) => entry.name === readTool));
+    assert.ok(listed.tools.some((entry) => entry.name === 'mcp__locode_domain_knowledge__search'));
     const call = (name, args) =>
       rpc.request('tools/call', { name, arguments: { applicationId: app, ...args } });
     async function readComplete() {
@@ -228,6 +233,7 @@ test(
       'An invalid PDF must not poison subsequent parser/worker state.',
     );
     assert.deepEqual(unexpected, []);
+    assert.ok(requests.some((request) => request.path === '/api/specialty/capabilities'));
     assert.ok(requests.some((request) => request.path.endsWith('/sys/auth/currentUser')));
     assert.ok(requests.every((request) => request.method === 'GET'));
   },

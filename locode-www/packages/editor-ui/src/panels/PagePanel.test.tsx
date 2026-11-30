@@ -790,6 +790,72 @@ describe('PagePanel', () => {
     });
   });
 
+  it('renames a declared parameter without adding a default or replacing another declaration', async () => {
+    const onPatchSchema = renderWithSidecar({
+      id: 'page-1',
+      name: 'Page 1',
+      body: [],
+      paramsSchema: {
+        choice: { kind: 'string', enumFromState: 'choices' },
+        limit: { kind: 'number' },
+      },
+    });
+
+    fireEvent.click(screen.getByText('choice'));
+    const name = await screen.findByTestId('page-context-variable-name');
+    fireEvent.change(name, { target: { value: 'limit' } });
+    expect(screen.getByTestId('page-context-save-variable')).toBeDisabled();
+    fireEvent.change(name, { target: { value: 'selection' } });
+    saveVariableDraft();
+
+    expect(onPatchSchema).toHaveBeenCalledWith({
+      params: {},
+      paramsSchema: {
+        selection: expect.objectContaining({ kind: 'string', enumFromState: 'choices' }),
+        limit: { kind: 'number' },
+      },
+    });
+  });
+
+  it('can add a numeric default to a declaration and delete the declaration independently', async () => {
+    const onPatchSchema = renderWithSidecar({
+      id: 'page-1',
+      name: 'Page 1',
+      body: [],
+      params: { existing: '' },
+      paramsSchema: { limit: { kind: 'number' } },
+    });
+
+    fireEvent.click(screen.getByText('limit'));
+    const section = await screen.findByTestId('page-context-default-section');
+    fireEvent.change(within(section).getByRole('textbox'), { target: { value: '0' } });
+    saveVariableDraft();
+    expect(onPatchSchema).toHaveBeenCalledWith({
+      params: { existing: '', limit: 0 },
+      paramsSchema: { limit: expect.objectContaining({ kind: 'number' }) },
+    });
+
+    fireEvent.click(screen.getByTestId('delete-limit'));
+    fireEvent.click(screen.getByTestId('confirm-delete-limit'));
+    expect(onPatchSchema).toHaveBeenLastCalledWith({ params: { existing: '' }, paramsSchema: {} });
+  });
+
+  it.each(['', false, 0])('keeps an explicitly declared default of %j on edit', async (value) => {
+    const onPatchSchema = renderWithSidecar({
+      id: 'page-1',
+      name: 'Page 1',
+      body: [],
+      params: { entry: value },
+    });
+
+    fireEvent.click(screen.getByText('entry'));
+    await screen.findByTestId('page-context-save-variable');
+    saveVariableDraft();
+    expect(onPatchSchema).toHaveBeenCalledWith(
+      expect.objectContaining({ params: { entry: value } }),
+    );
+  });
+
   it('adds typed params with matching default value and schema', async () => {
     const onPatchSchema = renderWithSidecar({
       id: 'page-1',

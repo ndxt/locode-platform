@@ -5949,7 +5949,7 @@ describe('database resource host helpers', () => {
         },
       ],
       canCreate: false,
-      disabledReason: '当前登录态缺少 topUnit，暂时无法创建数据库资源',
+      disabledReason: '缺少所属租户，无法创建数据库资源',
     });
   });
 
@@ -6207,7 +6207,7 @@ describe('database resource host helpers', () => {
         },
       ],
       canCreate: false,
-      disabledReason: '当前登录态缺少 topUnit，暂时无法创建数据库资源',
+      disabledReason: '缺少所属租户，无法创建数据库资源',
     });
   });
 
@@ -6547,7 +6547,7 @@ describe('database resource host helpers', () => {
         },
       ],
       canCreate: false,
-      disabledReason: '当前登录态缺少 topUnit，暂时无法创建数据库资源',
+      disabledReason: '缺少所属租户，无法创建数据库资源',
     });
   });
 

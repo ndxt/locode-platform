@@ -86,10 +86,12 @@ public interface ApplicationManager {
     /**
      * 获取应用的数据字典资源列表
      * @param applicationId 应用ID
+     * @param userCode 已认证的用户代码
+     * @param userSession 当前请求是否携带已登录的用户会话
      * @param pageDesc 分页信息
      * @return 数据字典资源列表
      */
-    JSONArray listApplicationDataCatalogs(String applicationId, PageDesc pageDesc);
+    JSONArray listApplicationDataCatalogs(String applicationId, String userCode, boolean userSession, PageDesc pageDesc);
 
     /**
      * 获取应用的规则引擎资源列表

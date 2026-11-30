@@ -15,7 +15,6 @@ import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.notification.NoticeMessage;
 import net.locode.platform.framework.notification.NotificationCenter;
-import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
 import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
 import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.po.UserInfo;
@@ -516,20 +515,15 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         }
         if (isSkipNode) {
             runAsUser = options.getUserCode();
-        } else {
-            if (SysUserFilterEngine.ROLE_TYPE_GW.equalsIgnoreCase(currNode.getRoleType())) {
-                //TODO 判断人员岗位吻合 记录当前人员
-                nodeInst.setUserCode(options.getUserCode());
-                runAsUser = options.getUserCode();
-            } else if (NodeInfo.NODE_TYPE_OPT.equals(currNode.getNodeType())) {
-                runAsUser = flowAssigneeResolver.checkTaskGrantor(nodeInst, options.getUserCode());
-                if (runAsUser == null) {
-                    String errorMsg = getI18nMessage("workflow.656.user_without_permission", options.getClientLocale(),
-                            options.getUserCode(), options.getNodeInstId());
-                    logger.error(errorMsg);
-                    throw new ObjectException(WorkflowException.WithoutPermission, errorMsg);
-                }
+        } else if (NodeInfo.NODE_TYPE_OPT.equals(currNode.getNodeType())) {
+            runAsUser = flowAssigneeResolver.checkTaskGrantor(nodeInst, options.getUserCode());
+            if (runAsUser == null) {
+                String errorMsg = getI18nMessage("workflow.656.user_without_permission", options.getClientLocale(),
+                        options.getUserCode(), options.getNodeInstId());
+                logger.error(errorMsg);
+                throw new ObjectException(WorkflowException.WithoutPermission, errorMsg);
             }
+            nodeInst.setUserCode(runAsUser);
         }
 
         ApproveRule approveRule = PageBindingSupport.parseApproveRule(currNode.getOptParam());

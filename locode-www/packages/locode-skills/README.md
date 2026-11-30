@@ -1,6 +1,12 @@
 # @locode2/skills
 
-Locode 的 11 个官方 Agent Skills，支持 Codex、OpenCode 和 Claude Code。
+Locode 的官方 Agent Skills，支持 ShenBi、Codex、OpenCode 和 Claude Code。
+
+6.0.0 与 MCP 配套，Gateway 合同及共享校验器区分时序依赖与参数依赖。
+6.0.0 正式分发以 `docType` 替代 5.0.0 的 `fileType` 输入，须与 MCP 同步升级。工作流指引说明已存节点没有业务编码时，读回和再次保存都应保留其空值。
+`gateway_run` 的附件位于 `structuredContent.result.file`。解码 `base64` 后，核对 `byteLength` 和 `sha256`。单个附件最多 1 MiB 原始字节。
+define-data 使用 `input:any/output:any`；metadata get 允许请求体及前序数据集的显式主键映射。
+分页诊断只检查实际分页绑定，不把 `currentPhase` 等业务字段识别为旧分页参数。
 
 `locode-requirements` 整理文档/用户输入、研究来源、需求澄清和变更，输出有稳定需求 ID 与
 验收条款的需求文档。完整开发由 `locode` 路由：需求、可选本体、现有持久计划、业务模块、
@@ -8,14 +14,19 @@ DB/API/页面/流程、菜单与请求的角色/接口权限、验收。数据�
 单工件编辑只加载相关领域。需求路由独立加载需求 Skill，不强制本体或全部生成资料。
 这些 Skills 服务设计期 ShenBi，Agent Bubble 仍使用当前用户/应用的业务能力目录。
 
-安装并校验 5.0.0：
+用户要求从材料整理可复用领域知识或修改投稿草稿时，使用独立的
+`locode-domain-knowledge-curation`。通过普通工作区文件引用或上传附件取材，按成条标准比对公开条目并写入项目草稿。
+
+从本地 tarball 安装后，通过安装目录中的 `node_modules/@locode2/skills/dist/cli.mjs`
+执行 `install --client codex` 和 `doctor --client codex`，无需公开 npm 发布。
+使用以下命令安装已发布的配套版本：
 
 ```powershell
-npx --yes @locode2/skills@5.0.0 install --client codex
-npx --yes @locode2/skills@5.0.0 doctor --client codex
+npx --yes @locode2/skills@6.0.0 install --client codex
+npx --yes @locode2/skills@6.0.0 doctor --client codex
 ```
 
-Codex 和 OpenCode 使用 `~/.agents/skills`，Claude Code 使用 `~/.claude/skills`。安装器按实际目标目录、技能名称及当前摘要记录所有权，只更新未被修改的受管副本。其他目录的重复副本、未知或用户修改过的目录会报告冲突，不再自动迁移；缺少 SKILL.md 的同名目录也受保护。`serve` 不会自动修改本地文件。
+Codex 和 OpenCode 使用 `~/.agents/skills`，Claude Code 使用 `~/.claude/skills`。仓库 CLI 的 `doctor` 和 `install` 允许两个官方目标共存。另一个目标中的副本必须有本版安装记录，技能摘要须与包清单和实际文件一致。项目目录的同名副本、缺失记录的副本，以及内容被改动或含包外文件的副本，仍报告为冲突。安装目标中缺少 SKILL.md 的同名目录也受保护。`serve` 不会自动修改本地文件。
 
 `@locode2/mcp` 使用同一份包提供 MCP resources 和 `skill_read` 后备能力。
 
@@ -57,7 +68,7 @@ Codex 和 OpenCode 使用 `~/.agents/skills`，Claude Code 使用 `~/.claude/ski
 独立工作流布局与拓扑规则影响。
 
 升级后重启 MCP、刷新内置 Agent 并重新读取 Skill。核对 MCP initialize 版本与
-`skill_list.bundleVersion` 均为 5.0.0，同时核对内容摘要；连接绿灯或旧会话的 Skill 内容
+`skill_list.bundleVersion` 均为 6.0.0，同时核对内容摘要；连接绿灯或旧会话的 Skill 内容
 不能证明新版本已加载。
 
 历史 2.0.1 与 `@locode2/mcp@2.0.1` 配套，曾采用原 Stage、操作 ID 和冻结请求精确重试；
@@ -113,6 +124,8 @@ environment 的虚拟清单缓存失效，不向当前页面传播 HMR。已打�
 在 `locode-www` 运行 `pnpm skills:check-contracts`。检查器在临时目录按当前 schema
 重新生成 Page、Gateway、Action 与 Mobile 参考，逐文件比较内容和路径，结束后清理临时目录。
 检查不写回工作区；字段、默认值、事件或路径变化不能再靠“数量相同”通过。
+`build` / `prepack` 强制执行同一检查，并在替换已有输出前失败；手写 Usage 另由专项语义
+回归覆盖，不能用节点参考或 manifest 摘要替代。
 
 需要更新参考时，在仓库内运行对应 Skill 的 `scripts/generate-*-refs.mjs`。
 生成器支持 `--output-dir <directory>` 以便先审阅；这些维护脚本需要本仓库的 schema 和依赖。

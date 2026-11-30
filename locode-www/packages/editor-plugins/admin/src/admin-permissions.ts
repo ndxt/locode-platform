@@ -44,7 +44,6 @@ import { adminText } from './i18n';
  */
 
 import type {
-  AdminHostRuntimeContext,
   AdminNavigationGroup,
   AdminViewPermissionLevel,
 } from './types';
@@ -58,10 +57,6 @@ export const ADMIN_APP_DETAIL_VISIBLE_ROLES = new Set([
 export const ADMIN_EDITABLE_ROLES = new Set(['tenantOwner', 'tenantAdmin', 'resourceAdmin']);
 
 export const ADMIN_NAVIGATION_ADMIN_ROLES = new Set(['tenantOwner', 'tenantAdmin']);
-
-export function isPlatformModelSettings(context?: AdminHostRuntimeContext): boolean {
-  return context?.topUnit === 'system' && context.isSystemAdmin === true;
-}
 
 const PERMISSION_REQUIRED_VIEWS: Record<string, AdminViewPermissionLevel> = {
   'admin.dept.unit': 'orgAdmin',

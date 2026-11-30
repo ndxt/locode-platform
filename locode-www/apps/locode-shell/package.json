@@ -11,6 +11,7 @@
     "test": "node ./node_modules/vitest/vitest.mjs run --passWithNoTests"
   },
   "dependencies": {
+    "@locode/specialty": "workspace:*",
     "@ant-design/charts": "^2.6.7",
     "@local/claude-code-agent-locode-bridge": "workspace:*",
     "@local/claude-code-agent-web": "workspace:*",
@@ -23,7 +24,6 @@
     "@shenbi/editor-plugin-documents": "workspace:*",
     "@shenbi/editor-plugin-files": "workspace:*",
     "@shenbi/editor-plugin-gateway": "workspace:*",
-    "@shenbi/editor-plugin-im": "workspace:*",
     "@shenbi/editor-plugin-mcp-activity": "workspace:*",
     "@shenbi/editor-plugin-page-canvas": "workspace:*",
     "@shenbi/editor-plugin-react-page": "workspace:*",
@@ -33,6 +33,7 @@
     "@shenbi/expression-tools": "workspace:*",
     "@shenbi/formula-tools": "workspace:*",
     "@shenbi/i18n": "workspace:*",
+    "@shenbi/im": "workspace:*",
     "@shenbi/locode-mcp-activity": "workspace:*",
     "@shenbi/locode-runtime-components": "workspace:*",
     "@shenbi/schema": "workspace:*",

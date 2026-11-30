@@ -144,7 +144,9 @@
 | `fileType` | 文件后缀名 |
 | `fileSize` | 文件大小 |
 | `optTag` | 业务标签 |
-| `folderPath` | 文件夹路径 |
+| `folderPath` | 执行应用文件库内的已有目录路径，缺失或空白时使用 `attachments` |
+
+文件保存结果包含 `fileId`、实际 `folderId` 和 `folderPath`。项目创建时会初始化默认附件目录。[文件合同](../../file/Description/contracts.md#运行时文件保存)
 
 **示例:**
 

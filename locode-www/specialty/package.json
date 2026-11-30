@@ -1,0 +1,28 @@
+{
+  "name": "@locode/specialty",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/main.tsx",
+    "./submission-types": "./src/submission-types.ts"
+  },
+  "scripts": {
+    "type-check": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@ant-design/icons": "^6.1.0",
+    "@shenbi/im": "workspace:*",
+    "antd": "^6.3.0",
+    "crypto-js": "^4.2.0",
+    "dayjs": "1.11.20",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.0"
+  }
+}

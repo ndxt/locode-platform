@@ -9,6 +9,11 @@ The published runtime injects the resolved values as `locode.params`; read them 
 hardcoding query strings or record IDs. MCP and IDE source edits preserve existing metadata.
 Ordinary React page generation remains available without ontology.
 
+For a searchable list, report or create form, declare the filters or prefill fields the caller
+can supply. Describe each field's meaning, wire format and identifier source where applicable.
+For a list that queries on entry, use the same resolved values for the visible controls and
+the first read request. Verify that opening from the menu also works without those inputs.
+
 Treat `locode.params` as a page-opening initialization input. Preserve the page's existing one-way
 state/props and event/action flow: initialize declared defaults through its existing state owner,
 then pass values downward. Do not introduce a second component-owned business store, direct DOM

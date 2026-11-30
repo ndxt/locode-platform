@@ -4,12 +4,12 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
-import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.im.po.ImGroupMember;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -18,7 +18,7 @@ public class ImGroupMemberDao extends BaseDaoImpl<ImGroupMember, JSONObject> {
 
     @Override
     public Map<String, String> getFilterField() {
-        Map<String, String> filterField = super.getFilterField();
+        Map<String, String> filterField = new HashMap<>();
         filterField.put("groupId", "GROUP_ID = :groupId");
         filterField.put("userCode", "USER_CODE = :userCode");
         return filterField;
@@ -76,9 +76,4 @@ public class ImGroupMemberDao extends BaseDaoImpl<ImGroupMember, JSONObject> {
         DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{groupId});
     }
 
-    public List<String> listGroupMemberUserCodes(String groupId) {
-        String sql = "SELECT USER_CODE FROM f_im_group_member WHERE GROUP_ID = ?";
-        List<Object[]> objects = DatabaseOptUtils.listObjectsBySql(this, sql, new Object[]{groupId});
-        return CollectionsOpt.mapCollectionToList(objects, obj -> StringBaseOpt.castObjectToString(obj[0]));
-    }
 }

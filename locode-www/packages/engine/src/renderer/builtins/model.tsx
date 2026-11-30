@@ -170,7 +170,7 @@ function stripShenbiDomMarkers(rest: Record<string, any>): Record<string, any> {
  */
 export function Model(props: ModelProps): ReactElement | null {
   const {
-    fileId,
+    fileId: requestedFileId,
     params: hostParams,
     loadingVariant,
     [SHENBI_NODE_ID]: shenbiNodeId,
@@ -178,6 +178,10 @@ export function Model(props: ModelProps): ReactElement | null {
     ...restProps
   } = props;
   const parentCtx = useShenbi();
+  // A schema-valued slot can introduce a Model after static validation. Its own
+  // lifecycle is outside the host page's declared queries.
+  const fileId =
+    parentCtx.mode === 'runtime' && parentCtx.runtime.assistantPage ? undefined : requestedFileId;
   const eventHandlers = stripShenbiDomMarkers(restProps);
   const { fileLoader, resolver } = parentCtx;
   const designMode = parentCtx.mode === 'design';
@@ -356,6 +360,7 @@ function ModelRuntimeContent(props: ModelContentProps): ReactElement | null {
 
   // 子页面的 params = 子页面 Schema 中声明的默认值 + 宿主传入的覆盖值
   const runtime = usePageRuntime(schema, {
+    applicationId: parentCtx.runtime.applicationId,
     accessScope: 'operation',
     accessScopeExplicit: true,
     params: hostParams,

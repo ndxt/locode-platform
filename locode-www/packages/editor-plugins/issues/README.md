@@ -14,9 +14,10 @@ available in task bodies and details. Issues adds no `PluginContext` services.
 
 All project participants have the backend `canAssign` capability and can change or clear an issue's
 assignee directly in its detail sidebar, without entering the full task editor. Detail, compose and
-edit candidate lists contain all current project participants, including `developer`, `manager` and
-`projectMember` roles. Assignment permission does not grant full task editing, label management or
-state changes. Saving unrelated edits does not send an assignee update. List assignee and reporter
+edit candidate lists contain all current project participants with `manager` or `member` roles.
+Both roles can edit any issue, manage labels, change issue state and use blank templates. The detail
+assignee control submits only the assignment change. Saving unrelated edits does not send an
+assignee update. List assignee and reporter
 filters also keep all project members, while runtime feedback continues to disable assignment. The
 backend validates the acting user's authority and the selected user's current project membership
 independently of these controls.

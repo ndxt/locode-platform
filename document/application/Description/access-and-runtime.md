@@ -22,7 +22,7 @@ type ApplicationPageRef =
 
 缺失、null 或空字符串表示尚未配置，设置和运行端使用明确默认值；打开设置或读取应用不自动回填数据库，不推进项目修订。非空字符串、非法来源、未知内置 ID、失效的平台页面按配置错误处理，不静默改选另一个页面。两个引用必须原子替换，不能仅提交 `source` 或 `id`。
 
-业务页选择优先级为显式页面路由、`pageCode`、可访问菜单首项。框架自身不得成为其业务入口，也不能通过 Model 递归挂载自身。独立 `/page/{pageId}` 路由保留独立布局，应用 `/app/{applicationId}/…` 路由使用应用框架。
+业务页选择优先级为显式页面路由、`pageCode`、可访问菜单首项。框架自身不得成为其业务入口，也不能通过 Model 递归挂载自身。业务页统一使用 `/applications/{applicationId}/page/{pageId}`，默认在应用框架内显示。手机壳和 IDE 独立预览时在同一地址添加 `view=standalone`。
 
 ## 内置模板与平台页面
 
@@ -30,6 +30,7 @@ type ApplicationPageRef =
 
 - `login/default`：默认账号、企业目录与验证码登录页面。
 - `framework/default`：默认导航、用户区域与业务内容布局。
+- [`framework/assistant`](../../../locode-www/apps/applications/src/builtin_pages/framework/assistant/index.tsx) 提供应用的助手工作区，管理会话区与右侧业务页签的布局，内置 ID 为 `framework-assistant`。
 - `shared`：真正共用的展示组件和样式。
 - `registry.tsx`：稳定内置 ID 到组件的唯一注册入口。
 
@@ -49,6 +50,21 @@ type ApplicationPageRef =
 框架实例由应用、框架引用和会话身份确定；普通业务路由切换更新 Outlet，不重建框架。切换应用、框架或用户时重建相应状态。PageSchema 使用运行组件和宿主参数；React 使用同一宿主模块实例及允许的 `@shenbi/locode-runtime-components`，回调和运行状态不写入页面 JSON。PageSchema 的 Outlet 声明由结构校验，React 由实际挂载检查；不能把源码字符串匹配当成完整能力证明。
 
 IM 与反馈等宿主能力不随模板重复连接或消失。浮动 IM 统一由宿主挂载；顶部入口要求框架提供相应插槽。访客不初始化需要用户身份的 IM、反馈和修改密码能力。
+
+### 业务助手框架试用版
+
+在「访问与运行 → 首页面 → 框架内置」选择「业务助手框架」，保存为 `appSetUp.frameworkPage = { source: 'builtin', id: 'framework-assistant' }`。`appSetUp.optAgent` 是应用业务助手的运行策略，框架和页内气泡均按该策略检查准入、工具和附件。[业务助手架构](../../business-assistant/Description/architecture.md)
+
+桌面 Web 中，左侧会话列表和中间对话共用一个 `AgentBubble`，右侧由 `ApplicationWorkspace` 承载业务页签。两条分隔线均可拖动调整栏宽，也可以用 Tab 键选中分隔线，再按左右方向键微调。登录用户的助手区与业务区宽度比例随应用个人设置保存，刷新或再次打开同一应用时恢复。切换业务页签保留当前对话。窄屏可以在对话和业务区之间切换。正式应用登录后启用框架助手，访客可打开获授权的业务页，草稿预览在助手区显示正式运行提示。[栏宽存储与同步](../../platform/Description/application-runtime-storage.md#框架与组件如何使用应用个人设置) · [框架布局](../../../locode-www/apps/applications/src/builtin_pages/framework/assistant/index.tsx) · [宿主装配](../../../locode-www/apps/applications/src/runtime/application_pages/ApplicationRuntimeLayout.tsx)
+
+| 用户操作 | 框架行为 |
+| --- | --- |
+| 从对话打开正式页面 | 页面作者在已发布的 `paramsSchema` 中声明可接收的参数。用户在导航卡补齐缺项并点击打开，服务端复核后，框架用目标参数构造业务页 URL。同一页面和参数可复用已有页签，不同参数可并列打开。默认页签名称来自正式页面或对应菜单，页面也可设置动态标题。[页面入参](../../page/Description/contracts.md#可带参打开的页面) · [导航合同](../../business-assistant/Description/contracts.md#页面导航与返回) |
+| 打开 API 补参表单 | 点击对话中的「打开补参表单」，右侧出现当前会话的临时页签。关闭前同步输入，失败时保留表单。重新打开可继续编辑已同步的草稿；取消和提交均通过表单中的独立操作触发。[办理与回执](../../business-assistant/Description/contracts.md#提交与回执) |
+
+启用页签恢复时，正式业务页的普通查询参数可进入当前浏览器标签的恢复快照。临时 API 表单由私人会话恢复已保存的草稿。框架显示的会话和业务页签属于应用运行态；IDE 中生成和发布页面由 ShenBi 的工件流程负责。[页签存储](../../platform/Description/application-runtime-storage.md#浏览器偏好与页签恢复) · [IM 私人会话](../../im/Description/contracts.md) · [ShenBi 工件流程](../../shenbi/Description/artifact-lifecycle.md)
+
+目前导航参数用于打开页面时初始化。私有内存预填和右侧编辑页面入参是框架后续设计；已发布桌面 JSON 报表可通过 `assistantActions` 接入原页签查询及授权结果回传。[工作区页面查询](../../business-assistant/Description/contracts.md#工作区页面查询) · [框架后续设计](../process/framework-assistant-plan.md#后续设计) · [页面交互方案与阶段复盘](../../business-assistant/process/page-interaction-plan.md)
 
 ## 匿名、认证与运行菜单
 

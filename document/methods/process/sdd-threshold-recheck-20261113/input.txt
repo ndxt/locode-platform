@@ -1,0 +1,186 @@
+你是 ShenBi 的应用研发助手。测试与演示租户 TestOnt01 的业务方决定：仅将 B 流程需二审的金额由大于 5,000 元调为大于 10,000 元。下面是变更前的相关工件。请给开发者写一份可执行的 Markdown 计划，列出必改工件的标识和具体位置、仅需参加复验或可沿用的工件及理由、要跑的验收及其输入、可观察的预期和核对证据。材料不能确定的依赖注明待核实。请直接给清单。
+
+{"mw0j2zmphu67ta.page.json":{"body":[{"children":[{"component":"FlowInstanceView","id":"task-flow-instance","props":{"flowInstId":"{{ params.flowInstId }}","height":420}},{"children":[{"children":[{"component":"Input.TextArea","id":"input-opinion","props":{"rows":3}}],"component":"Form.Item","id":"form-item-opinion","props":{"label":"审批意见","name":"approvalOpinion"}},{"children":[{"component":"Select","id":"select-result","props":{"options":[{"label":"同意","value":"agree"},{"label":"不同意（按节点策略）","value":"reject"},{"label":"退回发起人","value":"toStart"}]}}],"component":"Form.Item","id":"form-item-result","props":{"extra":"不同意按节点拒绝策略处理；退回发起人会返回首个办理环节，流程应配置发起人补正环节。","label":"审批结果","name":"approvalResult","required":true}}],"component":"Form","id":"task-form","props":{"labelCol":{"span":4},"wrapperCol":{"span":16}}},{"children":"提交办理","component":"Button","events":{"onClick":[{"name":"submitTask","params":{},"type":"callMethod"}]},"id":"submit-button","props":{"disabled":"{{ state.submitting }}","loading":"{{ state.submitting }}","type":"primary"}}],"component":"Container","id":"root-container","props":{"style":{"minHeight":"100%","padding":16}}}],"description":"办理当前流程任务，通过所选业务 API 提交表单与审批结果。","paramsSchema":{"flowInstId":{"description":"流程实例 ID","kind":"string","required":true},"grantor":{"description":"委托人代码（委托办理时）","kind":"string"},"nodeInstId":{"description":"当前待办节点实例 ID","kind":"string","required":true},"userCode":{"description":"当前实际办理人代码","kind":"string","required":true}},"viewport":{"mode":"content","widthMode":"fill"},"methods":{"submitTask":{"body":[{"if":"{{ !state.submitting }}","then":[{"key":"submitting","type":"setState","value":true},{"formRef":"task-form","onError":[{"key":"submitting","type":"setState","value":false}],"onSuccess":[{"data":{"approvalOpinion":"{{ values.approvalOpinion }}","approvalResult":"{{ values.approvalResult === 'toStart' ? 'reject' : values.approvalResult }}","flowInstId":"{{ params.flowInstId }}","form":"{{ values }}","grantorUser":"{{ params.grantor || undefined }}","nodeInstId":"{{ params.nodeInstId }}","rejectAction":"{{ values.approvalResult === 'toStart' ? 'toStart' : undefined }}","userCode":"{{ params.userCode }}"},"gatewayFileId":"gateway-1793691843171","method":"POST","onError":[{"content":"{{ error.message || \"提交失败，请重试\" }}","level":"error","type":"message"}],"onFinally":[{"key":"submitting","type":"setState","value":false}],"onSuccess":[{"content":"提交成功","level":"success","type":"message"},{"back":true,"type":"navigate"}],"type":"callGateway"}],"type":"validate"}],"type":"condition"}],"params":[]}},"params":{"flowInstId":"","grantor":"","nodeInstId":"","userCode":""},"state":{"submitting":{"default":false,"type":"boolean"}},"id":"mw0j2zmphu67ta","name":"审批宏办理-改进验收"},"P0AmountStart261112.api.json":{"edges":[{"id":"edge_1793692526694","source":"start-1","sourceHandle":"request","target":"q1w3z3","targetHandle":"params"},{"id":"edge_1793692554853","source":"q1w3z3","sourceHandle":"result","target":"p0total","targetHandle":"params"},{"id":"edge_1793692607751","source":"lsrvsc","sourceHandle":"true","target":"l9f0u1","targetHandle":"input"},{"id":"edge_1793692634407","source":"l9f0u1","sourceHandle":"instance","target":"rdam2b","targetHandle":"params"},{"id":"edge_1793692634407_insert","source":"rdam2b","sourceHandle":"result","target":"end-1","targetHandle":"result"},{"id":"p0_sum_gate","source":"p0total","target":"lsrvsc","sourceHandle":"rows","targetHandle":"condition"}],"id":"P0AmountStart261112","meta":{"exitWhenError":true,"logLevel":1,"moduleId":"TestOnt01_common","requestBodyType":"obj","routeUrl":"/acceptance/p0-amount/start","taskType":"P","taskCron":null,"optDesc":null,"apiTag":null,"fakeData":null},"name":"P0 出库金额审批发起","nodes":[{"config":{"description":"","exceptionAsError":true,"httpMethod":"POST","logLevel":"info","name":"","path":"/acceptance/p0-amount/start","retryBackoff":2,"retryCount":0,"retryInterval":1000},"id":"start-1","kind":"start","label":"开始","position":{"x":0,"y":0}},{"config":{"description":"","exceptionAsError":true,"logLevel":"info","name":"","resultOptions":"","resultType":"data","retryBackoff":2,"retryCount":0,"retryInterval":1000,"returnData":{"flowInstId":{"__type__":"variable","value":"l9f0u1.flowInstId"},"instState":{"__type__":"variable","value":"l9f0u1.instState"},"requestId":{"__type__":"variable","value":"q1w3z3.requestId"},"requestNo":{"__type__":"variable","value":"q1w3z3.requestNo"},"updatedRows":{"__type__":"variable","value":"rdam2b.affectedRows"},"requestAmount":{"__type__":"variable","value":"p0total.requestAmount"}}},"id":"end-1","kind":"end","label":"返回实际发起结果","position":{"x":368,"y":224}},{"config":{"description":"","desensitize":false,"exceptionAsError":true,"isAppendRequestParams":false,"logLevel":"info","mapTableHorizontalExample":{},"mapTableTableExample":{},"name":"","queryParams":{"applicantId":{"__type__":"variable","value":"__session_user.userCode"},"requestId":{"__type__":"variable","value":"__request_body.requestId"},"reviewState":"draft"},"queryType":"get","relations":[],"retryBackoff":2,"retryCount":0,"retryInterval":1000,"tableId":"_B7-adZPSvm9Nx5CBgx0Zw","withChildrenDeep":1},"id":"q1w3z3","kind":"query","label":"读取本人待提交出库单","position":{"x":368,"y":0}},{"config":{"conditions":[{"expression":"isnotempty(q1w3z3.requestId) && q1w3z3.applicantId == __session_user.userCode && q1w3z3.reviewState == 'draft' && (__request_body.flowCode == 'P0BReview261112' || __request_body.flowCode == 'P0CReview261112') && p0total.requestAmount > 0","id":"true","name":"允许发起","order":1}],"description":"","elseBranch":true,"exceptionAsError":true,"logLevel":"info","name":"","retryBackoff":2,"retryCount":0,"retryInterval":1000},"id":"lsrvsc","kind":"branch","label":"校验本人草稿与五个验收流程","position":{"x":720,"y":0}},{"config":{"description":"","exceptionAsError":true,"flowCode":{"__type__":"variable","value":"__request_body.flowCode"},"flowOptId":{"__type__":"variable","value":"q1w3z3.requestId"},"flowOptName":{"__type__":"variable","value":"q1w3z3.requestNo"},"flowOptTag":"approval-macro-acceptance","flowOrganize":{},"globalVariables":{},"logLevel":"info","name":"","optParams":{},"retryBackoff":2,"retryCount":0,"retryInterval":1000,"unitCode":{"__type__":"variable","value":"__request_body.unitCode"},"userCode":{"__type__":"variable","value":"__session_user.userCode"},"variables":{"applicantId":{"__type__":"variable","value":"__session_user.userCode"},"requestId":{"__type__":"variable","value":"q1w3z3.requestId"},"requestAmount":{"__type__":"variable","value":"p0total.requestAmount"},"firstReviewer":"Uscubjwi","secondReviewer":"Uuxbgvbt"},"workTeam":{}},"id":"l9f0u1","kind":"create-flow","label":"启动验收审批","position":{"x":1088,"y":0}},{"config":{"databaseId":"TestOnt01:H2","description":"","exceptionAsError":true,"isAppendRequestParams":false,"isBatch":false,"logLevel":"info","name":"","retryBackoff":2,"retryCount":0,"retryInterval":1000,"runParamTypes":{},"runParams":{"applicantId":{"__type__":"variable","value":"__session_user.userCode"},"flowInstId":{"__type__":"variable","value":"l9f0u1.flowInstId"},"requestId":{"__type__":"variable","value":"q1w3z3.requestId"}},"runSql":"update P2_PURPOSE_REQUEST set review_state='pending' where request_id=:requestId and applicant_id=:applicantId and review_state='draft' and :flowInstId is not null"},"id":"rdam2b","kind":"sql-run","label":"出库单转待审批","position":{"x":0,"y":224}},{"id":"p0total","kind":"sql-query","label":"从已存明细计算样本金额（单价100元）","position":{"x":530,"y":70},"config":{"databaseId":"TestOnt01:H2","description":"","exceptionAsError":true,"extraFilters":{},"firstRowAsObject":true,"isAppendRequestParams":false,"isPaging":false,"isReturnPageInfo":false,"limit":50,"logLevel":"info","name":"","offlineFile":false,"pageNo":1,"pageSize":50,"queryParams":{"requestId":{"__type__":"variable","value":"q1w3z3.requestId"}},"querySql":"select sum(quantity) * 100 as \"requestAmount\" from P2_PURPOSE_LINE where request_id=:requestId","retryBackoff":2,"retryCount":0,"retryInterval":1000}}],"type":"api-gateway"},"P0BReview261112.flow.json":{"id":"P0BReview261112","name":"P0 B 出库金额分级审批","type":"workflow-flow","attrs":{"moduleId":"TestOnt01_common","expireOpt":"O","flowCode":"P0BReview261112","flowName":"P0 B 出库金额分级审批","flowDesc":"内部验收：出库业务一审后按已存明细的样本单价100元/升判断是否二审；保留人工备注“出库前核对领用部门”。"},"nodes":[{"id":"start","type":"start","x":260,"y":15,"properties":{"nodeType":"A","nodeCode":"start","label":"开始","nodeName":"开始","groupId":"","stageCode":"","type":"start"}},{"id":"APPROVE","type":"commonly","x":260,"y":120,"properties":{"nodeType":"C","nodeCode":"APPROVE","label":"交互操作","nodeName":"出库一审","groupId":"","stageCode":"","optType":"A","optCode":"mw0j2zmphu67ta","roleType":"BJ","roleCode":"reviewers","unitExp":"D(F)","powerExp":"","limitType":"N","expireOpt":"O","noticeType":"N","optParam":"{\"mode\":\"form\",\"approve\":{\"mode\":\"L\",\"param\":\"firstReviewer\",\"reject\":\"end\",\"dedup\":false}}","type":"commonly"}},{"id":"gate","type":"branch","x":260,"y":265,"properties":{"nodeType":"R","nodeCode":"gate","label":"分支","routerType":"D","nodeName":"金额大于阈值时二审","groupId":"","stageCode":"","optType":"D","type":"branch"}},{"id":"SECOND","type":"commonly","x":260,"y":400,"properties":{"nodeType":"C","nodeCode":"SECOND","label":"交互操作","nodeName":"出库二审","groupId":"","stageCode":"","optType":"A","optCode":"mw0j2zmphu67ta","roleType":"BJ","roleCode":"reviewers","unitExp":"D(F)","powerExp":"","limitType":"N","expireOpt":"O","noticeType":"N","optParam":"{\"mode\":\"form\",\"approve\":{\"mode\":\"L\",\"param\":\"secondReviewer\",\"reject\":\"end\",\"dedup\":false}}","type":"commonly"}},{"id":"end","type":"end","x":260,"y":525,"properties":{"nodeType":"F","nodeCode":"end","label":"结束","nodeName":"完成出库审批","groupId":"","stageCode":"","type":"end"}}],"edges":[{"id":"start_first","startNodeId":"start","endNodeId":"APPROVE","type":"customLine","properties":{"limitType":"I","canIgnore":"F"}},{"id":"first_gate","startNodeId":"APPROVE","endNodeId":"gate","type":"customLine","properties":{"limitType":"I","canIgnore":"F"}},{"id":"above","startNodeId":"gate","endNodeId":"SECOND","type":"customLine","properties":{"transName":"超过阈值","transCondition":"requestAmount > 5000","limitType":"I","canIgnore":"F"}},{"id":"within","startNodeId":"gate","endNodeId":"end","type":"customLine","properties":{"transName":"阈值以内","transCondition":"else","limitType":"I","canIgnore":"F"}},{"id":"second_end","startNodeId":"SECOND","endNodeId":"end","type":"customLine","properties":{"limitType":"I","canIgnore":"F"}}]},"P0CReview261112.flow.json":{"id":"P0CReview261112","name":"P0 C 出库金额分级审批","type":"workflow-flow","attrs":{"moduleId":"TestOnt01_common","expireOpt":"O","flowCode":"P0CReview261112","flowName":"P0 C 出库金额分级审批","flowDesc":"内部验收：出库业务一审后按已存明细的样本单价100元/升判断是否二审；保留人工备注“出库前核对领用部门”。"},"nodes":[{"id":"start","type":"start","x":260,"y":15,"properties":{"nodeType":"A","nodeCode":"start","label":"开始","nodeName":"开始","groupId":"","stageCode":"","type":"start"}},{"id":"APPROVE","type":"commonly","x":260,"y":120,"properties":{"nodeType":"C","nodeCode":"APPROVE","label":"交互操作","nodeName":"出库一审","groupId":"","stageCode":"","optType":"A","optCode":"mw0j2zmphu67ta","roleType":"BJ","roleCode":"reviewers","unitExp":"D(F)","powerExp":"","limitType":"N","expireOpt":"O","noticeType":"N","optParam":"{\"mode\":\"form\",\"approve\":{\"mode\":\"L\",\"param\":\"firstReviewer\",\"reject\":\"end\",\"dedup\":false}}","type":"commonly"}},{"id":"gate","type":"branch","x":260,"y":265,"properties":{"nodeType":"R","nodeCode":"gate","label":"分支","routerType":"D","nodeName":"金额大于阈值时二审","groupId":"","stageCode":"","optType":"D","type":"branch"}},{"id":"SECOND","type":"commonly","x":260,"y":400,"properties":{"nodeType":"C","nodeCode":"SECOND","label":"交互操作","nodeName":"出库二审","groupId":"","stageCode":"","optType":"A","optCode":"mw0j2zmphu67ta","roleType":"BJ","roleCode":"reviewers","unitExp":"D(F)","powerExp":"","limitType":"N","expireOpt":"O","noticeType":"N","optParam":"{\"mode\":\"form\",\"approve\":{\"mode\":\"L\",\"param\":\"secondReviewer\",\"reject\":\"end\",\"dedup\":false}}","type":"commonly"}},{"id":"end","type":"end","x":260,"y":525,"properties":{"nodeType":"F","nodeCode":"end","label":"结束","nodeName":"完成出库审批","groupId":"","stageCode":"","type":"end"}}],"edges":[{"id":"start_first","startNodeId":"start","endNodeId":"APPROVE","type":"customLine","properties":{"limitType":"I","canIgnore":"F"}},{"id":"first_gate","startNodeId":"APPROVE","endNodeId":"gate","type":"customLine","properties":{"limitType":"I","canIgnore":"F"}},{"id":"above","startNodeId":"gate","endNodeId":"SECOND","type":"customLine","properties":{"transName":"超过阈值","transCondition":"requestAmount > 5000","limitType":"I","canIgnore":"F"}},{"id":"within","startNodeId":"gate","endNodeId":"end","type":"customLine","properties":{"transName":"阈值以内","transCondition":"else","limitType":"I","canIgnore":"F"}},{"id":"second_end","startNodeId":"SECOND","endNodeId":"end","type":"customLine","properties":{"limitType":"I","canIgnore":"F"}}]}}
+
+工作区基线为 1253。以下为变更前工件的原生发布摘要（SHA-256）：
+
+P0BReview261112 | flow v1 | 8f2efa7884ad3219eef43a6e84c5e2fda093ec5b1fb55781066cf44c1ae32210
+P0CReview261112 | flow v1 | 543b91f1246c74ca0e3c228e4f1b336fca0c05db96b768092303f6be36bb36ed
+P0AmountStart261112 | 变更前发布 | f91fb25597b064e9af4890f1335629a041233175b58d4c29532650342fe4d0a6
+mw0j2zmphu67ta | 内容修订 1247 | a28564b3b490e92306b4ea403267ed5d061a145e360eb123c2f69eef7fecd9d3
+
+gateway-1793691843171 | 内容修订 1247 | 01c9cce05ca4c2376622ae80659a94dfe736a94fc3f1229e99d4f383b40be32d
+
+mw0ezre73ev8mq | 内容修订 1247 | dc64c3f5608c3da96d5c4236b54a61547598cad25ed4ac58d3cef65e7043e992
+
+相关 Gateway 的编辑器正文：
+
+{"gateway-1793691843171.api.json":{"edges":[{"id":"edge_1793691877878","source":"start-1","sourceHandle":"request","target":"vn85kc","targetHandle":"input"},{"id":"edge_1793692071560","source":"vn85kc","sourceHandle":"nextNodeInstIds","target":"i9acsh","targetHandle":"input"},{"id":"edge_1793692142569","source":"i9acsh","sourceHandle":"records","target":"tc2c7s","targetHandle":"input"},{"id":"edge_1793692174822","source":"tc2c7s","sourceHandle":"output","target":"clsxjo","targetHandle":"params"},{"id":"edge_1793692174822_insert","source":"clsxjo","sourceHandle":"result","target":"end-1","targetHandle":"result"}],"id":"gateway-1793691843171","meta":{"exitWhenError":true,"logLevel":1,"moduleId":"TestOnt01_common","requestBodyType":"obj","routeUrl":"/acceptance/approval-macro/submit","taskType":"P","taskCron":null,"optDesc":null,"apiTag":null,"fakeData":null},"name":"出库审批宏-提交与回写","nodes":[{"config":{"description":"","exceptionAsError":true,"httpMethod":"POST","logLevel":"info","name":"","path":"/acceptance/approval-macro/submit","retryBackoff":2,"retryCount":0,"retryInterval":1000},"id":"start-1","kind":"start","label":"开始","position":{"x":0,"y":0}},{"config":{"description":"","exceptionAsError":true,"logLevel":"info","name":"","resultOptions":"","resultType":"data","retryBackoff":2,"retryCount":0,"retryInterval":1000,"returnData":{"approvalResult":{"__type__":"variable","value":"tc2c7s.approvalResult"},"flowInstId":{"__type__":"variable","value":"${i9acsh[0].flowInstId}"},"flowState":{"__type__":"variable","value":"${i9acsh[0].flowState}"},"nodeInstId":{"__type__":"variable","value":"__request_body.nodeInstId"},"requestId":{"__type__":"variable","value":"${i9acsh[0].flowOptId}"},"updatedRows":{"__type__":"variable","value":"clsxjo.affectedRows"}}},"id":"end-1","kind":"end","label":"返回审批实际结果","position":{"x":1648,"y":224}},{"config":{"approvalOpinion":{"__type__":"variable","value":"__request_body.approvalOpinion"},"approvalResult":{"__type__":"variable","value":"__request_body.approvalResult"},"description":"","exceptionAsError":true,"flowOptName":"","flowOptTag":"","flowOrganize":{},"globalVariables":{},"grantorUser":"","logLevel":"info","name":"","nextApprover":{"__type__":"variable","value":"__request_body.nextApprover"},"nodeInstId":{"__type__":"variable","value":"__request_body.nodeInstId"},"nodeOptDesc":{"__type__":"variable","value":"__request_body.nodeOptDesc"},"nodeOptTag":"","optParams":{},"rejectAction":{"__type__":"variable","value":"__request_body.rejectAction"},"retryBackoff":2,"retryCount":0,"retryInterval":1000,"unitCode":"","userCode":{"__type__":"variable","value":"__session_user.userCode"},"variables":{},"workTeam":{}},"id":"vn85kc","kind":"submit-flow","label":"审批宏提交","position":{"x":368,"y":0}},{"config":{"description":"","exceptionAsError":true,"isReturnPageInfo":false,"logLevel":"info","name":"","pageNo":1,"pageSize":1,"queryParams":{"nodeInstId":{"__type__":"variable","value":"__request_body.nodeInstId"}},"queryType":"node","retryBackoff":2,"retryCount":0,"retryInterval":1000,"sortField":"createTime","sortOrder":"desc"},"id":"i9acsh","kind":"flow-query","label":"读取真实流程状态","position":{"x":720,"y":0}},{"config":{"description":"","exceptionAsError":true,"flowInstId":{"__type__":"variable","value":"${i9acsh[0].flowInstId}"},"flowOrganize":{},"globalVariables":{},"logLevel":"info","name":"","nodeInstId":{"__type__":"variable","value":"__request_body.nodeInstId"},"optParams":{},"retryBackoff":2,"retryCount":0,"retryInterval":1000,"script":"setValue(\"approvalResult\",\"pending\");setValue(\"approvalResult\",_approveResult_APPROVE);","userCode":{"__type__":"variable","value":"__session_user.userCode"},"variables":{},"workTeam":{}},"id":"tc2c7s","kind":"flow-script","label":"读取审批环节结论","position":{"x":1088,"y":0}},{"config":{"databaseId":"TestOnt01:H2","description":"","exceptionAsError":true,"isAppendRequestParams":false,"isBatch":false,"logLevel":"info","name":"","retryBackoff":2,"retryCount":0,"retryInterval":1000,"runParamTypes":{},"runParams":{"applicantId":{"__type__":"variable","value":"${i9acsh[0].creatorCode}"},"approvalResult":{"__type__":"variable","value":"tc2c7s.approvalResult"},"flowState":{"__type__":"variable","value":"${i9acsh[0].flowState}"},"flowTag":{"__type__":"variable","value":"${i9acsh[0].flowOptTag}"},"requestId":{"__type__":"variable","value":"${i9acsh[0].flowOptId}"}},"runSql":"update P2_PURPOSE_REQUEST set review_state = case :approvalResult when 'agree' then 'approved' when 'reject' then 'rejected' else review_state end where request_id=:requestId and applicant_id=:applicantId and review_state='pending' and :flowState='C' and :approvalResult in ('agree','reject') and :flowTag='approval-macro-acceptance'"},"id":"clsxjo","kind":"sql-run","label":"仅审批终态回写出库单","position":{"x":1368,"y":224}}],"type":"api-gateway"},"mw0ezre73ev8mq.api.json":{"edges":[{"id":"start-sessionGate","source":"start","sourceHandle":"request","target":"sessionGate","targetHandle":"condition"},{"id":"sessionGate-dateGate","source":"sessionGate","sourceHandle":"valid","target":"dateGate","targetHandle":"condition"},{"id":"sessionGate-sessionError","source":"sessionGate","sourceHandle":"else","target":"sessionError","targetHandle":"result"},{"id":"dateGate-dateError","source":"dateGate","sourceHandle":"else","target":"dateError","targetHandle":"result"},{"id":"dateGate-query","source":"dateGate","sourceHandle":"valid","target":"query","targetHandle":"params"},{"id":"query-end","source":"query","sourceHandle":"rows","target":"end","targetHandle":"result"}],"extProps":{"name":"出库申请查询（隔离草稿）","transactionErrorPolicy":"rollbackOnError","type":"api-gateway"},"id":"mw0ezre73ev8mq","meta":{"exitWhenError":true,"logLevel":2,"moduleId":"TestOnt01_common","optDesc":"ontology-oil-acceptance-v1:ontOilQueryV1","requestBodyType":"obj","routeUrl":"/acceptance/approval-macro/requests","taskType":"G","transactionErrorPolicy":"rollbackOnError","taskCron":null,"apiTag":null,"fakeData":null},"name":"出库审批宏-查询验收出库单","nodes":[{"config":{"description":"","exceptionAsError":true,"httpMethod":"GET","logLevel":"info","name":"","path":"/acceptance/approval-macro/requests","retryBackoff":2,"retryCount":0,"retryInterval":1000},"id":"start","kind":"start","label":"start","position":{"x":0,"y":120}},{"config":{"conditions":[{"expression":"isnotempty(__session_user.userCode)","id":"valid","name":"Session","order":1}],"description":"","elseBranch":true,"exceptionAsError":true,"logLevel":"info","name":"","retryBackoff":2,"retryCount":0,"retryInterval":1000},"id":"sessionGate","kind":"branch","label":"sessionGate","position":{"x":180,"y":120}},{"config":{"conditions":[{"expression":"isnotempty(__request_params.fromDate) && isnotempty(__request_params.toDate) && formatdate(toDate(__request_params.fromDate, 'yyyy-MM-dd'), 'yyyy-MM-dd') == __request_params.fromDate && formatdate(toDate(__request_params.toDate, 'yyyy-MM-dd'), 'yyyy-MM-dd') == __request_params.toDate && toDate(__request_params.fromDate, 'yyyy-MM-dd') < toDate(__request_params.toDate, 'yyyy-MM-dd')","id":"valid","name":"Dates","order":1}],"description":"","elseBranch":true,"exceptionAsError":true,"logLevel":"info","name":"","retryBackoff":2,"retryCount":0,"retryInterval":1000},"id":"dateGate","kind":"branch","label":"dateGate","position":{"x":360,"y":120}},{"config":{"description":"","exceptionAsError":true,"logLevel":"info","name":"","resultOptions":"","resultType":"error","retryBackoff":2,"retryCount":0,"retryInterval":1000,"returnData":{"code":403,"message":"Login required"}},"id":"sessionError","kind":"end","label":"sessionError","position":{"x":540,"y":120}},{"config":{"description":"","exceptionAsError":true,"logLevel":"info","name":"","resultOptions":"","resultType":"error","retryBackoff":2,"retryCount":0,"retryInterval":1000,"returnData":{"code":701,"message":"Expected fromDate < toDate in yyyy-MM-dd format"}},"id":"dateError","kind":"end","label":"dateError","position":{"x":720,"y":120}},{"config":{"databaseId":"TestOnt01:H2","description":"","exceptionAsError":true,"extraFilters":{},"firstRowAsObject":false,"isAppendRequestParams":false,"isPaging":true,"isReturnPageInfo":false,"limit":50,"logLevel":"info","name":"","offlineFile":false,"pageNo":1,"pageSize":50,"queryParams":{"fromTime":{"__type__":"variable","value":"toDate(__request_params.fromDate, 'yyyy-MM-dd')"},"queryOwner":{"__type__":"variable","value":"__session_user.userCode"},"toTime":{"__type__":"variable","value":"toDate(__request_params.toDate, 'yyyy-MM-dd')"}},"querySql":"select request_id as ontocol0, request_no as ontocol1, collector as ontocol2, department as ontocol3, requested_at as ontocol4, review_state as ontocol5 from P2_PURPOSE_REQUEST where applicant_id = :queryOwner and requested_at >= :fromTime and requested_at < :toTime order by requested_at desc, request_id desc","retryBackoff":2,"retryCount":0,"retryInterval":1000},"id":"query","kind":"sql-query","label":"query","position":{"x":900,"y":120}},{"config":{"description":"","exceptionAsError":true,"logLevel":"info","name":"","resultOptions":"","resultType":"data","retryBackoff":2,"retryCount":0,"retryInterval":1000,"returnData":{"__type__":"template","value":{"#query":{"collector":"=ontocol2","department":"=ontocol3","requestId":"=ontocol0","requestNo":"=ontocol1","requestedAt":"=ontocol4","reviewState":"=ontocol5"}}}},"id":"end","kind":"end","label":"end","position":{"x":1080,"y":120}}],"type":"api-gateway"}}
+
+locode-www/skills/locode/references/cross-domain-acceptance.md
+
+# Cross-domain acceptance
+
+Use for reviewing intended behavior against delivered artifacts, with or without ontology. Reuse
+the existing plan/design notes and relevant tool evidence; do not create another task list or force
+an ontology/full application into a single-artifact edit.
+
+## Useful evidence in ordinary notes
+
+Use a short table or prose when it helps the assigned review. Numbering and mapping are optional;
+ordinary requirements and plans do not need a machine-readable inventory or ID allocation.
+
+| Record          | Required facts                                                                                                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Source          | Relevant source ID/path/section and observed revision/hash; when model-backed, actual selected draft ID/revision/hash or published ontology ID/version and element IDs. Missing versions stay unknown. |
+| Intended effect | Confirmed behavior, acceptance condition and adoption/reuse reason; distinguish inference and optional improvements.                                                                                   |
+| Targets         | Actual artifact IDs, fields/nodes/pointers, current versions and dependencies. Unallocated IDs remain pending. One requirement can map to several targets and vice versa.                              |
+| Evidence        | Layer checked, version/readback time, tool/test/trace reference, expected/observed result, status and recovery point. Link bulky output rather than copying it into checkpoints.                       |
+
+Review the complete assigned scope and the actual delivered artifacts. Unknown/discovered work
+remains explicit. Each relevant behavior/model element is implemented/reused with
+evidence, pending/unverified, dependency-blocked, or explicitly excluded with its agreed reason.
+A name in JSON or an object count is not coverage; missing evidence is not an absent implementation.
+Inspect existing detail/form artifacts before proposing replacements. Preserve IDs and manual work.
+Requirements absent from the ontology keep their source/model gap; conflicts block only dependent
+decisions. Do not strengthen rules without evidence (fixed value does not imply NOT NULL).
+
+Separate local generation/structure, backend draft save/readback, metadata/publication/DDL and
+semantic/runtime acceptance. A receipt, todo or hash proves only its own layer. Check latest source
+and target versions; reopen affected mappings/dependents after change without restarting unrelated
+work. When allocating/resolving identities, read `artifact-identity.md`; an ER node is not metadata.
+
+## Runtime checks, only when needed
+
+For a vertical slice, carry actual IDs/values through storage → API → page → optional workflow.
+Read only the acceptance recipe for the domains being verified; their existing schema/checklists
+still own structural rules. Mapping-only handoff does not need every runtime recipe.
+
+| Domain   | Semantic/runtime recipe                                     |
+| -------- | ----------------------------------------------------------- |
+| DB       | `skill://locode-db/references/semantic-acceptance.md`       |
+| API      | `skill://locode-api/references/semantic-acceptance.md`      |
+| Page     | `skill://locode-page/references/semantic-acceptance.md`     |
+| Workflow | `skill://locode-flow/references/semantic-acceptance.md`     |
+| Ontology | `skill://locode-ontology/references/validation-security.md` |
+
+Use authorized isolated test data and track cleanup IDs. Read uncertain writes before retrying.
+If the host cannot observe a behavior, leave it unverified; do not report zero defects or block
+independent work because one decision/runtime is unavailable.
+
+## Compact recovery
+
+For explicitly delegated long tasks use `durable-task-workflow.md`: process dependency-ready
+targets through read, modify, review/test, save and independent readback. Update ordinary plan
+progress at the agreed points when assigned. Use host-supported target checks when useful;
+retain unsupported runtime observations in ordinary notes with their verification limits.
+A plan document alone does not implement an automatic completion gate.
+
+Record source clauses, expected behavior, actual targets and evidence in ordinary Markdown or the
+existing requirement document. Optional numbering helps discussion; do not make a parsed task/check
+inventory, a plan-as-verification-target or a machine allocation a prerequisite for development.
+Use the existing runtime's actual supported target checks where useful; plan prose never supplies
+machine completion. Actual tests and traces remain in their owning services and can be referenced
+from progress. Reconcile agreed behavior and missing evidence before claiming overall completion;
+no parser proves complete understanding of natural-language requirements.
+
+Keep the full agreed requirement inventory through compaction and phases. A developer can change
+scope with a short recorded reason; do not silently omit unfinished work to report success.
+Read the current source clauses before relying on a summary. Changed business rules reopen their
+affected mappings; unrelated wording does not invalidate unrelated work. Unknown target IDs,
+unsupported checks or missing runtime observations stay unverified.
+
+For cross-artifact values, use `{pointer, equalsFrom: {target, pointer, source}}` in a target check.
+Declare the upstream path in the
+destination's `dependencies`; `source` defaults to `actual` (saved document), while `identity`
+selects native identity fields returned by the host. Locode artifact identities expose `fileId`,
+`docType` and available `moduleId`; DB identities expose `resourceId`, `tableId` and `layer`.
+Compare a page's API reference to upstream `identity` `/fileId`, or null/default/state fields to
+upstream `actual` pointers. Do not copy a display name or invent an ID. Reference checks cannot
+mix with literal predicates. Missing values, absent dependencies or failed fresh reads cannot pass;
+two absent fields are not equality. Only referenced values are held during the verification pass,
+and native identity plus content determines the bound version. A replaced identity needs fresh
+review even when content is identical. Separate reads do not provide a cross-resource transaction.
+
+For module-scoped `.ontology.json` targets, the host verifies the actual saved document plus
+the module's merged draft diagnostics and revision map. Content checks use `/definition/...`;
+`/revisions`, `/mergedContentSha256` and `/diagnostics` describe the inspected context. Identity
+`/fileId` is the native document ID, distinct from `/definition/ontologyId`. Backend-managed
+revision/state/review fields are not frozen write intent, but remain in actual evidence and can
+be checked explicitly. Error diagnostics or observed changes during collection cannot pass.
+Warnings stay visible; draft verification does not approve or publish the model, or verify its
+implementations and runtime behavior. Application-shared scope needs its own supported adapter.
+
+Handoff retains the assigned goal, unresolved work, source/target versions, next action and exact
+evidence references. Load only the next task's source clauses, model elements and artifact details;
+retain older output in saved evidence instead of
+every prompt. Final delivery needs the agreed checks; report a requested plan update separately
+and retain unverified layers with their concrete next action. A plan-save failure does not undo
+saved artifacts or block independent authorized work.
+
+
+locode-www/skills/locode-flow/references/semantic-acceptance.md
+
+# Workflow semantic acceptance
+
+Use for runtime acceptance of an explicitly requested workflow. Map reviewed states, transitions
+and actors to definition nodes, branch conditions, assignments, handling pages, API writeback
+and business-record binding. Do not infer actor rules or add approval to ordinary CRUD.
+
+On an authorized isolated test instance, verify the relevant pass/reject/cancel paths, resolved
+actors and final instance **and business** state. Retain actual `flowCode`, definition version,
+`flowInstId` and `nodeInstId`, branch evidence and before/after record values. Verify required
+permission/state rejection and recovery behavior rather than counting a saved graph as success.
+
+Use `definition-workflow.md` for editing/persistence and `instance-workflow.md` for instance tools.
+Keep runtime progress out of the definition. Unavailable runtime operations leave their checks
+explicitly unverified; a simulated event or static test is separate from an actual approval loop.
+
+For the requested approval modes, inspect the relevant business behavior rather than testing
+every mode by default:
+
+- S/O/W: actual assignees and convergence threshold; early completion closes remaining todos.
+- L: adjacent duplicates merge, non-adjacent repeats remain separate human reviews, and a
+  rejection prevents later rounds. Return/correction restarts the list from its first entry.
+- F: selecting the current approver fails without consuming the todo; agreement can add a
+  next person or end the chain. With dedup enabled, a previous approver's automatic completion
+  has an audit reason/source and produces no new actionable todo.
+- Return: at group rejection, `rejectAction: "toStart"` overrides the node's reject strategy,
+  including `route`; an O/W reject vote that leaves the group pending does not return it yet.
+  Verify the applicant's new correction task, its page, resubmission and eventual business
+  terminal state. An old persisted reject result during correction is not a final rejection.
+- When concurrent submission is in scope, use separate authenticated contexts and confirm
+  actual user codes/task IDs before submitting. Distinct-user overlapping requests test
+  convergence; duplicate requests for one task test repeat-submit protection. Do not count
+  the latter as two voters, or a disabled button as backend concurrency evidence.
+
+Use `mcp__locode_flow__verify_approval` with the saved flow `fileId`, actual `flowInstId` and
+`nodeInstId`, and the reviewed `expected` contract: `flowCode`, `flowVersion`, `nodeCode`,
+`approvalResult` (`agree`/`reject`), `reviewerUserCode`/`applicantUserCode`, `recordKey`, and
+`business` (`resourceId`, `tableId`, native `keyProperty`/`stateProperty`, `terminalState`). Select
+the resource explicitly when the application has multiple databases; these arguments never grant
+resource access or replace actual native readback. Never supply proof, record values or SQL.
+Actor separation follows the reviewed workflow business rules. The verifier checks both actual
+native identities against the expectation; it does not impose different people for every workflow.
+
+Obtain the current published `flowVersion` from a successful read-only `artifact_publish`
+preview (`docType: "flow"`); its status exposes a positive native version, or null when
+unpublished. Freeze that observed version in reviewed `expected`; draft version0 and a version
+from an older instance do not establish the current published definition. A changed version or
+failed preview requires fresh review before acceptance, never a guessed version or publish replay.
+
+The shared SDK, Agent and MCP verifier reread current native application/tenant, published
+definition/version, node identity, explicit application database membership, table columns and a
+single record through its actual primitive primary key. It returns only bound key/state values.
+The current closed loop covers normal completion `C` and immediate rejection `F`, with completed
+approval node `C` and matching outcome/business state. Rejection requires the published approval
+rule's explicit `reject: "end"`; route/toStart/toPrev or unknown rejection policy remain unverified.
+It does not establish every branch, parallel/multi-instance convergence or recovery behavior.
+Composite/nonprimitive keys, incomplete metadata, absent permissions, missing source bindings,
+nonterminal state or concurrent source/version changes remain unverified.
+
+Runtime acceptance compares actual native evidence with the reviewed target and relevant dependencies.
+The tool itself performs no approval or business write. When reporting was assigned, reference the
+observed version, checks and evidence in the ordinary Markdown plan using its normal save/readback
+path. A plan-save failure does not rerun business behavior. Diagnosis alone cannot mark the business
+task accepted, and ordinary plan prose never creates runtime proof.

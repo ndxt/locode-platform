@@ -57,7 +57,7 @@ import java.util.stream.Collectors;
     "framework.jdbc.url=jdbc:h2:mem:approvalarrivalsafety;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=5000"
 })
 @ActiveProfiles("test")
-class ApprovalArrivalSafetyIntegrationTest {
+class ApprovalArrivalSafetyIntegrationTest extends WorkflowStationFixture {
     private static final String TOP_UNIT = "arrival-tenant";
     private static final String APPLICATION_ID = "arrival-app";
     private static final String MODULE_ID = "arrival-module";
@@ -78,6 +78,7 @@ class ApprovalArrivalSafetyIntegrationTest {
 
     @BeforeEach
     void clearPrivateDatabase() {
+        seedStation(TOP_UNIT, UNIT, "TEST_ROLE", CREATOR, U1, U2);
         // This module uses Mockito's subclass mock maker. BaseDaoImpl inspects only its
         // immediate generic superclass, so give the spy the same entity metadata as the DAO.
         ReflectionTestUtils.setField(nodeInstanceDao, "poClass", NodeInstance.class);

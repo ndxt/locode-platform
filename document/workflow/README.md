@@ -1,16 +1,13 @@
 # 工作流与审批
 
-更新日期：2026-10-14。来源由Git b9177d40d追溯。阅读顺序：架构→对应合同→开发测试→必要遗留。
+工作流引擎按已发布定义创建流程和节点实例，结合机构、角色和当前任务处理审批。使用者可从[工作流操作指南](../app-development/workflow.md)进入设计与办理；扩展平台时按任务查原生合同。
 
-- [工作流引擎架构](Description/architecture.md)
-- [工作流与业务页面接入](Description/business-integration.md)
-- [审批模式与并发规则](Description/approval.md)
-- [工作流定义、状态与入口](Description/contracts.md)
-- [工作流开发与扩展](Description/development.md)
-- [工作流可靠性与生命周期](Description/operations.md)
-- [工作流验证入口](Description/testing.md)
-- [工作流算子参数](Description/node-reference.md)
-- [唯一遗留工作](backlog.md)
-- [阅读示例](examples/README.md)
+| 要解决的问题 | 阅读入口 |
+| --- | --- |
+| 定义、发布或恢复流程，核对实例状态 | [引擎架构](Description/architecture.md) · [定义与状态合同](Description/contracts.md) · [可靠性与生命周期](Description/operations.md) |
+| 设计并行、逐层或动态审批 | [审批模式、拒绝路由与并发规则](Description/approval.md) · [三类审批宏的实际业务验收](process/2026-11-03-approval-macro-ui-acceptance.md) |
+| 绑定办理页、传参、同步业务待办和日志 | [业务页面与待办接入](Description/business-integration.md) · [交互节点设置实施记录](process/2026-11-04-interactive-node-business-settings.md) · [业务示例与夹具](examples/README.md) |
+| 在 Gateway 调用流程或扩展引擎 | [工作流节点参数](Description/node-reference.md) · [开发步骤](Description/development.md) · [DDE](../dde/README.md) |
+| 排开发或验收计划 | [已验证的范围](Description/testing.md) · [功能缺口、条件候选和待验收项](backlog.md) |
 
-机器资产归代码。相关：[资源](../resource/README.md)、[页面](../page/README.md)、[应用](../application/README.md)、[神笔](../shenbi/README.md)、[MCP](../mcp/README.md)。
+审批宏的现场结论限定于记录中的项目、单据和路径。办理页变量求值、完成回调等接入缺口由 WF-03 跟踪。

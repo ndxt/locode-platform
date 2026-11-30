@@ -262,7 +262,7 @@
       "reason": "DOM 属性名称，由展开对象设置已翻译的可访问性文案；属性名本身不能翻译。"
     },
     {
-      "file": "apps/locode-shell/src/locode/auth.ts",
+      "file": "apps/locode-shell/src/locode/session.ts",
       "text": "未命名用户",
       "reason": "空用户记录的原 loginName 默认身份值保留；仅 displayName 的显示 getter 使用双语。"
     },

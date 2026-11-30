@@ -1,3 +1,47 @@
+# @locode2/skills 6.0.0
+
+配套 `@locode2/mcp@6.0.0`。与配套包精确绑定，正式发布此前 5.0.1–5.0.6 本地候选中的协议及功能修复。
+
+- 破坏性变更：Workspace 文件、工件输入和返回身份统一使用语义 `docType`，不接受旧 `fileType`；计划、需求和表设计保留真实类型。
+- 项目版本发布采用预览冻结计划、确认时绑定版本号与幂等键的两阶段协议。
+- React 页面发布使用真实 react-page 类型；保留 generation、摘要校验、独立回读及未知结果不重放。
+- Gateway 附件支持 1 MiB 内 base64 无损传输；参数依赖保留类型并检查端口，时序依赖允许端口类型不同。
+- 已存工作流节点缺失业务编码时保持空值；同步 JSON 值键、define-data、metadata get 和分页指导。
+- MCP 与 Skills 必须一起升级到 6.0.0，并重连客户端。后端须提供相应原生协议；npm 发布不部署后端或浏览器。
+
+# @locode2/skills 5.0.6
+
+Gateway 合同及离线校验区分时序依赖与参数依赖。时序边允许连接不同类型的端口。
+
+# @locode2/skills 5.0.5
+
+与本地 `@locode2/mcp@5.0.5` 配套，更新项目版本技能中的预览和确认参数。
+
+# @locode2/skills 5.0.4
+
+与本地 `@locode2/mcp@5.0.4` 配套。`locode-flow` 区分新建节点的编码默认值与已存流程中未设置的业务编码。
+
+# @locode2/skills 5.0.3
+
+与本地 `@locode2/mcp@5.0.3` 配套。网关导出指引说明如何从结果读取文件、解码字节和核对摘要。
+
+# @locode2/skills 5.0.2
+
+与 `@locode2/mcp@5.0.2` 配套，本轮只作本地分发。
+
+- 数据库指引区分 type-2 的枚举值键和 type-1/type-4 的显式派生属性名，不修改业务编码来绕过校验。
+- React 页面指引使用真实 `docType: react-page` 预览、确认发布和独立读回，不伪装为 PageSchema 页面。
+
+# @locode2/skills 5.0.1
+
+与 `@locode2/mcp@5.0.1` 配套升级，工作区输入统一使用 `docType`。
+
+- 同步 define-data 的 `input:any/output:any` 合同，执行输入控制顺序，输出保留对象、数组或标量。
+- 通用 metadata get 支持显式请求体、前序数据集参数；标准 GET 详情配方不再约束其它查询。
+- 共享 API 校验仅在实际分页绑定处识别完整的旧 `current` 引用，补参数形态及明显模板错误诊断。
+- 打包前强制核对从 schema 生成的节点参考，安装成品验证摘要、指导与便携诊断一致。
+- 便携入口统一为 `locode/scripts/validate-locode-json.mjs`，退出 0 表示检查完成；须读取问题列表。
+
 # @locode2/skills 5.0.0
 
 与 `@locode2/mcp@5.0.0` 配套，仍提供 11 个 Skills。

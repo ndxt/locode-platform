@@ -9,7 +9,6 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
-import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.application.service.ProjectWriteTargetResolver;
@@ -221,7 +220,7 @@ public class DataServiceController extends BaseController {
         }
     }
 
-    @Operation(summary = "创建文件数据库", description = "为应用创建内置文件数据库(H2)")
+    @Operation(summary = "创建文件数据库", description = "为应用创建内置文件数据库(H2)，重试时补齐已有内置库的应用绑定和表设计文档")
     @PostMapping("/createH2/{applicationId}")
     @WrapUpResponseBody
     public ResponseData createH2Database(
@@ -246,9 +245,10 @@ public class DataServiceController extends BaseController {
             throw new ObjectException(JSONObject.of("status", "rejected", "code", "PROJECT_GENERATION_CHANGED", "message", message, "retryable", false),
                     ObjectException.DATA_VALIDATE_ERROR, message);
         }
-        if (dataServiceManager.getDataService(h2DbId) != null) {
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR,
-                    I18nSupport.getMessage("error.611.h2_database_already_created"));
+        DataService existing = dataServiceManager.getDataService(h2DbId);
+        if (existing != null) {
+            applicationResourcesManager.ensureBuiltInH2Resources(applicationId, expectedGeneration, currentUser);
+            return ResponseData.makeResponseData(existing.getServiceId());
         }
         String fileDbDir = applicationProperties.getApp() == null ? null : applicationProperties.getApp().getFileDbDir();
         if (StringUtils.isBlank(fileDbDir)) {
@@ -269,15 +269,9 @@ public class DataServiceController extends BaseController {
         try {
             AbstractDBConnectPools.testConnect(dataService);
             dataServiceManager.saveNewService(dataService);
-            //将数据资源和应用关联
-            ApplicationResources applicationResources = new ApplicationResources();
-            applicationResources.setApplicationId(applicationId);
-            applicationResources.setResourceId(h2DbId);
-            applicationResources.setResourceType("1");
-            applicationResources.setAssociationType("W");
             // Physical H2 creation is an external side effect. Only platform binding/design work takes the App lock;
             // it rechecks this original generation and can reject a concurrent version change without undoing the file.
-            applicationResourcesManager.configureApplicationResources(applicationResources, expectedGeneration, currentUser);
+            applicationResourcesManager.ensureBuiltInH2Resources(applicationId, expectedGeneration, currentUser);
             return ResponseData.makeResponseData(dataService.getServiceId());
         } catch (SQLException e) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR, e.getMessage());

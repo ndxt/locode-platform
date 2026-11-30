@@ -436,7 +436,12 @@ export function PagePanel({
   const filterEntry = ([name]: [string, unknown]) =>
     !searchLower || name.toLowerCase().includes(searchLower);
 
-  const paramsEntries = sortEntriesByKey(Object.entries(schema.params ?? {})).filter(filterEntry);
+  const paramsEntries = sortEntriesByKey(
+    Object.keys({ ...schema.paramsSchema, ...schema.params }).map((name) => [
+      name,
+      schema.params?.[name],
+    ]),
+  ).filter(filterEntry);
   const stateEntries = sortEntriesByKey(Object.entries(schema.state ?? {})).filter(filterEntry);
   const computedEntries = sortEntriesByKey(Object.entries(schema.computed ?? {})).filter(
     filterEntry,
@@ -1161,16 +1166,25 @@ function VariableDraftPanel({
 
   const executeCommand = getHostCommandExecute(pluginContext);
   const draftNameKey = draftName.trim();
-  const existingNames = isState ? (schema.state ?? {}) : (schema.params ?? {});
+  const existingNames = isState
+    ? (schema.state ?? {})
+    : { ...schema.paramsSchema, ...schema.params };
   const duplicateName = Boolean(
     draftNameKey &&
     draftNameKey !== name &&
     Object.prototype.hasOwnProperty.call(existingNames, draftNameKey),
   );
   const defaultKind = getSchemaDefaultInputKind(draftSchema);
+  const omitParamDefault =
+    !isState &&
+    mode === 'edit' &&
+    name !== undefined &&
+    !Object.hasOwn(schema.params ?? {}, name) &&
+    draftDefault === '';
   const draftDefaultResult = useMemo(
-    () => parseTypedDefaultInput(draftDefault, defaultKind),
-    [defaultKind, draftDefault],
+    () =>
+      omitParamDefault ? { value: undefined } : parseTypedDefaultInput(draftDefault, defaultKind),
+    [defaultKind, draftDefault, omitParamDefault],
   );
   const activeTypeValue = typePickerOpen ? pendingTypeValue : getSchemaTypePickerValue(draftSchema);
 
@@ -1240,7 +1254,7 @@ function VariableDraftPanel({
         delete nextParams[name];
         delete nextParamsSchema[name];
       }
-      nextParams[draftNameKey] = draftDefaultResult.value;
+      if (!omitParamDefault) nextParams[draftNameKey] = draftDefaultResult.value;
       nextParamsSchema[draftNameKey] = nextContextSchema;
       onPatchSchema({ params: nextParams, paramsSchema: nextParamsSchema });
     }
@@ -1396,7 +1410,7 @@ function VariableDraftPanel({
               type="button"
               onClick={() => {
                 try {
-                  setDraftDefault(JSON.stringify(JSON.parse(draftDefault || 'null'), null, 2));
+                  setDraftDefault(JSON.stringify(JSON.parse(draftDefault), null, 2));
                 } catch {
                   // Keep the invalid draft visible so the user can fix it.
                 }

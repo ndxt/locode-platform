@@ -30,6 +30,6 @@ if (import.meta.hot) {
 void bootstrapShellRoot(
   bootstrapState,
   container,
-  () => bootstrapWorkspaceLocale(resolveLocodeShellWorkspaceId(window.location.search)),
+  () => bootstrapWorkspaceLocale(resolveLocodeShellWorkspaceId()),
   <Root />,
 );

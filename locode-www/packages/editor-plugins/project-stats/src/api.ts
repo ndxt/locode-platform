@@ -89,7 +89,10 @@ export async function getDraftCounts(context: PluginContext): Promise<DraftCount
 /** 应用关联文件数量与总大小（字节）。 */
 export function getFileStat(context: PluginContext): Promise<FileStat> {
   const applicationId = context.backend?.applicationId;
-  return request<FileStat>(context, `/file/info/stat/application/${applicationId}`);
+  return request<FileStat>(
+    context,
+    `/file/library/application/${encodeURIComponent(applicationId ?? '')}/stat`,
+  );
 }
 
 /** 开发任务（Issues）状态统计。 */

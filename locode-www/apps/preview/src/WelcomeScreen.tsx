@@ -13,6 +13,7 @@ import { loadProjectList, upsertProjectInList } from './project-registry';
 import { toRuntimeProjectListItem } from './project-catalog';
 import type { RuntimeProjectListItem, RuntimeProjectSyncStatus } from './project-catalog';
 import type { LocodeTenantOption } from '../../locode-shell/src/locode/application';
+import './welcome-screen.css';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -29,6 +30,7 @@ export interface WelcomeScreenProps {
   allowCreateProject?: boolean | undefined;
   /** Initial local project picker mode. */
   initialMode?: Mode | undefined;
+  presentation?: 'dialog' | 'page' | undefined;
   /** Called when user dismisses the overlay (only for non-first-launch usage) */
   onClose?: (() => void) | undefined;
 }
@@ -46,19 +48,15 @@ function timeAgo(ts: number, t: any): string {
 }
 
 function getProjectStatusMeta(
-  status: RuntimeProjectSyncStatus,
+  status: RuntimeProjectSyncStatus | undefined,
   t: any,
 ): {
   label: string;
   color: string;
   background: string;
-} {
-  if (status === 'deleted') {
-    return {
-      label: t('welcome.status.deleted'),
-      color: 'var(--color-text-muted)',
-      background: 'rgba(148, 163, 184, 0.14)',
-    };
+} | null {
+  if (!status) {
+    return null;
   }
   if (status === 'cloud') {
     return {
@@ -452,10 +450,15 @@ export function WelcomeScreen({
   onSelectProject,
   allowCreateProject = true,
   initialMode,
+  presentation = 'dialog',
   onClose,
 }: WelcomeScreenProps) {
   usePreviewLocale();
   const { t } = useTranslation('preview');
+  const headingId = React.useId();
+  const isPage = presentation === 'page';
+  const Container = isPage ? 'main' : 'div';
+  const Heading = isPage ? 'h1' : 'h2';
 
   const PROJECT_CATEGORIES: ProjectTypeCategory[] = [
     {
@@ -486,8 +489,19 @@ export function WelcomeScreen({
   const [mode, setMode] = useState<Mode>(() =>
     allowCreateProject ? resolveWelcomeInitialMode(initialMode) : 'open',
   );
+  const title = !allowCreateProject
+    ? t('welcome.selectApplication')
+    : mode === 'new'
+      ? t('welcome.newProject')
+      : t('welcome.title');
+  useEffect(() => {
+    if (isPage) document.title = title;
+  }, [isPage, title]);
   const [newName, setNewName] = useState('');
-  const [recentProjects, setRecentProjects] = useState<RuntimeProjectListItem[]>(projects ?? []);
+  const [localProjects, setLocalProjects] = useState<RuntimeProjectListItem[]>([]);
+  const recentProjects = allowCreateProject
+    ? (projects ?? localProjects)
+    : (projects ?? []).filter((project) => project.hasBackendRecord);
   // Template wizard state
   const [createStep, setCreateStep] = useState<CreateStep>('template');
   const [activeCategoryId, setActiveCategoryId] = useState(PROJECT_CATEGORIES[0]?.id || 'web');
@@ -500,18 +514,20 @@ export function WelcomeScreen({
 
   // Load recent projects
   useEffect(() => {
-    if (projects) {
-      setRecentProjects(projects);
-      return;
-    }
+    if (projects || !allowCreateProject) return;
+    let cancelled = false;
     void loadProjectList().then((list) => {
-      setRecentProjects(
+      if (cancelled) return;
+      setLocalProjects(
         list
           .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
           .map((project) => toRuntimeProjectListItem(project)),
       );
     });
-  }, [projects]);
+    return () => {
+      cancelled = true;
+    };
+  }, [allowCreateProject, projects]);
 
   useEffect(() => {
     setTenantApplicationPage(0);
@@ -535,10 +551,10 @@ export function WelcomeScreen({
   const handleOpenProject = useCallback(
     (config: ActiveProjectConfig) => {
       const openedProject = { ...config, lastOpenedAt: Date.now() };
-      void upsertProjectInList(openedProject);
+      if (allowCreateProject) void upsertProjectInList(openedProject);
       onSelectProject(openedProject);
     },
-    [onSelectProject],
+    [allowCreateProject, onSelectProject],
   );
 
   const tenantApplicationPageSize = 6;
@@ -592,11 +608,7 @@ export function WelcomeScreen({
           borderRadius: 8,
           cursor: 'pointer',
           textAlign: 'left',
-          color:
-            project.syncStatus === 'deleted'
-              ? 'var(--color-text-secondary)'
-              : 'var(--color-text-primary)',
-          opacity: project.syncStatus === 'deleted' ? 0.82 : 1,
+          color: 'var(--color-text-primary)',
           transition: 'background 0.15s',
         }}
         onMouseEnter={(event) => {
@@ -638,20 +650,22 @@ export function WelcomeScreen({
             }}
           >
             {metaItems.map((item) => item)}
-            <span
-              style={{
-                padding: '1px 6px',
-                borderRadius: 999,
-                background: statusMeta.background,
-                color: statusMeta.color,
-                fontSize: 10,
-                fontWeight: 600,
-              }}
-            >
-              {!options.recent && project.hasLocalRecord
-                ? t('welcome.status.opened')
-                : statusMeta.label}
-            </span>
+            {statusMeta && (
+              <span
+                style={{
+                  padding: '1px 6px',
+                  borderRadius: 999,
+                  background: statusMeta.background,
+                  color: statusMeta.color,
+                  fontSize: 10,
+                  fontWeight: 600,
+                }}
+              >
+                {!options.recent && project.hasLocalRecord
+                  ? t('welcome.status.opened')
+                  : statusMeta.label}
+              </span>
+            )}
           </div>
         </div>
       </button>
@@ -659,67 +673,29 @@ export function WelcomeScreen({
   };
 
   return (
-    <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget && onClose) onClose();
-      }}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1000,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'rgba(0, 0, 0, 0.55)',
-        backdropFilter: 'blur(4px)',
-        padding: 40,
-        gap: 40,
-        fontFamily: "'Inter', -apple-system, sans-serif",
-      }}
+    <Container
+      className={`welcome-screen welcome-screen--${presentation}`}
+      data-mode={mode}
+      aria-labelledby={isPage ? headingId : undefined}
+      onClick={
+        isPage || !onClose
+          ? undefined
+          : (event) => {
+              if (event.target === event.currentTarget) onClose();
+            }
+      }
     >
-      {/* Dialog Wrapper */}
       <div
-        style={{
-          maxWidth: mode === 'open' ? 800 : mode === 'new' ? 720 : 680,
-          minWidth: mode === 'open' ? 680 : 560,
-          background: 'var(--color-bg-editor)',
-          borderRadius: 12,
-          boxShadow: '0 12px 40px rgba(0,0,0,0.5)',
-          border: '1px solid var(--color-border-ide)',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          transition: 'max-width 0.25s ease',
-        }}
+        className="welcome-screen__content"
+        role={isPage ? undefined : 'dialog'}
+        aria-modal={isPage ? undefined : true}
+        aria-labelledby={isPage ? undefined : headingId}
       >
-        {/* Dialog Header */}
-        <div
-          style={{
-            padding: '12px 16px',
-            display: 'grid',
-            gridTemplateColumns: '28px 1fr 28px',
-            alignItems: 'center',
-            borderBottom: '1px solid var(--color-border-ide)',
-            background: 'var(--color-bg-panel)',
-          }}
-        >
-          <div
-            style={{
-              gridColumn: 2,
-              textAlign: 'center',
-              fontSize: 13,
-              color: 'var(--color-text-secondary)',
-              fontWeight: 600,
-            }}
-          >
-            {!allowCreateProject
-              ? t('welcome.selectApplication')
-              : mode === 'new'
-                ? t('welcome.newProject')
-                : t('welcome.title')}
-          </div>
-          {onClose && (
+        <header className="welcome-screen__header">
+          <Heading id={headingId} className="welcome-screen__title">
+            {title}
+          </Heading>
+          {!isPage && onClose && (
             <button
               type="button"
               onClick={onClose}
@@ -743,7 +719,7 @@ export function WelcomeScreen({
               <X size={18} />
             </button>
           )}
-        </div>
+        </header>
 
         {/* Dynamic Content */}
         {allowCreateProject && mode === 'new' ? (
@@ -1030,17 +1006,7 @@ export function WelcomeScreen({
           /* =========================================================
              WELCOME SCREEN IDLE / OPEN
              ========================================================= */
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: mode === 'open' ? 24 : 40,
-              width: '100%',
-              padding: mode === 'open' ? '34px 40px 40px' : '40px 40px 48px',
-              color: 'var(--color-text-primary)',
-            }}
-          >
+          <div className="welcome-screen__body">
             {allowCreateProject && (
               <div style={{ textAlign: 'center' }}>
                 <div
@@ -1106,30 +1072,14 @@ export function WelcomeScreen({
 
             {/* Inline: Open Project List */}
             {mode === 'open' && (
-              <div
-                style={{
-                  width: '100%',
-                  maxWidth: 680,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                  marginTop: 8,
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                  }}
-                >
+              <div className="welcome-screen__projects">
+                <div className="welcome-screen__toolbar">
                   <div
                     style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text-secondary)' }}
                   >
                     {t('welcome.tenantApplications')}
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div className="welcome-screen__tenant-controls">
                     {canPageTenantApplications ? (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                         <button
@@ -1188,11 +1138,11 @@ export function WelcomeScreen({
                     ) : null}
                     {tenantOptions.length > 1 && onSelectTenant ? (
                       <select
+                        aria-label={t('welcome.tenantApplications')}
                         value={selectedTopUnit ?? ''}
                         onChange={(event) => void onSelectTenant(event.target.value)}
                         style={{
                           height: 30,
-                          minWidth: 180,
                           borderRadius: 6,
                           border: '1px solid var(--color-border-ide)',
                           background: 'var(--color-bg-panel)',
@@ -1217,13 +1167,7 @@ export function WelcomeScreen({
                     {t('welcome.tenantApplicationsLoading')}
                   </div>
                 ) : tenantApplications.length > 0 ? (
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                      gap: 8,
-                    }}
-                  >
+                  <div className="welcome-screen__grid">
                     {visibleTenantApplications.map((p) =>
                       renderOpenProjectTile(p, { recent: false, compact: true }),
                     )}
@@ -1247,13 +1191,7 @@ export function WelcomeScreen({
                   {t('welcome.recentProjects')}
                 </div>
                 {recentProjects.length > 0 ? (
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                      gap: 8,
-                    }}
-                  >
+                  <div className="welcome-screen__grid">
                     {visibleRecentProjects.map((p) =>
                       renderOpenProjectTile(p, { recent: true, compact: true }),
                     )}
@@ -1270,6 +1208,6 @@ export function WelcomeScreen({
           </div>
         )}
       </div>
-    </div>
+    </Container>
   );
 }

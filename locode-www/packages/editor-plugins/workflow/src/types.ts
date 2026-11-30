@@ -1128,7 +1128,7 @@ export interface BackendFlowNode {
   groupId?: string | undefined;
   nodeId: string;
   nodeName: string;
-  nodeCode: string;
+  nodeCode?: string | null | undefined;
   stageCode?: string | undefined;
   nodeType: string;
   optType?: string | undefined;

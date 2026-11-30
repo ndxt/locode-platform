@@ -88,7 +88,7 @@ describe('system pickers', () => {
     const fetcher = optionsFetcher();
     render(
       <SystemPickerRuntimeProvider fetcher={fetcher} topUnit="tenant-a">
-        <UserPicker onChange={onChange} />
+        <UserPicker topUnit="system" onChange={onChange} />
       </SystemPickerRuntimeProvider>,
     );
     fireEvent.mouseDown(screen.getByRole('combobox'));
@@ -96,12 +96,13 @@ describe('system pickers', () => {
     expect(onChange).toHaveBeenCalledWith('U001');
     expect(readRequestBody(vi.mocked(fetcher).mock.calls[0]?.[1])).toEqual({
       source: 'user',
+      topUnit: 'tenant-a',
       pageNo: 1,
       pageSize: 200,
     });
   });
 
-  it('builds the unit tree from group and reloads after the cache namespace changes', async () => {
+  it('builds the unit tree from group and reloads for the newly selected tenant', async () => {
     const onChange = vi.fn();
     const fetcher = optionsFetcher();
     const view = render(
@@ -118,7 +119,10 @@ describe('system pickers', () => {
       </SystemPickerRuntimeProvider>,
     );
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
-    expect(readRequestBody(vi.mocked(fetcher).mock.calls[0]?.[1])).not.toHaveProperty('topUnit');
+    expect(vi.mocked(fetcher).mock.calls.map(([, init]) => readRequestBody(init).topUnit)).toEqual([
+      'tenant-a',
+      'tenant-b',
+    ]);
   });
 
   it('supports dictionary and formula-only unit-user queries', async () => {

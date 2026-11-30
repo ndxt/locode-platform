@@ -5,6 +5,7 @@
 
 - `login/default`：现有账号、企业目录及验证码登录页，稳定 ID `login-default`。
 - `framework/default`：现有导航、用户区域与业务内容区布局，稳定 ID `framework-default`。
+- `framework/assistant`：业务助手会话、对话与右侧业务工作区，稳定 ID `framework-assistant`。
 - `shared`：实际共用的 `ApplicationChrome` 等展示组件及独立样式。
 - `registry.tsx`：稳定 ID 到模板组件的唯一运行注册表。
 
@@ -16,9 +17,9 @@
 `id`、`role`、名称键及说明键，提供设置插件中英翻译，再在 `registry.tsx` 绑定组件。
 同时更新后台 `ApplicationConfigurationFields.validatePageRef` 的内置 ID／角色校验；
 前端注册和后台允许的目录必须一致，未注册的 ID 仍应被拒绝。
-登录模板兑现 `LoginPageProps`；框架模板兑现 `DefaultFrameworkProps` 或同等宿主参数合同，
+登录模板兑现 `LoginPageProps`；框架模板兑现 `BuiltinFrameworkProps` 或同等宿主参数合同，
 且业务内容通过共用 `ApplicationOutlet` 挂载。补齐模板、运行选择及目录注册验证后更新本说明。
-目录或组件重命名不能更改已保存的稳定 ID；内置 ID 和平台随机页面 ID 通过 `source` 区分。
+设置中的稳定 ID 取自 schema，运行注册表负责映射到组件目录。`source` 区分内置 ID 和平台页面 ID。
 
 运行宿主向框架提供 `configuration`（原 `appSetUp`），包括可选 `powerLimit`、`heartbeat`。
 `heartbeat: true` 表示禁用心跳。两个参数由所选页面自行决定如何消费，并非所有模板必须实现；

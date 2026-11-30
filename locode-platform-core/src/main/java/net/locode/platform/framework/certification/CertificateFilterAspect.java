@@ -106,7 +106,7 @@ public class CertificateFilterAspect {
                 }
             }
 
-            case ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER -> {
+            case ConstValueRepo.GROUP_ROLE_MANAGER -> {
                 userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userInfo.getUserCode(),
                         attainCallArgs(joinPoint, filterInfo.projectId()));
                 if(filterInfo.groupRole().equals(userGroupRole)){
@@ -114,31 +114,17 @@ public class CertificateFilterAspect {
                 }
             }
 
-            case ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP -> { //项目开发人员, 兼容项目管理员
+            case ConstValueRepo.GROUP_ROLE_MEMBER -> { //项目成员，包括项目管理员
                 userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userInfo.getUserCode(),
                         attainCallArgs(joinPoint, filterInfo.projectId()));
-                if(ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER.equals(userGroupRole)
-                        || ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP.equals(userGroupRole)){
+                if(ConstValueRepo.GROUP_ROLE_MANAGER.equals(userGroupRole)
+                        || ConstValueRepo.GROUP_ROLE_MEMBER.equals(userGroupRole)){
                     return;
                 }
-                // 开发人员 兼容租户管理员
-                /*userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userInfo.getUserCode(), topUnit);
-                if(ConstValueRepo.GROUP_ROLE_TENANT_OWNER.equals(userGroupRole)
-                        || ConstValueRepo.GROUP_ROLE_TENANT_ADMIN.equals(userGroupRole)){
-                    return;
-                }*/
             }
 
             case ConstValueRepo.GROUP_ROLE_TENANT_MEMBER -> {
                 userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userInfo.getUserCode(), topUnit);
-                if(StringUtils.isNotBlank(userGroupRole)){
-                    return;
-                }
-            }
-
-            case ConstValueRepo.GROUP_ROLE_PROJECT_MEMBER -> {
-                userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userInfo.getUserCode(),
-                        attainCallArgs(joinPoint, filterInfo.projectId()));
                 if(StringUtils.isNotBlank(userGroupRole)){
                     return;
                 }

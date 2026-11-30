@@ -28,8 +28,20 @@ export type ContractDisplayCatalog = Record<string, Record<string, string>>;
 export type ContractDisplayResources = Record<ContractDisplayLocale, ContractDisplayCatalog>;
 
 export const contractDisplayResources: ContractDisplayResources = {
-  'zh-CN': { ...zhPage, ...zhMobile, ...zhGateway, ...zhAction },
-  'en-US': { ...enPage, ...enMobile, ...enGateway, ...enAction },
+  'zh-CN': {
+    ...zhPage,
+    ...zhMobile,
+    ...zhGateway,
+    ...zhAction,
+    'mobile/FileUpload': zhPage['page/FileUpload'],
+  },
+  'en-US': {
+    ...enPage,
+    ...enMobile,
+    ...enGateway,
+    ...enAction,
+    'mobile/FileUpload': enPage['page/FileUpload'],
+  },
 };
 
 type TextMapper = (path: string, canonicalText: string) => string;

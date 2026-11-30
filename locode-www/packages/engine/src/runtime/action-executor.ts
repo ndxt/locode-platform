@@ -24,7 +24,7 @@ import type {
   StateAction,
 } from '../types/contracts';
 import { compileExpression, compileJSFunction, isExpression } from '../compiler/expression';
-import { appendQuery, isObject } from './shared';
+import { appendQuery, createMethodContext, isObject } from './shared';
 import { createGatewayRuntime } from '../gateway/gateway-runtime';
 import type { GatewayDocument, GatewayLogEntry, GatewayRequest } from '../gateway/types';
 import {
@@ -760,21 +760,6 @@ async function executeIfPresent(
   await executeActions(actions, ctx, dispatch, options, executionOptions);
 }
 
-function createMethodContext(ctx: ExpressionContext, resolvedParams: unknown): ExpressionContext {
-  if (!isObject(resolvedParams)) {
-    return ctx;
-  }
-
-  return {
-    ...ctx,
-    ...resolvedParams,
-    params: {
-      ...(ctx.params ?? {}),
-      ...resolvedParams,
-    },
-  };
-}
-
 function setOverlayState(
   type: 'modal' | 'drawer',
   id: string,
@@ -1467,6 +1452,7 @@ export async function executeActions(
               [itemKey]: item,
               [indexKey]: index,
               loop: { item, index },
+              ...(ctx.app ? { app: ctx.app } : {}),
             };
             await executeActions(action.body, loopCtx, dispatch, options, {
               executionId,

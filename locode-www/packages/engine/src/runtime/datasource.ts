@@ -24,7 +24,7 @@ interface DataSourceRuntimeState {
   error: any;
 }
 
-type DataSourceRuntimeContext = Pick<ExpressionContext, 'params' | 'computed' | 'refs'>;
+type DataSourceRuntimeContext = Pick<ExpressionContext, 'app' | 'params' | 'computed' | 'refs'>;
 
 interface DataSourceRuntimeOptions {
   onDebugEvent?: RuntimeDebugEventHandler;
@@ -44,6 +44,7 @@ function createExpressionContext(
   runtimeContext?: Partial<DataSourceRuntimeContext>,
 ): ExpressionContext {
   return {
+    ...(runtimeContext?.app ? { app: runtimeContext.app } : {}),
     state,
     params: runtimeContext?.params ?? {},
     computed: runtimeContext?.computed ?? {},

@@ -7,10 +7,21 @@ import { DebugEventDrawer } from '../../../../vendor/claude-lib/packages/web-ui/
 import { InstructionsSidebarView } from '../../../../vendor/claude-lib/packages/web-ui/src/workspace/InstructionsSidebar';
 import { CLAUDE_AGENT_DESCRIPTOR } from '../../../../packages/agent-runtime/src/index';
 import { createImPlugin } from '../../../../packages/editor-plugins/im/src/plugin';
-import { MembersModal } from '../../../../packages/editor-plugins/im/src/pc/Modal';
-import { ConnectionProvider } from '../../../../packages/im/src/core/connection-provider';
+import { ChatWindow } from '@shenbi/im/runtime-chat';
+import { ConnectionProvider } from '@shenbi/im/connection';
+import type { BackendRequest } from '@shenbi/im';
+
+vi.mock('../../../../packages/im/src/core/stomp-client', () => ({
+  StompClient: class {
+    addListener = () => () => {};
+    connect = async () => {};
+    disconnect = () => {};
+  },
+}));
 
 beforeEach(() => {
+  const getComputedStyle = window.getComputedStyle.bind(window);
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => getComputedStyle(element));
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -24,7 +35,9 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup();
   await changeLanguage('zh-CN');
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 Object.defineProperty(HTMLElement.prototype, 'scrollTo', { writable: true, value: vi.fn() });
 Object.defineProperty(window, 'matchMedia', {
@@ -102,38 +115,44 @@ it('keeps authored instruction content and callbacks untouched when labels refre
   expect(CLAUDE_AGENT_DESCRIPTOR).toBe(descriptor);
   expect(descriptor.description).toContain('Fully featured');
 });
-it('updates the real editor IM directory while preserving its search and member requests', async () => {
-  const execute = vi.fn(async (id: string) =>
-    id === 'locode.projectMembers.list' ? [{ userCode: 'other', userName: '用户原名' }] : [],
-  );
-  const context = { commands: { execute } };
+it('updates the shared IM messages directory without resetting search or reloading conversations', async () => {
+  vi.stubEnv('VITE_IM_CONNECTION_ENABLED', undefined);
+  const request = vi.fn<BackendRequest>(async <T,>(path: string) => {
+    if (path === '/im/message/unread/count') return { totalUnreadCount: 0 } as T;
+    if (path === '/im/message/conversations')
+      return [{ conversationType: 'C', targetId: 'other', targetName: '用户原名' }] as T;
+    return [] as T;
+  });
   const plugin = createImPlugin({ commands: { executeAppCommand: vi.fn() } });
   const activity = plugin.contributes!.activityBarItems![0]!;
   render(
     <AntdApp>
-      <ConnectionProvider enabled={false}>
-        <MembersModal
+      <ConnectionProvider request={request} currentUserCode="me">
+        <ChatWindow
           open
           onClose={vi.fn()}
-          pluginContext={context}
           applicationId="project-i18n"
-          projectName="用户项目"
+          topUnit="tenant-i18n"
+          currentUserCode="me"
+          request={request}
         />
       </ConnectionProvider>
     </AntdApp>,
   );
-  await screen.findByText('历史消息');
-  fireEvent.click(screen.getByRole('button', { name: '组员' }));
-  const search = await screen.findByPlaceholderText('搜索成员');
+  await screen.findByRole('button', { name: '消息' });
+  expect(screen.getByText('IM 即时通讯')).toBeInTheDocument();
+  const search = await screen.findByPlaceholderText('搜索联系人或群组');
   fireEvent.change(search, { target: { value: '用户' } });
   await waitFor(() => expect(screen.getByText('用户原名')).toBeInTheDocument());
-  const calls = execute.mock.calls.length;
+  const calls = request.mock.calls.length;
   await act(async () => {
     await changeLanguage('en-US');
   });
-  expect(screen.getByPlaceholderText('Search members')).toBe(search);
+  expect(screen.getByPlaceholderText('Search contacts or groups')).toBe(search);
   expect(search).toHaveValue('用户');
   expect(screen.getByText('用户原名')).toBeInTheDocument();
-  expect(execute).toHaveBeenCalledTimes(calls);
+  expect(screen.getByRole('button', { name: 'Messages' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('Instant Messaging')).toBeInTheDocument();
+  expect(request).toHaveBeenCalledTimes(calls);
   expect(activity.label).toBe('Team chat');
 });

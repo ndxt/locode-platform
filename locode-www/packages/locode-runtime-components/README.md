@@ -31,8 +31,8 @@ including optional `powerLimit` and `heartbeat` settings for templates to consum
 
 Application hosts pass `applicationId` to `SystemPickerRuntimeProvider`. The unified
 options request includes this application identity so the server resolves and
-authorizes its tenant, instead of relying on a possibly different login tenant.
-`topUnit` remains a cache namespace and is not sent as a trusted tenant override.
+authorizes its tenant. Management pickers without an application send the selected
+`topUnit` for the server to check against the caller's tenant membership.
 Changing the application replaces the option cache, including for nested pages.
 
 ## AgentChatView
@@ -97,6 +97,9 @@ definite height (including a height assigned by flex/grid). Messages scroll insi
 the panel. The setter hides width/height while this option is active, retaining their
 values for when it is disabled. Floating mode ignores this option.
 
+The application runtime supplies a draggable conversation divider to inline chats in both
+business pages and the assistant workspace. Narrow panels show the list in a drawer.
+
 Runtime chat width follows its parent container. Page `viewport` dimensions configure the
 editor's simulation canvas and do not impose a runtime minimum width. Content that requires
 a fixed width defines it in its own layout and provides internal horizontal scrolling while
@@ -105,8 +108,10 @@ the containing runtime shell stays within its available width.
 Messages may include an optional epoch-millisecond `createdAt`. It renders above the bubble as a muted 11px timestamp with seconds (and a date for older days). Hosts retain the original time during streaming; welcome messages and legacy messages without a timestamp show none. Inline roots and content use `min-width: 0` so flex containers can shrink below the requested width.
 
 Conversation items may provide a plain-text `description` for a host-supplied status.
-The optional `conversationToolbar` slot lets a runtime host filter and refresh its
-work list without adding business state or networking to the presentation component.
+The conversation header shows refresh and new actions. Each saved conversation can expose
+a delete action on hover or keyboard focus. The host supplies `onPrepareConversationDelete`
+to read that conversation's revision and return the deletion callback for confirmation.
+Filters and pagination use the `conversationToolbar` slot.
 
 The optional `conversationNotice` slot displays host recovery feedback even when the
 sidebar is hidden. `inputDisabled` blocks composing and attachment uploads while keeping

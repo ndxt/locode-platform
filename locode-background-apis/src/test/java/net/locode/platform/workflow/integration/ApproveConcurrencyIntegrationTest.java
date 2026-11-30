@@ -284,6 +284,7 @@ class ApproveConcurrencyIntegrationTest {
             ni.setRunToken("1." + i);
             ni.setNodeState(NodeInstance.NODE_STATE_NORMAL);
             ni.setUserCode("u" + i);
+            ni.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_STATIC);
             ni.setUnitCode(UNIT_CODE);
             ni.setCreateTime(new Date(2000 + i));
             ni.setLastUpdateTime(new Date(2000 + i));

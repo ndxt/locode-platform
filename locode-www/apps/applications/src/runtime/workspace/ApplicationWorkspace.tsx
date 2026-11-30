@@ -2,27 +2,31 @@ import {
   createContext,
   useContext,
   useEffect,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
+  type KeyboardEvent,
   type ReactNode,
   type Ref,
 } from 'react';
 import { App as AntdApp, Button, Dropdown, Empty, Spin } from 'antd';
 import { CloseOutlined, DownOutlined } from '@ant-design/icons';
-import { useBlocker, useLocation, useNavigate } from 'react-router-dom';
+import { useBlocker, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import type { RuntimeRouterAdapter } from '@shenbi/engine';
 import type { RuntimeWorkspaceAdapter } from '@shenbi/schema';
 import { applicationsText as t } from '../../i18n';
+import { runtimePageEntryQuery } from '../runtime-router';
 import {
   WorkspaceController,
   type WorkspaceLocation,
   type WorkspacePageSnapshot,
   type WorkspaceTab,
 } from './controller';
+import type { AssistantPageWorkspace } from '../agent/assistant-page-workspace';
 import './workspace.css';
 
 interface WorkspacePageContextValue {
@@ -31,24 +35,45 @@ interface WorkspacePageContextValue {
   active: boolean;
   popupContainer: HTMLElement | null;
   location: WorkspaceLocation;
+  pageId: string;
+  assistantEntry?: boolean | undefined;
+  assistantWorkspace?: AssistantPageWorkspace | undefined;
 }
 const WorkspacePageContext = createContext<WorkspacePageContextValue | undefined>(undefined);
 export const useWorkspacePage = () => useContext(WorkspacePageContext);
 export interface ApplicationWorkspaceHandle {
   open: WorkspaceController['open'];
+  openForAssistant: WorkspaceController['openForAssistant'];
   confirmLeave: () => Promise<boolean>;
+}
+export interface ApplicationWorkspaceTemporaryTab {
+  id: string;
+  title: string;
+  content: ReactNode;
+  flush: () => boolean | Promise<boolean>;
+  onClose: () => void;
+  openRequest?: number | undefined;
 }
 interface Props {
   applicationId: string;
-  scope: string;
-  restoreTabs: boolean;
+  assistantWorkspace?: AssistantPageWorkspace | undefined;
+  storageKey?: string | undefined;
   page: WorkspacePageSnapshot;
   children: ReactNode;
   onReload?: (() => void) | undefined;
+  temporaryTab?: ApplicationWorkspaceTemporaryTab | undefined;
   ref?: Ref<ApplicationWorkspaceHandle>;
 }
 
-function WorkspaceTabPage({ tab, active }: { tab: WorkspaceTab; active: boolean }) {
+function WorkspaceTabPage({
+  tab,
+  active,
+  assistantWorkspace,
+}: {
+  tab: WorkspaceTab;
+  active: boolean;
+  assistantWorkspace?: AssistantPageWorkspace | undefined;
+}) {
   const rootRef = useRef<HTMLElement>(null);
   const [popupContainer, setPopupContainer] = useState<HTMLDivElement | null>(null);
   const value = useMemo(
@@ -58,8 +83,11 @@ function WorkspaceTabPage({ tab, active }: { tab: WorkspaceTab; active: boolean 
       active,
       popupContainer,
       location: tab.route,
+      pageId: tab.pageId,
+      assistantEntry: Boolean(tab.assistantEntryDigest),
+      assistantWorkspace,
     }),
-    [tab, tab.route, active, popupContainer],
+    [tab, tab.route, active, popupContainer, assistantWorkspace],
   );
   useLayoutEffect(() => {
     tab.captureScroll = () => {
@@ -96,7 +124,13 @@ function WorkspaceTabPage({ tab, active }: { tab: WorkspaceTab; active: boolean 
         inert={!active}
         data-workspace-instance={tab.id}
       >
-        <div className="application-workspace-scroll">{tab.content ?? <Spin />}</div>
+        <div className="application-workspace-scroll">
+          {tab.assistantRejected ? (
+            <div role="alert">{t('assistantPageChanged')}</div>
+          ) : (
+            (tab.content ?? <Spin />)
+          )}
+        </div>
         <div className="application-workspace-overlays" ref={setPopupContainer} />
       </section>
     </WorkspacePageContext.Provider>
@@ -112,15 +146,17 @@ export function ApplicationWorkspace(props: Props) {
 }
 function ApplicationWorkspaceContent({
   applicationId,
-  scope,
-  restoreTabs,
+  assistantWorkspace,
+  storageKey,
   page,
   children,
   onReload,
+  temporaryTab,
   ref,
 }: Props) {
   const location = useLocation();
   const navigate = useNavigate();
+  const navigationType = useNavigationType();
   const { modal, message } = AntdApp.useApp();
   const confirm = () =>
     new Promise<boolean>((resolve) => {
@@ -142,12 +178,52 @@ function ApplicationWorkspaceContent({
         (reason) => {
           void message.warning(t(reason === 'limit' ? 'workspaceLimit' : 'workspaceRefreshFailed'));
         },
-        restoreTabs ? `locode:applications:workspace:v1:${scope}` : undefined,
+        storageKey,
         onReload,
       ),
   );
-  controller.updateHost(navigate, confirm, onReload);
   useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const temporaryDomId = useId();
+  const temporaryTabRef = useRef(temporaryTab);
+  const previousLocation = useRef(location);
+  const closingTemporary = useRef(false);
+  const [temporarySelected, setTemporarySelected] = useState(Boolean(temporaryTab));
+  useLayoutEffect(() => {
+    temporaryTabRef.current = temporaryTab;
+  }, [temporaryTab]);
+  // A later open or a scope change owns the new descriptor.
+  const isCurrentTemporaryTab = (tab: ApplicationWorkspaceTemporaryTab) =>
+    temporaryTabRef.current?.id === tab.id &&
+    temporaryTabRef.current.openRequest === tab.openRequest;
+  const flushTemporaryTab = async (tab: ApplicationWorkspaceTemporaryTab) => {
+    const flushed = await tab.flush();
+    if (!flushed && isCurrentTemporaryTab(tab)) setTemporarySelected(true);
+    return flushed;
+  };
+  controller.updateHost(
+    navigate,
+    confirm,
+    onReload,
+    temporaryTab ? () => flushTemporaryTab(temporaryTab) : undefined,
+  );
+  useLayoutEffect(() => {
+    const previous = previousLocation.current;
+    previousLocation.current = location;
+    if (
+      previous !== location &&
+      controller.pageId(location.pathname) &&
+      (navigationType === 'POP' ||
+        previous.pathname !== location.pathname ||
+        previous.hash !== location.hash ||
+        runtimePageEntryQuery(previous) !== runtimePageEntryQuery(location))
+    )
+      setTemporarySelected(false);
+  }, [controller, location, navigationType]);
+  const temporaryId = temporaryTab?.id;
+  const openRequest = temporaryTab?.openRequest;
+  useLayoutEffect(() => {
+    setTemporarySelected(Boolean(temporaryId));
+  }, [temporaryId, openRequest]);
   const blocker = useBlocker(({ nextLocation }) => controller.shouldBlock(nextLocation));
   const confirming = useRef(false);
   const lifetime = useRef(0);
@@ -155,7 +231,7 @@ function ApplicationWorkspaceContent({
     if (blocker.state !== 'blocked' || confirming.current) return;
     confirming.current = true;
     controller.blockBack();
-    void confirm()
+    void (controller.leavesWorkspace(blocker.location) ? controller.confirmLeave() : confirm())
       .then((allowed) => {
         if (allowed) blocker.proceed?.();
         else {
@@ -169,12 +245,24 @@ function ApplicationWorkspaceContent({
   }, [blocker.state]);
   useLayoutEffect(() => {
     controller.receive(location, page, children);
-  }, [controller, location, page.pageId, page.ready, page.title, children]);
+  }, [controller, location, page.pageId, page.ready, page.title, page.assistantDigest, children]);
   useImperativeHandle(
     ref,
     () => ({
-      open: controller.open.bind(controller),
-      confirmLeave: () => controller.guard(controller.tabs),
+      open: async (...args) => {
+        await controller.open(...args);
+        setTemporarySelected(false);
+      },
+      openForAssistant: async (to, digest) => {
+        const temporary = temporaryTabRef.current;
+        if (temporary && !(await flushTemporaryTab(temporary)))
+          throw new Error(t('assistantPageChanged'));
+        const receipt = await controller.openForAssistant(to, digest);
+        if (temporaryTabRef.current !== temporary) throw new Error(t('assistantPageChanged'));
+        setTemporarySelected(false);
+        return receipt;
+      },
+      confirmLeave: () => controller.confirmLeave(),
     }),
     [controller],
   );
@@ -196,37 +284,127 @@ function ApplicationWorkspaceContent({
     };
   }, [controller]);
 
-  const commands = (tab: WorkspaceTab) => [
-    { key: 'refresh', label: t('workspaceRefreshData'), disabled: !tab.refresh },
-    { key: 'reload', label: t('workspaceReload') },
-    { type: 'divider' as const },
+  const tabIds = controller.tabs.map((tab) => tab.id);
+  if (temporaryTab) tabIds.push(temporaryDomId);
+  const activeId =
+    temporaryTab && (temporarySelected || !controller.activeId)
+      ? temporaryDomId
+      : controller.activeId;
+  const automaticOpenBlocked = activeId === temporaryDomId || controller.dirty;
+  useLayoutEffect(() => {
+    assistantWorkspace?.select(
+      activeId === temporaryDomId ? undefined : activeId,
+      automaticOpenBlocked,
+    );
+  }, [assistantWorkspace, activeId, temporaryDomId, automaticOpenBlocked]);
+  useLayoutEffect(() => () => assistantWorkspace?.select(undefined), [assistantWorkspace]);
+  const activate = (id: string) => {
+    setTemporarySelected(id === temporaryDomId);
+    if (id !== temporaryDomId) controller.activate(id);
+  };
+  const close = async (ids: string[]) => {
+    const closingTab = ids.includes(temporaryDomId) ? temporaryTabRef.current : undefined;
+    const pageIds = ids.filter((id) => id !== temporaryDomId);
+    if (!closingTab) {
+      await controller.close(pageIds);
+      return;
+    }
+    if (closingTemporary.current) return;
+    closingTemporary.current = true;
+    try {
+      if (!(await flushTemporaryTab(closingTab)) || !isCurrentTemporaryTab(closingTab)) return;
+      if (pageIds.length > 0 && !(await controller.close(pageIds))) return;
+      if (isCurrentTemporaryTab(closingTab)) temporaryTabRef.current?.onClose();
+    } finally {
+      closingTemporary.current = false;
+    }
+  };
+  const commands = (tab?: WorkspaceTab) => [
+    ...(tab
+      ? [
+          { key: 'refresh', label: t('workspaceRefreshData'), disabled: !tab.refresh },
+          { key: 'reload', label: t('workspaceReload') },
+          { type: 'divider' as const },
+        ]
+      : []),
     { key: 'close', label: t('workspaceClose') },
     { key: 'others', label: t('workspaceCloseOthers') },
     { key: 'right', label: t('workspaceCloseRight') },
     { key: 'all', label: t('workspaceCloseAll') },
   ];
-  const run = (command: string, tab: WorkspaceTab) => {
+  const run = (command: string, id: string) => {
     if (command === 'refresh') {
-      void controller.refresh(tab.id);
+      void controller.refresh(id);
       return;
     }
     if (command === 'reload') {
-      void controller.reloadTab(tab.id);
+      void controller.reloadTab(id);
       return;
     }
-    const index = controller.tabs.indexOf(tab);
-    void controller.close(
-      controller.tabs
-        .filter(
-          (item, i) =>
-            command === 'all' ||
-            (command === 'others' && item.id !== tab.id) ||
-            (command === 'right' && i > index) ||
-            (command === 'close' && item.id === tab.id),
-        )
-        .map((item) => item.id),
+    const index = tabIds.indexOf(id);
+    void close(
+      tabIds.filter(
+        (item, i) =>
+          command === 'all' ||
+          (command === 'others' && item !== id) ||
+          (command === 'right' && i > index) ||
+          (command === 'close' && item === id),
+      ),
     );
   };
+  const handleTabKey = (event: KeyboardEvent, id: string) => {
+    if (event.key === 'Delete') {
+      event.preventDefault();
+      void close([id]);
+      return;
+    }
+    const index = tabIds.indexOf(id);
+    const nextIndex =
+      event.key === 'ArrowRight'
+        ? (index + 1) % tabIds.length
+        : event.key === 'ArrowLeft'
+          ? (index - 1 + tabIds.length) % tabIds.length
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? tabIds.length - 1
+              : -1;
+    if (nextIndex < 0) return;
+    event.preventDefault();
+    const next = tabIds[nextIndex]!;
+    activate(next);
+    document.getElementById(`label-${next}`)?.focus();
+  };
+  const tabButtons = (id: string, title: string, label: ReactNode = title) => (
+    <>
+      <button
+        id={`label-${id}`}
+        role="tab"
+        aria-controls={`panel-${id}`}
+        aria-selected={activeId === id}
+        tabIndex={activeId === id ? 0 : -1}
+        onAuxClick={(event) => {
+          if (event.button === 1) {
+            event.preventDefault();
+            void close([id]);
+          }
+        }}
+        onKeyDown={(event) => handleTabKey(event, id)}
+        title={title}
+        onClick={() => activate(id)}
+      >
+        {label}
+      </button>
+      <button
+        className="application-workspace-close"
+        aria-label={`${t('workspaceClose')} ${title}`}
+        onClick={() => void close([id])}
+      >
+        <CloseOutlined />
+      </button>
+    </>
+  );
+  const activePage = controller.tabs.find((tab) => tab.id === activeId);
   return (
     <div className="application-workspace" data-application-workspace="true">
       <div className="application-workspace-bar">
@@ -235,10 +413,10 @@ function ApplicationWorkspaceContent({
             <Dropdown
               key={tab.id}
               trigger={['contextMenu']}
-              menu={{ items: commands(tab), onClick: ({ key }) => run(key, tab) }}
+              menu={{ items: commands(tab), onClick: ({ key }) => run(key, tab.id) }}
             >
               <div
-                className={`application-workspace-tab${controller.activeId === tab.id ? ' is-active' : ''}`}
+                className={`application-workspace-tab${activeId === tab.id ? ' is-active' : ''}`}
                 draggable
                 onDragStart={(event) =>
                   event.dataTransfer.setData('application/x-locode-tab', tab.id)
@@ -252,78 +430,50 @@ function ApplicationWorkspaceContent({
                   );
                 }}
               >
-                <button
-                  id={`label-${tab.id}`}
-                  role="tab"
-                  aria-controls={`panel-${tab.id}`}
-                  aria-selected={controller.activeId === tab.id}
-                  tabIndex={controller.activeId === tab.id ? 0 : -1}
-                  onAuxClick={(event) => {
-                    if (event.button === 1) {
-                      event.preventDefault();
-                      void controller.close([tab.id]);
-                    }
-                  }}
-                  onKeyDown={(event) => {
-                    const index = controller.tabs.indexOf(tab);
-                    const nextIndex =
-                      event.key === 'ArrowRight'
-                        ? (index + 1) % controller.tabs.length
-                        : event.key === 'ArrowLeft'
-                          ? (index - 1 + controller.tabs.length) % controller.tabs.length
-                          : event.key === 'Home'
-                            ? 0
-                            : event.key === 'End'
-                              ? controller.tabs.length - 1
-                              : -1;
-                    if (nextIndex >= 0) {
-                      event.preventDefault();
-                      const next = controller.tabs[nextIndex]!;
-                      controller.activate(next.id);
-                      document.getElementById(`label-${next.id}`)?.focus();
-                    }
-                    if (event.key === 'Delete') {
-                      event.preventDefault();
-                      void controller.close([tab.id]);
-                    }
-                  }}
-                  title={controller.title(tab)}
-                  onClick={() => controller.activate(tab.id)}
-                >
-                  {tab.dirtyOwners.size > 0 ? '● ' : ''}
-                  {controller.title(tab)}
-                  {tab.pending ? ' •' : ''}
-                  {tab.refreshing ? ' …' : ''}
-                </button>
-                <button
-                  className="application-workspace-close"
-                  aria-label={`${t('workspaceClose')} ${controller.title(tab)}`}
-                  onClick={() => {
-                    void controller.close([tab.id]);
-                  }}
-                >
-                  <CloseOutlined />
-                </button>
+                {tabButtons(
+                  tab.id,
+                  controller.title(tab),
+                  <>
+                    {tab.dirtyOwners.size > 0 ? '● ' : ''}
+                    {controller.title(tab)}
+                    {tab.pending ? ' •' : ''}
+                    {tab.refreshing ? ' …' : ''}
+                  </>,
+                )}
               </div>
             </Dropdown>
           ))}
+          {temporaryTab && (
+            <Dropdown
+              trigger={['contextMenu']}
+              menu={{ items: commands(), onClick: ({ key }) => run(key, temporaryDomId) }}
+            >
+              <div
+                className={`application-workspace-tab${activeId === temporaryDomId ? ' is-active' : ''}`}
+              >
+                {tabButtons(temporaryDomId, temporaryTab.title)}
+              </div>
+            </Dropdown>
+          )}
         </div>
         <Dropdown
           trigger={['click']}
           menu={{
-            items: controller.tabs.map((tab) => ({ key: tab.id, label: controller.title(tab) })),
-            onClick: ({ key }) => controller.activate(key),
+            items: [
+              ...controller.tabs.map((tab) => ({ key: tab.id, label: controller.title(tab) })),
+              ...(temporaryTab ? [{ key: temporaryDomId, label: temporaryTab.title }] : []),
+            ],
+            onClick: ({ key }) => activate(key),
           }}
         >
           <Button type="text" icon={<DownOutlined />} aria-label={t('workspaceTabs')} />
         </Dropdown>
-        {controller.tabs.find((tab) => tab.id === controller.activeId) && (
+        {activeId && (
           <Dropdown
             trigger={['click']}
             menu={{
-              items: commands(controller.tabs.find((tab) => tab.id === controller.activeId)!),
-              onClick: ({ key }) =>
-                run(key, controller.tabs.find((tab) => tab.id === controller.activeId)!),
+              items: commands(activePage),
+              onClick: ({ key }) => run(key, activeId),
             }}
           >
             <Button type="text" aria-label={t('workspaceActions')}>
@@ -337,10 +487,24 @@ function ApplicationWorkspaceContent({
           <WorkspaceTabPage
             key={`${tab.id}:${tab.revision}`}
             tab={tab}
-            active={tab.id === controller.activeId}
+            active={tab.id === activeId}
+            assistantWorkspace={assistantWorkspace}
           />
         ))}
-        {!controller.activeId && <Empty description={t('workspaceEmpty')} />}
+        {temporaryTab && (
+          <section
+            key={temporaryTab.id}
+            className="application-workspace-page"
+            role="tabpanel"
+            id={`panel-${temporaryDomId}`}
+            aria-labelledby={`label-${temporaryDomId}`}
+            hidden={activeId !== temporaryDomId}
+            inert={activeId !== temporaryDomId}
+          >
+            <div className="application-workspace-scroll">{temporaryTab.content}</div>
+          </section>
+        )}
+        {!activeId && <Empty description={t('workspaceEmpty')} />}
       </div>
     </div>
   );

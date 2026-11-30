@@ -59,6 +59,85 @@ afterEach(async () => {
   await changeLanguage('zh-CN');
 });
 
+describe('project member settings controls', () => {
+  async function mountMembers(userCode: string) {
+    const applicationId = `member-permissions-${userCode}`;
+    const members = [
+      { userCode: 'project-manager', userName: '项目管理员', roleCode: 'manager' },
+      { userCode: 'project-member', userName: '项目成员', roleCode: 'member' },
+    ];
+    const execute = vi.fn(async (command: string, _payload?: Record<string, unknown>) => {
+      if (command === 'locode.admin.application.detail')
+        return {
+          applicationId,
+          appName: '成员权限测试',
+          topUnit: 'tenant',
+          generation: '1',
+          projectRevision: '1',
+          appSetUp: {},
+        };
+      if (command === 'locode.projectMembers.list') return members;
+      if (command === 'locode.admin.user.list')
+        return [...members, { userCode: 'new-user', userName: '待邀请' }];
+      return [];
+    });
+    const { container } = render(
+      <App>
+        <SettingsWorkbenchView
+          pluginContext={
+            {
+              backend: { applicationId, topUnit: 'tenant', userCode, tenantRole: 'tenantAdmin' },
+              commands: { execute },
+            } as unknown as PluginContext
+          }
+        />
+      </App>,
+    );
+    await screen.findByText('项目成员');
+    const pane = container.querySelector('.settings-members-pane') as HTMLElement;
+    return { pane, execute, applicationId };
+  }
+
+  it.each([
+    ['project-manager', true, 1],
+    ['project-member', true, 0],
+    ['tenant-admin-outside-project', false, 0],
+  ] as const)('uses the exact group role for %s', async (userCode, canInvite, removeCount) => {
+    const { pane, execute } = await mountMembers(userCode);
+    expect(within(pane).getByRole('combobox')).toHaveProperty('disabled', !canInvite);
+    expect(within(pane).queryAllByRole('button', { name: '移除成员' })).toHaveLength(removeCount);
+    expect(execute.mock.calls.some(([command]) => command === 'locode.projectMembers.remove')).toBe(
+      false,
+    );
+  });
+
+  it('lets a project member invite only as member', async () => {
+    const { pane, execute, applicationId } = await mountMembers('project-member');
+    fireEvent.mouseDown(within(pane).getByRole('combobox'));
+    fireEvent.click(await screen.findByText('待邀请 (new-user)'));
+    fireEvent.click(within(pane).getByRole('button', { name: /添\s*加/ }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith('locode.projectMembers.add', {
+        applicationId,
+        userCode: 'new-user',
+        roleCode: 'member',
+      }),
+    );
+  });
+
+  it('lets a project manager remove an ordinary member', async () => {
+    const { pane, execute, applicationId } = await mountMembers('project-manager');
+    fireEvent.click(within(pane).getByRole('button', { name: '移除成员' }));
+    fireEvent.click(await screen.findByRole('button', { name: /移\s*除$/ }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith('locode.projectMembers.remove', {
+        applicationId,
+        userCode: 'project-member',
+      }),
+    );
+  });
+});
+
 describe('IM settings form', () => {
   it('saves each section independently, preserves other drafts and advances the server revision', async () => {
     let detail = {
@@ -188,7 +267,12 @@ describe('IM settings form', () => {
       ),
     );
     expect(detail.appSetUp.unknownOption).toBe('keep');
-    expect(detail.appSetUp.im).toEqual({ enabled: true, placement: 'header', unknownOption: 2 });
+    expect(detail.appSetUp.im).toEqual({
+      enabled: true,
+      placement: 'header',
+      unknownOption: 2,
+      unitAsImGroup: false,
+    });
     expect(
       container.querySelectorAll('[data-settings-section] .settings-section-actions'),
     ).toHaveLength(3);
@@ -337,7 +421,8 @@ describe('IM settings form', () => {
       '限制登录权限',
       '禁用心跳',
       '启用即时通讯',
-      '入口位置',
+      '允许机构群聊',
+      'IM入口位置',
       '日志级别',
     ]);
     expect(screen.queryByText('无需登录')).not.toBeInTheDocument();
@@ -345,6 +430,7 @@ describe('IM settings form', () => {
     fireEvent.mouseDown(login);
     await waitFor(() => expect(screen.getByText('框架内置')).toBeVisible());
     expect(screen.getByText('平台页面')).toBeVisible();
+    expect(screen.queryByText('业务助手框架')).not.toBeInTheDocument();
     expect(screen.queryByText('未同步页面 (/未同步.page.json)')).not.toBeInTheDocument();
     expect(screen.queryByText('移动工作台 (/移动/工作台.mobile.json)')).not.toBeInTheDocument();
     fireEvent.click(await screen.findByText('企业登录 (/认证/企业登录.page.json)'));
@@ -374,6 +460,29 @@ describe('IM settings form', () => {
     expect(queryFileOptions).toHaveBeenCalledWith('react-page');
     expect(detail.appSetUp.futureOption).toBe('preserve');
     expect(container.querySelector('form form')).toBeNull();
+
+    await waitFor(() =>
+      expect(within(section).getByRole('button', { name: '保存访问与运行' })).toBeEnabled(),
+    );
+    fireEvent.mouseDown(within(section).getByRole('combobox', { name: '首页面' }));
+    fireEvent.click(await screen.findByText('业务助手框架'));
+    await waitFor(() =>
+      expect(within(section).getByRole('combobox', { name: '页面工作区' })).toBeDisabled(),
+    );
+    expect(within(section).getByText('多页签')).toBeVisible();
+    expect(within(section).getByRole('button', { name: /菜单打开策略/ })).toBeVisible();
+    fireEvent.click(within(section).getByRole('button', { name: '保存访问与运行' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(
+        'locode.admin.application.set',
+        expect.objectContaining({
+          appSetUp: expect.objectContaining({
+            frameworkPage: { source: 'builtin', id: 'framework-assistant' },
+            workspace: expect.objectContaining({ mode: 'single' }),
+          }),
+        }),
+      ),
+    );
   }, 15_000);
 
   it('preserves invalid page bindings for correction and rejects saving until a valid choice is made', async () => {
@@ -502,7 +611,7 @@ describe('IM settings form', () => {
     );
   });
 
-  it('hides placement while disabled but retains it through save and readback', async () => {
+  it('hides organization group chats and IM placement when disabled and restores both after readback', async () => {
     let detail = {
       applicationId: 'im-placement-form',
       appName: 'IM 设置回归',
@@ -561,7 +670,11 @@ describe('IM settings form', () => {
     );
     const enabled = await screen.findByRole('switch', { name: '启用即时通讯' });
     await waitFor(() => expect(enabled).toBeChecked());
-    expect(screen.getByRole('combobox', { name: '即时通讯入口位置' })).toBeVisible();
+    const organizationGroupChats = screen.getByRole('switch', { name: '允许机构群聊' });
+    const imPlacement = screen.getByRole('combobox', { name: 'IM入口位置' });
+    expect(organizationGroupChats).toBeVisible();
+    expect(organizationGroupChats).not.toBeChecked();
+    expect(imPlacement).toBeVisible();
     expect(screen.getByText('顶部栏')).toBeVisible();
     const logLevel = screen.getByRole('combobox', { name: '日志级别' }).closest('.ant-select')!;
     expect(within(logLevel as HTMLElement).getByText('默认')).toBeVisible();
@@ -573,6 +686,10 @@ describe('IM settings form', () => {
     await act(async () => changeLanguage('en-US'));
     expect(screen.getByDisplayValue('我的应用草稿')).toBe(applicationName);
     expect(screen.getByRole('switch', { name: 'Enable instant messaging' })).toBe(enabled);
+    expect(screen.getByRole('switch', { name: 'Allow organization group chats' })).toBe(
+      organizationGroupChats,
+    );
+    expect(screen.getByRole('combobox', { name: 'IM entry placement' })).toBe(imPlacement);
     expect(enabled).toBeChecked();
     expect(screen.getByText('Header')).toBeVisible();
     expect(within(logLevel as HTMLElement).getByText('Default')).toBeVisible();
@@ -586,14 +703,13 @@ describe('IM settings form', () => {
     expect(within(logLevel as HTMLElement).getByText('默认')).toBeVisible();
     expect(applicationName).toHaveValue('我的应用草稿');
     fireEvent.change(applicationName, { target: { value: 'IM 设置回归' } });
+    fireEvent.click(organizationGroupChats);
+    expect(organizationGroupChats).toBeChecked();
     fireEvent.click(enabled);
-    await waitFor(() =>
-      expect(
-        screen
-          .getByRole('combobox', { name: '即时通讯入口位置', hidden: true })
-          .closest('.ant-form-item'),
-      ).toHaveClass('ant-form-item-hidden'),
-    );
+    await waitFor(() => {
+      expect(organizationGroupChats.closest('.ant-form-item')).toHaveClass('ant-form-item-hidden');
+      expect(imPlacement.closest('.ant-form-item')).toHaveClass('ant-form-item-hidden');
+    });
     fireEvent.click(screen.getByRole('button', { name: '保存访问与运行' }));
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(
@@ -602,7 +718,7 @@ describe('IM settings form', () => {
           appSetUp: expect.objectContaining({
             pageCode: 'home',
             logLevel: '0',
-            im: { enabled: false, placement: 'header', futureOption: 2 },
+            im: { enabled: false, placement: 'header', futureOption: 2, unitAsImGroup: true },
           }),
           generation: '7',
           projectRevision: '5',
@@ -628,9 +744,18 @@ describe('IM settings form', () => {
     await waitFor(() =>
       expect(screen.getByRole('switch', { name: '启用即时通讯' })).not.toBeChecked(),
     );
+    expect(screen.getByLabelText('允许机构群聊').closest('.ant-form-item')).toHaveClass(
+      'ant-form-item-hidden',
+    );
+    expect(screen.getByLabelText('IM入口位置').closest('.ant-form-item')).toHaveClass(
+      'ant-form-item-hidden',
+    );
     fireEvent.click(screen.getByRole('switch', { name: '启用即时通讯' }));
+    const restoredGroupChats = await screen.findByRole('switch', { name: '允许机构群聊' });
+    expect(restoredGroupChats).toBeVisible();
+    expect(restoredGroupChats).toBeChecked();
     await waitFor(() => expect(screen.getByText('顶部栏')).toBeVisible());
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: '即时通讯入口位置' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'IM入口位置' }));
     fireEvent.click(await screen.findByText('左下角'));
     fireEvent.click(screen.getByRole('button', { name: '保存访问与运行' }));
     await waitFor(() =>
@@ -638,6 +763,7 @@ describe('IM settings form', () => {
         enabled: true,
         placement: 'left-bottom',
         futureOption: 2,
+        unitAsImGroup: true,
       }),
     );
   }, 15_000);

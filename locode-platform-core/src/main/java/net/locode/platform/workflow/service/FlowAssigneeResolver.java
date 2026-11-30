@@ -56,11 +56,11 @@ public interface FlowAssigneeResolver {
                                                                     FlowOptParamOptions options, FlowVariableTranslate varTrans);
 
     /**
-     * 校验 userCode 是否有权处理节点实例的任务：本人或经委托授权。
+     * 校验待办的办理权限：动态岗位使用实例租户和待办单位的任职，具名办理人可按有效委托代办。
      *
      * @param nodeInst 节点实例
      * @param userCode 待校验用户
-     * @return 实际处理人 userCode；无权返回 null
+     * @return 被授权代办时返回委托人，直接办理时返回 userCode，无权返回 null
      */
     String checkTaskGrantor(NodeInstance nodeInst, String userCode);
 

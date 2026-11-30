@@ -9,6 +9,7 @@ server {
 
   root /usr/share/nginx/html;
   index index.html;
+  error_page 404 /404.html;
   absolute_redirect off;
   resolver 127.0.0.11 valid=30s ipv6=off;
   set $locode_backend_origin "${LOCODE_BACKEND_ORIGIN}";
@@ -16,16 +17,55 @@ server {
   gzip on;
   gzip_types text/plain text/css application/json application/javascript application/xml image/svg+xml;
 
+  location = /404.html {
+    internal;
+  }
+
   location = / {
-    return 302 /locode2/$is_args$args;
+    if ($args != "") {
+      return 404;
+    }
+    return 302 /home;
   }
 
-  location = /locode2 {
-    return 301 /locode2/$is_args$args;
+  location = /index.html {
+    return 404;
   }
 
-  location = /locode2/applications {
-    return 301 /locode2/applications/$is_args$args;
+  location = /documents {
+    return 301 /documents/$is_args$args;
+  }
+
+  location ^~ /documents/ {
+    error_page 404 /documents/404.html;
+    try_files $uri $uri.html $uri/index.html =404;
+
+    location ~ ^/documents/404(\.html)?$ {
+      internal;
+    }
+  }
+
+  location = /applications {
+    return 301 /applications/$is_args$args;
+  }
+
+  location ^~ /applications/ {
+    error_page 404 /applications/404.html;
+    try_files $uri =404;
+
+    location ~ ^/applications/(index\.html)?$ {
+      return 404;
+    }
+
+    # Keep the application ID and page shapes in sync with the runtime entry parser.
+    location ~ ^/applications/(?!(?i:app|apps|application|applications|page|pages|helpdoc|docs|documents|swagger|assets|vendor)/)(?!\s*/)[^/.\x00-\x1f\x5c]+/(app|helpdoc|swagger|page/(?!\s*(?:/|$))[^/\x00-\x1f\x5c]+)/?$ {
+      if ($request_uri ~* "^[^?]*(%2f|%5c|//)") { return 404; }
+      try_files /applications/index.html =404;
+    }
+
+    location = /applications/404.html {
+      internal;
+    }
   }
 
   location = /locode2/agents {
@@ -54,6 +94,8 @@ server {
   location ^~ /locode2/api {
     rewrite ^/locode2/api/?(.*)$ /locode/v2/api/$1 break;
     proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
     proxy_ssl_server_name on;
     proxy_set_header Host $proxy_host;
     proxy_set_header X-Real-IP $remote_addr;
@@ -64,20 +106,26 @@ server {
     proxy_pass $locode_backend_origin;
   }
 
-  location /locode2/applications/ {
-    try_files $uri $uri/ /locode2/applications/index.html;
+  location ~ ^/specialty(?:/(?:categories|search|entry|manage))?/?$ {
+      try_files /index.html =404;
   }
 
-  location /locode2/ {
-    try_files $uri $uri/ /locode2/index.html;
+  location ~ ^/(home|admin|template)/?$ {
+    try_files /index.html =404;
   }
 
-  # SPA fallback for /documents route handled by the preview app's client-side router
-  location /documents {
-    try_files $uri $uri/ /locode2/index.html;
+  location ~ ^/(ide|helpdoc)/?$ {
+    # Without query parameters the IDE serves its application chooser.
+    if ($request_uri ~ "^/ide/?[?]?$") {
+      rewrite ^ /index.html break;
+    }
+    if ($arg_id ~* "^([+]|%20|%09|%0a|%0d)*$") {
+      return 404;
+    }
+    try_files /index.html =404;
   }
 
   location / {
-    try_files $uri $uri/ =404;
+    try_files $uri =404;
   }
 }

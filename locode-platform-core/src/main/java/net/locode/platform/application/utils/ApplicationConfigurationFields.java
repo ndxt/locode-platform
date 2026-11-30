@@ -16,6 +16,9 @@ public final class ApplicationConfigurationFields {
     private static final Set<String> BOOLEAN_FIELDS = Set.of("powerLimit", "heartbeat", "useCss", "useJs", "useRoute", "publicApiDoc");
     private static final Set<String> TEXT_FIELDS = Set.of("pageCode", "cssCode", "jsCode", "routeCode");
     public static final Set<String> PAGE_REF_FIELDS = Set.of("loginPage", "frameworkPage");
+    private static final Map<String, Set<String>> BUILTIN_PAGE_IDS = Map.of(
+            "loginPage", Set.of("login-default"),
+            "frameworkPage", Set.of("framework-default", "framework-assistant"));
     public static final Set<String> RUNTIME_FIELDS = Set.of("logLevel", "loginPage", "frameworkPage", "pageCode", "powerLimit", "heartbeat",
             "i18n", "useCss", "cssCode", "useJs", "jsCode", "useRoute", "routeCode", "publicApiDoc");
     public static final Set<String> GIT_FIELDS = Set.of("configVersion", "enabled", "repositoryUrl", "authType",
@@ -80,9 +83,8 @@ public final class ApplicationConfigurationFields {
                 || !(reference.get("id") instanceof String id) || id.isBlank() || !id.equals(id.trim())) {
             throw invalid("error.application_config.page_ref_invalid", field);
         }
-        if ("builtin".equals(reference.getString("source"))
-                && !("loginPage".equals(field) ? "login-default" : "framework-default").equals(reference.getString("id"))) {
-            throw invalid("error.application_config.page_builtin_invalid", field, reference.getString("id"));
+        if ("builtin".equals(source) && !BUILTIN_PAGE_IDS.getOrDefault(field, Set.of()).contains(id)) {
+            throw invalid("error.application_config.page_builtin_invalid", field, id);
         }
     }
 

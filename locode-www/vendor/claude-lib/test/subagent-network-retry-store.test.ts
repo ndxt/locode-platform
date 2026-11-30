@@ -71,7 +71,7 @@ describe('child network retry metadata reaches the durable squad view', () => {
     await store.recordStreamEvent(childEvent(waitEvent()), context);
     db.close();
     await db.open();
-    expect(await store.recoverInterrupted({ projectId: context.projectId })).toBe(1);
+    expect(await store.recoverInterrupted(context)).toBe(1);
     const recovered = await store.get('child-run');
     expect(recovered).toMatchObject({
       state: 'interrupted',

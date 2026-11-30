@@ -1,6 +1,8 @@
 # Metadata Query Detail Cascade
 
-Use this only when the detail API must return child objects through metadata relationships.
+Use this for a standard detail GET with matching URL primary key names that must return child
+objects through metadata relationships. Cascade behavior can also use explicit body or prior dataset
+key mappings; see [the base contract](metadata-query-base.md#backend-boundary).
 
 ## Config
 
@@ -17,7 +19,7 @@ Use this only when the detail API must return child objects through metadata rel
 
 - Use this only after metadata table relationships exist.
 - Increase `withChildrenDeep` above `1` only when the requested child depth is known.
-- Do not configure `queryParams` for generated cascade detail lookups. Set
+- For this standard GET binding, omit duplicate `queryParams` and set
   `isAppendRequestParams: true` so backend `get` receives the incoming `__request_params` as the
   primary key map.
 - Detail lookup keys are raw primary key `propertyName` values. Use `id` / `userCode`, not

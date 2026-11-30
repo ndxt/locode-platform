@@ -20,9 +20,21 @@ import {
   Tooltip,
   Typography,
 } from 'antd';
-import { FileText, Pencil, UserPlus, RefreshCw, Save, UploadCloud, X } from 'lucide-react';
-import { findProjectGroupInList } from '../core/api';
+import {
+  FileText,
+  LogOut,
+  MessageCirclePlus,
+  Pencil,
+  RefreshCw,
+  Save,
+  ShieldMinus,
+  ShieldPlus,
+  UploadCloud,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { useConnection } from '../core/connection-provider';
+import { memberOptions } from '../core/people';
 import {
   getMessageTimestamp,
   isGroupMessageForTarget,
@@ -64,7 +76,7 @@ function getMemberName(members: Member[], userCode?: string): string {
     return '';
   }
   const member = members.find((item) => item.userCode === userCode);
-  return member?.userName?.trim() || userCode;
+  return member?.userName?.trim() || '';
 }
 
 function getStableToneIndex(value: string, fallback: number): number {
@@ -116,7 +128,7 @@ function normalizeGroupMember(groupMember: GroupMember, members: Member[]): Memb
   return {
     userCode,
     userName: matchedMember?.userName?.trim() || groupMember.groupAlias?.trim() || userCode,
-    roleCode: groupMember.roleCode?.trim() || matchedMember?.roleCode,
+    roleCode: groupMember.roleCode?.trim(),
     authDesc:
       matchedMember?.authDesc?.trim() ||
       groupMember.groupMemo?.trim() ||
@@ -126,17 +138,20 @@ function normalizeGroupMember(groupMember: GroupMember, members: Member[]): Memb
 
 function toChatMessage(
   message: Message,
-  input: { currentUserCode?: string | undefined; members: Member[] },
+  input: { currentUserCode?: string | undefined; members: Member[]; peer?: ChatTarget | undefined },
 ): MessageProps {
   const sender = message.sender ?? '';
   const isSelf = sender && sender === input.currentUserCode;
   const createdAt = getMessageTimestamp(message);
   const stableUserCode = (isSelf ? input.currentUserCode : sender) ?? '';
+  const peer = input.peer?.id === sender ? input.peer : undefined;
+  const peerName = peer?.title !== sender ? peer?.title : undefined;
   const displayName = isSelf
     ? getMemberName(input.members, input.currentUserCode) ||
       message.senderName?.trim() ||
       imText('me')
-    : message.senderName?.trim() ||
+    : peerName ||
+      message.senderName?.trim() ||
       getMemberName(input.members, sender) ||
       sender ||
       imText('member');
@@ -154,6 +169,7 @@ function toChatMessage(
     hasTime: true,
     status: message.failed ? 'fail' : message.pending ? 'pending' : 'sent',
     user: {
+      ...(peer && !isSelf ? { name: displayName } : {}),
       avatar: createMemberAvatarDataUrl(displayName, stableUserCode),
       avatarAlt: displayName,
     },
@@ -295,30 +311,18 @@ function stopEventPropagation(event?: PropagationEvent) {
   event?.stopPropagation?.();
 }
 
-function getGroupKindCode(group: Group | undefined): 'W' | 'U' | 'G' {
-  const code = group?.groupType?.trim().toUpperCase();
-  if (code === 'W' || code === 'U' || code === 'G') {
-    return code;
-  }
-  return 'G';
-}
-
 export function Panel({
   visible = true,
-  autoSelectProjectGroup = true,
-  allowGroupManagement = true,
   applicationId,
   topUnit,
   currentUserCode,
-  projectName,
   members,
-  groups,
   groupsLoaded,
-  activeTarget,
-  skipAutoLoadGroupId,
+  activeTarget: resolvedTarget,
   onGroupMemberSelect,
-  onGroupMemberRemove,
   onGroupUpdated,
+  onGroupRemoved,
+  onStartGroupFromPrivate,
 }: PanelProps) {
   const locale = useCurrentLocale();
   const { message: messageApi } = App.useApp();
@@ -352,48 +356,34 @@ export function Panel({
   const [savingGroupNotice, setSavingGroupNotice] = React.useState(false);
   const [isAddGroupMemberModalOpen, setIsAddGroupMemberModalOpen] = React.useState(false);
   const [addingGroupMembers, setAddingGroupMembers] = React.useState(false);
+  const [inviteError, setInviteError] = React.useState<string>();
+  const [changingRoleOf, setChangingRoleOf] = React.useState<string>();
   const [addGroupMemberForm] = Form.useForm<AddMemberFormValues>();
   const selectedAddGroupMemberUserCodes = Form.useWatch('userCodes', addGroupMemberForm) ?? [];
   const messageSyncingRef = React.useRef(false);
+  const invitationRequestRef = React.useRef<number | undefined>(undefined);
   const requestGenerationRef = React.useRef(0);
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     requestGenerationRef.current += 1;
     messageSyncingRef.current = false;
     return () => {
       requestGenerationRef.current += 1;
     };
-  }, [activeTarget?.id, activeTarget?.type, api]);
+  }, [
+    resolvedTarget?.id,
+    resolvedTarget?.type,
+    api,
+    applicationId,
+    currentUserCode,
+    topUnit,
+    visible,
+  ]);
   const dragDepthRef = React.useRef(0);
   const activeError = error ?? connectionError;
 
-  const projectGroup = React.useMemo(() => {
-    if (!autoSelectProjectGroup || !applicationId) {
-      return undefined;
-    }
-    return findProjectGroupInList(groups, {
-      applicationId,
-      projectName,
-    });
-  }, [applicationId, autoSelectProjectGroup, groups, projectName]);
-
-  const resolvedTarget = React.useMemo<ChatTarget | undefined>(() => {
-    if (activeTarget?.type === 'private' || activeTarget?.type === 'group') {
-      return activeTarget;
-    }
-    if (projectGroup?.groupId) {
-      return {
-        type: 'group',
-        id: projectGroup.groupId,
-        title: projectGroup.groupName || projectName || imText('projectGroupChat'),
-      };
-    }
-    return undefined;
-  }, [activeTarget, projectGroup, projectName, locale]);
+  const canUpload = Boolean(applicationId && topUnit);
   const resolvedTargetType = resolvedTarget?.type;
   const resolvedTargetId = resolvedTarget?.id;
-  const shouldSkipInitialGroupMessageLoad = Boolean(
-    resolvedTargetType === 'group' && resolvedTargetId && skipAutoLoadGroupId === resolvedTargetId,
-  );
   const activeGroup = React.useMemo(() => {
     if (resolvedTargetType !== 'group' || !resolvedTargetId) {
       return undefined;
@@ -414,41 +404,25 @@ export function Panel({
     [members, visibleGroupMemberRows],
   );
   const availableGroupMemberOptions = React.useMemo(() => {
-    const currentGroupMemberCodes = new Set(
-      visibleGroupMemberRows
-        .map((groupMember) => groupMember.userCode?.trim())
-        .filter((userCode): userCode is string => Boolean(userCode)),
+    const currentGroupMemberCodes = new Set(groupMembers.map((member) => member.userCode));
+    return memberOptions(
+      members.filter(
+        ({ userCode }) => userCode !== currentUserCode && !currentGroupMemberCodes.has(userCode),
+      ),
     );
-    return members
-      .map((member) => {
-        const userCode = member.userCode?.trim();
-        if (!userCode || currentGroupMemberCodes.has(userCode)) {
-          return null;
-        }
-        const userName = member.userName?.trim();
-        return {
-          value: userCode,
-          label: userName ? `${userName} (${userCode})` : userCode,
-        };
-      })
-      .filter(
-        (
-          option,
-        ): option is {
-          value: string;
-          label: string;
-        } => Boolean(option),
-      );
-  }, [members, visibleGroupMemberRows]);
+  }, [currentUserCode, groupMembers, members]);
 
+  const peer = resolvedTarget?.type === 'private' ? resolvedTarget : undefined;
   const chatMessages = React.useMemo(
     () =>
-      sortMessages(messages).map((message) => toChatMessage(message, { currentUserCode, members })),
-    [currentUserCode, members, messages],
+      sortMessages(messages).map((message) =>
+        toChatMessage(message, { currentUserCode, members, peer }),
+      ),
+    [currentUserCode, members, messages, peer],
   );
 
   React.useEffect(() => {
-    if (!api || resolvedTargetType !== 'group' || !resolvedTargetId) {
+    if (!visible || !api || resolvedTargetType !== 'group' || !resolvedTargetId) {
       setCurrentGroup(undefined);
       setGroupMemberRows([]);
       setGroupMemberRowsGroupId(undefined);
@@ -506,7 +480,16 @@ export function Panel({
     return () => {
       cancelled = true;
     };
-  }, [api, onGroupUpdated, resolvedTargetId, resolvedTargetType]);
+  }, [
+    api,
+    applicationId,
+    currentUserCode,
+    onGroupUpdated,
+    resolvedTargetId,
+    resolvedTargetType,
+    topUnit,
+    visible,
+  ]);
 
   const loadMessages = React.useCallback(
     async (options: LoadMessagesOptions = {}) => {
@@ -566,30 +549,21 @@ export function Panel({
   );
 
   React.useEffect(() => {
-    if (shouldSkipInitialGroupMessageLoad) {
-      return;
-    }
-    void loadMessages();
-  }, [loadMessages, shouldSkipInitialGroupMessageLoad]);
+    if (visible) void loadMessages();
+  }, [loadMessages, visible]);
 
   React.useEffect(() => {
-    if (!visible || shouldSkipInitialGroupMessageLoad) return;
+    if (!visible) return;
     if (connected) void loadMessages({ silent: true });
     const onVisible = () => {
       if (document.visibilityState !== 'hidden') void loadMessages({ silent: true });
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [connected, loadMessages, shouldSkipInitialGroupMessageLoad, visible]);
+  }, [connected, loadMessages, visible]);
 
   React.useEffect(() => {
-    if (
-      !api ||
-      !resolvedTargetId ||
-      !resolvedTargetType ||
-      connected ||
-      shouldSkipInitialGroupMessageLoad
-    ) {
+    if (!visible || !api || !resolvedTargetId || !resolvedTargetType || connected) {
       return undefined;
     }
     const intervalId = window.setInterval(() => {
@@ -599,14 +573,7 @@ export function Panel({
       void loadMessages({ silent: true, markRead: false });
     }, DISCONNECTED_REFRESH_INTERVAL);
     return () => window.clearInterval(intervalId);
-  }, [
-    api,
-    connected,
-    loadMessages,
-    resolvedTargetId,
-    resolvedTargetType,
-    shouldSkipInitialGroupMessageLoad,
-  ]);
+  }, [api, connected, loadMessages, resolvedTargetId, resolvedTargetType, visible]);
 
   const visibleMessages = React.useMemo(() => {
     if (!resolvedTargetId || !resolvedTargetType) {
@@ -625,43 +592,27 @@ export function Panel({
 
   React.useEffect(() => {
     const key = `${resolvedTargetType === 'group' ? 'G' : 'C'}:${resolvedTargetId}`;
-    if (
-      !visible ||
-      !resolvedTargetId ||
-      !resolvedTargetType ||
-      (!shouldSkipInitialGroupMessageLoad && loadedConversationKey !== key)
-    ) {
+    if (!visible || !resolvedTargetId || !resolvedTargetType || loadedConversationKey !== key) {
       setActiveConversation(undefined);
       return;
     }
     setActiveConversation(key);
     return () => setActiveConversation(undefined);
-  }, [
-    loadedConversationKey,
-    resolvedTargetId,
-    resolvedTargetType,
-    setActiveConversation,
-    shouldSkipInitialGroupMessageLoad,
-    visible,
-  ]);
+  }, [loadedConversationKey, resolvedTargetId, resolvedTargetType, setActiveConversation, visible]);
 
-  const handleSend = React.useCallback(
+  const trySendMessage = React.useCallback(
     (type: string, content: string) => {
       const text = content.trim();
-      if (!resolvedTarget || !text) {
-        return;
-      }
-      const contentType = type || 'text';
+      if (!resolvedTarget || !text) return false;
+      const contentType = canUpload ? type || 'text' : 'text';
       const sent =
         resolvedTarget.type === 'group'
           ? sendGroupMessage(resolvedTarget.id, text, contentType)
           : sendPrivateMessage(resolvedTarget.id, text, contentType);
-      if (!sent) {
-        setError(imText('chatIsDisconnectedTheMessageHasNot'));
-        return;
-      }
+      setError(sent ? undefined : imText('chatIsDisconnectedTheMessageHasNot'));
+      return sent;
     },
-    [resolvedTarget, sendGroupMessage, sendPrivateMessage],
+    [canUpload, resolvedTarget, sendGroupMessage, sendPrivateMessage],
   );
 
   const handleAttachmentFiles = React.useCallback(
@@ -809,36 +760,58 @@ export function Panel({
       value1: uploadingFileNames.length,
     });
   }, [uploading, uploadingFileNames, locale]);
-  const showGroupMembersPane = allowGroupManagement && resolvedTarget?.type === 'group';
-  const isGroupOwner = Boolean(
-    currentUserCode &&
-    activeGroup?.creator?.trim() &&
-    activeGroup.creator.trim() === currentUserCode,
+  const showGroupMembersPane = resolvedTargetType === 'group';
+  const ordinaryGroup = activeGroup?.groupType === 'G';
+  const inScopeOrdinaryGroup = Boolean(ordinaryGroup && topUnit && activeGroup.topUnit === topUnit);
+  const ownerCode = activeGroup?.creator?.trim();
+  const isGroupOwner = Boolean(currentUserCode && ownerCode === currentUserCode);
+  const currentGroupMember = groupMembers.find((member) => member.userCode === currentUserCode);
+  const currentGroupRole = currentGroupMember?.roleCode;
+  const canModerateGroup =
+    inScopeOrdinaryGroup && (currentGroupRole === 'O' || currentGroupRole === 'M');
+  const canEditGroupNotice = inScopeOrdinaryGroup && isGroupOwner;
+  const canInviteGroupMembers = Boolean(inScopeOrdinaryGroup && currentGroupMember);
+  const canAddGroupMembers = canInviteGroupMembers && availableGroupMemberOptions.length > 0;
+  const canDeleteOrLeaveGroup = Boolean(
+    inScopeOrdinaryGroup && (isGroupOwner || currentGroupMember) && onGroupRemoved,
   );
-  const normalizedGroupNotice = activeGroup?.groupNotice?.trim() || '';
+  const groupTitle = activeGroup?.groupName?.trim() || resolvedTarget?.title || imText('groupChat');
+  const normalizedGroupNotice =
+    activeGroup?.groupNotice?.trim() ||
+    (activeGroup?.groupType === 'U'
+      ? imText('defaultUnitGroupNotice', { value0: groupTitle })
+      : '');
   const isGroupNoticeChanged = groupNoticeDraft.trim() !== normalizedGroupNotice;
-  const activeGroupKindCode = getGroupKindCode(activeGroup);
-  const canManageGroupMembers =
-    allowGroupManagement && activeGroupKindCode !== 'W' && activeGroupKindCode !== 'U';
-  const canAddGroupMembers =
-    isGroupOwner && canManageGroupMembers && availableGroupMemberOptions.length > 0;
 
   React.useEffect(() => {
     setIsAddGroupMemberModalOpen(false);
+    setAddingGroupMembers(false);
+    setInviteError(undefined);
+    setChangingRoleOf(undefined);
     addGroupMemberForm.resetFields();
-  }, [addGroupMemberForm, resolvedTargetId, resolvedTargetType]);
+  }, [
+    addGroupMemberForm,
+    api,
+    applicationId,
+    currentUserCode,
+    resolvedTargetId,
+    resolvedTargetType,
+    topUnit,
+    visible,
+  ]);
 
   const handleSaveGroupNotice = React.useCallback(async () => {
     if (
       !api ||
       !activeGroup?.groupId ||
-      !isGroupOwner ||
+      !canEditGroupNotice ||
       savingGroupNotice ||
       !isGroupNoticeChanged
     ) {
       return;
     }
     const groupId = activeGroup.groupId;
+    const generation = requestGenerationRef.current;
     setSavingGroupNotice(true);
     setError(undefined);
     try {
@@ -847,24 +820,27 @@ export function Panel({
         groupNotice: groupNoticeDraft.trim(),
       };
       await api.updateGroup(groupId, nextGroup);
+      if (generation !== requestGenerationRef.current) return;
       const freshGroup = await api.getGroup(groupId);
+      if (generation !== requestGenerationRef.current) return;
       setCurrentGroup(freshGroup);
       setGroupNoticeDraft(freshGroup.groupNotice?.trim() || '');
       setEditingGroupNotice(false);
       onGroupUpdated?.(freshGroup);
     } catch (reason) {
+      if (generation !== requestGenerationRef.current) return;
       setError(
         reason instanceof Error ? reason.message : imText('theGroupNoticeCouldNotBeUpdated'),
       );
     } finally {
-      setSavingGroupNotice(false);
+      if (generation === requestGenerationRef.current) setSavingGroupNotice(false);
     }
   }, [
     activeGroup,
     api,
     groupNoticeDraft,
     isGroupNoticeChanged,
-    isGroupOwner,
+    canEditGroupNotice,
     onGroupUpdated,
     savingGroupNotice,
   ]);
@@ -872,92 +848,121 @@ export function Panel({
   const handleRemoveGroupMember = React.useCallback(
     async (member: Member, event?: PropagationEvent) => {
       stopEventPropagation(event);
-      const groupId = activeGroup?.groupId?.trim() || resolvedTargetId || '';
-      const userCode = member.userCode.trim();
-      if (!groupId || !userCode || !onGroupMemberRemove || !canManageGroupMembers) {
-        return;
-      }
+      const groupId = activeGroup?.groupId;
+      const { userCode } = member;
+      if (!api || !groupId || !canModerateGroup) return;
+      const generation = requestGenerationRef.current;
       try {
-        await onGroupMemberRemove(groupId, userCode);
+        await api.removeGroupMember(groupId, userCode);
+        if (generation !== requestGenerationRef.current) return;
         setGroupMemberRows((currentRows) =>
           currentRows.filter((groupMember) => groupMember.userCode?.trim() !== userCode),
         );
         void messageApi.success(imText('memberRemoved'));
       } catch (reason) {
+        if (generation !== requestGenerationRef.current) return;
         void messageApi.error(
           reason instanceof Error ? reason.message : imText('theMemberCouldNotBeRemoved'),
         );
       }
     },
-    [
-      activeGroup?.groupId,
-      canManageGroupMembers,
-      messageApi,
-      onGroupMemberRemove,
-      resolvedTargetId,
-    ],
+    [activeGroup?.groupId, api, canModerateGroup, messageApi],
   );
 
-  const openAddGroupMemberModal = React.useCallback(() => {
-    if (!isGroupOwner || !canManageGroupMembers) {
-      return;
-    }
-    addGroupMemberForm.resetFields();
-    setIsAddGroupMemberModalOpen(true);
-  }, [addGroupMemberForm, canManageGroupMembers, isGroupOwner]);
-
-  const handleAddGroupMembers = React.useCallback(async () => {
-    const groupId = activeGroup?.groupId?.trim() || resolvedTargetId || '';
-    const userCodes = Array.from(
-      new Set(selectedAddGroupMemberUserCodes.map((userCode) => userCode.trim()).filter(Boolean)),
-    );
-    if (
-      !api ||
-      !groupId ||
-      !isGroupOwner ||
-      !canManageGroupMembers ||
-      userCodes.length === 0 ||
-      addingGroupMembers
-    ) {
-      return;
-    }
-    setAddingGroupMembers(true);
-    setError(undefined);
+  const handleSetGroupMemberRole = async (userCode: string, roleCode: 'M' | 'U') => {
+    const groupId = activeGroup?.groupId;
+    if (!api || !groupId || !canModerateGroup || changingRoleOf) return;
+    const generation = requestGenerationRef.current;
+    setChangingRoleOf(userCode);
     try {
-      await api.addGroupMembersBatch(groupId, userCodes);
+      await api.setGroupMemberRole(groupId, userCode, roleCode);
+      if (generation !== requestGenerationRef.current) return;
+      setGroupMemberRows((rows) =>
+        rows.map((row) => (row.userCode?.trim() === userCode ? { ...row, roleCode } : row)),
+      );
+    } catch (reason) {
+      if (generation !== requestGenerationRef.current) return;
+      void messageApi.error(
+        reason instanceof Error ? reason.message : imText('groupRoleUpdateFailed'),
+      );
+    } finally {
+      if (generation === requestGenerationRef.current) setChangingRoleOf(undefined);
+    }
+  };
+
+  const handleDeleteOrLeaveGroup = async () => {
+    const groupId = activeGroup?.groupId;
+    if (!api || !groupId || !canDeleteOrLeaveGroup) return;
+    const generation = requestGenerationRef.current;
+    try {
+      if (isGroupOwner) await api.deleteGroup(groupId);
+      else await api.leaveGroup(groupId);
+      if (generation !== requestGenerationRef.current) return;
+      onGroupRemoved?.(groupId);
+    } catch (reason) {
+      if (generation !== requestGenerationRef.current) return;
+      void messageApi.error(reason instanceof Error ? reason.message : imText('groupActionFailed'));
+    }
+  };
+
+  const openAddGroupMemberModal = () => {
+    addGroupMemberForm.resetFields();
+    setInviteError(undefined);
+    setIsAddGroupMemberModalOpen(true);
+  };
+
+  const handleAddGroupMembersModalSubmit = async () => {
+    const groupId = activeGroup?.groupId;
+    const generation = requestGenerationRef.current;
+    if (!api || !groupId || !canInviteGroupMembers || invitationRequestRef.current === generation)
+      return;
+    invitationRequestRef.current = generation;
+    setAddingGroupMembers(true);
+    setInviteError(undefined);
+    try {
+      const values = await addGroupMemberForm.validateFields().catch(() => undefined);
+      if (!values || generation !== requestGenerationRef.current) return;
+      const selected = new Set(values.userCodes);
+      const candidates = availableGroupMemberOptions.filter(({ value }) => selected.has(value));
+      if (candidates.length === 0) return;
+      // Check membership before a retry, including requests whose result was lost.
+      const currentMembers = await api.listGroupMembers(groupId);
+      const currentCodes = new Set(currentMembers.map((member) => member.userCode));
+      if (generation !== requestGenerationRef.current) return;
+      for (const { value } of candidates) {
+        if (generation !== requestGenerationRef.current) return;
+        // The final membership read confirms both successful and uncertain invitations.
+        if (!currentCodes.has(value))
+          await api.addGroupMember(groupId, value).catch(() => undefined);
+      }
+      if (generation !== requestGenerationRef.current) return;
       const refreshedMembers = await api.listGroupMembers(groupId);
+      if (generation !== requestGenerationRef.current) return;
       setGroupMemberRows(refreshedMembers);
       setGroupMemberRowsGroupId(groupId);
+      const refreshedCodes = new Set(refreshedMembers.map((member) => member.userCode));
+      const failures = candidates.filter(({ value }) => !refreshedCodes.has(value));
+      if (failures.length > 0) {
+        addGroupMemberForm.setFieldValue(
+          'userCodes',
+          failures.map(({ value }) => value),
+        );
+        setInviteError(
+          imText('inviteMembersFailed', { value0: failures.map(({ label }) => label).join(', ') }),
+        );
+        return;
+      }
       setIsAddGroupMemberModalOpen(false);
       addGroupMemberForm.resetFields();
       void messageApi.success(imText('memberAdded'));
     } catch (reason) {
-      void messageApi.error(
-        reason instanceof Error ? reason.message : imText('theMemberCouldNotBeAdded'),
-      );
+      if (generation !== requestGenerationRef.current) return;
+      setInviteError(reason instanceof Error ? reason.message : imText('theMemberCouldNotBeAdded'));
     } finally {
-      setAddingGroupMembers(false);
+      if (invitationRequestRef.current === generation) invitationRequestRef.current = undefined;
+      if (generation === requestGenerationRef.current) setAddingGroupMembers(false);
     }
-  }, [
-    activeGroup?.groupId,
-    addGroupMemberForm,
-    addingGroupMembers,
-    api,
-    canManageGroupMembers,
-    isGroupOwner,
-    messageApi,
-    resolvedTargetId,
-    selectedAddGroupMemberUserCodes,
-  ]);
-
-  const handleAddGroupMembersModalSubmit = React.useCallback(async () => {
-    try {
-      await addGroupMemberForm.validateFields();
-    } catch {
-      return;
-    }
-    await handleAddGroupMembers();
-  }, [addGroupMemberForm, handleAddGroupMembers]);
+  };
 
   if (!api) {
     return (
@@ -970,24 +975,42 @@ export function Panel({
     );
   }
 
-  if (!applicationId || !topUnit) {
-    return (
-      <div className="chat-panel chat-panel--empty">
-        <Empty
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description={imText('projectOrTenantContextIsMissing')}
-        />
-      </div>
-    );
-  }
-
+  const groupActionLabel = imText(isGroupOwner ? 'deleteGroupChat' : 'leaveGroupChat');
   return (
     <div className="chat-panel">
       <div className="chat-panel__header">
-        <div className="chat-panel__title">
-          {resolvedTarget?.title || imText(autoSelectProjectGroup ? 'projectGroupChat' : 'chat')}
-        </div>
+        <div className="chat-panel__title">{resolvedTarget?.title || imText('chat')}</div>
         <div className="chat-panel__actions">
+          {topUnit && resolvedTarget?.type === 'private' && onStartGroupFromPrivate ? (
+            <Tooltip title={imText('startGroupFromPrivate')}>
+              <Button
+                type="text"
+                size="small"
+                icon={<MessageCirclePlus size={14} />}
+                aria-label={imText('startGroupFromPrivate')}
+                onClick={() => onStartGroupFromPrivate(resolvedTarget)}
+              />
+            </Tooltip>
+          ) : null}
+          {canDeleteOrLeaveGroup ? (
+            <Tooltip title={groupActionLabel}>
+              <Popconfirm
+                title={imText(isGroupOwner ? 'confirmDeleteGroupChat' : 'confirmLeaveGroupChat', {
+                  title: groupTitle,
+                })}
+                okButtonProps={{ danger: true }}
+                onConfirm={handleDeleteOrLeaveGroup}
+              >
+                <Button
+                  type="text"
+                  size="small"
+                  danger
+                  icon={isGroupOwner ? <X size={14} /> : <LogOut size={14} />}
+                  aria-label={groupActionLabel}
+                />
+              </Popconfirm>
+            </Tooltip>
+          ) : null}
           <ConnectionStatus icon />
           <Tooltip title={imText('refreshMessages')}>
             <Button
@@ -1031,17 +1054,19 @@ export function Panel({
           className={`chat-panel__content ${showGroupMembersPane ? 'chat-panel__content--with-members' : ''}`}
         >
           <div
-            className={`chat-panel__chat ${dragActive ? 'chat-panel__chat--drag-active' : ''}`}
-            onDragEnter={handleDragEnter}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
+            className={`chat-panel__chat ${canUpload ? '' : 'chat-panel__chat--text-only'} ${dragActive ? 'chat-panel__chat--drag-active' : ''}`}
+            onDragEnter={canUpload ? handleDragEnter : undefined}
+            onDragOver={canUpload ? handleDragOver : undefined}
+            onDragLeave={canUpload ? handleDragLeave : undefined}
+            onDrop={canUpload ? handleDrop : undefined}
           >
-            <UploadButton
-              disabled={uploading || !connected}
-              onFilesSelected={handleAttachmentFiles}
-              title={imText('sendAnImageOrFile')}
-            />
+            {canUpload && (
+              <UploadButton
+                disabled={uploading || !connected}
+                onFilesSelected={handleAttachmentFiles}
+                title={imText('sendAnImageOrFile')}
+              />
+            )}
             {uploadStatusText ? (
               <div className="chat-panel__upload-status">
                 <Spin size="small" />
@@ -1061,9 +1086,11 @@ export function Panel({
               locale={locale}
               messages={visibleMessages}
               renderMessageContent={renderMessageContent}
-              placeholder={connected ? imText('enterAMessage') : imText('connecting')}
-              onSend={handleSend}
-              onImageSend={handlePastedImageSend}
+              placeholder={imText('enterAMessage')}
+              // ChatUI clears the draft after onSend. Confirm transport acceptance before clearing.
+              onBeforeSend={trySendMessage}
+              onSend={() => {}}
+              {...(canUpload ? { onImageSend: handlePastedImageSend } : {})}
               loadMoreText={loading ? imText('loading') : imText('pullToRefresh')}
               onRefresh={loadMessages}
             />
@@ -1073,7 +1100,7 @@ export function Panel({
               <div className="chat-panel__notice">
                 <div className="chat-panel__notice-header">
                   <span className="chat-panel__notice-title">{imText('groupNotice')}</span>
-                  {isGroupOwner ? (
+                  {canEditGroupNotice ? (
                     <div className="chat-panel__notice-actions">
                       {editingGroupNotice ? (
                         <>
@@ -1110,7 +1137,7 @@ export function Panel({
                     </div>
                   ) : null}
                 </div>
-                {editingGroupNotice && isGroupOwner ? (
+                {editingGroupNotice && canEditGroupNotice ? (
                   <Input.TextArea
                     value={groupNoticeDraft}
                     rows={4}
@@ -1124,13 +1151,15 @@ export function Panel({
                     className={`chat-panel__notice-content ${normalizedGroupNotice ? '' : 'chat-panel__notice-content--empty'}`}
                   >
                     {normalizedGroupNotice ||
-                      (isGroupOwner ? imText('clickToAddAGroupNotice') : imText('noGroupNotice'))}
+                      (canEditGroupNotice
+                        ? imText('clickToAddAGroupNotice')
+                        : imText('noGroupNotice'))}
                   </div>
                 )}
               </div>
               <div className="chat-panel__members-header">
                 <span>{imText('groupMember')}</span>
-                {isGroupOwner && canManageGroupMembers ? (
+                {canInviteGroupMembers ? (
                   <Tooltip
                     title={
                       canAddGroupMembers ? imText('addMember') : imText('noMembersAvailableToAdd')
@@ -1162,17 +1191,15 @@ export function Panel({
                   {groupMembers.map((member, index) => {
                     const name = member.userName?.trim() || member.userCode;
                     const isSelf = Boolean(currentUserCode && member.userCode === currentUserCode);
-                    const isOwner = Boolean(
-                      activeGroup?.creator?.trim() &&
-                      activeGroup.creator.trim() === member.userCode,
-                    );
-                    const canRemoveMember = Boolean(
-                      canManageGroupMembers &&
-                      isGroupOwner &&
-                      onGroupMemberRemove &&
-                      !isOwner &&
-                      !isSelf,
-                    );
+                    const isOwner =
+                      ordinaryGroup && (member.userCode === ownerCode || member.roleCode === 'O');
+                    const isManager = ordinaryGroup && !isOwner && member.roleCode === 'M';
+                    const isOrdinaryMember = member.roleCode === 'U';
+                    const canModerateMember = canModerateGroup && !isOwner && !isSelf;
+                    const canRemoveMember = canModerateMember && (isOrdinaryMember || isManager);
+                    const roleAction =
+                      canModerateMember && (isOrdinaryMember || (isGroupOwner && isManager));
+                    const roleLabel = imText(isManager ? 'unsetGroupManager' : 'setGroupManager');
                     return (
                       <div
                         key={member.userCode}
@@ -1188,12 +1215,36 @@ export function Panel({
                         <span className="chat-panel__members-name">{name}</span>
                         {isSelf ? <Tag color="blue">{imText('me')}</Tag> : null}
                         {isOwner ? <Tag color="gold">{imText('owner')}</Tag> : null}
+                        {isManager ? <Tag color="purple">{imText('groupManager')}</Tag> : null}
+                        {roleAction ? (
+                          <Tooltip title={roleLabel}>
+                            <Button
+                              type="text"
+                              size="small"
+                              icon={
+                                isManager ? <ShieldMinus size={14} /> : <ShieldPlus size={14} />
+                              }
+                              aria-label={roleLabel}
+                              loading={changingRoleOf === member.userCode}
+                              disabled={Boolean(
+                                changingRoleOf && changingRoleOf !== member.userCode,
+                              )}
+                              onClick={(event) => {
+                                stopEventPropagation(event);
+                                void handleSetGroupMemberRole(
+                                  member.userCode,
+                                  isManager ? 'U' : 'M',
+                                );
+                              }}
+                            />
+                          </Tooltip>
+                        ) : null}
                         {canRemoveMember ? (
                           <Tooltip title={imText('removeMember')}>
                             <Popconfirm
                               title={imText('confirmRemoveMember', { value0: name })}
                               okButtonProps={{ danger: true }}
-                              onConfirm={(event) => void handleRemoveGroupMember(member, event)}
+                              onConfirm={(event) => handleRemoveGroupMember(member, event)}
                               onCancel={stopEventPropagation}
                             >
                               <Button
@@ -1228,14 +1279,18 @@ export function Panel({
         })}
         open={isAddGroupMemberModalOpen}
         onCancel={() => {
+          if (addingGroupMembers) return;
           setIsAddGroupMemberModalOpen(false);
           addGroupMemberForm.resetFields();
         }}
         onOk={() => void handleAddGroupMembersModalSubmit()}
         confirmLoading={addingGroupMembers}
+        cancelButtonProps={{ disabled: addingGroupMembers }}
+        closable={!addingGroupMembers}
         okButtonProps={{ disabled: selectedAddGroupMemberUserCodes.length === 0 }}
         destroyOnHidden
       >
+        {inviteError ? <Alert type="warning" showIcon title={inviteError} /> : null}
         <Form
           form={addGroupMemberForm}
           className="members-modal-form"
@@ -1249,6 +1304,7 @@ export function Panel({
           >
             <Select
               mode="multiple"
+              disabled={addingGroupMembers}
               allowClear
               showSearch
               options={availableGroupMemberOptions}

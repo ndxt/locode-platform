@@ -1,18 +1,10 @@
-# Local patch image on top of the released allinone image.
+# Private variant of a release image. Its web bundle and nginx routes come from that release.
+# The agent loads local provider settings from /app/.env.local.
+# This image contains secrets. Do not publish it to a registry.
 #
-# Bakes in two local changes so they survive container recreation without
-# any volume mounts:
-#   1. nginx.conf.template with the '/apis/locode/' proxy block (also fixed
-#      upstream in this repo; official images >= the next release include it).
-#   2. .env.local with the agent provider keys, baked to /app/.env.local
-#      (the agent server's loadEnvLocal searches the process cwd, /app).
-#
-# WARNING: the resulting image contains secrets from .env.local.
-# Do NOT push it to any shared/public registry.
-#
-# Build (from the repo root):
-#   docker build -f docker/allinone/Dockerfile.local -t locode-cloud-allinone:cloud-v0.1.10-local docker/allinone
-FROM locode-cloud-allinone:cloud-v0.1.10
+# Build from locode-www with the all-in-one image tag for this release:
+#   docker build --build-arg BASE_IMAGE=locode-cloud-allinone:${LOCODE_CLOUD_ALLINONE_VERSION} -f docker/allinone/Dockerfile.local -t locode-cloud-allinone:local docker/allinone
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
 
-COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY .env.local /app/.env.local

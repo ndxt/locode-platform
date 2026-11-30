@@ -1,0 +1,104 @@
+.assistant-framework.admin-layout {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+}
+
+.assistant-framework.admin-layout .application-chrome.admin-header {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--assistant-framework-border);
+  background: var(--assistant-framework-surface);
+}
+
+.assistant-framework .application-chrome .admin-header-title {
+  color: var(--assistant-framework-text);
+}
+
+.assistant-framework .assistant-framework-pane-switch {
+  display: none;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--assistant-framework-border);
+  background: var(--assistant-framework-surface);
+}
+
+.assistant-framework .assistant-framework-panes {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  --resizable-split-divider-color: var(--assistant-framework-border);
+  --resizable-split-active-color: var(--assistant-framework-accent);
+}
+
+.assistant-framework .assistant-framework-split {
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.assistant-framework .assistant-framework-chat,
+.assistant-framework .assistant-framework-business {
+  min-width: 0;
+  min-height: 0;
+  background: var(--assistant-framework-surface);
+}
+
+.assistant-framework .assistant-framework-chat {
+  overflow: hidden;
+}
+
+.assistant-framework .assistant-framework-business {
+  overflow: auto;
+}
+
+/* PageSchema writes layout styles inline. Set the spacing on the page's own container. */
+.assistant-framework-business
+  .runtime-page-shell
+  > .ant-app
+  > [data-shenbi-page-root]
+  > [data-shenbi-component-type='Container']:first-child {
+  gap: 10px !important;
+  padding: 10px !important;
+
+  /* A floating launcher between cards must not create a second flex gap. */
+  > [data-agent-bubble-floating] {
+    display: contents;
+  }
+}
+
+.assistant-framework .assistant-framework-status {
+  display: grid;
+  min-height: 100%;
+  place-content: center;
+  padding: 24px;
+}
+
+.assistant-framework .assistant-framework-form-container {
+  max-width: 760px;
+  margin-inline: auto;
+  padding: 12px;
+}
+
+@media (max-width: 960px) {
+  .assistant-framework .assistant-framework-pane-switch {
+    display: block;
+  }
+
+  .assistant-framework .assistant-framework-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .assistant-framework .assistant-framework-split > .resizable-split-pane__resizer {
+    display: none;
+  }
+
+  .assistant-framework
+    .assistant-framework-panes[data-pane='assistant']
+    .assistant-framework-business,
+  .assistant-framework .assistant-framework-panes[data-pane='business'] .assistant-framework-chat {
+    display: none;
+  }
+}

@@ -9,8 +9,8 @@ import {
 beforeEach(() => {
   vi.stubEnv('DEV', false);
   vi.stubEnv('VITE_APPLICATIONS_ORIGIN', undefined);
+  vi.stubEnv('VITE_APPLICATIONS_DEV_PORT', undefined);
   vi.stubEnv('VITE_APPLICATIONS_PUBLIC_BASE', undefined);
-  vi.stubEnv('VITE_DOCUMENTS_PUBLIC_BASE', undefined);
 });
 
 describe('buildApplicationRuntimeEntryUrl', () => {
@@ -24,28 +24,40 @@ describe('buildApplicationRuntimeEntryUrl', () => {
     vi.stubEnv('VITE_APPLICATIONS_ORIGIN', 'http://localhost:8888');
 
     expect(buildApplicationRuntimeEntryUrl('app-1')).toBe(
-      'http://localhost:8888/applications/#/app/app-1',
+      'http://localhost:8888/applications/app-1/app',
     );
   });
 
-  it('uses the current origin in dev without configured origin', () => {
+  it('keeps the LAN host and uses the runtime port in dev', () => {
+    vi.stubEnv('VITE_APPLICATIONS_DEV_PORT', '8890');
     expect(
       buildApplicationRuntimeEntryUrl('app-1', {
         isLocalDev: true,
-        currentOrigin: 'http://localhost:5173',
+        currentOrigin: 'http://192.168.133.23:5173',
       }),
-    ).toBe('http://localhost:5173/applications/#/app/app-1');
+    ).toBe('http://192.168.133.23:8890/applications/app-1/app');
+  });
+
+  it('keeps the current protocol with a custom development runtime port', () => {
+    vi.stubEnv('VITE_APPLICATIONS_DEV_PORT', '9010');
+    expect(
+      buildApplicationRuntimeEntryUrl('app-1', {
+        isLocalDev: true,
+        currentOrigin: 'https://dev.example:5173',
+      }),
+    ).toBe('https://dev.example:9010/applications/app-1/app');
   });
 
   it('keeps the configured dev origin ahead of the current editor origin', () => {
     vi.stubEnv('VITE_APPLICATIONS_ORIGIN', 'http://runtime.example:8890');
+    vi.stubEnv('VITE_APPLICATIONS_DEV_PORT', '9010');
 
     expect(
       buildApplicationRuntimeEntryUrl('app-1', {
         isLocalDev: true,
         currentOrigin: 'http://localhost:5173',
       }),
-    ).toBe('http://runtime.example:8890/applications/#/app/app-1');
+    ).toBe('http://runtime.example:8890/applications/app-1/app');
   });
 
   it('allows an explicit dev origin to override the configured origin', () => {
@@ -57,12 +69,12 @@ describe('buildApplicationRuntimeEntryUrl', () => {
         applicationsOrigin: 'http://localhost:8888',
         currentOrigin: 'http://localhost:5173',
       }),
-    ).toBe('http://localhost:8888/applications/#/app/app-1');
+    ).toBe('http://localhost:8888/applications/app-1/app');
   });
 
   it('uses the production applications path by default outside dev', () => {
     expect(buildApplicationRuntimeEntryUrl('app-1', { isLocalDev: false })).toBe(
-      '/locode2/applications/#/app/app-1',
+      '/applications/app-1/app',
     );
   });
 
@@ -72,7 +84,7 @@ describe('buildApplicationRuntimeEntryUrl', () => {
         isLocalDev: false,
         applicationsPublicBase: '/locode/v2/applications/',
       }),
-    ).toBe('/locode/v2/applications/#/app/app-1');
+    ).toBe('/locode/v2/applications/app-1/app');
   });
 
   it('encodes the application id route segment', () => {
@@ -81,17 +93,16 @@ describe('buildApplicationRuntimeEntryUrl', () => {
         isLocalDev: false,
         applicationsPublicBase: '/locode/v2/applications/',
       }),
-    ).toBe('/locode/v2/applications/#/app/app%2Fwith%20space');
+    ).toBe('/locode/v2/applications/app%2Fwith%20space/app');
   });
 
-  it('keeps token and unit inside the hash query', () => {
+  it('keeps the token in the authentication fragment', () => {
     expect(
       buildApplicationRuntimeEntryUrl('app-1', {
         isLocalDev: false,
         token: 'token +/=',
-        unit: 'unit/1',
       }),
-    ).toBe('/locode2/applications/#/app/app-1?token=token+%2B%2F%3D&unit=unit%2F1');
+    ).toBe('/applications/app-1/app#token=token+%2B%2F%3D');
   });
 
   it('marks an editor application preview as an explicit draft preview', () => {
@@ -101,7 +112,7 @@ describe('buildApplicationRuntimeEntryUrl', () => {
         draftPreview: true,
         token: 'token-1',
       }),
-    ).toBe('/locode2/applications/#/app/app-1?__locodePreview=draft&token=token-1');
+    ).toBe('/applications/app-1/app?__locodePreview=draft#token=token-1');
   });
 
   it('omits blank auth values', () => {
@@ -109,9 +120,8 @@ describe('buildApplicationRuntimeEntryUrl', () => {
       buildApplicationRuntimeEntryUrl('app-1', {
         isLocalDev: false,
         token: ' ',
-        unit: '',
       }),
-    ).toBe('/locode2/applications/#/app/app-1');
+    ).toBe('/applications/app-1/app');
   });
 
   it('returns an empty string for an empty application id', () => {
@@ -130,13 +140,13 @@ describe('buildApplicationSwaggerEntryUrl', () => {
     vi.stubEnv('VITE_APPLICATIONS_ORIGIN', 'http://localhost:8888');
 
     expect(buildApplicationSwaggerEntryUrl('app-1')).toBe(
-      'http://localhost:8888/applications/#/swagger/app-1',
+      'http://localhost:8888/applications/app-1/swagger',
     );
   });
 
   it('uses the production applications path by default outside dev', () => {
     expect(buildApplicationSwaggerEntryUrl('app-1', { isLocalDev: false })).toBe(
-      '/locode2/applications/#/swagger/app-1',
+      '/applications/app-1/swagger',
     );
   });
 
@@ -146,17 +156,16 @@ describe('buildApplicationSwaggerEntryUrl', () => {
         isLocalDev: false,
         applicationsPublicBase: '/locode/v2/applications/',
       }),
-    ).toBe('/locode/v2/applications/#/swagger/app%2Fwith%20space');
+    ).toBe('/locode/v2/applications/app%2Fwith%20space/swagger');
   });
 
-  it('keeps token and unit inside the hash query', () => {
+  it('keeps the token in the authentication fragment', () => {
     expect(
       buildApplicationSwaggerEntryUrl('app-1', {
         isLocalDev: false,
         token: 'token +/=',
-        unit: 'unit/1',
       }),
-    ).toBe('/locode2/applications/#/swagger/app-1?token=token+%2B%2F%3D&unit=unit%2F1');
+    ).toBe('/applications/app-1/swagger#token=token+%2B%2F%3D');
   });
 
   it('omits blank auth values', () => {
@@ -164,9 +173,8 @@ describe('buildApplicationSwaggerEntryUrl', () => {
       buildApplicationSwaggerEntryUrl('app-1', {
         isLocalDev: false,
         token: ' ',
-        unit: '',
       }),
-    ).toBe('/locode2/applications/#/swagger/app-1');
+    ).toBe('/applications/app-1/swagger');
   });
 
   it('returns an empty string for an empty application id', () => {
@@ -185,7 +193,7 @@ describe('buildApplicationDocumentsEntryUrl', () => {
       buildApplicationDocumentsEntryUrl('app-1', {
         currentOrigin: 'http://localhost:5173',
       }),
-    ).toBe('http://localhost:5173/documents?id=app-1');
+    ).toBe('http://localhost:5173/helpdoc?id=app-1');
   });
 
   it('uses the relative documents path without a browser origin', () => {
@@ -193,33 +201,24 @@ describe('buildApplicationDocumentsEntryUrl', () => {
       buildApplicationDocumentsEntryUrl('app-1', {
         currentOrigin: '',
       }),
-    ).toBe('/documents?id=app-1');
+    ).toBe('/helpdoc?id=app-1');
   });
 
-  it('uses the configured public documents base outside the browser', () => {
-    vi.stubEnv('VITE_DOCUMENTS_PUBLIC_BASE', '/locode2/documents/');
+  it('uses the shell deployment base outside the browser', () => {
+    vi.stubEnv('BASE_URL', 'https://assets.example/locode2/');
 
     expect(buildApplicationDocumentsEntryUrl('app-1', { currentOrigin: '' })).toBe(
-      '/locode2/documents/?id=app-1',
+      '/locode2/helpdoc?id=app-1',
     );
   });
 
-  it('keeps document id inside the hash query', () => {
+  it('keeps document id in the project document query', () => {
     expect(
       buildApplicationDocumentsEntryUrl('app/with space', {
         currentOrigin: 'http://localhost:5173',
         docId: 'doc/1',
       }),
-    ).toBe('http://localhost:5173/documents?id=app%2Fwith+space&docId=doc%2F1');
-  });
-
-  it('includes the current tenant topUnit when provided', () => {
-    expect(
-      buildApplicationDocumentsEntryUrl('app-1', {
-        currentOrigin: 'http://localhost:5173',
-        topUnit: 'tenant-1',
-      }),
-    ).toBe('http://localhost:5173/documents?id=app-1&topUnit=tenant-1');
+    ).toBe('http://localhost:5173/helpdoc?id=app%2Fwith+space&docId=doc%2F1');
   });
 
   it('returns an empty string for an empty application id', () => {

@@ -10,10 +10,13 @@ public interface ImGroupManager {
 
     /**
      * 创建群组
-     * @param group 工作组
+     * @param group 普通群
+     * @param initialUserCodes 初始成员账号
      * @return 群组对象
      */
-    ImGroup createGroup(ImGroup group);
+    ImGroup createGroup(ImGroup group, List<String> initialUserCodes);
+
+    ImGroup openUnitGroup(String applicationId, String unitCode, String operator);
 
     /**
      * 更新群组信息
@@ -33,10 +36,10 @@ public interface ImGroupManager {
      * @param groupId 群组ID
      * @param userCode 用户代码
      * @param operator 操作人
-     * @param roleCode 角色代码 O M U
+     * @param groupAlias 用户在群中的昵称
      * @return 群成员对象
      */
-    ImGroupMember addGroupMember(String groupId, String userCode, String operator, String roleCode);
+    ImGroupMember addGroupMember(String groupId, String userCode, String operator, String groupAlias);
 
     /**
      * 批量添加群成员
@@ -48,7 +51,7 @@ public interface ImGroupManager {
     List<ImGroupMember> addGroupMembers(String groupId, List<String> userCodes, String operator);
 
     /**
-     * 移除群成员（群主可以移除其他成员，成员可以退出群组）
+     * 普通群群主和管理员可以移除其他成员，群主受保护。
      * @param groupId 群组ID
      * @param userCode 用户代码
      * @param operator 操作人
@@ -62,11 +65,7 @@ public interface ImGroupManager {
      */
     void leaveGroup(String groupId, String userCode);
 
-    /**
-     * 更新群成员信息
-     * @param groupMember 群成员对象
-     */
-    void updateGroupMember(ImGroupMember groupMember);
+    ImGroupMember updateGroupMemberRole(String groupId, String userCode, String operator, String roleCode);
 
     /**
      * 获取群组信息
@@ -93,11 +92,11 @@ public interface ImGroupManager {
     /**
      * 获取用户加入的群组列表
      * @param groupType 群组类别
-     * @param topUnit 租户代码
+     * @param topUnit 普通群和机构群所属租户。工作组按项目成员关系查询。
      * @param userCode 用户代码
      * @return 群组列表
      */
-    List<ImGroup> listUserGroups(String groupType, String topUnit,String userCode);
+    List<ImGroup> listUserGroups(String groupType, String topUnit, String userCode);
 
 
     /**
@@ -116,14 +115,6 @@ public interface ImGroupManager {
      * @return 是否是群成员
      */
     boolean isGroupMember(String groupId, String userCode);
-
-    /**
-     * 检查用户是否是群主
-     * @param groupId 群组ID
-     * @param userCode 用户代码
-     * @return 是否是群主
-     */
-    boolean isGroupAdmin(String groupId, String userCode);
 
     /**
      * 统计群成员数量

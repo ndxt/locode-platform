@@ -99,14 +99,23 @@ CREATE TABLE f_application_template (
   template_id varchar(32) NOT NULL,
   template_name varchar(500) NOT NULL,
   template_type varchar(4) NOT NULL,
-  template_tags varchar(500) DEFAULT NULL,
+  template_tags text,
   template_memo text,
-  template_content varchar(2000) DEFAULT NULL,
-  pic_id varchar(64) DEFAULT NULL,
+  picture_file_id varchar(64) DEFAULT NULL,
   template_status varchar(1) DEFAULT NULL,
-  updator varchar(32) DEFAULT NULL,
-  last_update_time timestamp without time zone DEFAULT NULL,
-  PRIMARY KEY (template_id)
+  creator varchar(32) DEFAULT NULL,
+  last_updator varchar(32) DEFAULT NULL,
+  create_time timestamp without time zone DEFAULT NULL,
+  reviewer varchar(32) DEFAULT NULL,
+  review_time timestamp without time zone DEFAULT NULL,
+  review_comments text,
+  last_update_time timestamp(3) without time zone DEFAULT NULL,
+  rel_application_id varchar(32) DEFAULT NULL,
+  git_url varchar(2048) DEFAULT NULL,
+  git_access_token text,
+  git_info_branch varchar(255) DEFAULT NULL,
+  PRIMARY KEY (template_id),
+  CONSTRAINT uk_template_application UNIQUE (rel_application_id)
 );
 
 CREATE TABLE f_application_version (
@@ -410,8 +419,8 @@ CREATE TABLE f_file_info (
   download_times bigint DEFAULT NULL,
   module_id varchar(64) DEFAULT NULL,
   opt_tag varchar(200) DEFAULT NULL,
-  creator varchar(32) DEFAULT NULL,
-  create_time timestamp without time zone DEFAULT NULL,
+  last_updator varchar(32) DEFAULT NULL,
+  last_update_time timestamp(3) without time zone DEFAULT NULL,
   file_owner varchar(32) DEFAULT NULL,
   file_unit varchar(32) DEFAULT NULL,
   preview_file_md5 varchar(36) DEFAULT NULL,
@@ -706,7 +715,7 @@ CREATE TABLE f_flow_work_team (
   auth_desc varchar(255) DEFAULT NULL,
   auth_time timestamp without time zone DEFAULT NULL,
   run_token varchar(100) NOT NULL,
-  PRIMARY KEY (flow_inst_id,role_code,user_code)
+  PRIMARY KEY (flow_inst_id,role_code,run_token,user_code)
 );
 
 CREATE TABLE f_help_doc (
@@ -1552,15 +1561,15 @@ COMMENT ON COLUMN f_application_template.template_tags IS '模版标签';
 
 COMMENT ON COLUMN f_application_template.template_memo IS '模版说明';
 
-COMMENT ON COLUMN f_application_template.template_content IS '模版内容';
-
-COMMENT ON COLUMN f_application_template.pic_id IS '模版图片文件ID';
+COMMENT ON COLUMN f_application_template.picture_file_id IS '模板封面文件ID';
 
 COMMENT ON COLUMN f_application_template.template_status IS '模版状态';
 
-COMMENT ON COLUMN f_application_template.updator IS '跟新人';
+COMMENT ON COLUMN f_application_template.creator IS '创建人';
 
-COMMENT ON COLUMN f_application_template.last_update_time IS '最后更新时间';
+COMMENT ON COLUMN f_application_template.last_updator IS '最后编辑人员/申请人';
+
+COMMENT ON COLUMN f_application_template.last_update_time IS '上次成功同步时间';
 
 COMMENT ON COLUMN f_application_version.app_version_id IS '版本id';
 
@@ -1896,9 +1905,9 @@ COMMENT ON COLUMN f_file_info.module_id IS '模块，或者表';
 
 COMMENT ON COLUMN f_file_info.opt_tag IS '一般用于关联到业务主体';
 
-COMMENT ON COLUMN f_file_info.creator IS '创建人';
+COMMENT ON COLUMN f_file_info.last_updator IS '最近更新人';
 
-COMMENT ON COLUMN f_file_info.create_time IS '创建时间';
+COMMENT ON COLUMN f_file_info.last_update_time IS '最近更新时间';
 
 COMMENT ON COLUMN f_file_info.file_owner IS '文件属主';
 

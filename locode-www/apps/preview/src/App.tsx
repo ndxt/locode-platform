@@ -63,6 +63,7 @@ import {
   isPageSchemaDocType,
   isWorkbenchTabState,
   type VirtualFileSystemAdapter,
+  type IdeHistoryOwner,
   type WorkspaceSyncRecoveryPreview,
 } from '@shenbi/editor-core';
 import type { GatewayExecutor } from '@shenbi/engine';
@@ -76,6 +77,7 @@ import {
 } from '@shenbi/formula-tools';
 import {
   AppShell,
+  GatewayDebugHistoryScopeContext,
   TooltipButton,
   createWorkspacePersistenceService,
   LocodeCacheWorkspacePersistenceAdapter,
@@ -95,6 +97,14 @@ import {
 } from '@shenbi/editor-ui';
 import { useCurrentLocale, useTranslation } from '@shenbi/i18n';
 import { LocodeAuthUnavailable } from '../../locode-shell/src/locode/LocodeAuthUnavailable';
+import {
+  buildDocumentPortalLinks,
+  buildPlatformPageUrl,
+  platformBasePath,
+  productDocumentsPath,
+} from '../../documents/site-path';
+import { templateText } from '@shenbi/editor-plugin-app-settings';
+import { consumeTemplateImportHandoff } from '@shenbi/editor-plugin-app-settings/template-center';
 import { FLOW_HOST_COMMAND_IDS } from '@shenbi/editor-plugin-workflow';
 import {
   createMcpActivityController,
@@ -107,12 +117,9 @@ import { PREVIEW_WORKSPACE_ID, getProjectDisplayName } from './constants';
 import type { ActiveProjectConfig } from './constants';
 import { loadProjectList } from './project-registry';
 import { clearAllPreviewIndexedDatabases } from './project-registry';
-import {
-  mergeProjectCatalog,
-  selectRecentProjects,
-  selectTenantApplications,
-} from './project-catalog';
 import type { RuntimeProjectListItem } from './project-catalog';
+import { useProjectPicker } from './hooks/useProjectPicker';
+import { ApplicationPickerPage } from './ApplicationPickerPage';
 import { PreviewCanvasStage } from './components/PreviewCanvasStage';
 import { PreviewToolbar } from './components/PreviewToolbar';
 import { fetchFigmaUrlImportSource } from './figma-url-import';
@@ -135,9 +142,15 @@ import { usePreviewProjectState } from './hooks/usePreviewProjectState';
 import { buildCanonicalProjectUrl, useProjectIdFromUrl } from './hooks/useProjectIdFromUrl';
 import { usePreviewWorkspaceState } from './hooks/usePreviewWorkspaceState';
 import { WelcomeScreen } from './WelcomeScreen';
-import { MembersModal, MEMBER_COMMAND_IDS } from '@shenbi/editor-plugin-im';
-import { ConnectionProvider, type ChatTarget, type BackendRequest } from '@shenbi/im';
-import { useImNotifications } from './im/notifications';
+import { OPEN_IM_COMMAND_ID } from '@shenbi/editor-plugin-im';
+import {
+  ConnectionProvider,
+  createApi,
+  type BackendRequest,
+  type ChatFocusTarget,
+} from '@shenbi/im';
+import { readApplicationImConfig } from '@shenbi/im/config';
+import { ChatWindow, useChatNotifications } from '@shenbi/im/runtime-chat';
 import { LOCODE_PROJECT_FILE_COMMAND_IDS } from './features/project-files/project-files-host';
 import {
   type AppMode,
@@ -174,10 +187,7 @@ import type {
   LocodeTenantOption,
 } from '../../locode-shell/src/locode/application';
 import { createLocodeAuthorizedFetch } from '../../locode-shell/src/locode/runtime-api';
-import {
-  appendLocodeRuntimeDraftPreviewParam,
-  LOCODE_RUNTIME_PREVIEW_QUERY_KEY,
-} from '../../locode-shell/src/locode/runtime-preview';
+import { LOCODE_RUNTIME_PREVIEW_QUERY_KEY } from '../../runtime-preview';
 import {
   createLocodeMcpAccessToken,
   getAccessToken,
@@ -206,10 +216,13 @@ import {
 } from '../../locode-shell/src/locode/file-version-bindings';
 import { createFlowReleaseCommandBindings } from '../../locode-shell/src/locode/flow-release-bindings';
 import { bindDatabaseProjectGeneration } from '../../locode-shell/src/locode/database-project-generations';
+import { buildRuntimePageUrl } from '../../application-runtime-path';
 import {
   buildApplicationDocumentsEntryUrl,
   buildApplicationRuntimeEntryUrl,
+  buildRuntimeAuthFragment,
   buildApplicationSwaggerEntryUrl,
+  resolveApplicationsRuntimeBase,
 } from '../../locode-shell/src/locode/application-runtime-url';
 import { useLocodeAuth, resolveLocodeUserAvatarUrl } from '../../locode-shell/src/locode/auth';
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
@@ -225,7 +238,6 @@ export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
 
 const TITLE_BAR_TENANT_APPLICATION_LIMIT = 5;
 const LOCODE_ADMIN_WORKSPACE_PROJECT_ID = 'locode-admin-workspace';
-const DOCUMENTS_ROUTE_PATH = '/documents';
 
 interface LocodeRemoteFileTreeRefreshResult {
   changed?: boolean;
@@ -435,22 +447,11 @@ export function resolveLocodeMcpActiveTarget(
 
 type ImportMetaWithOptionalEnv = ImportMeta & {
   env?: {
-    DEV?: boolean;
+    BASE_URL?: string;
     VITE_DOCUMENTS_URL?: string;
-    VITE_APPLICATIONS_ORIGIN?: string;
-    VITE_APPLICATIONS_PUBLIC_BASE?: string;
     VITE_LOCODE_MCP_STATUS_TOKEN?: string;
   };
 };
-
-const DEFAULT_DOCUMENTS_URL = '/documents/';
-const DEFAULT_APPLICATIONS_PUBLIC_BASE = '/locode2/applications/';
-const FIGMA_TOKEN_STORAGE_KEY = 'shenbi:preview:figma-token';
-
-function resolveDocumentsUrl(): string {
-  const configuredUrl = (import.meta as ImportMetaWithOptionalEnv).env?.VITE_DOCUMENTS_URL?.trim();
-  return configuredUrl || DEFAULT_DOCUMENTS_URL;
-}
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -491,50 +492,18 @@ function bytesToArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return buffer;
 }
 
-function normalizePublicBase(value: string | undefined, fallback: string): string {
-  const trimmed = value?.trim() || fallback;
-  const normalized =
-    trimmed.startsWith('/') || /^[a-z][a-z\d+\-.]*:\/\//i.test(trimmed) ? trimmed : `/${trimmed}`;
-  return normalized.endsWith('/') ? normalized : `${normalized}/`;
-}
-
 interface ApplicationsRuntimeUrlOptions {
   isLocalDev?: boolean | undefined;
   applicationsOrigin?: string | undefined;
   applicationsPublicBase?: string | undefined;
 }
 
-function resolveApplicationsRuntimeUrl(options: ApplicationsRuntimeUrlOptions = {}): URL {
-  const env = (import.meta as ImportMetaWithOptionalEnv).env;
-  const configuredOrigin = options.applicationsOrigin ?? env?.VITE_APPLICATIONS_ORIGIN?.trim();
-  const configuredPublicBase =
-    options.applicationsPublicBase ?? env?.VITE_APPLICATIONS_PUBLIC_BASE?.trim();
-  const url = new URL(window.location.href);
-  const isLocalDev =
-    options.isLocalDev ?? (import.meta as ImportMetaWithOptionalEnv).env?.DEV === true;
-
-  if (isLocalDev) {
-    if (configuredOrigin) {
-      return new URL('/applications/', configuredOrigin);
-    }
-    url.pathname = '/applications/';
-  } else {
-    const runtimeBase = normalizePublicBase(configuredPublicBase, DEFAULT_APPLICATIONS_PUBLIC_BASE);
-    return new URL(runtimeBase, window.location.origin);
-  }
-
-  url.search = '';
-  url.hash = '';
-  return url;
-}
-
 export function buildApplicationsRuntimePageUrl(
   input: {
     pageId: string;
-    applicationId?: string | undefined;
+    applicationId: string;
     token?: string | undefined;
-    unit?: string | undefined;
-    direct?: boolean | undefined;
+    standalone?: boolean | undefined;
     draftPreview?: boolean | undefined;
     issueNo?: string | number | undefined;
     issueTaskId?: string | undefined;
@@ -543,42 +512,37 @@ export function buildApplicationsRuntimePageUrl(
   },
   options: ApplicationsRuntimeUrlOptions = {},
 ): string {
-  const url = resolveApplicationsRuntimeUrl(options);
-  const params = new URLSearchParams();
-  if (input.token) {
-    params.set('token', input.token);
-  }
-  if (input.unit) {
-    params.set('unit', input.unit);
-  }
+  const base = new URL(resolveApplicationsRuntimeBase(options), window.location.origin);
+  const url = buildRuntimePageUrl(base, input.applicationId, input.pageId, {
+    standalone: input.standalone === true,
+    draftPreview: input.draftPreview === true,
+  });
+  const params = url.searchParams;
   if (input.issueNo !== undefined) {
     params.set('sourceIssueNo', String(input.issueNo));
   }
   if (input.issueTaskId) {
     params.set('sourceIssueTaskId', input.issueTaskId);
   }
-  if (input.ideOrigin) {
+  if (input.issueTaskId && input.ideOrigin) {
     params.set('sourceIdeOrigin', input.ideOrigin);
   }
   // 附加业务参数（工作流任务上下文等），自动成为目标页 params.*
   for (const [key, value] of Object.entries(input.query ?? {})) {
-    if (key === LOCODE_RUNTIME_PREVIEW_QUERY_KEY) {
+    if (
+      key === LOCODE_RUNTIME_PREVIEW_QUERY_KEY ||
+      key === 'token' ||
+      key === 'unit' ||
+      key === 'view' ||
+      key === 'applicationId'
+    ) {
       continue;
     }
     if (value !== undefined && value !== null && String(value).trim() !== '') {
       params.set(key, String(value));
     }
   }
-  appendLocodeRuntimeDraftPreviewParam(params, input.draftPreview === true);
-  const path =
-    !input.direct && input.applicationId
-      ? `/app/${encodeURIComponent(input.applicationId)}/page/${encodeURIComponent(input.pageId)}`
-      : `/page/${encodeURIComponent(input.pageId)}`;
-  if (input.direct && input.applicationId) {
-    params.set('applicationId', input.applicationId);
-  }
-  const query = params.toString();
-  url.hash = query ? `${path}?${query}` : path;
+  url.hash = buildRuntimeAuthFragment(input.token);
   return url.toString();
 }
 
@@ -684,16 +648,17 @@ function isAdminShellReady(input: {
   );
 }
 
-function isDocumentsRoute(pathname: string): boolean {
-  return pathname.replace(/\/+$/, '') === DOCUMENTS_ROUTE_PATH;
+export function isProjectHelpRoute(pathname: string): boolean {
+  const hostPath = platformBasePath(import.meta.env.BASE_URL);
+  return pathname.replace(/\/+$/, '') === buildPlatformPageUrl('helpdoc', hostPath);
 }
 
 function openDocumentsLogin(): void {
-  const redirect = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-  window.location.assign(`/?redirect=${encodeURIComponent(redirect)}#login`);
+  const hostPath = platformBasePath(import.meta.env.BASE_URL);
+  window.location.assign(buildDocumentPortalLinks(hostPath, window.location).login);
 }
 
-function PreviewDocumentsPage() {
+export function ProjectHelpPage() {
   const context = useMemo(() => parseLocodeShellContext(), []);
   const auth = useLocodeAuth(context);
   const client = useMemo(() => new LocodeApiClient(), []);
@@ -706,7 +671,6 @@ function PreviewDocumentsPage() {
         ...(avatarUrl ? { avatarUrl } : {}),
       }
     : undefined;
-  const topUnit = context.bootstrapTopUnit ?? auth.state.loginInfo?.topUnit;
 
   if (auth.state.status === 'unavailable')
     return (
@@ -726,13 +690,13 @@ function PreviewDocumentsPage() {
       applicationId={applicationId}
       applicationName={context.appName}
       clientAdapter={client}
-      topUnit={topUnit}
       userCode={sessionUser?.userCode}
     />
   );
 }
 
 export interface PreviewShellAppProps {
+  ideHistoryOwner?: IdeHistoryOwner | undefined;
   workspaceId?: string;
   vfsAdapter?: VirtualFileSystemAdapter;
   projectId?: string;
@@ -745,9 +709,12 @@ export interface PreviewShellAppProps {
   autoOpenFileId?: string;
   userAvatarUrl?: string;
   userName?: string;
+  unitAsImGroup?: boolean | undefined;
   userTenantRoleName?: string;
   onLogout?: () => void;
   allowCreateLocalProjects?: boolean | undefined;
+  hostProject?: ActiveProjectConfig | undefined;
+  refreshApplicationDirectory?: (() => void) | undefined;
   backendApplications?: LocodeApplicationListItem[] | undefined;
   tenantOptions?: LocodeTenantOption[] | undefined;
   selectedTopUnit?: string | undefined;
@@ -776,6 +743,7 @@ export interface PreviewShellAppProps {
 }
 
 function PreviewShellAppContent({
+  ideHistoryOwner,
   workspaceId = PREVIEW_WORKSPACE_ID,
   vfsAdapter,
   projectId,
@@ -788,15 +756,19 @@ function PreviewShellAppContent({
   autoOpenFileId,
   userAvatarUrl,
   userName,
+  unitAsImGroup,
   userTenantRoleName,
   onLogout,
   allowCreateLocalProjects = true,
+  hostProject,
+  refreshApplicationDirectory,
   backendApplications = [],
   tenantOptions = [],
   selectedTopUnit,
   tenantApplicationsLoading = false,
   onSelectTenant,
-  documentsUrl,
+  documentsUrl = (import.meta as ImportMetaWithOptionalEnv).env?.VITE_DOCUMENTS_URL?.trim() ||
+    undefined,
   onOpenDocuments,
   showCodexMcpSetup = false,
   codexMcpStatus,
@@ -810,26 +782,23 @@ function PreviewShellAppContent({
 }: PreviewShellAppProps = {}) {
   const { message: messageApi } = antd.App.useApp();
   const mcpTokenClient = useMemo(() => new LocodeApiClient(), []);
-  const [notificationApi, notificationContextHolder] = antd.notification.useNotification({
-    placement: 'bottomRight',
-  });
   const { t: previewT } = useTranslation('preview');
   const { t: filesT } = useTranslation('pluginFiles');
   const currentLocale = useCurrentLocale();
   const appMode: AppMode = 'shell';
   const [activeScenario, setActiveScenario] = useState<ScenarioKey>('user-management');
   const [renderMode, setRenderMode] = useState<RenderMode>(DEFAULT_RENDER_MODE);
-  const [showMembersModal, setShowMembersModal] = useState(false);
-  const [membersModalFocusTarget, setMembersModalFocusTarget] = useState<ChatTarget | undefined>(
-    undefined,
-  );
+  const [imWindow, setImWindow] = useState<{
+    open: boolean;
+    scopeKey: string;
+    focusTarget: ChatFocusTarget | undefined;
+    modal: boolean;
+  }>();
   const [showCodexMcpSetupDialog, setShowCodexMcpSetupDialog] = useState(false);
   const [showWelcomeOverride, setShowWelcomeOverride] = useState(false);
-  const [localProjects, setLocalProjects] = useState<ActiveProjectConfig[]>([]);
   const [rendererUndoRedoStateByFile, setRendererUndoRedoStateByFile] = useState<
     Record<string, { canUndo: boolean; canRedo: boolean }>
   >({});
-  const resolvedDocumentsUrl = useMemo(() => documentsUrl ?? resolveDocumentsUrl(), [documentsUrl]);
   const activeRendererDispatchRef = useRef<{
     fileId: string;
     save: () => Promise<void>;
@@ -847,12 +816,16 @@ function PreviewShellAppContent({
   const [figmaImportDialogOpen, setFigmaImportDialogOpen] = useState(false);
   const [figmaImportUrl, setFigmaImportUrl] = useState('');
   const [figmaImportToken, setFigmaImportToken] = useState('');
-  const [figmaRememberToken, setFigmaRememberToken] = useState(false);
   const [figmaImportMode, setFigmaImportMode] = useState<FigmaImportMode>('pixel');
   const [figmaImporting, setFigmaImporting] = useState(false);
   const { confirm: dialogConfirm, prompt: dialogPrompt, DialogPortal } = useDialog();
 
   useEffect(() => {
+    try {
+      window.localStorage.removeItem('shenbi:preview:figma-token');
+    } catch {
+      // The imported file and token can both be used without browser storage.
+    }
     return () => {
       figmaObjectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
       figmaObjectUrlsRef.current = [];
@@ -929,6 +902,8 @@ function PreviewShellAppContent({
     urlProjectIdOverride === undefined ? (parsedUrlProjectId ?? undefined) : urlProjectIdOverride;
   const projectState = usePreviewProjectState({
     urlProjectId,
+    localPreview: allowCreateLocalProjects,
+    hostProject,
   });
   const runtimeProjectId = isExplicitAdminEntry
     ? ''
@@ -980,7 +955,9 @@ function PreviewShellAppContent({
     }),
     [canShowCodexMcpSetup, codexMcpStatus, codexMcpConnected, handleOpenCodexMcpSetup],
   );
-  const currentProjectTopUnit = topUnit ?? projectState.activeProjectConfig?.topUnit;
+  const currentProjectTopUnit = locodeDatabaseHost
+    ? locodeDatabaseHost.topUnit
+    : (topUnit ?? projectState.activeProjectConfig?.topUnit);
   const handleOpenDocuments = useCallback(() => {
     if (onOpenDocuments) {
       onOpenDocuments();
@@ -990,19 +967,10 @@ function PreviewShellAppContent({
     const targetUrl = currentProjectId
       ? buildApplicationDocumentsEntryUrl(currentProjectId, {
           currentOrigin: window.location.origin,
-          topUnit: currentProjectTopUnit,
         })
-      : resolvedDocumentsUrl;
+      : (documentsUrl ?? productDocumentsPath(import.meta.env.BASE_URL));
     window.open(targetUrl, '_blank', 'noopener,noreferrer');
-  }, [
-    onOpenDocuments,
-    projectId,
-    projectState.activeProjectId,
-    resolvedDocumentsUrl,
-    currentProjectTopUnit,
-    topUnit,
-    urlProjectId,
-  ]);
+  }, [onOpenDocuments, projectId, projectState.activeProjectId, documentsUrl, urlProjectId]);
 
   // If we are at the root path (no projectId in URL) but have an active project
   // loaded from localStorage, redirect to the correct project URL.
@@ -1025,25 +993,16 @@ function PreviewShellAppContent({
     usesEmbeddedProject,
   ]);
 
-  // Load project list for the project switcher dropdown
-  useEffect(() => {
-    if (disableProjectChrome) {
-      setLocalProjects([]);
-      return;
-    }
-    void loadProjectList().then((list) => {
-      setLocalProjects(list);
-    });
-  }, [disableProjectChrome, projectState.activeProjectConfig]);
-  const mergedProjects = useMemo(
-    () => mergeProjectCatalog(localProjects, backendApplications),
-    [backendApplications, localProjects],
-  );
-  const recentProjects = useMemo(() => selectRecentProjects(mergedProjects), [mergedProjects]);
-  const tenantApplications = useMemo(
-    () => selectTenantApplications(mergedProjects, selectedTopUnit),
-    [mergedProjects, selectedTopUnit],
-  );
+  const { mergedProjects, recentProjects, tenantApplications, openProject } = useProjectPicker({
+    ideHistoryOwner,
+    localPreview: allowCreateLocalProjects,
+    backendApplications,
+    selectedTopUnit,
+    onSelectTenant,
+    onSelectProject: projectState.handleSelectProject,
+    activeProject: projectState.activeProjectConfig,
+    enabled: !disableProjectChrome,
+  });
   const projectList = useMemo(
     () =>
       recentProjects.map((project) => ({
@@ -1060,25 +1019,23 @@ function PreviewShellAppContent({
     return selectTitleBarTenantApplications(tenantApplications, recentProjects);
   }, [recentProjects, tenantApplications]);
   const titleBarTenantName = tenantName ?? projectState.activeProjectConfig?.tenantName;
-  const titleBarTopUnit = topUnit ?? projectState.activeProjectConfig?.topUnit;
+  const titleBarTopUnit = currentProjectTopUnit;
   const previewApplicationId = (
     locodeDatabaseHost?.applicationId ?? projectState.activeProjectConfig?.applicationId
   )?.trim();
-  const previewTopUnit = titleBarTopUnit ?? locodeDatabaseHost?.topUnit;
   const handlePreviewApplication = useCallback(() => {
     if (!previewApplicationId) return;
     const runtimeUrl = buildApplicationRuntimeEntryUrl(previewApplicationId, {
       draftPreview: true,
       token: getAccessToken(),
-      unit: previewTopUnit,
     });
     const opened = window.open(runtimeUrl, '_blank');
     if (!opened) {
       void messageApi.warning(previewText('theBrowserBlockedTheNewWindowAllowPopUpsAndRetry'));
     }
-  }, [messageApi, previewApplicationId, previewTopUnit]);
+  }, [messageApi, previewApplicationId]);
   const handleOpenTenantWorkbench = useCallback(() => {
-    const url = buildLocodeTenantWorkbenchUrl(window.location.pathname, titleBarTopUnit);
+    const url = buildLocodeTenantWorkbenchUrl(titleBarTopUnit);
     if (url) window.location.assign(url);
   }, [titleBarTopUnit]);
   const resolvedHostTopUnit = locodeDatabaseHost?.topUnit;
@@ -1469,6 +1426,11 @@ function PreviewShellAppContent({
   );
   const openPublicationPage = useCallback(
     async (target: ResourcePublicationTarget, draft: boolean) => {
+      const applicationId = locodeDatabaseHost?.applicationId ?? runtimeProjectId;
+      if (!applicationId) {
+        void messageApi.warning(previewText('noApplicationIsCurrentlyOpen'));
+        return;
+      }
       // Reserve the window during the user gesture; slow saves must not trigger popup blockers.
       const opened = window.open('about:blank', '_blank');
       if (!opened) {
@@ -1483,12 +1445,10 @@ function PreviewShellAppContent({
         const token = getAccessToken();
         opened.location.href = buildApplicationsRuntimePageUrl({
           pageId,
-          applicationId: locodeDatabaseHost?.applicationId ?? runtimeProjectId,
-          ...(target.docType === 'mobile' ? { direct: true } : {}),
+          applicationId,
+          standalone: target.docType === 'mobile',
           ...(token ? { token } : {}),
-          ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
           draftPreview: draft,
-          ideOrigin: window.location.origin,
         });
       } catch (error) {
         opened.close();
@@ -1557,9 +1517,25 @@ function PreviewShellAppContent({
     workspaceState.refreshFsTree,
   ]);
 
+  const locodeHostApplicationId = locodeDatabaseHost?.applicationId;
+  const locodeHostModuleId = locodeDatabaseHost?.moduleId;
+  const locodeHostTopUnit = locodeDatabaseHost?.topUnit;
+  const locodeHostUserCode = locodeDatabaseHost?.userCode;
+  const ideApplicationScope = useMemo(
+    () =>
+      ideHistoryOwner &&
+      ideHistoryOwner.userCode === locodeHostUserCode &&
+      locodeHostTopUnit &&
+      locodeHostApplicationId
+        ? { ...ideHistoryOwner, topUnit: locodeHostTopUnit, applicationId: locodeHostApplicationId }
+        : undefined,
+    [ideHistoryOwner, locodeHostApplicationId, locodeHostTopUnit, locodeHostUserCode],
+  );
   usePreviewPersistence({
     appMode,
     activeProjectId: workspaceProjectId,
+    localPreview: allowCreateLocalProjects,
+    ideApplicationScope,
     shellSessionPersistenceEnabled: !isExplicitAdminEntry,
     activeScenario,
     setActiveScenario,
@@ -1745,6 +1721,10 @@ function PreviewShellAppContent({
         return;
       }
 
+      if (!runtimeProjectId) {
+        void messageApi.warning(previewText('noApplicationIsCurrentlyOpen'));
+        return;
+      }
       const workspaceGeneration = runtimeWorkspaceRef.current;
       let identity;
       try {
@@ -1768,12 +1748,10 @@ function PreviewShellAppContent({
       const isReactPageFile = file.docType === 'react-page';
       const runtimeUrl = buildApplicationsRuntimePageUrl({
         pageId: requireRuntimeFileId(identity),
-        ...(runtimeProjectId ? { applicationId: runtimeProjectId } : {}),
+        applicationId: runtimeProjectId,
         ...(token ? { token } : {}),
-        ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
-        ...(isMobileFile ? { direct: true } : {}),
-        ...(isReactPageFile ? { draftPreview: true } : {}),
-        ideOrigin: window.location.origin,
+        standalone: isMobileFile,
+        draftPreview: isMobileFile || isReactPageFile,
       });
       const opened = window.open(runtimeUrl, '_blank');
       if (!opened) {
@@ -1833,11 +1811,10 @@ function PreviewShellAppContent({
       const runtimeUrl = buildApplicationsRuntimePageUrl({
         pageId: requireRuntimeFileId(identity),
         ...(isPlainRecord(payload.query) ? { query: payload.query as Record<string, string> } : {}),
-        ...{ applicationId: runtimeProjectId },
+        applicationId: runtimeProjectId,
         ...(token ? { token } : {}),
-        ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
-        ...(isMobileFile ? { direct: true } : {}),
-        ...(isReactPageFile ? { draftPreview: true } : {}),
+        standalone: isMobileFile,
+        draftPreview: isMobileFile || isReactPageFile,
         ...(typeof payload.issueNo === 'string' || typeof payload.issueNo === 'number'
           ? { issueNo: payload.issueNo }
           : {}),
@@ -1851,7 +1828,7 @@ function PreviewShellAppContent({
       }
       return { opened: true, url: runtimeUrl };
     },
-    [locodeDatabaseHost?.topUnit, messageApi, runtimeProjectId, vfs],
+    [messageApi, runtimeProjectId, vfs],
   );
 
   const handleOpenSwaggerDocs = useCallback(() => {
@@ -1864,13 +1841,12 @@ function PreviewShellAppContent({
     const token = getAccessToken();
     const swaggerUrl = buildApplicationSwaggerEntryUrl(runtimeProjectId, {
       ...(token ? { token } : {}),
-      ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
     });
     const opened = window.open(swaggerUrl, '_blank');
     if (!opened) {
       void messageApi.warning(previewText('theBrowserBlockedTheNewWindowAllowPopUpsAndRetry'));
     }
-  }, [locodeDatabaseHost?.topUnit, messageApi, runtimeProjectId]);
+  }, [messageApi, runtimeProjectId]);
 
   const gatewayLoader = useCallback(
     async (gatewayFileId: string) => {
@@ -1984,10 +1960,6 @@ function PreviewShellAppContent({
       documentTabSnapshot.tabs.find((tab) => tab.fileId === documentTabSnapshot.activeTabId)
         ?.kind !== 'workbench',
   });
-  const locodeHostApplicationId = locodeDatabaseHost?.applicationId;
-  const locodeHostModuleId = locodeDatabaseHost?.moduleId;
-  const locodeHostTopUnit = locodeDatabaseHost?.topUnit;
-  const locodeHostUserCode = locodeDatabaseHost?.userCode;
   const locodeHostTenantRole = locodeDatabaseHost?.tenantRole;
   const locodeHostIsSystemAdmin = locodeDatabaseHost?.isSystemAdmin === true;
   const hasLocodeDatabaseHost = Boolean(locodeDatabaseHost);
@@ -2044,6 +2016,10 @@ function PreviewShellAppContent({
       ].join(':'),
     [locodeHostApplicationId, locodeHostTopUnit, locodeHostUserCode, runtimeProjectId],
   );
+  const activeImWindow = imWindow?.scopeKey === imConnectionResetKey ? imWindow : undefined;
+  useEffect(() => {
+    setImWindow((current) => (current?.scopeKey === imConnectionResetKey ? current : undefined));
+  }, [imConnectionResetKey]);
   const locodeDatabaseApi = useMemo<LocodeDatabaseResourceApi | undefined>(
     () =>
       locodeDatabaseApiClient
@@ -2401,6 +2377,17 @@ function PreviewShellAppContent({
       applicationId: locodeHostApplicationId,
       topUnit: locodeHostTopUnit,
       publication: fileVersionPublication,
+      commitScope:
+        ideApplicationScope &&
+        hostProject?.applicationId === ideApplicationScope.applicationId &&
+        hostProject.topUnit === ideApplicationScope.topUnit &&
+        hostProject.projectIdentity
+          ? {
+              ...ideApplicationScope,
+              projectIdentity: hostProject.projectIdentity,
+              isCurrent: () => isCurrentScope() && ideApplicationScope.isCurrent(),
+            }
+          : undefined,
       getActiveDocument,
       getActiveFile,
       resolveFileIdentity: async (fileId) => {
@@ -2456,6 +2443,8 @@ function PreviewShellAppContent({
     fileEditor.commands,
     fileEditor.state,
     fileVersionScope,
+    hostProject,
+    ideApplicationScope,
     locodeDatabaseApiClient,
     locodeFlowInstanceApi,
     locodeHostApplicationId,
@@ -2501,18 +2490,15 @@ function PreviewShellAppContent({
     },
     [executeHostPluginCommand],
   );
-  const { handleIncomingImMessage } = useImNotifications({
-    backendRequest: imBackendRequest,
-    notificationApi,
-    activeProjectConfig: projectState.activeProjectConfig,
-    runtimeProjectId,
-    title,
-    onOpenChat: useCallback((target) => {
-      if (target) {
-        setMembersModalFocusTarget(target);
-      }
-      setShowMembersModal(true);
-    }, []),
+  const openImWindow = useCallback(
+    (focusTarget?: ChatFocusTarget, modal = false) => {
+      setImWindow({ open: true, scopeKey: imConnectionResetKey, focusTarget, modal });
+    },
+    [imConnectionResetKey],
+  );
+  const { onIncomingMessage, notificationHolder } = useChatNotifications({
+    scopeKey: imConnectionResetKey,
+    onOpenChat: openImWindow,
   });
   const { executeCommand: executeAppCommand } = useHostCommandPolicy({
     executeBaseCommand,
@@ -2559,14 +2545,33 @@ function PreviewShellAppContent({
         handleOpenSwaggerDocs();
         return { opened: true };
       },
-      [MEMBER_COMMAND_IDS.openModal]: () => {
-        setMembersModalFocusTarget(undefined);
-        setShowMembersModal(true);
+      [OPEN_IM_COMMAND_ID]: async (payload) => {
+        const contact = isPlainRecord(payload) ? payload : {};
+        const id = pickRecordString(contact, ['userCode']);
+        if (id) {
+          if (!imBackendRequest || !locodeHostUserCode)
+            throw createDisplayError(() => previewText('signInToLocodeFirst'));
+          await createApi(imBackendRequest).openPrivateConversation(id);
+          openImWindow(
+            { type: 'private', id, title: pickRecordString(contact, ['userName']) ?? id },
+            true,
+          );
+          return { open: true };
+        }
+        openImWindow(
+          locodeHostApplicationId
+            ? {
+                type: 'group',
+                id: locodeHostApplicationId,
+                title:
+                  title ||
+                  getProjectDisplayName(projectState.activeProjectConfig) ||
+                  locodeHostApplicationId,
+                groupType: 'W',
+              }
+            : undefined,
+        );
         return { open: true };
-      },
-      [MEMBER_COMMAND_IDS.closeModal]: () => {
-        setShowMembersModal(false);
-        return { open: false };
       },
       ...locodeAdminCommandBindings,
       ...fileVersionCommandBindings,
@@ -2587,18 +2592,9 @@ function PreviewShellAppContent({
     };
   }, [executeAppCommand]);
 
-  const handleOpenFigmaImportDialog = useCallback(() => {
-    try {
-      const savedToken =
-        typeof localStorage !== 'undefined' ? localStorage.getItem(FIGMA_TOKEN_STORAGE_KEY) : null;
-      if (savedToken) {
-        setFigmaImportToken((current) => current || savedToken);
-        setFigmaRememberToken(true);
-      }
-    } catch {
-      // localStorage can be unavailable in restricted browser contexts.
-    }
-    setFigmaImportDialogOpen(true);
+  const closeFigmaImportDialog = useCallback(() => {
+    setFigmaImportDialogOpen(false);
+    setFigmaImportToken('');
   }, []);
 
   const clearFigmaObjectUrls = useCallback(() => {
@@ -2702,27 +2698,22 @@ function PreviewShellAppContent({
       return;
     }
 
+    const workspace = runtimeWorkspaceRef.current;
+    const isCurrent = () =>
+      runtimeWorkspaceRef.current === workspace && (ideHistoryOwner?.isCurrent() ?? true);
+    if (!isCurrent()) return;
+    setFigmaImportToken('');
     setFigmaImporting(true);
     try {
       clearFigmaObjectUrls();
-      try {
-        if (typeof localStorage !== 'undefined') {
-          if (figmaRememberToken) {
-            localStorage.setItem(FIGMA_TOKEN_STORAGE_KEY, token);
-          } else {
-            localStorage.removeItem(FIGMA_TOKEN_STORAGE_KEY);
-          }
-        }
-      } catch {
-        // Token persistence is optional; import should continue if storage is blocked.
-      }
-
       const source = await fetchFigmaUrlImportSource({
         url,
         token,
         mode: figmaImportMode,
       });
+      if (!isCurrent()) return;
       const assets = await resolveFigmaAssets(source.assets);
+      if (!isCurrent()) return;
       const result = convertFigmaToPageSchema(source.figma, {
         surface: 'page',
         mode: figmaImportMode,
@@ -2739,7 +2730,7 @@ function PreviewShellAppContent({
       } else {
         void messageApi.success(previewT('import.figmaPackageSuccess'));
       }
-      setFigmaImportDialogOpen(false);
+      closeFigmaImportDialog();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       void messageApi.error(previewT('import.figmaPackageFailed', { message }));
@@ -2748,11 +2739,12 @@ function PreviewShellAppContent({
     }
   }, [
     clearFigmaObjectUrls,
+    closeFigmaImportDialog,
     createLocalFigmaAssetUrl,
     figmaImportMode,
     figmaImportToken,
     figmaImportUrl,
-    figmaRememberToken,
+    ideHistoryOwner,
     messageApi,
     previewT,
     resolveFigmaAssets,
@@ -2792,7 +2784,7 @@ function PreviewShellAppContent({
           return;
         }
         void messageApi.success(previewT('import.figmaPackageSuccess'));
-        setFigmaImportDialogOpen(false);
+        closeFigmaImportDialog();
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         void messageApi.error(previewT('import.figmaPackageFailed', { message }));
@@ -2800,6 +2792,7 @@ function PreviewShellAppContent({
     },
     [
       clearFigmaObjectUrls,
+      closeFigmaImportDialog,
       createLocalFigmaAssetUrl,
       messageApi,
       previewT,
@@ -3499,17 +3492,37 @@ function PreviewShellAppContent({
   }, [initialIssueWorkbenchView, pluginContext.commands, workspaceState.vfsInitialized]);
 
   useEffect(() => {
-    const configuredOrigin = (import.meta as ImportMetaWithOptionalEnv).env
-      ?.VITE_APPLICATIONS_ORIGIN;
+    const commands = pluginContext.commands;
+    if (!workspaceState.vfsInitialized || !runtimeProjectId || !commands?.execute) return;
+    const url = new URL(window.location.href);
+    const templateId = url.searchParams.get('templateImport')?.trim();
+    const uploadToken = url.searchParams.get('templateUpload')?.trim();
+    if (!templateId) return;
+    url.searchParams.delete('templateImport');
+    url.searchParams.delete('templateUpload');
+    window.history.replaceState(window.history.state, '', url);
+    const preparedSource = uploadToken
+      ? consumeTemplateImportHandoff(uploadToken, {
+          applicationId: runtimeProjectId,
+          templateId,
+        })
+      : undefined;
+    void commands.execute('workbench.openView', {
+      viewId: 'project-version.import',
+      label: templateText('fromTemplate'),
+      preview: false,
+      params: { templateId, ...(preparedSource ? { preparedSource } : {}) },
+    });
+  }, [pluginContext.commands, runtimeProjectId, workspaceState.vfsInitialized]);
+
+  useEffect(() => {
     const trustedOrigins = new Set([window.location.origin]);
-    if (configuredOrigin) {
-      try {
-        trustedOrigins.add(new URL(configuredOrigin, window.location.href).origin);
-      } catch {
-        /* ignore invalid configuration */
-      }
-    } else if ((import.meta as ImportMetaWithOptionalEnv).env?.DEV) {
-      trustedOrigins.add('http://localhost:8890');
+    try {
+      trustedOrigins.add(
+        new URL(resolveApplicationsRuntimeBase({}), window.location.origin).origin,
+      );
+    } catch {
+      /* ignore invalid configuration */
     }
     const handleMessage = (event: MessageEvent) => {
       if (!trustedOrigins.has(event.origin) || !isPlainRecord(event.data)) return;
@@ -3665,23 +3678,16 @@ function PreviewShellAppContent({
       if (!target) {
         return;
       }
-      if (target.topUnit && target.topUnit !== selectedTopUnit && onSelectTenant) {
-        try {
-          await onSelectTenant(target.topUnit);
-        } catch {
-          // 租户偏好保存失败不影响项目切换
-        }
-      }
-      projectState.handleSelectProject({ ...target, lastOpenedAt: Date.now() });
+      await openProject({ ...target, lastOpenedAt: Date.now() });
     },
-    [mergedProjects, onSelectTenant, projectState, selectedTopUnit],
+    [mergedProjects, openProject],
   );
   const handleOpenTenantApplications = useCallback(() => {
     setShowWelcomeOverride(true);
   }, []);
   const forcedOpenDialogId = resolveForcedOpenDialogId(activeSchema, canvasState.breadcrumbItems);
 
-  return createElement(
+  const editorShell = createElement(
     CodexMcpSetupControlContext.Provider,
     { value: codexMcpSetupControl },
     <ConnectionProvider
@@ -3691,9 +3697,9 @@ function PreviewShellAppContent({
       currentUserCode={locodeHostUserCode}
       endpoint={`${resolveLocodeApiPrefix()}/ws`}
       tokenProvider={getAccessToken}
-      onIncomingMessage={handleIncomingImMessage}
+      onIncomingMessage={onIncomingMessage}
     >
-      {notificationContextHolder}
+      {notificationHolder}
       <AppShell
         workspaceId={workspaceId}
         persistenceAdapter={persistenceAdapter}
@@ -3711,6 +3717,7 @@ function PreviewShellAppContent({
         userTenantRoleName={userTenantRoleName}
         onLogout={onLogout}
         onOpenProjectManager={disableProjectChrome ? undefined : handleOpenTenantApplications}
+        onOpenProjectDropdown={refreshApplicationDirectory}
         tenantOptions={tenantOptions}
         selectedTopUnit={selectedTopUnit}
         onSelectTenant={onSelectTenant}
@@ -3718,7 +3725,10 @@ function PreviewShellAppContent({
         tenantApplications={disableProjectChrome ? undefined : titleBarTenantApplications}
         activeProjectId={runtimeProjectId}
         onSwitchProject={disableProjectChrome ? undefined : handleSwitchProject}
-        documentsUrl={resolvedDocumentsUrl}
+        documentsUrl={
+          documentsUrl ??
+          productDocumentsPath((import.meta as ImportMetaWithOptionalEnv).env?.BASE_URL)
+        }
         onOpenDocuments={handleOpenDocuments}
         {...(initialWorkbenchModeId ? { initialWorkbenchModeId } : {})}
         {...(initialWorkbenchView ? { initialWorkbenchView } : {})}
@@ -3947,7 +3957,7 @@ function PreviewShellAppContent({
               onActiveScenarioChange={setActiveScenario}
               figmaFileInputRef={figmaFileInputRef}
               onImportFigmaFile={handleImportFigmaFile}
-              onOpenFigmaImport={handleOpenFigmaImportDialog}
+              onOpenFigmaImport={() => setFigmaImportDialogOpen(true)}
               onImportFigmaSample={handleImportFigmaSample}
               onDownloadMarkdown={handleDownloadMarkdown}
               showSaveAction={
@@ -4078,13 +4088,13 @@ function PreviewShellAppContent({
       <antd.Modal
         open={figmaImportDialogOpen}
         title={previewT('import.figmaDialogTitle')}
-        onCancel={() => setFigmaImportDialogOpen(false)}
+        onCancel={closeFigmaImportDialog}
         footer={
           <>
             <antd.Button onClick={() => figmaFileInputRef.current?.click()}>
               {previewT('import.figmaImportPackage')}
             </antd.Button>
-            <antd.Button onClick={() => setFigmaImportDialogOpen(false)}>
+            <antd.Button onClick={closeFigmaImportDialog}>
               {previewT('import.figmaCancel')}
             </antd.Button>
             <antd.Button type="primary" loading={figmaImporting} onClick={handleImportFigmaUrl}>
@@ -4108,6 +4118,7 @@ function PreviewShellAppContent({
             <input
               className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-text-primary outline-none focus:border-blue-500"
               type="password"
+              autoComplete="off"
               placeholder={previewT('import.figmaTokenPlaceholder')}
               value={figmaImportToken}
               onChange={(event) => setFigmaImportToken(event.target.value)}
@@ -4124,14 +4135,6 @@ function PreviewShellAppContent({
               <option value="pixel">{previewT('toolbar.importFigmaPixel')}</option>
               <option value="editable">{previewT('toolbar.importFigmaEditable')}</option>
             </select>
-          </label>
-          <label className="flex items-center gap-2 text-xs text-text-secondary">
-            <input
-              type="checkbox"
-              checked={figmaRememberToken}
-              onChange={(event) => setFigmaRememberToken(event.target.checked)}
-            />
-            <span>{previewT('import.figmaRememberToken')}</span>
           </label>
         </div>
       </antd.Modal>
@@ -4152,20 +4155,18 @@ function PreviewShellAppContent({
         onListMcpTokens={() => listLocodeMcpAccessTokens(mcpTokenClient)}
         onRevokeMcpToken={(tokenId) => revokeLocodeMcpAccessToken(mcpTokenClient, tokenId)}
       />
-      <MembersModal
-        open={showMembersModal}
-        onClose={() => {
-          setShowMembersModal(false);
-          setMembersModalFocusTarget(undefined);
-        }}
-        pluginContext={pluginContext}
-        applicationId={locodeHostApplicationId || runtimeProjectId || undefined}
-        projectName={
-          (title ?? getProjectDisplayName(projectState.activeProjectConfig)) ||
-          runtimeProjectId ||
-          undefined
-        }
-        focusTarget={membersModalFocusTarget}
+      <ChatWindow
+        open={activeImWindow?.open ?? false}
+        modal={activeImWindow?.modal ?? false}
+        onClose={() => setImWindow((current) => current && { ...current, open: false })}
+        applicationId={locodeHostApplicationId}
+        topUnit={locodeHostTopUnit}
+        currentUserCode={locodeHostUserCode}
+        currentUserName={userName}
+        showWorkGroups
+        unitAsImGroup={unitAsImGroup}
+        request={imBackendRequest}
+        focusTarget={activeImWindow?.focusTarget}
       />
       {DialogPortal}
       {!disableProjectChrome &&
@@ -4180,14 +4181,7 @@ function PreviewShellAppContent({
             onSelectTenant={onSelectTenant}
             allowCreateProject={allowCreateLocalProjects}
             onSelectProject={async (config) => {
-              if (config.topUnit && config.topUnit !== selectedTopUnit && onSelectTenant) {
-                try {
-                  await onSelectTenant(config.topUnit);
-                } catch {
-                  // 租户偏好保存失败不影响项目选择
-                }
-              }
-              projectState.handleSelectProject(config);
+              await openProject(config);
               setShowWelcomeOverride(false);
             }}
             onClose={
@@ -4200,6 +4194,11 @@ function PreviewShellAppContent({
           />
         )}
     </ConnectionProvider>,
+  );
+  return (
+    <GatewayDebugHistoryScopeContext.Provider value={ideApplicationScope}>
+      {editorShell}
+    </GatewayDebugHistoryScopeContext.Provider>
   );
 }
 
@@ -4235,19 +4234,19 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
   });
 
   useEffect(() => {
-    if (auth.state.status !== 'authenticated' || !resolvedHostTopUnit) {
+    if (auth.state.status !== 'authenticated' || !previewShellProps.selectedTopUnit) {
       return;
     }
     const canonicalAdminUrl = buildCanonicalLocodeAdminUrl(
       window.location.pathname,
       window.location.search,
-      resolvedHostTopUnit,
+      previewShellProps.selectedTopUnit,
       window.location.hash,
     );
     if (canonicalAdminUrl) {
       window.history.replaceState(null, '', canonicalAdminUrl);
     }
-  }, [auth.state.status, resolvedHostTopUnit]);
+  }, [auth.state.status, previewShellProps.selectedTopUnit]);
 
   const locodeDatabaseHost = useMemo(
     () => ({
@@ -4289,6 +4288,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     shellReady && (!projectBootstrap.projectId || Boolean(previewShellProps.vfsAdapter));
   const previewProps = {
     workspaceId,
+    ideHistoryOwner: previewShellProps.ideHistoryOwner,
     ...(projectBootstrap.projectId !== undefined ? { projectId: projectBootstrap.projectId } : {}),
     ...(projectBootstrap.urlProjectIdOverride !== undefined
       ? { urlProjectIdOverride: projectBootstrap.urlProjectIdOverride }
@@ -4303,6 +4303,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       ? { topUnit: previewShellProps.resolvedTopUnit }
       : {}),
     ...(previewShellProps.userName !== undefined ? { userName: previewShellProps.userName } : {}),
+    unitAsImGroup: readApplicationImConfig(previewShellProps.applicationSetup).unitAsImGroup,
     ...(previewShellProps.resolvedTenantRoleName !== undefined
       ? { userTenantRoleName: previewShellProps.resolvedTenantRoleName }
       : {}),
@@ -4336,6 +4337,8 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     ...(context.fileId !== undefined ? { autoOpenFileId: context.fileId } : {}),
     onLogout: previewShellProps.onLogout,
     allowCreateLocalProjects: false,
+    hostProject: projectBootstrap.project,
+    refreshApplicationDirectory: previewShellProps.refreshApplicationDirectory,
     backendApplications: previewShellProps.backendApplications,
     tenantOptions: previewShellProps.tenantOptions,
     ...(previewShellProps.selectedTopUnit !== undefined
@@ -4346,16 +4349,14 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     locodeDatabaseHost,
     showCodexMcpSetup: true,
   } satisfies PreviewShellAppProps;
-  const previewShellKey = [
-    workspaceId,
-    resolvedHostTopUnit ?? '',
-    projectBootstrap.projectId ?? '',
-  ].join(':');
+  if (context.applicationPicker && auth.state.status === 'authenticated') {
+    return <ApplicationPickerPage {...previewShellProps} />;
+  }
 
   return (
     <>
       {auth.state.status === 'authenticated' && editorReady ? (
-        <PreviewShellAppContent key={previewShellKey} {...previewProps} />
+        <PreviewShellAppContent key={previewShellKey(previewProps)} {...previewProps} />
       ) : (
         <div
           className="theme-light"
@@ -4389,10 +4390,20 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
   );
 }
 
+function previewShellKey(props: PreviewShellAppProps) {
+  return JSON.stringify([
+    props.workspaceId,
+    props.ideHistoryOwner?.environment,
+    props.ideHistoryOwner?.userCode,
+    props.locodeDatabaseHost?.topUnit,
+    props.projectId,
+  ]);
+}
+
 export function PreviewShellApp(props: PreviewShellAppProps = {}) {
   return (
     <antd.App>
-      <PreviewShellAppContent {...props} />
+      <PreviewShellAppContent key={previewShellKey(props)} {...props} />
     </antd.App>
   );
 }
@@ -4403,10 +4414,10 @@ function AppContent() {
 }
 
 export function App() {
-  if (isDocumentsRoute(window.location.pathname)) {
+  if (isProjectHelpRoute(window.location.pathname)) {
     return (
       <antd.App>
-        <PreviewDocumentsPage />
+        <ProjectHelpPage />
       </antd.App>
     );
   }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
@@ -19,6 +19,32 @@ test('setup and skills reject removed migration flags before installing', () => 
     assert.match(result.stderr, /Unknown option/);
     assert.equal(result.stdout, '');
   }
+});
+
+test('specialty setup prints a separate MCP connection without installing project Skills', async (t) => {
+  const temp = await mkdtemp(join(tmpdir(), 'locode-specialty-setup-'));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const result = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', 'src/cli.ts', 'setup', '--client', 'codex'],
+    {
+      cwd: packageRoot,
+      encoding: 'utf8',
+      env: { ...process.env, HOME: temp, CODEX_HOME: temp, LOCODE_MCP_USAGE: 'specialty' },
+    },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const config = JSON.parse(result.stdout.slice(result.stdout.indexOf('{')));
+  assert.deepEqual(Object.keys(config), ['locode-specialty']);
+  assert.deepEqual(Object.keys(config['locode-specialty'].env).sort(), [
+    'LOCODE_API_PREFIX',
+    'LOCODE_AUTH_MODE',
+    'LOCODE_AUTH_TOKEN',
+    'LOCODE_BASE_URL',
+    'LOCODE_MCP_USAGE',
+  ]);
+  assert.equal(config['locode-specialty'].env.LOCODE_MCP_USAGE, 'specialty');
+  assert.deepEqual(await readdir(temp), []);
 });
 
 function runDoctor(
@@ -74,6 +100,42 @@ test('doctor validates bearer authentication and tenant access', async (t) => {
   assert.match(result.stdout, /ok {2}current user authenticated/);
   assert.match(result.stdout, /ok {2}tenant access verified/);
   assert.deepEqual(seenAuthorization, ['Bearer loc_pat_test.secret', 'Bearer loc_pat_test.secret']);
+});
+
+test('specialty doctor checks the delegated write capability without probing tenants, workspace, status, or Skills', async (t) => {
+  const seen: string[] = [];
+  let channel = 'mcp';
+  let actions = ['release_publish'];
+  const server = createServer((request, response) => {
+    seen.push(`${request.method} ${request.url}`);
+    assert.equal(request.headers.authorization, 'Bearer loc_pat_test.specialty-fixture');
+    response.setHeader('Content-Type', 'application/json');
+    response.end(JSON.stringify({ code: 0, data: { channel, actions } }));
+  });
+  await new Promise<void>((listen) => server.listen(0, '127.0.0.1', listen));
+  t.after(() => server.close());
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const env = {
+    LOCODE_MCP_USAGE: 'specialty',
+    LOCODE_BASE_URL: `http://127.0.0.1:${address.port}`,
+    LOCODE_API_PREFIX: '/api',
+    LOCODE_AUTH_MODE: 'bearer',
+    LOCODE_AUTH_TOKEN: 'loc_pat_test.specialty-fixture',
+    LOCODE_APPLICATION_ID: 'unavailable-project',
+    LOCODE_MCP_STATUS_URL: 'http://127.0.0.1:1',
+    LOCODE_MCP_STATUS_SCOPE: '',
+    LOCODE_MCP_LOCAL_ARTIFACT_ROOT: 'invalid-relative-root',
+  };
+  const success = await runDoctor(env, ['--client', 'codex', '--strict-skills']);
+  assert.equal(success.code, 0, success.stderr);
+  assert.match(success.stdout, /specialty MCP maintenance access verified/);
+  actions = ['search'];
+  assert.equal((await runDoctor(env)).code, 1);
+  channel = 'web';
+  actions = ['candidate_create'];
+  assert.equal((await runDoctor(env)).code, 1);
+  assert.deepEqual(seen, Array(3).fill('GET /api/specialty/capabilities'));
 });
 
 test('doctor reports 401 separately', async (t) => {

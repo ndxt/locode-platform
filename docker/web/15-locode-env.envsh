@@ -1,0 +1,106 @@
+#!/bin/sh
+# =============================================================================
+# 启动期变量校验与归一化。
+#
+# 文件名以 .envsh 结尾 → 由 nginx 官方 entrypoint **source**（不是子进程执行），
+# 因此这里的 export 会被后续的 20-envsubst 读取。执行顺序：15 → 20（渲染）→ 99。
+#
+# 校验失败直接 exit，避免「容器起来了但所有 API 都 500/502」。
+# =============================================================================
+
+log() { printf '[locode-web] %s\n' "$*" >&2; }
+die() { log "ERROR: $*"; exit 1; }
+
+check_origin() {
+  name="$1"
+  value="$2"
+
+  case "$value" in
+    http://*|https://*) ;;
+    *) die "$name must start with http:// or https:// (got: '$value')" ;;
+  esac
+
+  rest=${value#*://}
+  [ -n "$rest" ] || die "$name is missing a host (got: '$value')"
+
+  # 后端 context-path 由模板固定为 /apis，origin 不能再带路径
+  rest=${rest%/}
+  case "$rest" in
+    */*) die "$name must not contain a path (got: '$value'); pass the origin only" ;;
+  esac
+}
+
+# 路径前缀：必须以 / 开头、不以 / 结尾、不含空白与需要转义的字符。
+# 直接在调用方作用域内赋值（不用 $(...)），否则 die 只退出子 shell。
+check_prefix() {
+  name="$1"
+  fallback="$2"
+
+  eval "value=\${$name:-}"
+  [ -n "$value" ] || value="$fallback"
+  value="/${value#/}"
+  value=${value%/}
+
+  case "$value" in
+    *[[:space:]]*) die "$name must not contain whitespace (got: '$value')" ;;
+    *[!A-Za-z0-9/_.-]*) die "$name may only contain A-Z a-z 0-9 / _ . - (got: '$value')" ;;
+    *) ;;
+  esac
+
+  eval "$name=\$value"
+}
+
+read_build_prefix() {
+  key="$1"
+  [ -r /etc/locode-build-prefixes ] || return 0
+  sed -n "s/^${key}=//p" /etc/locode-build-prefixes
+}
+
+[ -n "${LOCODE_BACKEND_ORIGIN:-}" ] \
+  || die "LOCODE_BACKEND_ORIGIN is required (e.g. http://locode-backend:8080)"
+
+# resolver 不能写死：Docker 内嵌 DNS 是 127.0.0.11，K8s 是 CoreDNS 的 ClusterIP，
+# 填错会让所有反代请求挂死直到客户端超时（而不是快速 502）。
+# 容器自己的 /etc/resolv.conf 是唯一可靠来源，未显式设置时从中取第一个 nameserver。
+if [ -z "${NGINX_RESOLVER:-}" ]; then
+  NGINX_RESOLVER=$(awk '/^nameserver[[:space:]]/{print $2; exit}' /etc/resolv.conf 2>/dev/null || true)
+  [ -n "$NGINX_RESOLVER" ] \
+    || die "NGINX_RESOLVER is unset and /etc/resolv.conf has no nameserver entry"
+  # nginx 要求 IPv6 解析器地址带方括号，如 [fd00::a]
+  case "$NGINX_RESOLVER" in
+    *:*:*) NGINX_RESOLVER="[${NGINX_RESOLVER}]" ;;
+  esac
+  log "NGINX_RESOLVER not set; detected ${NGINX_RESOLVER} from /etc/resolv.conf"
+fi
+
+check_origin LOCODE_BACKEND_ORIGIN "$LOCODE_BACKEND_ORIGIN"
+
+if [ -n "${LOCODE_AGENT_ORIGIN:-}" ]; then
+  check_origin LOCODE_AGENT_ORIGIN "$LOCODE_AGENT_ORIGIN"
+else
+  # 空值会让 proxy_pass 收到空串并返回 500；指向一个不可达地址更符合语义（502）
+  log "WARN: LOCODE_AGENT_ORIGIN is empty; agent 前缀将返回 502"
+  LOCODE_AGENT_ORIGIN="http://127.0.0.1:1"
+fi
+
+# 归一化：去掉末尾斜杠，避免拼出 //apis
+LOCODE_BACKEND_ORIGIN=${LOCODE_BACKEND_ORIGIN%/}
+LOCODE_AGENT_ORIGIN=${LOCODE_AGENT_ORIGIN%/}
+
+check_prefix LOCODE_API_PREFIX /locode2/api
+check_prefix LOCODE_AGENT_PREFIX /locode2/agents
+
+# 前缀是构建期常量（编译进 JS）。运行期改这里只会让 nginx 与前端不一致，因此直接失败。
+build_api_prefix=$(read_build_prefix api)
+build_agent_prefix=$(read_build_prefix agent)
+if [ -n "$build_api_prefix" ] && [ "$LOCODE_API_PREFIX" != "$build_api_prefix" ]; then
+  die "LOCODE_API_PREFIX='$LOCODE_API_PREFIX' does not match the prefix baked into this image ('$build_api_prefix'). Rebuild with --build-arg VITE_LOCODE_API_PREFIX=$LOCODE_API_PREFIX, or keep the image default."
+fi
+if [ -n "$build_agent_prefix" ] && [ "$LOCODE_AGENT_PREFIX" != "$build_agent_prefix" ]; then
+  die "LOCODE_AGENT_PREFIX='$LOCODE_AGENT_PREFIX' does not match the prefix baked into this image ('$build_agent_prefix'). Rebuild with --build-arg VITE_LOCODE_AGENT_PREFIX=$LOCODE_AGENT_PREFIX, or keep the image default."
+fi
+
+export LOCODE_BACKEND_ORIGIN LOCODE_AGENT_ORIGIN LOCODE_API_PREFIX LOCODE_AGENT_PREFIX NGINX_RESOLVER
+
+log "backend=${LOCODE_BACKEND_ORIGIN}/apis agent=${LOCODE_AGENT_ORIGIN} resolver=${NGINX_RESOLVER} body=${CLIENT_MAX_BODY_SIZE:-50m}"
+log "prefix api=${LOCODE_API_PREFIX} agent=${LOCODE_AGENT_PREFIX}"

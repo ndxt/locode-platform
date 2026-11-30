@@ -55,7 +55,7 @@ function defaultRoutes(): Record<string, unknown> {
     '/dde/info/draft/query': { objList: [], pageDesc: { totalRows: 4 } },
     '/page/info/draft/query': { objList: [], pageDesc: { totalRows: 2 } },
     '/flow/define/draft/query': { objList: [], pageDesc: { totalRows: 1 } },
-    '/file/info/stat/application/app-1': { fileCount: 1204, totalSize: 2048 },
+    '/file/library/application/app-1/stat': { fileCount: 1204, totalSize: 2048 },
     '/pm/issues/stats': ISSUE_STATS,
     '/dde/log/stats/app': [{ runBeginTime: '2026-09-17', successPieces: 30, errorPieces: 2 }],
     '/dde/log/stats/top-active': [{ optApiId: 'api-1', callSum: 40, taskName: '查询用户' }],

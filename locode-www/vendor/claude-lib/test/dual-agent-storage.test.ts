@@ -216,7 +216,9 @@ describe('dual-agent IndexedDB storage', () => {
 
     const reopened = new ClaudeWebDatabase(name);
     const reopenedStore = createBrowserSubagentRunStore({ db: reopened });
-    await expect(reopenedStore.recoverInterrupted({ projectId: 'project-a' })).resolves.toBe(1);
+    await expect(
+      reopenedStore.recoverInterrupted({ projectId: 'project-a', sessionId: 'session-a' }),
+    ).resolves.toBe(1);
     await expect(reopenedStore.get('run-stable')).resolves.toMatchObject({
       displayName: identity.displayName,
       colorIndex: identity.colorIndex,

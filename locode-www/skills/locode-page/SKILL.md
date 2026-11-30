@@ -22,11 +22,14 @@ existing target preserves its surface unless conversion is explicitly requested.
 1. Read the actual target, requirements and bound API/metadata contracts before changing behavior.
    Preserve existing IDs, unrelated manual edits, operations and working state/props/event paths.
    A local repair stays local; do not regenerate the application or unrelated page content.
-2. For a new page or a changed page/input structure, read `references/page-schema.md`. Include
-   business `description`, useful requirement-backed `aliases`, and native `paramsSchema` derived
-   from real inputs. Defaults belong in `params`; no page extProps schema or embedded business
-   records. Detail keys are required; shared create/edit keys stay optional for creation. Menu
-   visibility does not establish entry permission.
+2. For a new page or a changed page/input structure, read `references/page-schema.md`. Describe
+   its purpose in `description` and add requirement-backed `aliases` where useful. Use native
+   `paramsSchema` to expose applicable list or report filters, create-form prefill fields and
+   detail keys to callers such as AgentBubble. Use the names and value types accepted by the
+   page and its bound APIs. Mark inputs required only when opening needs them.
+   Keep ordinary menu entry available with optional filters and keep a shared create/edit key
+   optional for creation. Put genuine defaults in `params` and keep business records out of it.
+   Use the existing page fields for this contract. For a report explicitly intended for assistant-operated filters, follow “Assistant-operated report filters” in `references/page-schema.md`. Menu visibility does not grant entry permission.
 3. For new or restructured list/form/detail pages, read `references/page-patterns.md`. Standard
    CRUD can use a compact spec with `scripts/generate-page-template.mjs`; the model selects fields,
    APIs, operations, real primary key and route/dialog mode, while the generator owns the shell.

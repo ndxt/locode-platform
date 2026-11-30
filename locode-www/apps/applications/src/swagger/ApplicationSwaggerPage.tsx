@@ -1,6 +1,6 @@
 import { applicationsText } from '../i18n';
 import { useCurrentLocale } from '@shenbi/i18n';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Result, Segmented, Spin, Typography } from 'antd';
 import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
 import { getApiDocCallPath } from './api-doc-view';
@@ -254,6 +254,63 @@ function SwaggerDocument({ groups }: { groups: ApplicationSwaggerGroup[] }) {
   );
 }
 
+function PostmanDownload({ apiId }: { apiId: string }) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), [apiId]);
+
+  async function download() {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setLoading(true);
+    setError('');
+    try {
+      const collection = await client.request<{ info?: { _postman_id?: string }; item?: unknown }>(
+        `/dde/meta/${encodeURIComponent(apiId)}/postman`,
+        { cache: 'no-store', signal: controller.signal },
+      );
+      if (controller.signal.aborted) return;
+      if (
+        collection?.info?._postman_id !== apiId ||
+        !Array.isArray(collection.item) ||
+        collection.item.length !== 1
+      ) {
+        throw new Error(applicationsText('invalidPostmanCollection'));
+      }
+      const blob = new Blob([formatJson(collection)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      try {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `api-${encodeURIComponent(apiId)}.postman_collection.json`;
+        link.click();
+      } finally {
+        window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        setError(
+          cause instanceof Error ? cause.message : applicationsText('postmanDownloadFailed'),
+        );
+      }
+    } finally {
+      pending.current = null;
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }
+
+  return (
+    <div>
+      <Button size="small" loading={loading} onClick={download}>
+        {applicationsText('downloadPostmanCollection')}
+      </Button>
+      {error && <Alert type="error" showIcon title={error} />}
+    </div>
+  );
+}
+
 function SwaggerOperationDetail({ api }: { api: ApplicationSwaggerApi }) {
   useCurrentLocale();
   const document = api.document;
@@ -277,6 +334,7 @@ function SwaggerOperationDetail({ api }: { api: ApplicationSwaggerApi }) {
           </div>
         ) : null}
       </dl>
+      <PostmanDownload apiId={api.id} />
       {warnings.length > 0 ? (
         <Alert
           className="runtime-swagger-operation-warning"

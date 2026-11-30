@@ -1,3 +1,5 @@
-export { default as ontologySchema } from './ontology-schema-v1.json';
+import schema from './ontology-schema-v1.json';
+
+export const ontologySchema = schema;
 export * from './validation';
 export * from './artifact-validation';

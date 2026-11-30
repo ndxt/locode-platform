@@ -713,6 +713,27 @@ describe('GatewayCanvas', () => {
     });
   });
 
+  it('keeps parameter dependencies when inserting a node on an existing edge', async () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+    const graph = gatewayDocumentToGraph(createDefaultGatewayDocument('split', '测试接口'));
+    const onEdgesChange = vi.fn();
+    render(
+      <GatewayCanvas
+        nodes={graph.nodes}
+        edges={graph.edges.map((edge) => ({ ...edge, edgeType: 'P' }))}
+        onNodesChange={vi.fn()}
+        onEdgesChange={onEdgesChange}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: '在线路中插入节点' }));
+    fireEvent.click(await screen.findByText('SQL 查询'));
+    const [edges] = onEdgesChange.mock.lastCall as [GatewayEdge[]];
+    expect(edges.map((edge) => edge.edgeType)).toEqual(['P', 'P']);
+    expect(edges[0]?.target).toBe(edges[1]?.source);
+  });
+
   it('does not emit a document change when the canvas only initializes its viewport', async () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverMock);
     vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);

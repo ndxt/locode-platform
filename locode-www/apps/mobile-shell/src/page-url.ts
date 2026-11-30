@@ -1,17 +1,14 @@
+import { buildRuntimePageUrl } from '../../application-runtime-path';
+
 export function buildShellPageUrl(
   h5BaseUrl: string,
   applicationId: string,
   pageId: string,
 ): string {
-  const base = new URL(h5BaseUrl);
-  const pathname = base.pathname.endsWith('/') ? base.pathname : `${base.pathname}/`;
-  const url = new URL(`${base.origin}${pathname}`);
-  const params = new URLSearchParams();
-  params.set('applicationId', applicationId);
-  // The editor preview opens saved drafts. Published definitions stay empty until a page is published.
-  params.set('__locodePreview', 'draft');
-  url.hash = `/page/${encodeURIComponent(pageId)}?${params.toString()}`;
-  return url.toString();
+  return buildRuntimePageUrl(new URL(h5BaseUrl), applicationId, pageId, {
+    standalone: true,
+    draftPreview: true,
+  }).href;
 }
 
 export interface ShellBootstrapDocument {
@@ -29,15 +26,8 @@ export function buildShellBootstrapDocument(
   token: string,
 ): ShellBootstrapDocument {
   const target = new URL(pageUrl);
-  // The bootstrap document already occupies this path. A hash-only change would
-  // stay on that document, so the preview flag is repeated on the address search
-  // to make Android fetch the H5 page.
-  const navigation = new URL(`${target.origin}${target.pathname}`);
-  navigation.searchParams.set('__locodePreview', 'draft');
-  navigation.searchParams.set('__locodeShell', '1');
-  navigation.hash = target.hash;
   const tokenLiteral = JSON.stringify(token).replace(/</g, '\\u003c');
-  const pageLiteral = JSON.stringify(navigation.toString()).replace(/</g, '\\u003c');
+  const pageLiteral = JSON.stringify(target.href).replace(/</g, '\\u003c');
   return {
     baseUrl: `${target.origin}${target.pathname}`,
     html: `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><script>

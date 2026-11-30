@@ -7,6 +7,7 @@ import type {
   ComponentContract,
   ContextValueSchema,
   ContractPort,
+  GatewayEdgeType,
   GatewayNodeContract,
   PortDataType,
 } from '@shenbi/schema';
@@ -15,7 +16,7 @@ import { Position, type Edge, type Node } from '@xyflow/react';
 
 // Re-export shared types and constants so existing consumers keep working
 export { PORT_TYPE_COLORS };
-export type { ContractPort, PortDataType };
+export type { ContractPort, GatewayEdgeType, PortDataType };
 
 /** Gateway node kind enum — the runtime identifier used in React Flow */
 export type GatewayNodeKind =
@@ -286,7 +287,7 @@ export function withGatewayNodeDimensions<T extends GatewayNode>(node: T): T {
 export type GatewayEdge = Edge<{
   sourcePortType?: PortDataType;
   displayClassName?: string;
-}>;
+}> & { edgeType?: GatewayEdgeType };
 
 export interface GatewayDocumentContextSchema {
   params?: Record<string, ContextValueSchema> | undefined;
@@ -311,6 +312,7 @@ export interface GatewayDocumentSchema {
     sourceHandle: string;
     target: string;
     targetHandle: string;
+    edgeType?: GatewayEdgeType;
   }>;
   params?: Record<string, unknown> | undefined;
   /** Published API contracts and extension metadata; separate from debug parameter defaults. */

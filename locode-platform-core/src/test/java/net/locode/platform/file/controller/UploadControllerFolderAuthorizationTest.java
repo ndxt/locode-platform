@@ -5,6 +5,7 @@ import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.pm.service.DevelopTaskManager;
@@ -29,6 +30,9 @@ class UploadControllerFolderAuthorizationTest {
     private FileLibraryManager fileLibraryManager;
 
     @Mock
+    private FileFolderManager fileFolderManager;
+
+    @Mock
     private DevelopTaskManager developTaskManager;
 
     @Mock
@@ -43,6 +47,7 @@ class UploadControllerFolderAuthorizationTest {
     void setUp() {
         controller = new UploadController();
         ReflectionTestUtils.setField(controller, "fileLibraryManager", fileLibraryManager);
+        ReflectionTestUtils.setField(controller, "fileFolderManager", fileFolderManager);
         ReflectionTestUtils.setField(controller, "developTaskManager", developTaskManager);
         ReflectionTestUtils.setField(controller, "fileManager", fileManager);
         library = new FileLibraryInfo();
@@ -74,9 +79,9 @@ class UploadControllerFolderAuthorizationTest {
     void deniedWriteOnNearestExistingFolderDoesNotPrepareFolders() {
         FileFolderInfo existingParent = folder("feedback-a");
         Mockito.when(fileLibraryManager.checkTenantFileSpace(TOP_UNIT)).thenReturn(true);
-        Mockito.when(fileLibraryManager.getExistFolderByPath(library, FOLDER_PATH))
+        Mockito.when(fileFolderManager.getExistFolderByPath(library, FOLDER_PATH))
             .thenReturn(existingParent);
-        Mockito.when(fileLibraryManager.checkWebAccessFolderPower(user, existingParent, "W"))
+        Mockito.when(fileFolderManager.checkWebAccessFolderPower(user, existingParent, "W"))
             .thenReturn(false);
 
         ObjectException denied = Assertions.assertThrows(ObjectException.class,
@@ -84,7 +89,7 @@ class UploadControllerFolderAuthorizationTest {
 
         Assertions.assertEquals(ResponseData.ERROR_FORBIDDEN, denied.getExceptionCode());
         Assertions.assertNull(file.getFolderId());
-        Mockito.verify(fileLibraryManager).checkWebAccessFolderPower(user, existingParent, "W");
+        Mockito.verify(fileFolderManager).checkWebAccessFolderPower(user, existingParent, "W");
         Mockito.verifyNoInteractions(developTaskManager);
     }
 
@@ -93,9 +98,9 @@ class UploadControllerFolderAuthorizationTest {
         FileFolderInfo existingParent = folder("feedback-a");
         FileFolderInfo preparedFolder = folder("images-a");
         Mockito.when(fileLibraryManager.checkTenantFileSpace(TOP_UNIT)).thenReturn(true);
-        Mockito.when(fileLibraryManager.getExistFolderByPath(library, FOLDER_PATH))
+        Mockito.when(fileFolderManager.getExistFolderByPath(library, FOLDER_PATH))
             .thenReturn(existingParent);
-        Mockito.when(fileLibraryManager.checkWebAccessFolderPower(user, existingParent, "W"))
+        Mockito.when(fileFolderManager.checkWebAccessFolderPower(user, existingParent, "W"))
             .thenReturn(true);
         Mockito.when(developTaskManager.getFolderByPathNoExistCreate(library, FOLDER_PATH))
             .thenReturn(preparedFolder);
@@ -103,11 +108,11 @@ class UploadControllerFolderAuthorizationTest {
         Assertions.assertDoesNotThrow(this::checkUserUploadFilePower);
 
         Assertions.assertEquals("images-a", file.getFolderId());
-        InOrder order = Mockito.inOrder(fileLibraryManager, developTaskManager);
+        InOrder order = Mockito.inOrder(fileLibraryManager, fileFolderManager, developTaskManager);
         order.verify(fileLibraryManager).checkTenantFileSpace(TOP_UNIT);
-        order.verify(fileLibraryManager).getFileFolderInfoById(null);
-        order.verify(fileLibraryManager).getExistFolderByPath(library, FOLDER_PATH);
-        order.verify(fileLibraryManager).checkWebAccessFolderPower(user, existingParent, "W");
+        order.verify(fileFolderManager).getFileFolderInfoById(null);
+        order.verify(fileFolderManager).getExistFolderByPath(library, FOLDER_PATH);
+        order.verify(fileFolderManager).checkWebAccessFolderPower(user, existingParent, "W");
         order.verify(developTaskManager).getFolderByPathNoExistCreate(library, FOLDER_PATH);
     }
 
@@ -116,9 +121,9 @@ class UploadControllerFolderAuthorizationTest {
         FileFolderInfo existingFolder = folder("existing-a");
         file.setFolderId(existingFolder.getFolderId());
         Mockito.when(fileLibraryManager.checkTenantFileSpace(TOP_UNIT)).thenReturn(true);
-        Mockito.when(fileLibraryManager.getFileFolderInfoById("existing-a"))
+        Mockito.when(fileFolderManager.getFileFolderInfoById("existing-a"))
             .thenReturn(existingFolder);
-        Mockito.when(fileLibraryManager.checkWebAccessFolderPower(user, existingFolder, "W"))
+        Mockito.when(fileFolderManager.checkWebAccessFolderPower(user, existingFolder, "W"))
             .thenReturn(false);
 
         ObjectException denied = Assertions.assertThrows(ObjectException.class,
@@ -126,8 +131,8 @@ class UploadControllerFolderAuthorizationTest {
 
         Assertions.assertEquals(ResponseData.ERROR_FORBIDDEN, denied.getExceptionCode());
         Assertions.assertEquals("existing-a", file.getFolderId());
-        Mockito.verify(fileLibraryManager).checkWebAccessFolderPower(user, existingFolder, "W");
-        Mockito.verify(fileLibraryManager, Mockito.never()).getExistFolderByPath(library, FOLDER_PATH);
+        Mockito.verify(fileFolderManager).checkWebAccessFolderPower(user, existingFolder, "W");
+        Mockito.verify(fileFolderManager, Mockito.never()).getExistFolderByPath(library, FOLDER_PATH);
         Mockito.verifyNoInteractions(developTaskManager);
     }
 
@@ -136,16 +141,16 @@ class UploadControllerFolderAuthorizationTest {
         FileFolderInfo existingFolder = folder("existing-a");
         file.setFolderId(existingFolder.getFolderId());
         Mockito.when(fileLibraryManager.checkTenantFileSpace(TOP_UNIT)).thenReturn(true);
-        Mockito.when(fileLibraryManager.getFileFolderInfoById("existing-a"))
+        Mockito.when(fileFolderManager.getFileFolderInfoById("existing-a"))
             .thenReturn(existingFolder);
-        Mockito.when(fileLibraryManager.checkWebAccessFolderPower(user, existingFolder, "W"))
+        Mockito.when(fileFolderManager.checkWebAccessFolderPower(user, existingFolder, "W"))
             .thenReturn(true);
 
         Assertions.assertDoesNotThrow(this::checkUserUploadFilePower);
 
         Assertions.assertEquals("existing-a", file.getFolderId());
-        Mockito.verify(fileLibraryManager).checkWebAccessFolderPower(user, existingFolder, "W");
-        Mockito.verify(fileLibraryManager, Mockito.never()).getExistFolderByPath(library, FOLDER_PATH);
+        Mockito.verify(fileFolderManager).checkWebAccessFolderPower(user, existingFolder, "W");
+        Mockito.verify(fileFolderManager, Mockito.never()).getExistFolderByPath(library, FOLDER_PATH);
         Mockito.verifyNoInteractions(developTaskManager);
     }
 
@@ -158,8 +163,8 @@ class UploadControllerFolderAuthorizationTest {
         FileFolderInfo existing = folder("precreated");
         Mockito.when(fileLibraryManager.checkTenantFileSpace(TOP_UNIT)).thenReturn(true);
         Mockito.when(fileLibraryManager.isStandaloneFileLibrary(library)).thenReturn(true);
-        Mockito.when(fileLibraryManager.getFileFolderByPath(library, FOLDER_PATH)).thenReturn(existing);
-        Mockito.when(fileLibraryManager.checkWebAccessFolderPower(user, existing, "W")).thenReturn(true);
+        Mockito.when(fileFolderManager.getFileFolderByPath(library, FOLDER_PATH)).thenReturn(existing);
+        Mockito.when(fileFolderManager.checkWebAccessFolderPower(user, existing, "W")).thenReturn(true);
 
         Assertions.assertDoesNotThrow(this::checkUserUploadFilePower);
 
@@ -175,7 +180,7 @@ class UploadControllerFolderAuthorizationTest {
         Assertions.assertThrows(ObjectException.class, this::checkUserUploadFilePower);
 
         Mockito.verifyNoInteractions(developTaskManager);
-        Mockito.verify(fileLibraryManager, Mockito.never()).getExistFolderByPath(library, FOLDER_PATH);
+        Mockito.verify(fileFolderManager, Mockito.never()).getExistFolderByPath(library, FOLDER_PATH);
     }
 
     @Test
@@ -185,14 +190,14 @@ class UploadControllerFolderAuthorizationTest {
         Mockito.when(fileLibraryManager.checkTenantFileSpace(TOP_UNIT)).thenReturn(true);
         Mockito.when(fileLibraryManager.isStandaloneFileLibrary(library)).thenReturn(true);
         Mockito.when(fileLibraryManager.checkWebManageLibraryPower(user, library)).thenReturn(true);
-        Mockito.when(fileLibraryManager.getExistFolderByPath(library, FOLDER_PATH)).thenReturn(parent);
-        Mockito.when(fileLibraryManager.checkWebAccessFolderPower(user, parent, "W")).thenReturn(true);
+        Mockito.when(fileFolderManager.getExistFolderByPath(library, FOLDER_PATH)).thenReturn(parent);
+        Mockito.when(fileFolderManager.checkWebAccessFolderPower(user, parent, "W")).thenReturn(true);
         Mockito.when(developTaskManager.getFolderByPathNoExistCreate(library, FOLDER_PATH)).thenReturn(prepared);
 
         Assertions.assertDoesNotThrow(this::checkUserUploadFilePower);
 
         Assertions.assertEquals("prepared", file.getFolderId());
-        InOrder order = Mockito.inOrder(fileLibraryManager, developTaskManager);
+        InOrder order = Mockito.inOrder(fileLibraryManager, fileFolderManager, developTaskManager);
         order.verify(fileLibraryManager).checkWebManageLibraryPower(user, library);
         order.verify(developTaskManager).getFolderByPathNoExistCreate(library, FOLDER_PATH);
     }
@@ -203,11 +208,11 @@ class UploadControllerFolderAuthorizationTest {
         foreign.setLibraryId("other-library");
         file.setFolderId("foreign");
         Mockito.when(fileLibraryManager.checkTenantFileSpace(TOP_UNIT)).thenReturn(true);
-        Mockito.when(fileLibraryManager.getFileFolderInfoById("foreign")).thenReturn(foreign);
+        Mockito.when(fileFolderManager.getFileFolderInfoById("foreign")).thenReturn(foreign);
 
         Assertions.assertThrows(ObjectException.class, this::checkUserUploadFilePower);
 
-        Mockito.verify(fileLibraryManager, Mockito.never()).checkWebAccessFolderPower(user, foreign, "W");
+        Mockito.verify(fileFolderManager, Mockito.never()).checkWebAccessFolderPower(user, foreign, "W");
         Mockito.verifyNoInteractions(developTaskManager);
     }
 
@@ -236,7 +241,7 @@ class UploadControllerFolderAuthorizationTest {
         Mockito.when(fileLibraryManager.isStandaloneFileLibrary(library)).thenReturn(true);
         Assertions.assertThrows(ObjectException.class, this::checkUserUploadFilePower);
         Mockito.verify(fileLibraryManager, Mockito.never()).checkTenantFileSpace(Mockito.anyString());
-        Mockito.verify(fileManager, Mockito.never()).saveFileInfo(Mockito.any());
+        Mockito.verify(fileManager, Mockito.never()).saveUploadedFileInfo(Mockito.any());
         Mockito.verifyNoInteractions(developTaskManager);
     }
 
@@ -266,11 +271,11 @@ class UploadControllerFolderAuthorizationTest {
         existing.setFolderId("current");
         FileFolderInfo current = folder("current");
         Mockito.when(fileManager.getFileInfoById("owned")).thenReturn(existing);
-        Mockito.when(fileLibraryManager.getFileFolderInfoById("current")).thenReturn(current);
-        Mockito.when(fileLibraryManager.checkWebAccessFolderPower(user, current, "W")).thenReturn(true);
+        Mockito.when(fileFolderManager.getFileFolderInfoById("current")).thenReturn(current);
+        Mockito.when(fileFolderManager.checkWebAccessFolderPower(user, current, "W")).thenReturn(true);
         Mockito.when(fileLibraryManager.checkTenantFileSpace(TOP_UNIT)).thenReturn(true);
         Assertions.assertDoesNotThrow(this::checkUserUploadFilePower);
-        Mockito.verify(fileLibraryManager, Mockito.times(2)).checkWebAccessFolderPower(user, current, "W");
+        Mockito.verify(fileFolderManager, Mockito.times(2)).checkWebAccessFolderPower(user, current, "W");
         Mockito.verifyNoInteractions(developTaskManager);
     }
 
@@ -299,10 +304,10 @@ class UploadControllerFolderAuthorizationTest {
         FileFolderInfo current = folder("current");
         Mockito.when(fileManager.getFileInfoById("managed")).thenReturn(existing);
         Mockito.when(fileLibraryManager.checkWebManageLibraryPower(user, library)).thenReturn(true);
-        Mockito.when(fileLibraryManager.getFileFolderInfoById("current")).thenReturn(current);
+        Mockito.when(fileFolderManager.getFileFolderInfoById("current")).thenReturn(current);
         Assertions.assertThrows(ObjectException.class, this::checkUserUploadFilePower);
         Mockito.verify(fileLibraryManager, Mockito.never()).checkTenantFileSpace(Mockito.anyString());
-        Mockito.when(fileLibraryManager.checkWebAccessFolderPower(user, current, "W")).thenReturn(true);
+        Mockito.when(fileFolderManager.checkWebAccessFolderPower(user, current, "W")).thenReturn(true);
         Mockito.when(fileLibraryManager.checkTenantFileSpace(TOP_UNIT)).thenReturn(true);
         Assertions.assertDoesNotThrow(this::checkUserUploadFilePower);
         Mockito.verifyNoInteractions(developTaskManager);

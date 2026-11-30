@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.common.TreeNode;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.system.dto.AutoLoginDto;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -16,7 +17,7 @@ public interface UserAuthManager {
 
     UserInfo userLogin(LoginDto loginUser, HttpServletRequest request);
 
-    UserInfo userAutoLogin(LoginDto loginUser, HttpServletRequest request);
+    UserInfo userAutoLogin(AutoLoginDto credential, HttpServletRequest request);
 
     void userLogout(LoginInfo loginInfo);
 

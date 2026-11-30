@@ -71,8 +71,8 @@ class DevelopTaskControllerTest {
         issue.setTaskOfficer("developer02");
         issue.setIssueLabels("bug,need-review");
         when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application);
-        when(workGroupManager.getMember("app-a", "developer01")).thenReturn(member("developer01", "developer"));
-        when(workGroupManager.getMember("app-a", "developer02")).thenReturn(member("developer02", "developer"));
+        when(workGroupManager.getMember("app-a", "developer01")).thenReturn(member("developer01", "member"));
+        when(workGroupManager.getMember("app-a", "developer02")).thenReturn(member("developer02", "member"));
         when(workGroupManager.getMember("tenant-a", "developer01")).thenReturn(null);
         when(developTaskManager.createIssue(same(issue), any(UserInfo.class))).thenAnswer(invocation -> issue);
 
@@ -94,13 +94,13 @@ class DevelopTaskControllerTest {
     }
 
     @Test
-    void ordinaryMemberCannotCreateIssueWithFreeLabels() {
+    void tenantUserWithoutProjectMembershipCannotCreateIssueWithFreeLabels() {
         ApplicationInfo application = application();
         DevelopTaskInfo issue = issue();
         issue.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_BUG);
         issue.setIssueLabels("bug,custom");
         when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application);
-        when(workGroupManager.getMember("app-a", "member01")).thenReturn(member("member01", "projectMember"));
+        when(workGroupManager.getMember("app-a", "member01")).thenReturn(null);
         when(workGroupManager.getMember("tenant-a", "member01")).thenReturn(null);
 
         try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
@@ -245,14 +245,14 @@ class DevelopTaskControllerTest {
     }
 
     @Test
-    void ordinaryMemberMustUseStandardTemplateAndCannotAddFreeLabels() {
+    void tenantUserWithoutProjectMembershipMustUseStandardTemplateAndCannotAddFreeLabels() {
         ApplicationInfo application = application();
         DevelopTaskInfo issue = issue();
         issue.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_BUG);
         issue.setIssueLabels("bug");
         when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application);
         when(workGroupManager.getMember("app-a", "member01"))
-            .thenReturn(member("member01", "projectMember"));
+            .thenReturn(null);
         when(workGroupManager.getMember("tenant-a", "member01")).thenReturn(null);
         when(developTaskManager.createIssue(same(issue), any(UserInfo.class))).thenAnswer(invocation -> issue);
 
@@ -296,7 +296,7 @@ class DevelopTaskControllerTest {
     void listMineUsesCurrentUserAndAllDoesNotAddStateFilter() {
         ApplicationInfo application = application();
         when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application);
-        when(workGroupManager.getMember("app-a", "member01")).thenReturn(member("member01", "projectMember"));
+        when(workGroupManager.getMember("app-a", "member01")).thenReturn(member("member01", "member"));
         when(workGroupManager.getMember("tenant-a", "member01")).thenReturn(null);
         when(developTaskManager.listIssues(anyMap(), any(PageDesc.class))).thenReturn(List.of(issue()));
 
@@ -324,25 +324,25 @@ class DevelopTaskControllerTest {
     }
 
     @Test
-    void ordinaryMemberCannotCloseAnotherIssue() {
+    void memberCanCloseAnotherIssue() {
         DevelopTaskInfo issue = issue();
         issue.setTaskReporter("reporter01");
         when(developTaskManager.getIssue("task-1")).thenReturn(issue);
         when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application());
-        when(workGroupManager.getMember("app-a", "member01")).thenReturn(member("member01", "projectMember"));
+        when(workGroupManager.getMember("app-a", "member01")).thenReturn(member("member01", "member"));
         when(workGroupManager.getMember("tenant-a", "member01")).thenReturn(null);
+        when(developTaskManager.changeIssueState("task-1", DevelopTaskInfo.ISSUE_STATE_CLOSED, user("member01")))
+            .thenReturn(issue);
         IssueStateRequest stateRequest = new IssueStateRequest();
         stateRequest.setTaskState(DevelopTaskInfo.ISSUE_STATE_CLOSED);
 
         try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
-             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class);
+             MockedStatic<WebOptUtils> web = mockStatic(WebOptUtils.class);
+             MockedStatic<OperationLogCenter> operationLog = mockStatic(OperationLogCenter.class)) {
             session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user("member01"));
-            security.when(() -> SecurityMetadata.isTenantAdmin("tenant-a", "member01")).thenReturn(false);
-
-            assertThrows(ObjectException.class,
-                () -> controller.changeIssueState("task-1", stateRequest, request));
-
-            verify(developTaskManager, never()).changeIssueState(anyString(), anyString(), any());
+            assertSame(issue, controller.changeIssueState("task-1", stateRequest, request));
+            verify(developTaskManager).changeIssueState("task-1", DevelopTaskInfo.ISSUE_STATE_CLOSED, user("member01"));
         }
     }
 
@@ -357,7 +357,7 @@ class DevelopTaskControllerTest {
         updateRequest.setTaskPriority("C");
         when(developTaskManager.getIssue("task-1")).thenReturn(existing);
         when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application());
-        when(workGroupManager.getMember("app-a", "reporter01")).thenReturn(member("reporter01", "projectMember"));
+        when(workGroupManager.getMember("app-a", "reporter01")).thenReturn(member("reporter01", "member"));
         when(workGroupManager.getMember("tenant-a", "reporter01")).thenReturn(null);
         when(developTaskManager.updateIssue("task-1", updateRequest, user("reporter01"))).thenReturn(existing);
 
@@ -380,7 +380,7 @@ class DevelopTaskControllerTest {
     void capabilitiesReflectProjectDeveloperRole() {
         when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application());
         when(workGroupManager.getMember("app-a", "developer01"))
-            .thenReturn(member("developer01", "developer"));
+            .thenReturn(member("developer01", "member"));
         when(workGroupManager.getMember("tenant-a", "developer01")).thenReturn(null);
 
         try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
@@ -394,15 +394,15 @@ class DevelopTaskControllerTest {
             assertTrue(capabilities.getBooleanValue("canComment"));
             assertTrue(capabilities.getBooleanValue("canEditAny"));
             assertTrue(capabilities.getBooleanValue("canAssign"));
-            assertEquals("developer", capabilities.getString("projectRole"));
+            assertEquals("member", capabilities.getString("projectRole"));
         }
     }
 
     @Test
-    void capabilitiesRestrictOrdinaryProjectMember() {
+    void capabilitiesGrantAllIssueManagementToProjectMember() {
         when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application());
         when(workGroupManager.getMember("app-a", "member01"))
-            .thenReturn(member("member01", "projectMember"));
+            .thenReturn(member("member01", "member"));
         when(workGroupManager.getMember("tenant-a", "member01")).thenReturn(null);
 
         try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
@@ -414,11 +414,11 @@ class DevelopTaskControllerTest {
 
             assertTrue(capabilities.getBooleanValue("canCreate"));
             assertTrue(capabilities.getBooleanValue("canComment"));
-            assertFalse(capabilities.getBooleanValue("canEditAny"));
+            assertTrue(capabilities.getBooleanValue("canEditAny"));
             assertTrue(capabilities.getBooleanValue("canAssign"));
-            assertFalse(capabilities.getBooleanValue("canManageLabels"));
-            assertFalse(capabilities.getBooleanValue("canChangeState"));
-            assertFalse(capabilities.getBooleanValue("canCreateBlank"));
+            assertTrue(capabilities.getBooleanValue("canManageLabels"));
+            assertTrue(capabilities.getBooleanValue("canChangeState"));
+            assertTrue(capabilities.getBooleanValue("canCreateBlank"));
         }
     }
 
@@ -426,7 +426,7 @@ class DevelopTaskControllerTest {
     void capabilitiesAllowProjectManager() {
         when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application());
         when(workGroupManager.getMember("app-a", "manager01"))
-            .thenReturn(member("manager01", ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER));
+            .thenReturn(member("manager01", ConstValueRepo.GROUP_ROLE_MANAGER));
         when(workGroupManager.getMember("tenant-a", "manager01")).thenReturn(null);
 
         try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
@@ -490,7 +490,7 @@ class DevelopTaskControllerTest {
         expected.put("days", 30);
         when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application());
         when(workGroupManager.getMember("app-a", "member01"))
-            .thenReturn(member("member01", "projectMember"));
+            .thenReturn(member("member01", "member"));
         when(workGroupManager.getMember("tenant-a", "member01")).thenReturn(null);
         when(developTaskManager.getIssueStats("tenant-a", "app-a", "O", 30, "member01"))
             .thenReturn(expected);

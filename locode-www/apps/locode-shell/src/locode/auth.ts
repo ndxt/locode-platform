@@ -2,45 +2,40 @@ import { shellText } from './i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LocodeShellContext } from './context';
 import { useLoginConfig } from './login-config';
+import { changedWorkspaceAuthIdentity } from './auth-identity';
 import {
   LocodeApiClient,
-  LocodeApiError,
+  LOCODE_CACHE_KEY,
   LOCODE_USER_PROFILE_UPDATED_EVENT,
   clearLocodeAuthCache,
-  clearLocodeAutoLoginCredential,
-  clearLocodeBootstrapAuth,
-  getAccessToken,
-  getLocodeAutoLoginCredential,
-  getLocodeCache,
-  resolveLocodeApiPrefix,
+  getCachedUserCode,
   setAccessToken,
-  setLocodeAutoLoginCredential,
-  setLocodeCache,
-  setLocodeBootstrapAuth,
 } from './client';
+
+import {
+  firstString,
+  hasRestorableLocodeSession,
+  isRecord,
+  isUnauthorizedError,
+  logoutLocodeSession,
+  normalizeLoginInfo,
+  normalizeUser,
+  persistAuthenticatedSession,
+  readLocodeSession,
+  type LocodeSessionInfo,
+  type LocodeSessionUser,
+} from './session';
+
+export {
+  resolveLocodeUserAvatarUrl,
+  type LocodeSessionInfo,
+  type LocodeSessionUser,
+} from './session';
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
 const DEV_AUTH_BYPASS_KEY = 'locode.devAuthBypass';
 const DEV_AUTH_USER_CODE_KEY = 'locode.devAuthUserCode';
 const DEV_AUTH_TOP_UNIT_KEY = 'locode.devAuthTopUnit';
-
-export interface LocodeSessionUser {
-  displayName: string;
-  loginName: string;
-  userCode?: string;
-  avatarUrl?: string;
-  raw: Record<string, unknown>;
-}
-
-export interface LocodeSessionInfo {
-  accessToken?: string;
-  topUnit?: string;
-  tenantName?: string;
-  applicationId?: string;
-  loginSource?: string;
-  loginType?: string;
-  raw: Record<string, unknown>;
-}
 
 export interface LocodeAuthState {
   status: 'checking' | 'authenticated' | 'unauthenticated' | 'unavailable';
@@ -104,6 +99,7 @@ export interface LocodeSendVerifyCodePayload {
 
 export interface UseLocodeAuthOptions {
   enabled?: boolean;
+  listenForAccountChange?: boolean;
   listenUnauthorized?: boolean;
   loadDirectories?: boolean;
 }
@@ -163,20 +159,6 @@ function getDeviceFingerprint(): string {
     hash = ((hash << 5) - hash + data.charCodeAt(i)) | 0;
   }
   return `${os}_${browser}_${Math.abs(hash).toString(36)}`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
-function firstString(record: Record<string, unknown>, keys: string[]): string | undefined {
-  for (const key of keys) {
-    const value = record[key];
-    if (typeof value === 'string' && value.trim()) {
-      return value.trim();
-    }
-  }
-  return undefined;
 }
 
 function isTruthyFlag(value: string | null): boolean {
@@ -246,182 +228,6 @@ function readDevAuthBypass(context: LocodeShellContext | null): LocodeAuthState 
         ...(context?.applicationId ? { applicationId: context.applicationId } : {}),
       },
     },
-  };
-}
-
-function normalizeUser(payload: unknown): LocodeSessionUser {
-  const raw = isRecord(payload) ? payload : {};
-  const displayName = firstString(raw, [
-    'userName',
-    'displayName',
-    'name',
-    'username',
-    'loginName',
-    'userCode',
-  ]);
-  const loginName =
-    firstString(raw, ['loginName', 'username', 'userCode', 'email', 'phoneNumber']) ??
-    displayName ??
-    '未命名用户';
-  const userCode = firstString(raw, ['userCode', 'loginName', 'username']);
-  const avatarUrl = firstString(raw, ['avatarImage', 'avatarUrl', 'headImage', 'iconUri', 'photo']);
-  return {
-    get displayName() {
-      return displayName ?? shellText('messages.unnamedUser');
-    },
-    loginName,
-    ...(userCode ? { userCode } : {}),
-    ...(avatarUrl ? { avatarUrl } : {}),
-    raw,
-  };
-}
-
-/**
- * Resolve the session user's avatar to a displayable URL.
- * `currentUser.avatarImage` stores a file id; the IDE title bar and admin
- * pages render it through the file preview endpoint.
- */
-export function resolveLocodeUserAvatarUrl(
-  user: Pick<LocodeSessionUser, 'avatarUrl'> | undefined | null,
-): string | undefined {
-  const avatarFileId = user?.avatarUrl?.trim();
-  return avatarFileId
-    ? `${resolveLocodeApiPrefix()}/file/download/preview/${encodeURIComponent(avatarFileId)}`
-    : undefined;
-}
-
-function normalizeLoginInfo(payload: unknown): LocodeSessionInfo {
-  const raw = isRecord(payload) ? payload : {};
-  const accessToken = firstString(raw, ['accessToken']);
-  const topUnit = firstString(raw, ['topUnit']);
-  const tenantName = firstString(raw, ['tenantName', 'topUnitName', 'unitName']);
-  const applicationId = firstString(raw, ['applicationId']);
-  const loginSource = firstString(raw, ['loginSource']);
-  const loginType = firstString(raw, ['loginType']);
-  return {
-    ...(accessToken ? { accessToken } : {}),
-    ...(topUnit ? { topUnit } : {}),
-    ...(tenantName ? { tenantName } : {}),
-    ...(applicationId ? { applicationId } : {}),
-    ...(loginSource ? { loginSource } : {}),
-    ...(loginType ? { loginType } : {}),
-    raw,
-  };
-}
-
-function mergeLoginInfoWithBootstrap(
-  loginInfo: LocodeSessionInfo,
-  context: LocodeShellContext | null,
-): LocodeSessionInfo {
-  const fallbackTopUnit = loginInfo.topUnit ?? context?.bootstrapTopUnit;
-  const fallbackApplicationId = loginInfo.applicationId ?? context?.applicationId;
-  return {
-    ...loginInfo,
-    ...(fallbackTopUnit ? { topUnit: fallbackTopUnit } : {}),
-    ...(fallbackApplicationId ? { applicationId: fallbackApplicationId } : {}),
-    raw: {
-      ...loginInfo.raw,
-      ...(fallbackTopUnit ? { topUnit: fallbackTopUnit } : {}),
-      ...(fallbackApplicationId ? { applicationId: fallbackApplicationId } : {}),
-    },
-  };
-}
-
-function persistAuthenticatedSession(user: LocodeSessionUser, loginInfo: LocodeSessionInfo): void {
-  setLocodeCache({
-    ...(loginInfo.accessToken ? { accessToken: loginInfo.accessToken } : {}),
-    user,
-    loginInfo,
-  });
-  persistAutoLoginCredential(user, loginInfo);
-}
-
-/**
- * autoLogin 凭证与主缓存分离存放：主缓存会在任意 401 时被清空、
- * 也可能被响应头里的匿名 session id 覆盖，凭证必须不受这两个路径影响，
- * 仅在显式登出时清除。
- */
-function persistAutoLoginCredential(user: LocodeSessionUser, loginInfo: LocodeSessionInfo): void {
-  const accessToken = loginInfo.accessToken;
-  if (!accessToken) {
-    return;
-  }
-  const userCode = user.userCode ?? user.loginName;
-  setLocodeAutoLoginCredential({
-    userCode,
-    username: user.loginName,
-    accessToken,
-    ...(loginInfo.loginSource ? { loginSource: loginInfo.loginSource } : {}),
-    ...(loginInfo.topUnit ? { topUnit: loginInfo.topUnit } : {}),
-    ...(loginInfo.applicationId ? { applicationId: loginInfo.applicationId } : {}),
-  });
-}
-
-function isUnauthorizedError(error: unknown): boolean {
-  return (
-    error instanceof LocodeApiError &&
-    [error.httpStatus, error.businessCode].some((code) => code === 401 || code === 302)
-  );
-}
-
-function getNestedRecord(record: Record<string, unknown>, key: string): Record<string, unknown> {
-  const value = record[key];
-  return isRecord(value) ? value : {};
-}
-
-function buildAutoLoginBody(
-  context: LocodeShellContext | null,
-): Record<string, string> | undefined {
-  const credential = getLocodeAutoLoginCredential();
-  const cache = getLocodeCache();
-  const cachedUser = getNestedRecord(cache, 'user');
-  const cachedUserRaw = getNestedRecord(cachedUser, 'raw');
-  const cachedLoginInfo = getNestedRecord(cache, 'loginInfo');
-  const cachedLoginInfoRaw = getNestedRecord(cachedLoginInfo, 'raw');
-  const cachedBootstrapAuth = getNestedRecord(cache, 'bootstrapAuth');
-
-  const accessToken =
-    credential?.accessToken ||
-    firstString(cache, ['accessToken']) ||
-    firstString(cachedLoginInfo, ['accessToken']) ||
-    firstString(cachedLoginInfoRaw, ['accessToken']);
-  const userCode =
-    credential?.userCode ||
-    firstString(cachedUser, ['userCode']) ||
-    firstString(cachedUserRaw, ['userCode', 'loginName', 'username']);
-  const username =
-    credential?.username ||
-    firstString(cachedUser, ['loginName', 'username', 'userCode']) ||
-    firstString(cachedUserRaw, ['loginName', 'username', 'emailId', 'phoneNumber', 'userCode']);
-
-  if (!accessToken || !userCode || !username) {
-    return undefined;
-  }
-
-  const loginSource =
-    credential?.loginSource ||
-    firstString(cachedLoginInfo, ['loginSource']) ||
-    firstString(cachedLoginInfoRaw, ['loginSource']);
-  const topUnit =
-    credential?.topUnit ||
-    firstString(cachedLoginInfo, ['topUnit']) ||
-    firstString(cachedLoginInfoRaw, ['topUnit']) ||
-    firstString(cachedBootstrapAuth, ['topUnit']) ||
-    context?.bootstrapTopUnit;
-  const applicationId =
-    credential?.applicationId ||
-    firstString(cachedLoginInfo, ['applicationId']) ||
-    firstString(cachedLoginInfoRaw, ['applicationId']) ||
-    firstString(cachedBootstrapAuth, ['applicationId']) ||
-    context?.applicationId;
-
-  return {
-    userCode,
-    username,
-    accessToken,
-    ...(loginSource ? { loginSource } : {}),
-    ...(topUnit ? { topUnit } : {}),
-    ...(applicationId ? { applicationId } : {}),
   };
 }
 
@@ -560,26 +366,23 @@ export function useLocodeAuth(
       return;
     }
     bootstrapConsumedRef.current = true;
-    if (!context?.bootstrapToken && !context?.bootstrapTopUnit && !context?.applicationId) {
-      return;
-    }
-    setLocodeBootstrapAuth({
-      ...(context?.bootstrapToken ? { accessToken: context.bootstrapToken } : {}),
-      ...(context?.bootstrapTopUnit ? { topUnit: context.bootstrapTopUnit } : {}),
-      ...(context?.applicationId ? { applicationId: context.applicationId } : {}),
-    });
-  }, [context?.applicationId, context?.bootstrapToken, context?.bootstrapTopUnit]);
+    if (context?.bootstrapToken) setAccessToken(context.bootstrapToken);
+  }, [context?.bootstrapToken]);
 
-  const markUnauthenticated = useCallback(() => {
-    clearCaptcha();
-    const devBypassState = readDevAuthBypass(context);
-    if (devBypassState) {
-      setState(devBypassState);
-      return;
-    }
-    clearLocodeAuthCache();
-    setState({ status: 'unauthenticated' });
-  }, [clearCaptcha, context]);
+  const markUnauthenticated = useCallback(
+    (options?: { preserveAnonymousSession?: boolean }) => {
+      refreshTicketRef.current++;
+      clearCaptcha();
+      const devBypassState = readDevAuthBypass(context);
+      if (devBypassState) {
+        setState(devBypassState);
+        return;
+      }
+      if (!options?.preserveAnonymousSession) clearLocodeAuthCache();
+      setState({ status: 'unauthenticated' });
+    },
+    [clearCaptcha, context],
+  );
 
   const refreshSession = useCallback(async () => {
     const devBypassState = readDevAuthBypass(context);
@@ -588,20 +391,16 @@ export function useLocodeAuth(
       return true;
     }
     applyBootstrapAuth();
-    const ticket = Date.now();
-    refreshTicketRef.current = ticket;
+    const ticket = ++refreshTicketRef.current;
+    const initialUserCode = getCachedUserCode();
+    const stillVerifying = () =>
+      refreshTicketRef.current === ticket && getCachedUserCode() === initialUserCode;
 
     // Skip the currentUser call if there's nothing to restore from.
     // Without a cached user, bootstrap token, or the protected autoLogin
     // credential, currentUser would return 401 anyway (no session cookie
     // expected on fresh login).
-    const cache = getLocodeCache();
-    if (
-      !getAccessToken() &&
-      !cache.user &&
-      !context?.bootstrapToken &&
-      !getLocodeAutoLoginCredential()
-    ) {
+    if (!hasRestorableLocodeSession(context)) {
       markUnauthenticated();
       return false;
     }
@@ -612,69 +411,19 @@ export function useLocodeAuth(
       ...(previous.loginInfo ? { loginInfo: previous.loginInfo } : {}),
     }));
     try {
-      const loadCurrentUser = async () =>
-        await client.request('/sys/auth/currentUser', {
-          unauthorizedMode: 'throw',
-        });
-      const loadSession = async (userResponse: unknown) => {
-        const loginInfoResponse = await client.request('/sys/auth/loginInfo', {
-          unauthorizedMode: 'throw',
-        });
-        if (refreshTicketRef.current !== ticket) {
-          return false;
-        }
-        const nextUser = normalizeUser(userResponse);
-        const nextLoginInfo = mergeLoginInfoWithBootstrap(
-          normalizeLoginInfo(loginInfoResponse),
-          context,
-        );
-        if (nextLoginInfo.accessToken) {
-          setAccessToken(nextLoginInfo.accessToken);
-        }
-        persistAuthenticatedSession(nextUser, nextLoginInfo);
-        clearLocodeBootstrapAuth();
-        setState({
-          status: 'authenticated',
-          user: nextUser,
-          loginInfo: nextLoginInfo,
-        });
-        return true;
-      };
-
-      let userResponse: unknown;
-      try {
-        userResponse = await loadCurrentUser();
-      } catch (error) {
-        if (!isUnauthorizedError(error)) {
-          throw error;
-        }
-        const autoLoginBody = buildAutoLoginBody(context);
-        if (!autoLoginBody) {
-          throw error;
-        }
-        try {
-          await client.request('/sys/auth/autoLogin', {
-            method: 'POST',
-            body: autoLoginBody,
-            unauthorizedMode: 'throw',
-          });
-        } catch (error) {
-          if (
-            error instanceof LocodeApiError &&
-            error.httpStatus === 200 &&
-            error.category === 'validation'
-          ) {
-            markUnauthenticated();
-            return false;
-          }
-          throw error;
-        }
-        userResponse = await loadCurrentUser();
+      const session = await readLocodeSession(client);
+      if (!stillVerifying()) return false;
+      if (!session) {
+        markUnauthenticated({ preserveAnonymousSession: !initialUserCode });
+        return false;
       }
-      return await loadSession(userResponse);
+      persistAuthenticatedSession(session.user, session.loginInfo);
+      setState({ status: 'authenticated', ...session });
+      return true;
     } catch (error) {
-      if (refreshTicketRef.current === ticket) {
-        if (isUnauthorizedError(error)) markUnauthenticated();
+      if (stillVerifying()) {
+        if (isUnauthorizedError(error))
+          markUnauthenticated({ preserveAnonymousSession: !initialUserCode });
         else
           setState((previous) => ({
             ...previous,
@@ -691,7 +440,26 @@ export function useLocodeAuth(
       return;
     }
     void refreshSession();
+    return () => {
+      refreshTicketRef.current++;
+    };
   }, [enabled, refreshSession]);
+
+  useEffect(() => {
+    if (!enabled || !options.listenForAccountChange) return;
+    const onStorage = (event: StorageEvent) => {
+      if (event.storageArea && event.storageArea !== window.localStorage) return;
+      if (
+        event.key !== null &&
+        (event.key !== LOCODE_CACHE_KEY ||
+          !changedWorkspaceAuthIdentity(event.oldValue, event.newValue))
+      )
+        return;
+      void refreshSession();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [enabled, options.listenForAccountChange, refreshSession]);
 
   useEffect(() => {
     if (!enabled || state.status !== 'authenticated' || !state.user || !state.loginInfo) return;
@@ -761,7 +529,6 @@ export function useLocodeAuth(
         method: 'POST',
         body: requestBody,
       });
-      clearLocodeBootstrapAuth();
       try {
         const currentUser = await client.request('/sys/auth/currentUser', {
           unauthorizedMode: 'throw',
@@ -770,10 +537,7 @@ export function useLocodeAuth(
           unauthorizedMode: 'throw',
         });
         const nextUser = normalizeUser(currentUser);
-        const nextLoginInfo = mergeLoginInfoWithBootstrap(
-          normalizeLoginInfo(loginInfoResponse),
-          context,
-        );
+        const nextLoginInfo = normalizeLoginInfo(loginInfoResponse);
         if (nextLoginInfo.accessToken) {
           setAccessToken(nextLoginInfo.accessToken);
         }
@@ -792,21 +556,21 @@ export function useLocodeAuth(
         return false;
       }
     },
-    [clearCaptcha, client, context, loginConfig.captchaEnabled],
+    [clearCaptcha, client, loginConfig.captchaEnabled],
   );
 
   const logout = useCallback(
     async (options?: { localOnly?: boolean }) => {
       clearCaptcha();
-      refreshTicketRef.current = -1;
+      refreshTicketRef.current++;
       try {
-        if (!options?.localOnly) await client.request('/sys/auth/logout', { method: 'POST' });
+        await logoutLocodeSession(client, options);
       } finally {
-        clearLocodeAutoLoginCredential();
-        markUnauthenticated();
+        clearCaptcha();
+        setState(readDevAuthBypass(context) ?? { status: 'unauthenticated' });
       }
     },
-    [clearCaptcha, client, markUnauthenticated],
+    [clearCaptcha, client, context],
   );
 
   const loadCaptcha = useCallback(async () => {

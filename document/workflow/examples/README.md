@@ -12,4 +12,4 @@
 
 业务DDE写入后流程提交再对账，跨库不承诺原子性；失败核实业务/节点真实状态。权限覆盖业务API/办理任务，按钮显隐不当授权。TodoSyncFlowDemoTest/FlowBizInfoSyncDemoTest/FlowOptLogDemoTest与OntologyStage5IntegrationTest共享上述资源。
 
-[specification](workflow-specification.json)/[example](workflow-example.json)仅阅读；审批见 [approval](../Description/approval.md)、跳转见 [business-integration](../Description/business-integration.md)。
+[字段说明样本](workflow-specification.json)和[请假流程样例](workflow-example.json)用于识别工作流正文中的节点、连线与属性。样本中夹有中文注释值和当时的设想，采用到真实应用前请按[定义合同](../Description/contracts.md)核对字段，按[审批合同](../Description/approval.md)核对策略。

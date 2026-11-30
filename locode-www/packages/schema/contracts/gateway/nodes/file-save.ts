@@ -3,7 +3,7 @@ import type {GatewayNodeContract} from '../shared';
 import {fileProp, propEntry} from '../props';
 
 export const fileSaveProps: ContractProps = [
-  propEntry('fileInfo', fileProp('文件数据对象，包含文件内容和元信息')),
+  propEntry('fileInfo', fileProp('文件数据对象，包含文件内容和元信息，folderPath 默认 attachments')),
 ];
 
 export const fileSaveContract: GatewayNodeContract = {

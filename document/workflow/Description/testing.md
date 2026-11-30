@@ -1,6 +1,6 @@
 # 工作流验证入口
 
-所属领域：workflow。状态：当前实现与契约。更新日期：2026-11-04。
+所属领域：workflow。状态：当前实现与契约。更新日期：2026-11-12。
 各轮验证范围及日期分别记录，不将隔离测试等同于实际业务办理。
 
 [core流程测试](../../../locode-platform-core/src/test/java/net/locode/platform/workflow/)、[DDE流程测试](../../../locode-platform-core/src/test/java/net/locode/platform/dde/engine/bizopt/workflow/)、[后台H2/并发](../../../locode-background-apis/src/test/java/)、[插件测试](../../../locode-www/packages/editor-plugins/workflow/src/)。mvn -pl locode-platform-core test -DskipTests=false -Dtest=受影响类；无真实库变量时MySQL Assumptions跳过须明确报告。
@@ -14,6 +14,17 @@
 后端 `FlowPublicationDigestTest`、`FlowDefineImplTest`、`PagePublicationTest`、`ApiPublicationTest` 的 79 项实际执行通过（`-DskipTests=false`），验证不完整配置仍发布、空定义发布状态、普通页面坏 config 不触发 React 源检查、悬空端点原值保留，以及摘要不拒绝定义问题。草稿修订、身份及真实事务错误按原行为反馈。移除无生产调用的 `PageBindingSupport` 两个旧格式检查方法后，真实解析/出参组装 6 项与流程发布 14 项定向测试全部通过，编译通过；只测旧预检的九项测试已删除。此轮只删除死代码，不改变运行路径。
 
 TestDB 手工验证的流程案例保持控制台 5 项问题，字段提示各在对应输入框下显示一次，属性页不再汇总；定位打开真实节点属性面板。该验收不包含真实审批执行。
+
+## WF-07 流程模块字段提示（2026-11-12）
+
+修复前，[字段回归](../../../locode-www/packages/editor-plugins/workflow/src/flow/FlowValidationFields.test.tsx)能取得 `/attrs/moduleId` 诊断，在流程属性面板中找不到对应提示。修复后，即使列表只有一个业务模块，空草稿仍显示“请选择所属业务模块”，错误出现在选择框下。选中有效模块后，回调写入所选 ID，共享校验更新，字段错误随即清除。
+
+- 工作流插件 `pnpm --filter @shenbi/editor-plugin-workflow test --maxWorkers=2` 通过 43 个文件、322 项测试，插件类型检查通过。
+- IDE 的 `synced-vfs-flow-filename.test.ts` 和 `workspace-sync-rejected-replacement.test.ts` 共 19 项通过，覆盖模块归属和草稿同步请求。两组宿主测试使用模拟后端。
+
+在“测试与演示”租户（`Toftxj8v`）的 `TestOnt01` 项目中，从 IDE 文件树新建了 `WF-07 模块提示验收 20261112.flow.json`。初始值是“通用模块”。清空后，选择框正下方出现 `moduleId 为必填项`；改选“库存盘点”后，该提示消失。点击工具栏的“保存”，关闭编辑标签，再从文件树重开，选中项仍为“库存盘点”，字段无错误提示。
+
+随后通过 `file_read` 独立读取 `flow-1794446033667`。服务器返回的 `flowVersion` 为 `0`，草稿记录的 `moduleId` 和正文的 `attrs.moduleId` 均为 `menu-inventory`，与设计器重开后的选值一致。
 
 ## R01 待办投影完整性回归（2026-10-24）
 

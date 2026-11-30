@@ -7,7 +7,6 @@ import {
   canAccessAdminView,
   getAdminViewPermissionDenialReason,
   getVisibleAdminNavigationGroups,
-  isPlatformModelSettings,
 } from '../admin-permissions';
 import type { AdminHostRuntimeContext, AdminViewId, AdminWorkbenchViewProps } from '../types';
 import { AdminApplicationView } from './AdminApplicationView';
@@ -139,7 +138,7 @@ export function AdminWorkbenchView({
     }
 
     if (viewId === 'admin.resource.permissionExpression') {
-      return <AdminPermissionExpressionView {...viewProps} />;
+      return <AdminPermissionExpressionView key={runtimeContext?.topUnit} {...viewProps} />;
     }
 
     if (viewId === 'admin.system.log') {
@@ -159,14 +158,7 @@ export function AdminWorkbenchView({
     }
 
     if (viewId === 'admin.tenant.models') {
-      const platform = isPlatformModelSettings(runtimeContext);
-      return (
-        <AdminTenantModelSettingsView
-          key={platform ? 'platform' : runtimeContext?.topUnit}
-          platform={platform}
-          {...viewProps}
-        />
-      );
+      return <AdminTenantModelSettingsView key={runtimeContext?.topUnit} {...viewProps} />;
     }
 
     if (viewId === 'admin.tenant') {

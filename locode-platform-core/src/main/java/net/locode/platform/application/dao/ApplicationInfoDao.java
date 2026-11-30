@@ -138,7 +138,7 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
                 " a.IM_GROUP_ID, a.LOGO_FILE_ID, a.APPLICATION_DESC, a.CREATOR, a.CREATE_TIME," +
                 " a.LAST_UPDATOR, a.LAST_UPDATE_TIME, b.USER_CODE as project_Manager " +
                 " from F_APPLICATION_INFO a left join f_work_group b on (a.APPLICATION_ID = b.group_id) " +
-                " where b.role_code = '" + ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER + "' "
+                " where b.role_code = '" + ConstValueRepo.GROUP_ROLE_MANAGER + "' "
                 + filterSql + " ORDER BY a.APP_NAME ASC, a.APPLICATION_ID ASC ";
         return DatabaseOptUtils.listObjectsBySqlAsJson(this, sql, params.toArray(), pageDesc);
     }

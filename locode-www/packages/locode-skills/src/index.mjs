@@ -90,6 +90,7 @@ export async function inspectInstallation({
   }
   const target = targetForClient(client, home);
   const manifest = loadManifest();
+  const state = readInstallState(join(home, '.locode2', 'skills'));
   const installed = [];
   const conflicts = [];
   for (const name of SKILL_NAMES) {
@@ -106,9 +107,19 @@ export async function inspectInstallation({
   }
   for (const path of discoveryRoots(client, home, cwd)) {
     if (resolve(path) === resolve(target)) continue;
-    for (const name of SKILL_NAMES) {
-      if (existsSync(join(path, name, 'SKILL.md')))
-        conflicts.push({ name, path: join(path, name) });
+    const owner = findManagedInstallation(state, path);
+    const officialTarget =
+      owner?.bundleVersion === manifest.bundleVersion &&
+      Object.hasOwn(CLIENT_TARGETS, owner.client) &&
+      resolve(targetForClient(owner.client, home)) === resolve(path);
+    for (const { name, digest } of manifest.skills) {
+      const skillPath = join(path, name);
+      if (!existsSync(join(skillPath, 'SKILL.md'))) continue;
+      const recorded =
+        officialTarget &&
+        owner.skills.some((skill) => skill.name === name && skill.digest === digest);
+      if (recorded && matchesUnmodifiedBundle(skillPath, digest)) continue;
+      conflicts.push({ name, path: skillPath });
     }
   }
   return {
@@ -360,6 +371,16 @@ async function writeInstallState(stateRoot, stageRoot, state) {
 function loadSourceBundle() {
   cachedSourceBundle ??= createSkillsBundle(resolveCanonicalSkillsRoot());
   return cachedSourceBundle;
+}
+
+function matchesUnmodifiedBundle(path, digest) {
+  try {
+    assertNoUnmanagedFiles(path);
+    return computeDirectoryDigestSync(path) === digest;
+  } catch {
+    // If the discovered copy cannot be verified, keep it visible as a conflict.
+    return false;
+  }
 }
 
 // Source hashing excludes caches/notes; that exclusion never authorizes deleting them.

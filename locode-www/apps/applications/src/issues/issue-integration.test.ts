@@ -1,14 +1,18 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildIssueReturnUrl, returnToIssue, resolveTrustedIdeOrigin } from './issue-integration';
 
 describe('applications Issue integration', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
+  afterEach(() => vi.unstubAllEnvs());
 
   it('builds a return link and never uses a wildcard postMessage target', () => {
+    vi.stubEnv('DEV', false);
     const url = new URL(buildIssueReturnUrl('app-a', 'task-1', 'https://ide.example.com'));
+    expect(url.pathname).toBe('/ide');
+    expect(url.searchParams.get('id')).toBe('app-a');
     expect(url.searchParams.get('issueAction')).toBe('view');
     expect(url.searchParams.get('issueTaskId')).toBe('task-1');
     expect(url.searchParams.has('token')).toBe(false);
@@ -27,6 +31,12 @@ describe('applications Issue integration', () => {
       }),
       expect.not.stringContaining('*'),
     );
+  });
+
+  it('opens the IDE below the configured deployment prefix', () => {
+    vi.stubEnv('VITE_LOCODE_IDE_URL', '/tenant/platform/');
+    const url = new URL(buildIssueReturnUrl('app-a', 'task-1', 'https://ide.example.com'));
+    expect(url.pathname).toBe('/tenant/platform/ide');
   });
 
   it('does not message an opener when the declared IDE origin is untrusted', () => {

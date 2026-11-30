@@ -1,0 +1,3 @@
+# Preserve the bytes covered by the prompt and answer hashes.
+input.txt -text -whitespace
+answer.md -text -whitespace

@@ -23,6 +23,11 @@
   `sessionUser.getUserName()`. Do not rely only on `sessionUser.userName` or
   `sessionUser.get("userName")`; generated scripts that need the current operator should use the
   Java-bean-compatible helper below.
+- When business data needs the target tenant, use `bizModel.fetchTopUnit()`. The platform uses
+  the target API and the authenticated caller for authorization. Keep `__session_login.topUnit`
+  for login auditing. Omit scripted login-tenant comparisons, copied permission checks and
+  generic security or idempotency guards. Preserve explicit business rules such as which
+  records a user may see. See the Context Roots section of [Value expressions](../../value-expressions.md).
 - When reading a `sql-query` result dataset, returned SQL column labels have already been converted
   from `snake_case` to camelCase. For example, `SELECT stock_num ...` is read as
   `stock.get("stockNum")`; do not use `stock.get("stock_num")`.

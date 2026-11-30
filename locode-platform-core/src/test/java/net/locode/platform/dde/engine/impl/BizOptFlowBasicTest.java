@@ -1,5 +1,6 @@
 package net.locode.platform.dde.engine.impl;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
@@ -78,6 +79,39 @@ public class BizOptFlowBasicTest extends BizOptFlowTestBase {
         assertFalse(result.hasErrors());
         assertEquals(Map.of("bareFormula", 7, "typedFormula", 7, "typedVariable", 7,
                 "literal", "__request_params.value"), result.getResultData());
+    }
+
+    @Test
+    public void testDefineDataReadsPriorDatasetInExplicitExecutionOrder() throws Exception {
+        assertEquals(Map.of("recordId", "example"),
+                runDefineDataAfterPrior(JSONObject.of("recordId", "=prior.id")));
+        assertArrayEquals(new String[]{"example"},
+                assertInstanceOf(String[].class, runDefineDataAfterPrior("=split(prior.id, ',')")));
+        assertEquals("example", runDefineDataAfterPrior("=prior.id"));
+    }
+
+    private Object runDefineDataAfterPrior(Object template) throws Exception {
+        OptApiInfo apiInfo = loadFlowFromJson("tc002_single_definedata.json");
+        JSONObject flow = apiInfo.getDataOptDescJson();
+        JSONArray nodes = flow.getJSONArray("nodes");
+        nodes.getJSONObject(1).getJSONObject("callParams").put("jsonValue", template);
+        // Store the producer after its consumer so only the explicit edges can order execution.
+        nodes.add(2, JSONObject.of("id", "prior", "type", "defineData", "name", "prior",
+                "exceptionAsError", true, "callParams",
+                JSONObject.of("jsonValue", JSONObject.of("id", "example"))));
+        flow.put("edges", JSONArray.of(
+                JSONObject.of("id", "start_prior", "sourceNodeId", "start", "targetNodeId", "prior",
+                        "stepOrder", "1", "edgeType", "T"),
+                JSONObject.of("id", "prior_payload", "sourceNodeId", "prior", "targetNodeId", "data1",
+                        "stepOrder", "1", "edgeType", "T"),
+                JSONObject.of("id", "payload_results", "sourceNodeId", "data1", "targetNodeId", "results",
+                        "stepOrder", "1", "edgeType", "T")));
+
+        DataOptResult result = bizOptFlow.run(apiInfo, createContext());
+
+        assertFalse(result.hasErrors());
+        assertEquals(DataOptResult.RETURN_DATA_AS_RAW, result.getResultType());
+        return result.getResultData();
     }
 
     /**

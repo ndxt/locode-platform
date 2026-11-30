@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
   resolve: {
+    dedupe: ['react', 'react-dom'],
     // The vendored agent workspace consumes the host application's shared
     // translations. Resolve that package explicitly so focused vendor UI tests
     // exercise the same labels as the root monorepo.

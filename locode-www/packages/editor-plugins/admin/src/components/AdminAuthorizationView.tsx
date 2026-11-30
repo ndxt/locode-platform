@@ -3,7 +3,6 @@ import { adminText, useAdminLocale } from '../i18n';
 import {
   App,
   Button,
-  DatePicker,
   Input,
   Popconfirm,
   Select,
@@ -16,7 +15,6 @@ import {
   type TreeProps,
 } from 'antd';
 import { Check, Copy, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
-import dayjs from 'dayjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import { getPluginBackendAccess } from '@shenbi/editor-plugin-api';
@@ -135,8 +133,6 @@ function normalizeRoleUsers(value: unknown): AdminAuthorizationRoleUserRow[] {
         userCode,
         userName: pickString(row, 'userName').trim(),
         loginName: pickString(row, 'loginName').trim(),
-        obtainDate: pickString(row, 'obtainDate').trim() || undefined,
-        secedeDate: pickString(row, 'secedeDate').trim() || undefined,
         changeDesc: pickString(row, 'changeDesc').trim() || undefined,
       };
     })
@@ -239,11 +235,6 @@ function buildRoleDraft(row?: AdminAuthorizationRoleRow | null): AdminAuthorizat
   };
 }
 
-function formatDateRange(obtainDate?: string, secedeDate?: string): string {
-  if (obtainDate && secedeDate) return `${obtainDate} ~ ${secedeDate}`;
-  return obtainDate || secedeDate || '-';
-}
-
 function buildRoleUserDraft(
   row?: AdminAuthorizationRoleUserRow | null,
 ): AdminAuthorizationRoleUserDraftValues {
@@ -251,8 +242,6 @@ function buildRoleUserDraft(
     userCode: row?.userCode ?? '',
     userName: row?.userName ?? '',
     loginName: row?.loginName ?? '',
-    obtainDate: row?.obtainDate ?? '',
-    secedeDate: row?.secedeDate ?? '',
     changeDesc: row?.changeDesc ?? '',
   };
 }
@@ -380,8 +369,6 @@ export function AdminAuthorizationView({
               userCode: '',
               userName: '',
               loginName: '',
-              obtainDate: '',
-              secedeDate: '',
               changeDesc: '',
             },
             ...roleUsers,
@@ -790,10 +777,6 @@ export function AdminAuthorizationView({
         void message.warning(adminText('selectUsers2'));
         return;
       }
-      if (!values.obtainDate.trim() || !values.secedeDate.trim()) {
-        void message.warning(adminText('selectAnEffectiveDate'));
-        return;
-      }
       const result = await invokeAdminHostAction(pluginContext, pageModule, 'addRoleUser', {
         record: {
           roleCode: selectedRole.roleCode,
@@ -801,8 +784,6 @@ export function AdminAuthorizationView({
           userCode: values.userCode.trim(),
           userName: values.userName.trim(),
           loginName: values.loginName.trim(),
-          obtainDate: values.obtainDate.trim(),
-          secedeDate: values.secedeDate.trim(),
           changeDesc: values.changeDesc.trim(),
         },
       });
@@ -1074,38 +1055,6 @@ export function AdminAuthorizationView({
           editingRoleUserKey === row.key
             ? (roleUserDrafts[row.key]?.userCode ?? value ?? '-')
             : value || '-',
-      },
-      {
-        title: adminText('effectiveDate'),
-        key: 'dateRange',
-        ellipsis: true,
-        render: (_, row) =>
-          editingRoleUserKey === row.key ? (
-            <DatePicker.RangePicker
-              size="small"
-              style={{ width: '100%' }}
-              value={
-                roleUserDrafts[row.key]?.obtainDate || roleUserDrafts[row.key]?.secedeDate
-                  ? [
-                      roleUserDrafts[row.key]?.obtainDate
-                        ? dayjs(roleUserDrafts[row.key]?.obtainDate)
-                        : null,
-                      roleUserDrafts[row.key]?.secedeDate
-                        ? dayjs(roleUserDrafts[row.key]?.secedeDate)
-                        : null,
-                    ]
-                  : null
-              }
-              onChange={(_, dateStrings) =>
-                updateRoleUserDraft(row, {
-                  obtainDate: dateStrings[0] || '',
-                  secedeDate: dateStrings[1] || '',
-                })
-              }
-            />
-          ) : (
-            formatDateRange(row.obtainDate, row.secedeDate)
-          ),
       },
       {
         title: adminText('description'),

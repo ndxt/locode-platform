@@ -310,11 +310,6 @@ describe('workspace persistence', () => {
     expect(failedLargeWrite).toBe(true);
     expect(JSON.parse(storage.getItem('locode2_store') ?? '{}')).toEqual({
       accessToken: 'token-a',
-      currentApplication: {
-        applicationId: 'app-a',
-        appName: '应用A',
-        topUnit: 'top-a',
-      },
       workspacePersistence: {
         'workspace-a:layout:workbench': {
           showAssistantPanel: true,

@@ -23,7 +23,6 @@ export function subagentRunView(record: WebSubagentRunRecord): AgentSubagentRunV
     hostInstanceId: record.hostInstanceId,
     pageWorkflowProtocolVersion: record.pageWorkflowProtocolVersion,
     toolRegistryFingerprint: record.toolRegistryFingerprint,
-    historicalRuntime: record.historicalRuntime,
     terminalSource: record.terminalSource,
     activeMs: record.activeMs,
     permissionWaitMs: record.permissionWaitMs,

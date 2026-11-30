@@ -7,12 +7,11 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.application.po.ApplicationInfo;
-import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -22,7 +21,6 @@ import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
-import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -34,12 +32,12 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 维护 文件库 和 文件目录
+ * 维护文件和文件目录
  * @author codefan@sina.com
  */
 @Controller
 @RequestMapping("/file/info")
-@Tag(name = "文件库、文件目录维护", description = "文件库、文件目录维护")
+@Tag(name = "文件、文件目录维护", description = "文件和文件目录维护")
 public class FileController extends BaseController {
     //private static final Logger logger = LoggerFactory.getLogger(FileController.class);
 
@@ -47,123 +45,10 @@ public class FileController extends BaseController {
     private FileManager fileManager;
 
     @Autowired
-    private FileLibraryManager fileLibraryManager;
+    private FileFolderManager fileFolderManager;
 
     @Autowired
-    private ApplicationManager applicationManager;
-
-    @Operation(summary = "创建文件库")
-    @PostMapping("/library")
-    @WrapUpResponseBody
-    @RecordOperationLog(content = "创建文件库：{fileLibraryInfo.libraryName}", module = "file", method = "create", topUnit = "fileLibraryInfo.topUnit")
-    public FileLibraryInfo createFileLibrary(
-            @Parameter(description = "文件库信息", required = true) @RequestBody FileLibraryInfo fileLibraryInfo,
-            HttpServletRequest request) {
-        if(StringUtils.isBlank(fileLibraryInfo.getTopUnit())){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_topunit_required"));
-        }
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        SecurityMetadata.assertTenantAdmin(fileLibraryInfo.getTopUnit(), currentUser.getUserCode());
-        if(StringUtils.isBlank(fileLibraryInfo.getLibraryId())){
-            fileLibraryInfo.setLibraryId(UuidOpt.getUuidAsString32());
-        } else if(fileLibraryManager.getFileLibraryInfoById(fileLibraryInfo.getLibraryId()) != null){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_id_exists"));
-        }
-        fileLibraryInfo.setCreator(currentUser.getUserCode());
-        fileLibraryInfo.setLastUpdator(currentUser.getUserCode());
-        if(fileLibraryInfo.getIsDeleted() == null){
-            fileLibraryInfo.setIsDeleted(Boolean.FALSE);
-        }
-        fileLibraryManager.createFileLibraryInfo(fileLibraryInfo);
-        return fileLibraryInfo;
-    }
-
-    @Operation(summary = "修改文件库")
-    @PutMapping("/library")
-    @WrapUpResponseBody
-    @RecordOperationLog(content = "修改文件库：{fileLibraryInfo.libraryName}", module = "file", method = "update", topUnit = "fileLibraryInfo.topUnit")
-    public FileLibraryInfo updateFileLibrary(
-            @Parameter(description = "文件库信息", required = true) @RequestBody FileLibraryInfo fileLibraryInfo,
-            HttpServletRequest request) {
-        if(StringUtils.isBlank(fileLibraryInfo.getLibraryId())){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_id_required"));
-        }
-        FileLibraryInfo dbLibrary = fileLibraryManager.getFileLibraryInfoById(fileLibraryInfo.getLibraryId());
-        if(dbLibrary == null){
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_library_not_found"));
-        }
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        SecurityMetadata.assertTenantAdmin(dbLibrary.getTopUnit(), currentUser.getUserCode());
-        if(StringUtils.isNotBlank(fileLibraryInfo.getLibraryName())){
-            dbLibrary.setLibraryName(fileLibraryInfo.getLibraryName());
-        }
-        if(StringUtils.isNotBlank(fileLibraryInfo.getLibraryType())){
-            dbLibrary.setLibraryType(fileLibraryInfo.getLibraryType());
-        }
-        if(StringUtils.isNotBlank(fileLibraryInfo.getOwnUnit())){
-            dbLibrary.setOwnUnit(fileLibraryInfo.getOwnUnit());
-        }
-        if(StringUtils.isNotBlank(fileLibraryInfo.getOwnUser())){
-            dbLibrary.setOwnUser(fileLibraryInfo.getOwnUser());
-        }
-        if(fileLibraryInfo.getIsDeleted() != null){
-            dbLibrary.setIsDeleted(fileLibraryInfo.getIsDeleted());
-        }
-        dbLibrary.setLastUpdator(currentUser.getUserCode());
-        fileLibraryManager.updateFileLibraryInfo(dbLibrary);
-        return dbLibrary;
-    }
-
-    @Operation(summary = "删除文件库")
-    @DeleteMapping("/library/{libraryId}")
-    @WrapUpResponseBody
-    public ResponseData deleteFileLibrary(
-            @Parameter(description = "文件库ID", required = true) @PathVariable String libraryId,
-            HttpServletRequest request) {
-        FileLibraryInfo fileLibraryInfo = fileLibraryManager.getFileLibraryInfoById(libraryId);
-        if(fileLibraryInfo == null){
-            return ResponseData.makeSuccessResponse();
-        }
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        SecurityMetadata.assertTenantAdmin(fileLibraryInfo.getTopUnit(), currentUser.getUserCode());
-        fileLibraryManager.deleteFileLibrary(libraryId);
-        OperationLogCenter.log(OperationLog.create()
-            .module("file").method("delete")
-            .user(currentUser.getUserCode())
-            .topUnit(fileLibraryInfo.getTopUnit())
-            .loginIp(WebOptUtils.getRequestAddr(request))
-            .content("删除文件库：" + fileLibraryInfo.getLibraryName() + "(" + libraryId + ")"));
-        return ResponseData.makeSuccessResponse();
-    }
-
-    @Operation(summary = "查询可访问的文件库")
-    @GetMapping("/library")
-    @WrapUpResponseBody
-    public List<FileLibraryInfo> listAccessibleLibraries(
-            @Parameter(description = "租户ID", required = true) @RequestParam String topUnit,
-            @Parameter(description = "库类型") @RequestParam(required = false) String libraryType,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        SecurityMetadata.assertTenantUser(topUnit, currentUser.getUserCode());
-        return fileLibraryManager.listAccessibleLibraries(topUnit, currentUser, libraryType);
-    }
-
-    @Operation(summary = "查询单个文件库")
-    @GetMapping("/library/{libraryId}")
-    @WrapUpResponseBody
-    public FileLibraryInfo getFileLibrary(
-            @Parameter(description = "文件库ID", required = true) @PathVariable String libraryId,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(libraryId);
-        if(libraryInfo == null || Boolean.TRUE.equals(libraryInfo.getIsDeleted())){
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_library_not_found"));
-        }
-        if(!fileLibraryManager.checkWebAccessLibraryPower(currentUser, libraryInfo)){
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_library_access_denied"));
-        }
-        return libraryInfo;
-    }
+    private FileLibraryManager fileLibraryManager;
 
     @Operation(summary = "新增文件夹")
     @PostMapping("/folder")
@@ -178,7 +63,7 @@ public class FileController extends BaseController {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_folder_name_required"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        FileFolderInfo parentFolder = fileLibraryManager.getFileFolderInfoById(fileFolderInfo.getParentFolder());
+        FileFolderInfo parentFolder = fileFolderManager.getFileFolderInfoById(fileFolderInfo.getParentFolder());
         if(parentFolder == null){
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_parent_not_found"));
         }
@@ -188,16 +73,23 @@ public class FileController extends BaseController {
         if(StringUtils.isBlank(fileFolderInfo.getFolderId())){
             fileFolderInfo.setFolderId(UuidOpt.getUuidAsString22());
         }
-        if(StringUtils.isBlank(fileFolderInfo.getReadPower())){
+        // FileFolderInfo initializes T/W in its constructor, so omission cannot be
+        // distinguished from an explicit default here. A direct-institution parent
+        // must never silently widen a newly created descendant's corresponding ACL.
+        if("D".equals(parentFolder.getReadPower())){
+            fileFolderInfo.setReadPower("D");
+        } else if(StringUtils.isBlank(fileFolderInfo.getReadPower())){
             fileFolderInfo.setReadPower("T");
         }
-        if(StringUtils.isBlank(fileFolderInfo.getWritePower())){
+        if("D".equals(parentFolder.getWritePower())){
+            fileFolderInfo.setWritePower("D");
+        } else if(StringUtils.isBlank(fileFolderInfo.getWritePower())){
             fileFolderInfo.setWritePower("W");
         }
         fileFolderInfo.setLibraryId(parentFolder.getLibraryId());
         fileFolderInfo.setCreator(currentUser.getUserCode());
         fileFolderInfo.setLastUpdator(currentUser.getUserCode());
-        fileLibraryManager.saveFileFolderInfo(fileFolderInfo);
+        fileFolderManager.saveFileFolderInfo(fileFolderInfo);
         FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(parentFolder.getLibraryId());
         String topUnit = libraryInfo != null ? libraryInfo.getTopUnit() : null;
         OperationLogCenter.log(OperationLog.create()
@@ -217,7 +109,7 @@ public class FileController extends BaseController {
         if(StringUtils.isBlank(fileFolderInfo.getFolderId())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_folder_id_required"));
         }
-        FileFolderInfo dbFolder = fileLibraryManager.getFileFolderInfoById(fileFolderInfo.getFolderId());
+        FileFolderInfo dbFolder = fileFolderManager.getFileFolderInfoById(fileFolderInfo.getFolderId());
         if(dbFolder == null){
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_not_found"));
         }
@@ -235,7 +127,7 @@ public class FileController extends BaseController {
             dbFolder.setWritePower(fileFolderInfo.getWritePower());
         }
         dbFolder.setLastUpdator(currentUser.getUserCode());
-        fileLibraryManager.updateFileFolderInfo(dbFolder);
+        fileFolderManager.updateFileFolderInfo(dbFolder);
         FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(dbFolder.getLibraryId());
         String topUnit = libraryInfo != null ? libraryInfo.getTopUnit() : null;
         OperationLogCenter.log(OperationLog.create()
@@ -252,7 +144,7 @@ public class FileController extends BaseController {
     public ResponseData deleteFileFolder(
             @Parameter(description = "文件夹ID", required = true) @PathVariable String folderId,
             HttpServletRequest request) {
-        FileFolderInfo folderInfo = fileLibraryManager.getFileFolderInfoById(folderId);
+        FileFolderInfo folderInfo = fileFolderManager.getFileFolderInfoById(folderId);
         if(folderInfo == null){
             return ResponseData.makeSuccessResponse();
         }
@@ -263,7 +155,7 @@ public class FileController extends BaseController {
         if(!canManageFolder(currentUser, folderInfo)){
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_folder_delete_denied"));
         }
-        fileLibraryManager.deleteFileFolder(folderId);
+        fileFolderManager.deleteFileFolder(folderId);
         FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(folderInfo.getLibraryId());
         OperationLogCenter.log(OperationLog.create()
             .module("file").method("delete")
@@ -281,14 +173,14 @@ public class FileController extends BaseController {
             @Parameter(description = "文件夹ID", required = true) @PathVariable String folderId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        FileFolderInfo folderInfo = fileLibraryManager.getFileFolderInfoById(folderId);
+        FileFolderInfo folderInfo = fileFolderManager.getFileFolderInfoById(folderId);
         if(folderInfo == null){
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_not_found"));
         }
-        if(!fileLibraryManager.checkWebAccessFolderPower(currentUser, folderInfo, "R")){
+        if(!fileFolderManager.checkWebAccessFolderPower(currentUser, folderInfo, "R")){
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_folder_access_denied"));
         }
-        return fileLibraryManager.listSubFoldersByFolderId(folderId);
+        return fileFolderManager.listSubFoldersByFolderId(folderId);
     }
 
     @Operation(summary = "查询文件夹中文件")
@@ -298,14 +190,14 @@ public class FileController extends BaseController {
             @Parameter(description = "文件夹ID", required = true) @PathVariable String folderId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        FileFolderInfo folderInfo = fileLibraryManager.getFileFolderInfoById(folderId);
+        FileFolderInfo folderInfo = fileFolderManager.getFileFolderInfoById(folderId);
         if(folderInfo == null){
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_not_found"));
         }
-        if(!fileLibraryManager.checkWebAccessFolderPower(currentUser, folderInfo, "R")){
+        if(!fileFolderManager.checkWebAccessFolderPower(currentUser, folderInfo, "R")){
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_folder_access_denied"));
         }
-        return fileLibraryManager.listFilesByFolderId(folderId);
+        return fileFolderManager.listFilesByFolderId(folderId);
     }
 
     @Operation(summary = "查询文件信息")
@@ -319,7 +211,7 @@ public class FileController extends BaseController {
         if(fileInfo == null){
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
-        fileLibraryManager.checkWebAccessFilePower(currentUser, fileInfo);
+        fileFolderManager.checkWebAccessFilePower(currentUser, fileInfo);
         return fileInfo;
     }
 
@@ -337,11 +229,11 @@ public class FileController extends BaseController {
         if(dbFileInfo == null){
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
-        FileFolderInfo folderInfo = fileLibraryManager.getFileFolderInfoById(dbFileInfo.getFolderId());
+        FileFolderInfo folderInfo = fileFolderManager.getFileFolderInfoById(dbFileInfo.getFolderId());
         if(folderInfo == null){
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_not_found"));
         }
-        if(!fileLibraryManager.checkWebAccessFolderPower(currentUser, folderInfo, "W")){
+        if(!fileFolderManager.checkWebAccessFolderPower(currentUser, folderInfo, "W")){
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_modify_denied"));
         }
         FileLibraryInfo sourceLibrary = fileLibraryManager.getFileLibraryInfoById(folderInfo.getLibraryId());
@@ -353,13 +245,13 @@ public class FileController extends BaseController {
         FileLibraryInfo targetLibrary = null;
         if (StringUtils.isNotBlank(fileInfo.getFolderId())
                 && !Strings.CS.equals(fileInfo.getFolderId(), dbFileInfo.getFolderId())) {
-            targetFolder = fileLibraryManager.getFileFolderInfoById(fileInfo.getFolderId());
+            targetFolder = fileFolderManager.getFileFolderInfoById(fileInfo.getFolderId());
             if (targetFolder == null) {
                 throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_target_not_found"));
             }
             targetLibrary = fileLibraryManager.getFileLibraryInfoById(targetFolder.getLibraryId());
             boolean standaloneTarget = fileLibraryManager.isStandaloneFileLibrary(targetLibrary);
-            if (!fileLibraryManager.checkWebAccessFolderPower(currentUser, targetFolder, "W")
+            if (!fileFolderManager.checkWebAccessFolderPower(currentUser, targetFolder, "W")
                     || (standaloneTarget && !fileLibraryManager.checkWebManageLibraryPower(currentUser, targetLibrary))
                     || ((standaloneSource || standaloneTarget) && (sourceLibrary == null || targetLibrary == null
                         || !Strings.CS.equals(sourceLibrary.getTopUnit(), targetLibrary.getTopUnit())))) {
@@ -419,14 +311,14 @@ public class FileController extends BaseController {
             return ResponseData.makeSuccessResponse();
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        FileFolderInfo folderInfo = fileLibraryManager.getFileFolderInfoById(fileInfo.getFolderId());
+        FileFolderInfo folderInfo = fileFolderManager.getFileFolderInfoById(fileInfo.getFolderId());
         if(folderInfo == null){
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_not_found"));
         }
         FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(folderInfo.getLibraryId());
         boolean canDelete = fileLibraryManager.isStandaloneFileLibrary(libraryInfo)
                 ? fileLibraryManager.checkWebManageLibraryPower(currentUser, libraryInfo)
-                : fileLibraryManager.checkWebAccessFolderPower(currentUser, folderInfo, "W");
+                : fileFolderManager.checkWebAccessFolderPower(currentUser, folderInfo, "W");
         if(!canDelete){
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_delete_denied"));
         }
@@ -440,21 +332,6 @@ public class FileController extends BaseController {
         return ResponseData.makeSuccessResponse();
     }
 
-    @Operation(summary = "统计文件库文件大小", description = "统计指定文件库中所有文件的数量和总大小，返回 fileCount（文件数量）和 totalSize（文件总大小，字节）")
-    @GetMapping("/stat/library/{libraryId}")
-    @WrapUpResponseBody
-    public JSONObject calcLibraryFileSize(
-            @Parameter(description = "文件库ID", required = true) @PathVariable String libraryId,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(libraryId);
-        if (libraryInfo == null || Boolean.TRUE.equals(libraryInfo.getIsDeleted())) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_library_not_found"));
-        }
-        SecurityMetadata.assertTenantUser(libraryInfo.getTopUnit(), currentUser.getUserCode());
-        return fileLibraryManager.calcLibraryFileSize(libraryId);
-    }
-
     @Operation(summary = "统计文件夹文件大小", description = "统计指定文件夹中所有文件的数量和总大小（包含子文件夹），返回 fileCount（文件数量）和 totalSize（文件总大小，字节）")
     @GetMapping("/stat/folder/{folderId}")
     @WrapUpResponseBody
@@ -462,36 +339,20 @@ public class FileController extends BaseController {
             @Parameter(description = "文件夹ID", required = true) @PathVariable String folderId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        FileFolderInfo folderInfo = fileLibraryManager.getFileFolderInfoById(folderId);
+        FileFolderInfo folderInfo = fileFolderManager.getFileFolderInfoById(folderId);
         if (folderInfo == null) {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_not_found"));
         }
         FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(folderInfo.getLibraryId());
         SecurityMetadata.assertTenantUser(libraryInfo.getTopUnit(), currentUser.getUserCode());
-        return fileLibraryManager.calcFolderFileSize(folderId);
+        return fileFolderManager.calcFolderFileSize(folderId);
     }
 
-    @Operation(summary = "统计应用文件大小", description = "统计指定应用关联的所有文件的数量和总大小，返回 fileCount（文件数量）和 totalSize（文件总大小，字节）")
-    @GetMapping("/stat/application/{applicationId}")
-    @WrapUpResponseBody
-    public JSONObject calcApplicationFileSize(
-            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            HttpServletRequest request) {
-        ApplicationInfo applicationInfo = applicationManager.getAppRunningInfoById(applicationId);
-        if (applicationInfo == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
-        }
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId,
-                SessionDataUtils.assertGetSessionUserCode(request));
-        return fileLibraryManager.calcApplicationFileSize(applicationId);
-    }
     private boolean canManageFolder(UserInfo user, FileFolderInfo folder) {
         FileLibraryInfo library = fileLibraryManager.getFileLibraryInfoById(folder.getLibraryId());
-        // Isolated libraries separate upload access from directory administration.
-        // Application and tenant libraries retain their existing write contract.
         return fileLibraryManager.isStandaloneFileLibrary(library)
                 ? fileLibraryManager.checkWebManageLibraryPower(user, library)
-                : fileLibraryManager.checkWebAccessFolderPower(user, folder, "W");
+                : fileFolderManager.checkWebAccessFolderPower(user, folder, "W");
     }
 
 }

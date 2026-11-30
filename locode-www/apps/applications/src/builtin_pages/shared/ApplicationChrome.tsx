@@ -12,6 +12,7 @@ import {
   DownOutlined,
   KeyOutlined,
   LogoutOutlined,
+  QuestionCircleOutlined,
   SettingOutlined,
 } from '@ant-design/icons';
 import type { ItemType, MenuItemType } from 'antd/es/menu/interface';
@@ -36,6 +37,7 @@ interface ApplicationHeaderProps {
   title?: string | undefined;
   navigation?: ReactNode | undefined;
   primaryColor?: string | undefined;
+  projectDocumentsUrl?: string | undefined;
   actions?: ReactNode;
 }
 
@@ -140,6 +142,7 @@ export function ApplicationHeader({
   title,
   navigation,
   primaryColor = '#2563eb',
+  projectDocumentsUrl,
   actions,
 }: ApplicationHeaderProps) {
   useCurrentLocale();
@@ -207,6 +210,18 @@ export function ApplicationHeader({
         <div className="admin-header-right">
           {actions}
           <ApplicationsLanguageSelector />
+          {projectDocumentsUrl && (
+            <Button
+              aria-label={applicationsText('projectDocuments')}
+              className="admin-header-documents"
+              href={projectDocumentsUrl}
+              icon={<QuestionCircleOutlined />}
+              rel="noopener noreferrer"
+              target="_blank"
+              title={applicationsText('projectDocuments')}
+              type="text"
+            />
+          )}
           {!user ? (
             <Button onClick={onLogin}>{applicationsText('signIn')}</Button>
           ) : (

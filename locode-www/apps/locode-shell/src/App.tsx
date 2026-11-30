@@ -2,10 +2,9 @@ import { previewText, usePreviewLocale } from '../../preview/src/frontend-i18n';
 import { useEffect, useMemo } from 'react';
 import { message, Spin } from 'antd';
 import { useDialog } from '@shenbi/editor-ui';
-import { DocumentsShell } from '@shenbi/editor-plugin-documents';
-import { PreviewShellApp } from '../../preview/src/App';
+import { isProjectHelpRoute, ProjectHelpPage, PreviewShellApp } from '../../preview/src/App';
+import { ApplicationPickerPage } from '../../preview/src/ApplicationPickerPage';
 import { buildCanonicalProjectUrl } from '../../preview/src/hooks/useProjectIdFromUrl';
-import { LocodeApiClient } from './locode/client';
 import {
   buildCanonicalLocodeAdminUrl,
   parseLocodeShellContext,
@@ -13,26 +12,6 @@ import {
   resolveLocodeShellWorkspaceId,
 } from './locode/context';
 import { useLocodePreviewHost } from './locode/useLocodePreviewHost';
-import { useLocodeAuth, resolveLocodeUserAvatarUrl } from './locode/auth';
-import { LocodeAuthUnavailable } from './locode/LocodeAuthUnavailable';
-
-function openLoginPage(): void {
-  const redirect = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-  window.location.assign(`/?redirect=${encodeURIComponent(redirect)}#login`);
-}
-
-const DEFAULT_DOCUMENTS_URL = '/documents/';
-
-type ImportMetaWithOptionalEnv = ImportMeta & {
-  env?: {
-    VITE_DOCUMENTS_URL?: string;
-  };
-};
-
-function resolveDocumentsUrl(): string {
-  const configuredUrl = (import.meta as ImportMetaWithOptionalEnv).env?.VITE_DOCUMENTS_URL?.trim();
-  return configuredUrl || DEFAULT_DOCUMENTS_URL;
-}
 
 function isAdminShellReady(input: {
   projectBootstrap: { status: string; urlProjectIdOverride?: string | null | undefined };
@@ -52,50 +31,11 @@ function isAdminShellReady(input: {
 }
 
 export function App() {
-  const previewLocale = usePreviewLocale();
-  const isDocumentsEntry = window.location.pathname.replace(/\/+$/, '') === '/documents';
-  if (isDocumentsEntry) {
-    const documentsContext = useMemo(() => parseLocodeShellContext(), []);
-    const documentsAuth = useLocodeAuth(documentsContext);
-    const documentsClient = useMemo(() => new LocodeApiClient(), []);
-    const documentsSessionUser =
-      documentsAuth.state.status === 'authenticated' ? documentsAuth.state.user : undefined;
-    const documentsAvatarUrl = resolveLocodeUserAvatarUrl(documentsSessionUser);
-    const documentsUser = documentsSessionUser
-      ? {
-          displayName: documentsSessionUser.displayName,
-          ...(documentsAvatarUrl ? { avatarUrl: documentsAvatarUrl } : {}),
-        }
-      : undefined;
-    const documentsTopUnit =
-      documentsAuth.state.status === 'authenticated'
-        ? (documentsAuth.state.loginInfo?.topUnit ?? documentsContext.bootstrapTopUnit)
-        : documentsContext.bootstrapTopUnit;
+  return isProjectHelpRoute(window.location.pathname) ? <ProjectHelpPage /> : <Workbench />;
+}
 
-    if (documentsAuth.state.status === 'unavailable')
-      return (
-        <LocodeAuthUnavailable
-          error={documentsAuth.state.error}
-          onRetry={() => {
-            void documentsAuth.refreshSession();
-          }}
-        />
-      );
-    return (
-      <DocumentsShell
-        status={documentsAuth.state.status}
-        user={documentsUser}
-        onLogout={() => void documentsAuth.logout()}
-        onLogin={openLoginPage}
-        applicationId={documentsContext.applicationId}
-        applicationName={documentsContext.appName}
-        clientAdapter={documentsClient}
-        topUnit={documentsTopUnit}
-        userCode={documentsSessionUser?.userCode}
-      />
-    );
-  }
-
+function Workbench() {
+  usePreviewLocale();
   const context = useMemo(() => parseLocodeShellContext(), []);
   const workspaceId = useMemo(() => resolveLocodeShellWorkspaceId(context), [context]);
   const { custom, closeCustom, DialogPortal } = useDialog();
@@ -151,22 +91,23 @@ export function App() {
   }, [auth.state.status]);
 
   useEffect(() => {
-    if (auth.state.status !== 'authenticated' || !resolvedTopUnit) {
+    if (auth.state.status !== 'authenticated' || !previewShellProps.selectedTopUnit) {
       return;
     }
     const canonicalAdminUrl = buildCanonicalLocodeAdminUrl(
       window.location.pathname,
       window.location.search,
-      resolvedTopUnit,
+      previewShellProps.selectedTopUnit,
       window.location.hash,
     );
     if (canonicalAdminUrl) {
       window.history.replaceState(null, '', canonicalAdminUrl);
     }
-  }, [auth.state.status, resolvedTopUnit]);
+  }, [auth.state.status, previewShellProps.selectedTopUnit]);
 
   const previewProps = {
     workspaceId,
+    ideHistoryOwner: previewShellProps.ideHistoryOwner,
     ...(projectBootstrap.projectId !== undefined ? { projectId: projectBootstrap.projectId } : {}),
     ...(projectBootstrap.urlProjectIdOverride !== undefined
       ? { urlProjectIdOverride: projectBootstrap.urlProjectIdOverride }
@@ -214,6 +155,8 @@ export function App() {
     ...(context.fileId !== undefined ? { autoOpenFileId: context.fileId } : {}),
     onLogout: previewShellProps.onLogout,
     allowCreateLocalProjects: false,
+    hostProject: projectBootstrap.project,
+    refreshApplicationDirectory: previewShellProps.refreshApplicationDirectory,
     backendApplications: previewShellProps.backendApplications,
     tenantOptions: previewShellProps.tenantOptions,
     ...(previewShellProps.selectedTopUnit !== undefined
@@ -222,9 +165,12 @@ export function App() {
     tenantApplicationsLoading: previewShellProps.tenantApplicationsLoading,
     onSelectTenant: previewShellProps.onSelectTenant,
     locodeDatabaseHost,
-    documentsUrl: resolveDocumentsUrl(),
     showCodexMcpSetup: true,
   } satisfies React.ComponentProps<typeof PreviewShellApp>;
+
+  if (context.applicationPicker && auth.state.status === 'authenticated') {
+    return <ApplicationPickerPage {...previewShellProps} />;
+  }
 
   return (
     <>

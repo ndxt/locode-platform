@@ -9,6 +9,7 @@ import {
   type LocodeAuthCredential,
 } from './client.js';
 import { isRecord } from './utils.js';
+import { readBoundedResponse, ResponseByteLimitError } from './boundedResponse.js';
 
 export interface LocodeResearchPlatformBackendOptions {
   baseUrl: string;
@@ -101,7 +102,17 @@ export function createLocodeResearchPlatformFileReader(
         response.status >= 500,
       );
     }
-    const bytes = await readBoundedResponse(response, maxBytes, signal);
+    let bytes: Uint8Array;
+    try {
+      bytes = await readBoundedResponse(response, maxBytes, signal);
+    } catch (error) {
+      if (error instanceof ResponseByteLimitError)
+        throw new ResearchSourceError(
+          'RESEARCH_SOURCE_LIMIT',
+          'Platform material exceeds the configured byte limit.',
+        );
+      throw error;
+    }
     assertDownloadIsNotBusinessError(response, bytes);
     const mimeType =
       typeof metadata.mimeType === 'string'
@@ -134,50 +145,4 @@ function assertDownloadIsNotBusinessError(response: Response, bytes: Uint8Array)
       'Platform file download returned a business error.',
     );
   }
-}
-
-async function readBoundedResponse(
-  response: Response,
-  maxBytes: number,
-  signal?: AbortSignal,
-): Promise<Uint8Array> {
-  const declared = response.headers.get('content-length');
-  if (declared && Number(declared) > maxBytes) {
-    await response.body?.cancel();
-    throw new ResearchSourceError(
-      'RESEARCH_SOURCE_LIMIT',
-      'Platform material exceeds the configured byte limit.',
-    );
-  }
-  if (!response.body) return new Uint8Array();
-  const reader = response.body.getReader();
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      signal?.throwIfAborted();
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > maxBytes) {
-        throw new ResearchSourceError(
-          'RESEARCH_SOURCE_LIMIT',
-          'Platform material exceeds the configured byte limit.',
-        );
-      }
-      parts.push(value);
-    }
-  } catch (error) {
-    await reader.cancel().catch(() => undefined);
-    throw error;
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const part of parts) {
-    bytes.set(part, offset);
-    offset += part.byteLength;
-  }
-  return bytes;
 }

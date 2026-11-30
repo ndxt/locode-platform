@@ -2,6 +2,7 @@ package net.locode.platform.application.service.impl;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Id;
 import net.locode.platform.application.dao.ApplicationInfoDao;
@@ -43,6 +44,61 @@ import java.util.concurrent.atomic.AtomicReference;
 class ProjectReleaseManagerH2Test {
     private static final String IDENTITY = "ABCDEFGHIJKLMNOPQRSTUV", REPOSITORY = "b".repeat(64), COMMIT = "c".repeat(40), TAG = "d".repeat(40);
 
+    @Test void previewFreezesFormalContentForDownloadAndRejectsConfirmationAfterAChange() throws Exception {
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Environment env = environment();
+            JSONObject preview = env.manager.plan("app", env.user);
+
+            Assertions.assertTrue(Collections.disjoint(preview.keySet(), Set.of("versionLabel", "note", "tagName")));
+            Assertions.assertEquals(JSONObject.of("objects", 1, "files", 2), preview.getJSONObject("counts"));
+            Assertions.assertEquals(env.archive.manifest().getString("contentDigest"), preview.getString("contentDigest"));
+            Mockito.verify(env.git, Mockito.never()).readTag(Mockito.any(), Mockito.anyString());
+            String planId = preview.getString("planId");
+            Map<String, byte[]> changed = new LinkedHashMap<>(env.archive.files());
+            changed.put(".locode/application.json", ProjectArchiveSupport.canonicalBytes(JSONObject.of(
+                    "applicationId", "app", "appSetUp", JSONObject.of("pageCode", "new-home"))));
+            Mockito.when(env.snapshots.capture(Mockito.anyString(), Mockito.any(), Mockito.any()))
+                    .thenReturn(ProjectArchiveIO.prepare(new ProjectArchivePackage(env.archive.manifest(), changed)));
+            ProjectArchivePackage zip = ProjectArchiveIO.readZip(env.manager.downloadPlan("app", planId, env.user));
+            Assertions.assertEquals(preview.getString("contentDigest"), zip.manifest().getString("contentDigest"));
+            Assertions.assertEquals("RELEASE", zip.manifest().getString("snapshotType"));
+            Assertions.assertEquals(preview.getJSONObject("counts").getIntValue("objects"), zip.manifest().getJSONArray("objects").size());
+            Assertions.assertEquals(preview.getJSONObject("counts").getIntValue("files"), zip.files().size());
+            Mockito.verify(env.snapshots).capture("app", new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.RELEASE,
+                    ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), env.user);
+            Mockito.verifyNoMoreInteractions(env.snapshots);
+            UserInfo colleague = new UserInfo(); colleague.setUserCode("another-developer");
+            Assertions.assertThrows(ObjectException.class, () -> env.manager.downloadPlan("app", planId, colleague));
+            Assertions.assertThrows(ObjectException.class, () -> env.manager.downloadPlan("app", "unknown", env.user));
+            Assertions.assertEquals("RELEASE_PLAN_STALE", Assertions.assertThrows(ObjectException.class,
+                    () -> env.manager.execute("app", command(preview, "1.0.0"), env.user)).getObjectData());
+            Mockito.verifyNoInteractions(env.artifacts);
+            Assertions.assertEquals(0, env.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION", Integer.class));
+            Assertions.assertEquals(0, env.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
+        }
+    }
+
+    @Test void unavailableRemoteAllowsFrozenDownloadAndRequiresANewPlanBeforePublishing() throws Exception {
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Environment env = environment();
+            Mockito.doThrow(new IOException("unreachable")).doReturn(JSONObject.of("releaseHead", null))
+                    .when(env.git).getRemoteStatus(Mockito.any());
+            JSONObject preview = env.manager.plan("app", env.user);
+            Assertions.assertFalse(preview.getBooleanValue("canExecute"));
+            Assertions.assertEquals("GIT_BASELINE_UNAVAILABLE", preview.getJSONArray("diagnostics").getJSONObject(0).getString("code"));
+            ProjectArchivePackage zip = ProjectArchiveIO.readZip(env.manager.downloadPlan("app", preview.getString("planId"), env.user));
+            Assertions.assertEquals(preview.getString("contentDigest"), zip.manifest().getString("contentDigest"));
+            Assertions.assertThrows(ObjectException.class, () -> env.manager.execute("app", command(preview, "1"), env.user));
+            Assertions.assertEquals(0, env.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
+            Mockito.doThrow(new IOException("initial fetch unreachable")).doReturn(JSONObject.of("head", null))
+                    .when(env.git).getRepositoryStatus(Mockito.any(), Mockito.anyString());
+            JSONObject firstFetch = env.manager.plan("app", env.user);
+            Assertions.assertFalse(firstFetch.getBooleanValue("canExecute"));
+            Assertions.assertEquals(preview.get("counts"), firstFetch.get("counts"));
+            Assertions.assertTrue(env.manager.plan("app", env.user).getBooleanValue("canExecute"));
+        }
+    }
+
     @Test void releaseStoresPublishedContentWithoutRepeatingEditorValueChecks() throws Exception {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             Environment env = environment();
@@ -62,17 +118,13 @@ class ProjectReleaseManagerH2Test {
             body.put("appSetUp", setup); files.put(".locode/application.json", ProjectArchiveSupport.canonicalBytes(body));
             ProjectArchivePackage raw = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
             Mockito.when(env.snapshots.capture(Mockito.anyString(), Mockito.any(), Mockito.any())).thenReturn(raw);
-            JSONObject plan = env.manager.plan("app", JSONObject.of("versionLabel", "0.01"), env.user);
+            JSONObject plan = env.manager.plan("app", env.user);
             Assertions.assertTrue(plan.getBooleanValue("canExecute"));
             Assertions.assertTrue(plan.getJSONArray("diagnostics").isEmpty());
-            Assertions.assertEquals("V0.01", plan.getString("tagName"));
-            JSONObject command = JSONObject.of("planId", plan.get("planId"), "fingerprint", plan.get("fingerprint"),
-                    "idempotencyKey", "release-raw", "expectedRevision", plan.get("expectedRevision"),
-                    "expectedGeneration", plan.get("expectedGeneration"), "expectedHead", plan.get("expectedHead"),
-                    "configRevision", plan.get("configRevision"));
-            JSONObject receipt = env.manager.execute("app", command, env.user);
+            JSONObject receipt = env.manager.execute("app", command(plan, "0.01"), env.user);
             Assertions.assertEquals("SUCCEEDED", receipt.getString("state"));
             ApplicationVersion version = env.versions.findByOperation(receipt.getString("operationId"), false);
+            Assertions.assertEquals("V0.01", version.getTagName());
             ProjectArchivePackage historical = env.manager.getReleasedArchive("app", version.getAppVersionId(), env.user);
             JSONObject saved = JSONObject.parseObject(new String(historical.files().get(".locode/application.json"), java.nio.charset.StandardCharsets.UTF_8));
             Assertions.assertEquals(setup, saved.getJSONObject("appSetUp"));
@@ -91,14 +143,21 @@ class ProjectReleaseManagerH2Test {
             Assertions.assertEquals(COMMIT, version.getGitCommitId()); Assertions.assertEquals(TAG, version.getTagObjectId());
             Assertions.assertEquals(version.getAppVersionId(), operation.getResultJson().getString("versionId"));
             Assertions.assertTrue(operation.getResultJson().getBooleanValue("remoteVerified"));
+            Assertions.assertEquals("Release 1.0.0", version.getNoteInfo());
+            Assertions.assertEquals(command, receipt.getJSONObject("tracking").getJSONObject("command"));
+            ApplicationVersionOperationManager journal = (ApplicationVersionOperationManager) ReflectionTestUtils.getField(env.manager, "operationManager");
+            Assertions.assertEquals("EXISTING", journal.resolveUnaccepted("app", receipt.getJSONObject("tracking"), env.user).getString("resolution"));
             env.jdbc.update("update F_APPLICATION_INFO set PROJECT_REVISION=4,GENERATION=8 where APPLICATION_ID='app'");
             Mockito.when(env.snapshots.capture(Mockito.anyString(), Mockito.any(), Mockito.any())).thenThrow(new AssertionError("Redelivery must not capture DB"));
             ((Map<?, ?>) ReflectionTestUtils.getField(env.manager, "plans")).clear();
             Assertions.assertEquals(receipt, env.manager.execute("app", command, env.user));
             Assertions.assertEquals(1, env.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION", Integer.class));
             Assertions.assertEquals(1, env.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
-            JSONObject different = JSONObject.parseObject(command.toJSONString()); different.put("fingerprint", "e".repeat(64));
-            Assertions.assertThrows(com.centit.support.common.ObjectException.class, () -> env.manager.execute("app", different, env.user));
+            for (String field : List.of("versionLabel", "note")) {
+                JSONObject different = new JSONObject(command); different.put(field, "changed");
+                Assertions.assertThrows(ObjectException.class, () -> env.manager.execute("app", different, env.user));
+                Assertions.assertThrows(ObjectException.class, () -> journal.resolveUnaccepted("app", JSONObject.of("kind", "release", "command", different), env.user));
+            }
             Mockito.verify(env.git, Mockito.times(1)).createSnapshotCommit(Mockito.any(), Mockito.anyMap(), Mockito.anyString(), Mockito.isNull(), Mockito.anyString(), Mockito.anyString());
         }
     }
@@ -181,9 +240,7 @@ class ProjectReleaseManagerH2Test {
             Mockito.doAnswer(call -> {
                 tag.set(JSONObject.of("tagName", call.getArgument(1), "commitId", otherCommit, "tagObjectId", otherTagId, "operationId", call.getArgument(3))); return tag.get();
             }).when(env.git).createAnnotatedTag(Mockito.argThat(app -> app != null && other.equals(app.getApplicationId())), Mockito.anyString(), Mockito.eq(otherCommit), Mockito.anyString(), Mockito.anyString());
-            JSONObject plan = env.manager.plan(other, JSONObject.of("versionLabel", "local-shared-tag"), env.user);
-            JSONObject command = JSONObject.of("planId", plan.get("planId"), "fingerprint", plan.get("fingerprint"), "idempotencyKey", "other-local-release",
-                    "expectedRevision", plan.get("expectedRevision"), "expectedGeneration", plan.get("expectedGeneration"));
+            JSONObject command = command(env.manager.plan(other, env.user), "local-shared-tag");
             JSONObject second = env.manager.execute(other, command, env.user);
             Assertions.assertEquals("SUCCEEDED", first.getString("state")); Assertions.assertEquals("SUCCEEDED", second.getString("state"));
             Assertions.assertEquals(2, env.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION where TAG_NAME='Vlocal-shared-tag' and RELEASE_STATE='RELEASED'", Integer.class));
@@ -295,10 +352,22 @@ class ProjectReleaseManagerH2Test {
     @Test void reservedLabelsAndInvalidFormalArchivesDoNotCreateOperations() throws Exception {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             Environment env = environment(); env.manager.execute("app", env.command("5.0.0"), env.user);
-            Assertions.assertThrows(com.centit.support.common.ObjectException.class, () -> env.manager.plan("app", JSONObject.of("versionLabel", "5.0.0"), env.user));
+            JSONObject plan = env.manager.plan("app", env.user);
+            JSONObject command = command(plan, "5.0.0"); command.put("idempotencyKey", "check-duplicate");
+            for (Object label : Arrays.asList(null, "", "bad tag", "5.0.0")) {
+                command.put("versionLabel", label);
+                Assertions.assertEquals("RELEASE_VERSION_REJECTED", Assertions.assertThrows(ObjectException.class,
+                        () -> env.manager.execute("app", command, env.user)).getObjectData());
+            }
+            command.put("versionLabel", "5.0.1"); command.put("note", "x".repeat(2001));
+            Assertions.assertThrows(ObjectException.class, () -> env.manager.execute("app", command, env.user));
+            command.put("note", null);
+            Mockito.doReturn(JSONObject.of("tagName", "V5.0.1")).when(env.git).readTag(Mockito.any(), Mockito.eq("V5.0.1"));
+            Assertions.assertEquals("RELEASE_VERSION_REJECTED", Assertions.assertThrows(ObjectException.class,
+                    () -> env.manager.execute("app", command, env.user)).getObjectData());
             JSONObject draft = env.archive.manifest(); draft.put("snapshotType", "DRAFT");
             Mockito.when(env.snapshots.capture(Mockito.anyString(), Mockito.any(), Mockito.any())).thenReturn(ProjectArchiveIO.prepare(new ProjectArchivePackage(draft, env.archive.files())));
-            Assertions.assertThrows(com.centit.support.common.ObjectException.class, () -> env.manager.plan("app", JSONObject.of("versionLabel", "6.0.0"), env.user));
+            Assertions.assertThrows(ObjectException.class, () -> env.manager.plan("app", env.user));
             Assertions.assertEquals(1, env.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
         }
     }
@@ -405,10 +474,13 @@ class ProjectReleaseManagerH2Test {
         ProjectReleaseManagerImpl manager, ProjectSnapshotManager snapshots, GitRepoManager git, ProjectVersionArtifactManager artifacts,
         UserInfo user, ProjectArchivePackage archive, AtomicBoolean failTag) {
         JSONObject command(String label) throws Exception {
-            JSONObject plan = manager.plan("app", JSONObject.of("versionLabel", label, "note", "Release " + label), user);
-            return JSONObject.of("planId", plan.get("planId"), "fingerprint", plan.get("fingerprint"), "idempotencyKey", "release-" + label,
-                    "expectedRevision", plan.get("expectedRevision"), "expectedGeneration", plan.get("expectedGeneration"));
+            return ProjectReleaseManagerH2Test.command(manager.plan("app", user), label);
         }
+    }
+    private static JSONObject command(JSONObject plan, String label) {
+        return JSONObject.of("planId", plan.get("planId"), "fingerprint", plan.get("fingerprint"), "idempotencyKey", "release-" + label,
+                "expectedRevision", plan.get("expectedRevision"), "expectedGeneration", plan.get("expectedGeneration"),
+                "expectedHead", plan.get("expectedHead"), "configRevision", plan.get("configRevision"), "versionLabel", label, "note", "Release " + label);
     }
     private ProjectArchivePackage archive() {
         Map<String, byte[]> files = new LinkedHashMap<>(); files.put(".locode/application.json", ProjectArchiveSupport.canonicalBytes(JSONObject.of("applicationId", "app", "appSetUp", new JSONObject())));

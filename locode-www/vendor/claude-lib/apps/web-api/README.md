@@ -40,11 +40,13 @@ pnpm --filter @local/claude-code-agent-web-api dev
 
 Configure model variables in the shared file. API keys remain on the Node server and are never added to browser environment definitions. Builds do not copy environment files into `dist`.
 
-The IDE AI assistant and the `AgentBubble` model property both obtain their catalogue from
-`/api/agent/model/options`. The assistant displays `provider/model`; the component property stores
-the same choice as `provider::model`. Saved component selections and user preferences do not define
-another provider catalogue. Restart this service after editing provider or model variables,
-then reload the frontend to refresh its catalogue.
+The business assistant composer loads `GET /api/agent/runtime/model/options?applicationId=…`.
+Normal application admission binds the request to the target application's tenant. The response
+exposes the effective provider, default model and allowed model names. Java resolves the tenant
+default and then the platform default. The runtime checks explicit composer selections against
+that catalog and checks the effective connection again before contacting the provider.
+A restored session whose provider or model is no longer available uses the current default.
+The IDE uses its separate development catalog.
 
 Starting the IDE or applications portal alone does not start the Agent API. Check
 `/api/agent/health` for the loaded `envFile` path, then verify the model endpoint through the IDE's
@@ -196,6 +198,38 @@ profile instructions can be reused, but their inline knowledge is excluded from 
 Saved conversations and historical answers are retained; the ownership check applies to fresh
 retrieval and does not rewrite past messages.
 
+## Runtime conversation text and work history
+
+`POST /api/agent/runtime/sessions/:sessionId/messages/stream` accepts the current
+`message` and optional `localHistory` containing earlier plain-text entries with
+only `role` (`user` or `assistant`) and `content`. The limits are 12 entries,
+2,000 UTF-16 code units per entry and 12,000 in total. Local history is untrusted
+context for the model. Authorization, form edits, page actions and receipts use
+server-issued state and the current verified identity.
+
+The stream sends `message_start` with `userMessageId` and `assistantMessageId`.
+After the final state save, `message_done` returns that assistant ID as `messageId`
+and a boolean `localHistoryEligible`. Only a completed eligible pair may enter
+browser history. Tool results, selected knowledge, attachments, charts and active
+business work are excluded. A disconnect or error carries no approval to store a
+partial answer.
+
+A new ordinary conversation retains its profile title and remains in the owned
+session list. Its messages consume no IM snapshot slots. The durable snapshot
+holds issued navigation and source references, form values and revisions, and
+structured execution receipts. Previously stored private messages and chart
+snapshots survive a normal read or update. New chart rows stream to the active
+client. An isolated server process may keep up to four recent snapshots per
+conversation for presentation changes, for at most ten minutes; it rechecks the
+source before use. After expiry or a restart, fetching new figures requires an
+authorized query.
+
+The Java IM store rejects fresh message bodies and chart rows on direct snapshot
+writes. Updating an older snapshot preserves the original text and analyses.
+A new form receipt matches its prior persisted dispatch claim and the result on
+the same form revision. Closing an unresolved claim retains its status. These
+checks reuse the existing IM metadata revision and part rows.
+
 ## Runtime conversation cleanup
 
 Applications without `appSetUp.optAgent` use enabled dynamic discovery by default
@@ -226,20 +260,28 @@ tool-call and concurrent-turn protections remain unchanged.
 records. Storage uses descending update time and session ID keyset pagination, scoped
 to the current tenant, application and owner; it does not load message parts. Profile
 and UI status filters apply to each loaded page, so an empty page may still have a
-continuation. Refresh to see newly created or updated records. Full conversation
-content is loaded only on selection. IM-wide historical retention/archival is a
+continuation. Refresh to see newly created or updated records. Stored work details and pre-existing history
+are loaded only on selection. IM-wide historical retention/archival is a
 separate performance task, not an automatic deletion policy in this service.
 
-Runtime candidates supplied by the browser are initial hints. `search_capabilities` searches the
-existing user/application-scoped API or published-page catalog; `load_capability` loads a selected
-search result and refreshes model tools for the following step. Each operation consumes the normal
+Runtime candidates supplied by the browser are optional hints. With dynamic discovery,
+`search_capabilities` searches the requested source for authorized APIs, published pages,
+business menus or the current user's active tasks. Menus match their title or description.
+Task searches match the displayed workflow or node title on each page of the user's task list.
+An empty task page can still return a `nextPage`. `load_capability` rechecks the selected
+entry and exposes it as a tool for the following step. Each operation consumes the normal
 tool-call budget and reuses existing authorization, parameter preparation and execution rules.
 Discovery never executes a write. Used references remain attached to the current conversation for
 history revalidation. The model loop supports 12 steps instead of stopping after four.
 
-Parameter preparation returns the actual missing field paths, including nested rows. More than
-five missing fields is a page recommendation hint, not a restriction. A matching page may be offered
-below the same reply's parameter card; only its declared page inputs can carry known values.
+For a new transaction, the assistant first checks the published purpose, target and inputs of
+available pages. A matching page accepts known values through its declared inputs. The user
+reviews and submits on the original page. An explicit API request, an existing API draft, or
+the absence of a suitable page uses the editable API card. The runtime tracks which handling
+route it has prepared in the turn. Ordinary entrance lookup and read-only reports remain available.
+For a newly discovered write API the tool first expects a page search, unless the user chose
+the API/card explicitly. A successful handling-page choice prevents a competing API draft in
+that turn. Form edits carry forward the original card.
 
 ## Agent Bubble application runtime
 
@@ -281,10 +323,9 @@ The optional Agent web app uses `AGENT_WEB_PORT` (default `5173`). Its `/api/*` 
 
 - Apply the [tenant model migration](../../../../../locode-background-apis/deploy/sql/20261106_llm_service_config_schema.sql) to an existing MySQL database. On a new installation the bootstrap schema includes the table.
 - Set the same secret `LOCODE_LLM_BRIDGE_TOKEN` in Java and the Agent service. Set `LOCODE_API_BASE_URL` to the trusted Java API or its internal proxy. The connection endpoint also checks the user session and application scope.
-- Tenant administrators set the default tenant provider under **Tenant information → Model settings**. System administrators use the same entry in the `system` tenant to manage the global default. An application uses its tenant default, then the saved global default, then the Java deployment variables `PLATFORM_LLM_PROVIDER`, `PLATFORM_LLM_BASE_URL`, `PLATFORM_LLM_DEFAULT_MODEL` and `PLATFORM_LLM_API_KEY`.
+- Tenant administrators set the default tenant provider under **Tenant information → Model settings**. This also applies to the `system` tenant. When an application has no usable tenant default, Java reads the global fallback from `platform.llm` in its deployment configuration. The default YAML supports `PLATFORM_LLM_PROVIDER`, `PLATFORM_LLM_BASE_URL`, `PLATFORM_LLM_DEFAULT_MODEL` and `PLATFORM_LLM_API_KEY`.
 - List operator-approved origins for additional model services managed in the console in the Agent's `LOCODE_LLM_TENANT_ORIGINS`, separated by commas. An origin is the scheme, host and optional port, without the API path. The built-in provider presets use approved origins.
 - Tenant model discovery uses `POST /api/agent/model/discover?topUnit=...`. Java authorizes the tenant administrator before 3100 sends a bounded model-list request to the provider. The active application model catalog uses scope-qualified provider IDs so a tenant and the platform can have the same provider ID.
 - Per-model checks use `POST /api/agent/model/test?topUnit=...` with a model ID and the same draft or stored credential rules as discovery. Each check sends a short chat request and returns its status without saving the form.
-- Global discovery and testing use `topUnit=system&scope=platform`. Java grants access to system administrators and reuses a stored global key only for its saved provider endpoint and API format.
 - Scoped model options can include display names in each provider's `modelLabels` map. Model selection and upstream calls use the model IDs.
-- The IDE catalog lists tenant and shared application providers together with the active deployment fallback. Users can select any listed provider for the current session. New IDE sessions and business assistants keep the configured default order.
+- The IDE catalog lists tenant providers and the global provider from deployment configuration. Users can select any listed provider for the current session. New IDE sessions and business assistants keep the configured default order.

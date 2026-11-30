@@ -12,9 +12,9 @@ describe('buildShellPageUrl', () => {
     );
 
     expect(url.origin).toBe('http://10.0.2.2:8890');
-    expect(url.pathname).toBe('/applications/');
-    expect(url.search).toBe('');
-    expect(url.hash).toBe('#/page/page%2F2?applicationId=app+1&__locodePreview=draft');
+    expect(url.pathname).toBe('/applications/app%201/page/page%2F2');
+    expect(url.search).toBe('?view=standalone&__locodePreview=draft');
+    expect(url.hash).toBe('');
     expect(url.toString().includes('top-secret-token')).toBe(false);
     expect(url.searchParams.has('token')).toBe(false);
   });
@@ -29,14 +29,12 @@ describe('buildShellBootstrapDocument', () => {
     );
     const document = buildShellBootstrapDocument(pageUrl, 'session-token</script>');
 
-    const navigation = new URL(pageUrl);
-    navigation.searchParams.set('__locodePreview', 'draft');
-    navigation.searchParams.set('__locodeShell', '1');
-    expect(document.baseUrl).toBe('http://10.0.2.2:8890/applications/');
+    expect(document.baseUrl).toBe(
+      'http://10.0.2.2:8890/applications/Pntkpkaw/page/b47297c03c5fccc96f7f39babff17790',
+    );
     expect(document.html).toContain('locode2_store');
     expect(document.html).toContain('session-token\\u003c/script>');
-    expect(document.html).toContain(`location.replace(${JSON.stringify(navigation.toString())})`);
-    expect(navigation.hash).toBe(new URL(pageUrl).hash);
-    expect(navigation.toString().includes('session-token')).toBe(false);
+    expect(document.html).toContain(`location.replace(${JSON.stringify(pageUrl)})`);
+    expect(pageUrl).not.toContain('session-token');
   });
 });

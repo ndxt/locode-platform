@@ -65,4 +65,10 @@ public class WorkGroupDao extends BaseDaoImpl<WorkGroup, JSONObject> {
     public List<WorkGroup> listGroupMember(String groupId){
         return this.listObjectsByProperties(CollectionsOpt.createHashMap("groupId", groupId));
     }
+
+    /** Current membership read after locking the owning application or library. */
+    public List<WorkGroup> listGroupMembersForUpdate(String groupId) {
+        return listObjectsBySql("select * from F_WORK_GROUP where GROUP_ID=? order by USER_CODE for update",
+                new Object[]{groupId});
+    }
 }

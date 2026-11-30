@@ -15,6 +15,7 @@ export interface WorkspacePersistenceService {
 
 export interface PersistedWorkspaceShellSession {
   tabs: TabManagerSnapshot;
+  ownerKey?: string;
   /** Dirty tab contents for crash recovery. Keyed by fileId. */
   dirtyContents?: Record<string, FileContent> | undefined;
   /** Descriptors awaiting a fresh open; no placeholder content is persisted. */
@@ -27,7 +28,7 @@ export interface WorkspacePersistenceKeys {
   namespace: string;
   activeScenarioKey: string;
   renderModeKey: string;
-  shellSessionKey: string;
+  shellSessionKey: string | undefined;
 }
 
 export interface UseWorkspacePersistenceOptions<
@@ -62,7 +63,8 @@ export interface UseWorkspacePersistenceOptions<
   persistenceKeys: WorkspacePersistenceKeys;
   createEmptySchema: () => PageSchema;
   sessions: Pick<DocumentSessionManager, 'ensureSession' | 'getSession'>;
-  shellSessionPersistenceEnabled?: boolean | undefined;
+  /** The authenticated host must still own the snapshot when an async read or delayed write completes. */
+  isShellSessionCurrent?: (() => boolean) | undefined;
   /** Filters persisted tabs during shell-session hydration without restricting runtime tab opens. */
   shouldRestoreShellTab?: ((tab: TabManagerSnapshot['tabs'][number]) => boolean) | undefined;
   /** Reopen pending descriptors through the host's resource resolver without taking focus. */
@@ -92,13 +94,14 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
   persistenceKeys,
   createEmptySchema,
   sessions,
-  shellSessionPersistenceEnabled = true,
+  isShellSessionCurrent,
   shouldRestoreShellTab,
   openPendingFile,
 }: UseWorkspacePersistenceOptions<TScenario, TRenderMode>) {
   const [scenarioPersistenceHydrated, setScenarioPersistenceHydrated] = useState(false);
   const [renderModeHydrated, setRenderModeHydrated] = useState(false);
   const [shellSessionHydrated, setShellSessionHydrated] = useState(false);
+  const { shellSessionKey } = persistenceKeys;
   const setFileExplorerExpandedIdsRef = useRef(setFileExplorerExpandedIds);
   const setFileExplorerFocusedIdRef = useRef(setFileExplorerFocusedId);
   const shouldRestoreShellTabRef = useRef(shouldRestoreShellTab);
@@ -201,10 +204,12 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
   useEffect(() => {
     let cancelled = false;
     let didFinishHydration = false;
+    const isCurrent = () => !cancelled && (!isShellSessionCurrent || isShellSessionCurrent());
 
     if (
       appMode !== 'shell' ||
-      !shellSessionPersistenceEnabled ||
+      !shellSessionKey ||
+      !isCurrent() ||
       shellSessionHydrated ||
       shellSessionHydratedRef.current
     ) {
@@ -234,17 +239,18 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
     }
 
     void workspacePersistence
-      .getJSON<PersistedWorkspaceShellSession>(
-        persistenceKeys.namespace,
-        persistenceKeys.shellSessionKey,
-      )
+      .getJSON<PersistedWorkspaceShellSession>(persistenceKeys.namespace, shellSessionKey)
       .then(async (storedSession) => {
-        if (cancelled || !storedSession) {
+        if (
+          !isCurrent() ||
+          !storedSession ||
+          (isShellSessionCurrent && storedSession.ownerKey !== shellSessionKey)
+        ) {
           return;
         }
 
         const nodes = await vfs.listTree(activeProjectId);
-        if (cancelled) {
+        if (!isCurrent()) {
           return;
         }
 
@@ -293,17 +299,15 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
             continue;
           }
 
-          const hasDirtyContent = Boolean(
+          const dirtyContents = storedSession.dirtyContents;
+          const hasDirtyContent =
             persistedTab.isDirty &&
-            storedSession.dirtyContents &&
-            Object.hasOwn(storedSession.dirtyContents, persistedTab.fileId),
-          );
-          let schema: FileContent | undefined = hasDirtyContent
-            ? storedSession.dirtyContents![persistedTab.fileId]
-            : (persistedTab as unknown as { schema?: FileContent }).schema;
-          const shouldRestoreFromFile =
-            !hasDirtyContent && (docType === 'api' || !persistedTab.isDirty);
-          if (shouldRestoreFromFile || schema === undefined) {
+            dirtyContents !== undefined &&
+            Object.hasOwn(dirtyContents, persistedTab.fileId);
+          let schema: FileContent;
+          if (hasDirtyContent) {
+            schema = dirtyContents[persistedTab.fileId]!;
+          } else {
             try {
               schema = (await vfs.readFile(activeProjectId, persistedTab.fileId)) as FileContent;
             } catch {
@@ -311,14 +315,13 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
             }
           }
 
-          const dirty = hasDirtyContent || (docType !== 'api' && persistedTab.isDirty);
           // Seed DocumentSessionManager with the loaded content
-          if (cancelled) return;
+          if (!isCurrent()) return;
           sessions.ensureSession({
             fileId: persistedTab.fileId,
             docType,
             content: schema,
-            dirty,
+            dirty: hasDirtyContent,
           });
 
           restoredTabs.push({
@@ -327,7 +330,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
             fileName: liveNode.name,
             filePath: liveNode.path,
             docType,
-            isDirty: dirty,
+            isDirty: hasDirtyContent,
             isGenerating: false,
             loadState: 'ready',
             loadError: undefined,
@@ -342,7 +345,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
             ? storedSession.tabs.activeTabId
             : restoredTabs[0]?.fileId;
 
-        if (cancelled) return;
+        if (!isCurrent()) return;
         tabManager.restoreSnapshot({
           tabs: restoredTabs,
           activeTabId,
@@ -395,7 +398,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
                 isDirty: false,
               },
         });
-        if (cancelled) return;
+        if (!isCurrent()) return;
         for (const node of pendingNodes) {
           const opening = openPendingFileRef.current
             ? openPendingFileRef.current(node)
@@ -406,7 +409,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
       })
       .catch(() => undefined)
       .finally(() => {
-        if (!cancelled) {
+        if (isCurrent()) {
           didFinishHydration = true;
           setShellSessionHydrated(true);
         }
@@ -424,9 +427,9 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
     createEmptySchema,
     fileEditor.commands,
     persistenceKeys.namespace,
-    persistenceKeys.shellSessionKey,
+    shellSessionKey,
     shellSessionHydrated,
-    shellSessionPersistenceEnabled,
+    isShellSessionCurrent,
     tabManager,
     vfs,
     vfsInitializationFailed,
@@ -435,48 +438,41 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
   ]);
 
   useEffect(() => {
-    if (
-      appMode !== 'shell' ||
-      !shellSessionPersistenceEnabled ||
-      !shellSessionHydrated ||
-      !vfsInitialized
-    ) {
+    if (appMode !== 'shell' || !shellSessionKey || !shellSessionHydrated || !vfsInitialized) {
       return;
     }
 
     const timer = setTimeout(() => {
+      if (isShellSessionCurrent && !isShellSessionCurrent()) return;
       void workspacePersistence
-        .setJSON<PersistedWorkspaceShellSession>(
-          persistenceKeys.namespace,
-          persistenceKeys.shellSessionKey,
-          {
-            tabs: {
-              ...tabSnapshot,
-              tabs: tabSnapshot.tabs.map((tab) => ({
-                ...tab,
-                isGenerating: false,
-                ...(tab.kind === 'file' ? { loadState: undefined, loadError: undefined } : {}),
-                readOnlyReason: undefined,
-                generationUpdatedAt: undefined,
-              })),
-            },
-            // Only persist content for dirty tabs (crash recovery)
-            dirtyContents: tabSnapshot.tabs.reduce<Record<string, FileContent> | undefined>(
-              (acc, tab) => {
-                if (tab.kind !== 'file' || !tab.isDirty) return acc;
-                const session = sessions.getSession(tab.fileId);
-                if (!session) return acc;
-                const result = acc ?? {};
-                result[tab.fileId] = session.workingContent;
-                return result;
-              },
-              undefined,
-            ),
-            pendingFileIds: tabSnapshot.tabs.filter(isFileTabUnavailable).map((tab) => tab.fileId),
-            expandedIds: fileExplorerExpandedIds,
-            ...(fileExplorerFocusedId ? { focusedId: fileExplorerFocusedId } : {}),
+        .setJSON<PersistedWorkspaceShellSession>(persistenceKeys.namespace, shellSessionKey, {
+          ...(isShellSessionCurrent ? { ownerKey: shellSessionKey } : {}),
+          tabs: {
+            ...tabSnapshot,
+            tabs: tabSnapshot.tabs.map((tab) => ({
+              ...tab,
+              isGenerating: false,
+              ...(tab.kind === 'file' ? { loadState: undefined, loadError: undefined } : {}),
+              readOnlyReason: undefined,
+              generationUpdatedAt: undefined,
+            })),
           },
-        )
+          // Only persist content for dirty tabs (crash recovery)
+          dirtyContents: tabSnapshot.tabs.reduce<Record<string, FileContent> | undefined>(
+            (acc, tab) => {
+              if (tab.kind !== 'file' || !tab.isDirty) return acc;
+              const session = sessions.getSession(tab.fileId);
+              if (!session) return acc;
+              const result = acc ?? {};
+              result[tab.fileId] = session.workingContent;
+              return result;
+            },
+            undefined,
+          ),
+          pendingFileIds: tabSnapshot.tabs.filter(isFileTabUnavailable).map((tab) => tab.fileId),
+          expandedIds: fileExplorerExpandedIds,
+          ...(fileExplorerFocusedId ? { focusedId: fileExplorerFocusedId } : {}),
+        })
         .catch(() => undefined);
     }, 300);
 
@@ -486,9 +482,9 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
     fileExplorerExpandedIds,
     fileExplorerFocusedId,
     persistenceKeys.namespace,
-    persistenceKeys.shellSessionKey,
+    shellSessionKey,
     shellSessionHydrated,
-    shellSessionPersistenceEnabled,
+    isShellSessionCurrent,
     tabSnapshot,
     vfsInitialized,
     workspacePersistence,

@@ -1,4 +1,5 @@
 import { i18n, useCurrentLocale } from '@shenbi/i18n';
+import { buildGatewayRunPath } from '@shenbi/schema';
 import './i18n';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import * as antd from 'antd';
@@ -61,6 +62,7 @@ export interface UseReactPageRuntimeOptions {
   modules?: Record<string, string> | undefined;
   pageId?: string | undefined;
   appId?: string | undefined;
+  draftPreview?: boolean | undefined;
   apiPrefix?: string | undefined;
   fetcher?: typeof fetch | undefined;
   request?: ReactPageRequestHandler | undefined;
@@ -300,9 +302,12 @@ function createReactPageRequestHandler(
   };
 }
 
-function createReactPageGatewayHandler(request: ReactPageRequestHandler): ReactPageGatewayHandler {
+function createReactPageGatewayHandler(
+  request: ReactPageRequestHandler,
+  draftPreview?: boolean,
+): ReactPageGatewayHandler {
   return async <T,>(apiId: string, gatewayRequest: ReactPageGatewayRequest = {}): Promise<T> =>
-    request<T>(`/dde/run/${apiId}`, {
+    request<T>(buildGatewayRunPath(apiId, draftPreview), {
       method: gatewayRequest.method ?? 'GET',
       query: gatewayRequest.query,
       body: gatewayRequest.body,
@@ -403,6 +408,7 @@ export function useReactPageRuntime(
     modules,
     pageId,
     appId,
+    draftPreview,
     fetcher,
     request: requestOverride,
     gateway: gatewayOverride,
@@ -494,8 +500,8 @@ export function useReactPageRuntime(
     [apiPrefix, fetcher, requestOverride],
   );
   const gateway = useMemo(
-    () => gatewayOverride ?? createReactPageGatewayHandler(request),
-    [gatewayOverride, request],
+    () => gatewayOverride ?? createReactPageGatewayHandler(request, draftPreview),
+    [gatewayOverride, request, draftPreview],
   );
   const downloadGateway = useMemo(
     () => downloadGatewayOverride ?? createReactPageGatewayDownloader(apiPrefix, fetcher),
@@ -691,6 +697,7 @@ function ReactPageRuntimeViewWithHook({
   fileName,
   pageId,
   appId,
+  draftPreview,
   apiPrefix,
   fetcher,
   request,
@@ -708,6 +715,7 @@ function ReactPageRuntimeViewWithHook({
     modules,
     pageId,
     appId,
+    draftPreview,
     apiPrefix,
     fetcher,
     request,

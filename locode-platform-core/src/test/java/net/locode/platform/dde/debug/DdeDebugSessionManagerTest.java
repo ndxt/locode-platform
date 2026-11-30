@@ -4,11 +4,14 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.impl.BizOptFlowTestBase;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.system.po.LoginInfo;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -22,7 +25,11 @@ public class DdeDebugSessionManagerTest extends BizOptFlowTestBase {
         request.setBreakpoints(new LinkedHashSet<>(List.of("data2")));
         String ownerUserCode = "developer";
 
-        DdeDebugSessionState state = manager.start(apiInfo, createDebugContext(), ownerUserCode, request);
+        DataOptContext context = createDebugContext();
+        LoginInfo login = new LoginInfo();
+        login.setTopUnit("login-tenant");
+        context.setStackData(ConstantValue.SESSION_LOGIN_INFO_TAG, login);
+        DdeDebugSessionState state = manager.start(apiInfo, context, ownerUserCode, request);
         String sessionId = state.getSessionId();
 
         assertNotNull(state.getSessionId());
@@ -48,6 +55,9 @@ public class DdeDebugSessionManagerTest extends BizOptFlowTestBase {
         assertEquals(DdeDebugSessionState.STATUS_PAUSED, state.getStatus());
         assertEquals(1, state.getStepNo());
         assertEquals("data1", state.getCurrentFrame().getNodeId());
+        Map<?, ?> debugStack = (Map<?, ?>) state.getSnapshot().getStackData();
+        assertSame(apiInfo, debugStack.get(ConstantValue.API_INFO_TAG));
+        assertSame(login, debugStack.get(ConstantValue.SESSION_LOGIN_INFO_TAG));
 
         DdeDebugCommandRequest continueToData2 = new DdeDebugCommandRequest();
         continueToData2.setCommand(DdeDebugCommandRequest.COMMAND_CONTINUE);

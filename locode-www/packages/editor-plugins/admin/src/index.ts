@@ -8,7 +8,6 @@ export * from './types';
 export {
   canAccessAdminView,
   getAdminViewPermissionDenialReason,
-  isPlatformModelSettings,
 } from './admin-permissions';
 export { AdminDictListBlock } from './block/AdminDictListBlock';
 export { AdminDictsBlock } from './block/AdminDictsBlock';

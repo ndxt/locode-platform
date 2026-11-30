@@ -16,6 +16,9 @@
   display: flex;
   align-items: center;
 }
+.application-im-header-launcher .ant-badge-count {
+  pointer-events: none;
+}
 .application-im-header-launcher .ant-btn {
   width: 36px;
   height: 36px;
@@ -35,7 +38,7 @@
   box-shadow: 0 5px 20px rgb(0 0 0 / 18%);
   pointer-events: auto;
 }
-.application-im-modal .ant-modal-wrap {
+.application-im-modal--floating .ant-modal-wrap {
   pointer-events: none;
 }
 .application-im-modal .ant-modal {
@@ -49,6 +52,17 @@
   /* Only the translated surface intercepts clicks, not its previous position. */
   pointer-events: none;
 }
+
+@media (min-width: 721px) {
+  .application-im-modal--center .ant-modal {
+    top: 50%;
+    left: 50%;
+    right: auto;
+    bottom: auto;
+    translate: -50% -50%;
+  }
+}
+
 .application-im-modal--left-bottom .ant-modal {
   left: calc(24px + env(safe-area-inset-left, 0px));
   right: auto;
@@ -97,6 +111,26 @@
   display: flex;
   align-items: center;
   gap: 12px;
+}
+.application-im-maximize {
+  margin-inline-start: auto;
+}
+@media (min-width: 721px) {
+  .application-im-modal .application-im-window--maximized {
+    inset: 12px;
+    width: auto !important;
+    max-width: none;
+    translate: none;
+    --im-window-max-height: 100%;
+  }
+  .application-im-window--maximized .application-im-drag-surface,
+  .application-im-window--maximized .ant-modal-container,
+  .application-im-window--maximized .ant-modal-content {
+    height: 100%;
+  }
+  .application-im-window--maximized .application-im-body {
+    height: auto;
+  }
 }
 .application-im-connection {
   color: var(--im-muted);
@@ -181,5 +215,15 @@
   }
   .application-im-body .im-workspace__right .chat-panel {
     border-left: 0;
+  }
+  .application-im-body .chat-panel__content--with-members {
+    flex-direction: column;
+  }
+  .application-im-body .chat-panel__members {
+    width: 100%;
+    max-height: 30%;
+    overflow: auto;
+    border-left: 0;
+    border-top: 1px solid var(--im-border);
   }
 }

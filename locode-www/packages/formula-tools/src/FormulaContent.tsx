@@ -226,7 +226,7 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
         const nextHits = await activeService.previewUsers({
           formula: draft.expression,
           formulaCode: draft.id,
-          topUnit: draft.topUnit || topUnit,
+          topUnit,
           unitCode,
           apiPrefix,
         });
@@ -465,7 +465,7 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
           kind={pickerKind}
           open={Boolean(pickerKind)}
           selectedItems={pickerKind ? selectedReferencesByKind[pickerKind] : []}
-          topUnit={draft.topUnit || topUnit}
+          topUnit={topUnit}
           unitCode={unitCode}
           apiPrefix={apiPrefix}
           service={activeService}

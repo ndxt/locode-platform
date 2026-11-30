@@ -1,7 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { defaultShellSettings, parseShellSettings, resolveEntryPageId } from './settings';
+import {
+  createDefaultShellSettings,
+  defaultShellSettings,
+  parseShellSettings,
+  resolveEntryPageId,
+} from './settings';
 
 describe('parseShellSettings', () => {
+  it('uses packaged deployment defaults without mixing the Android package with the business app', () => {
+    expect(
+      createDefaultShellSettings({
+        apiBaseUrl: 'https://example.com/tenant/api',
+        h5BaseUrl: 'https://example.com/tenant/applications',
+        applicationId: 'another-app',
+      }),
+    ).toEqual({
+      apiBaseUrl: 'https://example.com/tenant/api',
+      h5BaseUrl: 'https://example.com/tenant/applications',
+      applicationId: 'another-app',
+    });
+    expect(createDefaultShellSettings({ entryPageId: 'custom-page' }).entryPageId).toBe(
+      'custom-page',
+    );
+  });
   it('keeps the origin and path and drops a token query', () => {
     expect(
       parseShellSettings({

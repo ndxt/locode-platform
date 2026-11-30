@@ -11,7 +11,12 @@ import {
   useEffect,
   useRef,
 } from 'react';
-import type { ActionChain, ExpressionContext } from '@shenbi/schema';
+import {
+  isAssistantPageCallbackProp,
+  isAssistantPageManualEvent,
+  type ActionChain,
+  type ExpressionContext,
+} from '@shenbi/schema';
 import type {
   CompiledNode,
   CompiledColumn,
@@ -85,22 +90,73 @@ function isActionChainValue(value: unknown): value is ActionChain {
 function normalizePropActionChains(
   value: unknown,
   makeHandler: (chain: ActionChain) => (...args: any[]) => Promise<void>,
-): void {
+): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value) || isValidElement(value)) {
-    return;
+    return value;
   }
 
   const record = value as Record<string, unknown>;
+  let result = record;
   for (const [key, child] of Object.entries(record)) {
-    if (
+    const next =
       (/^on[A-Z]/.test(key) || ACTION_CHAIN_FUNCTION_PROP_NAMES.has(key)) &&
       isActionChainValue(child)
-    ) {
-      record[key] = makeHandler(child);
-      continue;
-    }
-    normalizePropActionChains(child, makeHandler);
+        ? makeHandler(child)
+        : normalizePropActionChains(child, makeHandler);
+    if (next === child) continue;
+    if (result === record) result = { ...record };
+    result[key] = next;
   }
+  return result;
+}
+
+// Dynamic props and schema-valued ReactNodes can introduce callbacks after the
+// published declaration was checked. Only authored values pass through here:
+// React/Ant form bindings and the renderer's own handlers are added afterwards.
+function assistantRenderValue(value: any, component?: string): any {
+  if (typeof value === 'function' || isValidElement(value)) return undefined;
+  if (value === null || typeof value !== 'object') return value;
+  const array = Array.isArray(value);
+  const proto = Object.getPrototypeOf(value);
+  if (!array && proto !== Object.prototype && proto !== null) return value;
+  let result = value;
+  for (const [key, child] of Object.entries(value)) {
+    const isCallback = isAssistantPageCallbackProp(key);
+    // Preserve the complete manual action chain, including its own onSuccess/onError.
+    if (
+      isCallback &&
+      component &&
+      isAssistantPageManualEvent(component, key) &&
+      isActionChainValue(child)
+    )
+      continue;
+    const next =
+      isCallback && (component || isActionChainValue(child))
+        ? undefined
+        : assistantRenderValue(
+            child,
+            key === 'props' && typeof value.component === 'string' ? value.component : undefined,
+          );
+    if (next === child) continue;
+    if (result === value) result = array ? [...value] : { ...value };
+    result[key] = next;
+  }
+  return result;
+}
+
+function resolveAuthoredProps(
+  staticProps: Record<string, any>,
+  dynamicProps: Record<string, CompiledExpression> | undefined,
+  ctx: ExpressionContext,
+  component: string,
+  assistant: boolean,
+): Record<string, any> {
+  const props = { ...staticProps };
+  for (const [key, expr] of Object.entries(dynamicProps ?? {})) {
+    // A manual event must be a declared chain, never an evaluated callback.
+    if (!assistant || !isAssistantPageCallbackProp(key)) props[key] = evalExpr(expr, ctx);
+  }
+  return assistant ? assistantRenderValue(props, component) : props;
 }
 
 export function useGetPopupContainer(): (() => HTMLElement) | undefined {
@@ -517,6 +573,20 @@ function FormRuntimeBinder({
     prevInitialValuesRef.current = initialValues;
   }, [form, initialValues]);
 
+  if (runtime.onAssistantFormEdit && nodeId) {
+    return createElement(
+      Comp,
+      {
+        ...resolvedProps,
+        form,
+        onValuesChange: (...args: unknown[]) => {
+          runtime.onAssistantFormEdit?.(nodeId);
+          resolvedProps.onValuesChange?.(...args);
+        },
+      },
+      children,
+    );
+  }
   return createElement(Comp, { ...resolvedProps, form }, children);
 }
 
@@ -536,6 +606,84 @@ function evalExpr(compiled: CompiledExpression | undefined, ctx: ExpressionConte
 /** 递归渲染子节点的快捷方法 */
 function renderChild(child: CompiledNode, key: string | number, extra?: Record<string, any>) {
   return createElement(NodeRenderer, { key, node: child, extraContext: extra });
+}
+
+function hasNodePermission(node: CompiledNode, ctx: ExpressionContext): boolean {
+  const permissions = ctx.state.__permissions as string[] | undefined;
+  return !node.permission || !permissions || permissions.includes(node.permission);
+}
+
+function renderLoopInstances(
+  node: CompiledNode,
+  runtime: ShenbiContextValue['runtime'],
+  extraContext: Record<string, any> | undefined,
+  isDesign: boolean,
+  renderBody: (body: CompiledNode, key: string | number, scope: Record<string, any>) => ReactNode,
+): ReactNode[] | null {
+  const loop = node.loop!;
+  if (isDesign) {
+    return [
+      renderBody(loop.body, 'design-loop-0', {
+        ...extraContext,
+        [loop.itemKey]: { __designPlaceholder: true },
+        [loop.indexKey]: 0,
+      }),
+    ];
+  }
+  const data = evalExpr(loop.dataFn, runtime.getContext(extraContext));
+  if (!Array.isArray(data)) return null;
+  return data.map((item, index) => {
+    const scope = { ...extraContext, [loop.itemKey]: item, [loop.indexKey]: index };
+    const ctx = runtime.getContext(scope);
+    if (node.ifFn && !evalExpr(node.ifFn, ctx)) return null;
+    return renderBody(loop.body, evalExpr(loop.keyFn, ctx) ?? index, scope);
+  });
+}
+
+function renderDropdownItem(
+  item: CompiledNode,
+  fallbackKey: string | number,
+  extraContext: Record<string, any> | undefined,
+  shenbi: ShenbiContextValue,
+): ReactNode {
+  const { runtime, mode, resolver } = shenbi;
+  const isDesign = mode === 'design';
+  const ctx = runtime.getContext(extraContext);
+  if (!hasNodePermission(item, ctx)) return null;
+  if (item.loop) {
+    return renderLoopInstances(item, runtime, extraContext, isDesign, (body, key, scope) =>
+      renderDropdownItem(body, key, scope, shenbi),
+    );
+  }
+  if (
+    !isDesign &&
+    ((item.ifFn && !evalExpr(item.ifFn, ctx)) || (item.showFn && !evalExpr(item.showFn, ctx)))
+  ) {
+    return null;
+  }
+  const readProp = (name: string) =>
+    item.dynamicProps[name] ? evalExpr(item.dynamicProps[name], ctx) : item.staticProps[name];
+  // The native Dropdown reads these from its direct child before rendering the Item header.
+  const content = item.childrenFn
+    ? evalExpr(item.childrenFn, ctx)
+    : (item.compiledChildren?.map((child, index) =>
+        renderChild(child, child.id ?? index, extraContext),
+      ) ?? readProp('children'));
+  const panel = convertSchemaLikeToReactNode(
+    item.childrenFn && !isDesign && runtime.assistantPage ? assistantRenderValue(content) : content,
+    resolver,
+    item.id,
+  );
+  return createElement(NodeRenderer, {
+    key: readProp('key') ?? fallbackKey,
+    node: item,
+    extraContext,
+    forceRender: readProp('forceRender'),
+    destroyOnClose: readProp('destroyOnClose'),
+    children: item.errorBoundary
+      ? createElement(ErrorBoundary, { fallback: item.errorBoundary.fallback, extraContext }, panel)
+      : panel,
+  });
 }
 
 function stringifyObjectChild(value: unknown): string {
@@ -724,32 +872,22 @@ export function NodeRenderer({
   extraContext,
   ...injectedProps
 }: NodeRendererProps): ReactElement | null {
-  const { runtime, resolver, getPopupContainer, mode } = useShenbi();
+  const shenbi = useShenbi();
+  const { runtime, resolver, getPopupContainer, mode } = shenbi;
   const workspaceOverlayOpened = useRef(false);
   const isDesign = mode === 'design';
+  const assistant = !isDesign && Boolean(runtime.assistantPage);
   const suppressDesignNodeMarkers = isDesign && extraContext?.__suppressDesignNodeMarkers === true;
   const ctx: ExpressionContext = runtime.getContext(extraContext);
 
   // Step 2: 权限检查
-  if (node.permission) {
-    // 阶段 1 简单实现：检查 state.__permissions 中是否包含该权限
-    const permissions = ctx.state.__permissions as string[] | undefined;
-    if (permissions && !permissions.includes(node.permission)) {
-      return null;
-    }
-  }
+  if (!hasNodePermission(node, ctx)) return null;
 
   // Step 3: loop 展开
   if (node.loop) {
+    const instances = renderLoopInstances(node, runtime, extraContext, isDesign, renderChild);
+    if (!instances) return null;
     if (isDesign) {
-      // 设计模式：只渲染 1 个迭代，使用 placeholder 数据
-      const placeholderItem = { __designPlaceholder: true };
-      const loopCtx: Record<string, any> = {
-        ...extraContext,
-        [node.loop!.itemKey]: placeholderItem,
-        [node.loop!.indexKey]: 0,
-      };
-      const body = renderChild(node.loop!.body, 'design-loop-0', loopCtx);
       // 用一个带 loop 标记的容器包裹
       return createElement(
         'div',
@@ -757,26 +895,10 @@ export function NodeRenderer({
           'data-shenbi-design-loop': node.loop.dataFn.raw || 'loop',
           style: { position: 'relative' },
         },
-        body,
+        ...instances,
       );
     }
-
-    const dataArr = evalExpr(node.loop.dataFn, ctx);
-    if (!Array.isArray(dataArr)) return null;
-    const elements = dataArr.map((item: any, index: number) => {
-      const loopCtx: Record<string, any> = {
-        ...extraContext,
-        [node.loop!.itemKey]: item,
-        [node.loop!.indexKey]: index,
-      };
-      const itemCtx: ExpressionContext = runtime.getContext(loopCtx);
-      if (node.ifFn && !evalExpr(node.ifFn, itemCtx)) {
-        return null;
-      }
-      const key = evalExpr(node.loop!.keyFn, itemCtx) ?? index;
-      return renderChild(node.loop!.body, key, loopCtx);
-    });
-    return createElement(Fragment, null, ...elements);
+    return createElement(Fragment, null, ...instances);
   }
 
   // Step 1: if 条件（非 loop 节点）
@@ -814,10 +936,13 @@ export function NodeRenderer({
   }
 
   // Step 4+5: 解析 dynamicProps + 合并 staticProps
-  const resolvedProps: Record<string, any> = { ...node.staticProps };
-  for (const [key, expr] of Object.entries(node.dynamicProps)) {
-    resolvedProps[key] = evalExpr(expr, ctx);
-  }
+  const resolvedProps = resolveAuthoredProps(
+    node.staticProps,
+    node.dynamicProps,
+    ctx,
+    node.componentType,
+    assistant,
+  );
   Object.assign(resolvedProps, injectedProps);
 
   const makeActionHandler = (chain: ActionChain, options?: { rethrow?: boolean }) => {
@@ -832,9 +957,23 @@ export function NodeRenderer({
       });
     };
   };
+  if (assistant) {
+    // The compiler treats a literal action chain containing expressions as a
+    // dynamic prop. Resolve that chain only when its allowed manual event fires.
+    for (const [event, expression] of Object.entries(node.dynamicProps)) {
+      if (!isAssistantPageManualEvent(node.componentType, event)) continue;
+      resolvedProps[event] = (...args: any[]) => {
+        const chain = evalExpr(expression, runtime.getContext(extraContext));
+        if (isActionChainValue(chain)) return makeActionHandler(chain, { rethrow: true })(...args);
+      };
+    }
+  }
   if (!isDesign) {
-    normalizePropActionChains(resolvedProps, (chain) =>
-      makeActionHandler(chain, { rethrow: true }),
+    Object.assign(
+      resolvedProps,
+      normalizePropActionChains(resolvedProps, (chain) =>
+        makeActionHandler(chain, { rethrow: true }),
+      ),
     );
   }
   convertSchemaLikeReactNodeProps(resolvedProps, resolver);
@@ -842,7 +981,10 @@ export function NodeRenderer({
   // Step 6: 绑定 events — 编辑模式不绑定事件处理器
   if (!isDesign && node.events) {
     for (const [eventName, chain] of Object.entries(node.events)) {
-      if (node.eventMeta?.[eventName]?.enabled === false) {
+      if (
+        node.eventMeta?.[eventName]?.enabled === false ||
+        (assistant && !isAssistantPageManualEvent(node.componentType, eventName))
+      ) {
         continue;
       }
       const handler = makeActionHandler(chain);
@@ -1189,12 +1331,13 @@ export function NodeRenderer({
       resolvedProps.columns = node.compiledColumns
         .filter((col) => !col.ifFn || evalExpr(col.ifFn, ctx))
         .map((col: CompiledColumn) => {
-          const colConfig: Record<string, any> = { ...col.config };
-          if (col.dynamicConfig) {
-            for (const [key, expr] of Object.entries(col.dynamicConfig)) {
-              colConfig[key] = evalExpr(expr, ctx);
-            }
-          }
+          const colConfig = resolveAuthoredProps(
+            col.config,
+            col.dynamicConfig,
+            ctx,
+            'Table.Column',
+            assistant,
+          );
           if (col.compiledRender || col.compiledEditRender) {
             const renderNode = col.compiledRender;
             const editRenderNode = col.compiledEditRender;
@@ -1257,10 +1400,13 @@ export function NodeRenderer({
   if (isItemsBased && node.compiledChildren && node.compiledChildren.length > 0) {
     const items = node.compiledChildren.map((itemNode, i) => {
       // 解析子节点的全部 props
-      const resolvedItemProps: Record<string, any> = { ...itemNode.staticProps };
-      for (const [propKey, propExpr] of Object.entries(itemNode.dynamicProps)) {
-        resolvedItemProps[propKey] = evalExpr(propExpr, ctx);
-      }
+      const resolvedItemProps = resolveAuthoredProps(
+        itemNode.staticProps,
+        itemNode.dynamicProps,
+        ctx,
+        itemNode.componentType,
+        assistant,
+      );
 
       // compiledPropNodes（如 label 是一个 SchemaNode）
       if (itemNode.compiledPropNodes) {
@@ -1279,6 +1425,7 @@ export function NodeRenderer({
       let itemChildren: ReactNode = resolvedItemProps.children;
       if (itemNode.childrenFn) {
         itemChildren = evalExpr(itemNode.childrenFn, ctx);
+        if (assistant) itemChildren = assistantRenderValue(itemChildren);
       } else if (itemNode.compiledChildren && itemNode.compiledChildren.length > 0) {
         itemChildren = itemNode.compiledChildren.map((child, idx) =>
           renderChild(child, child.id ?? idx, extraContext),
@@ -1397,63 +1544,6 @@ export function NodeRenderer({
         );
       }
       delete nextItem.tab;
-      // Check if item.children contains schema-like objects
-      if (Array.isArray(item.children)) {
-        const hasSchemaNodes = item.children.some(
-          (c: any) => c && typeof c === 'object' && typeof c.component === 'string',
-        );
-        if (hasSchemaNodes) {
-          return {
-            ...nextItem,
-            children: item.children.map((c: any, j: number) => {
-              if (c && typeof c === 'object' && typeof c.component === 'string') {
-                // This is a schema node in the items — render as a simple element
-                const Comp = resolver.resolve(c.component);
-                if (Comp) {
-                  const itemChildren = Array.isArray(c.children)
-                    ? c.children.map((gc: any) =>
-                        gc && typeof gc === 'object' && typeof gc.component === 'string'
-                          ? createElement(
-                              resolver.resolve(gc.component) ?? Fragment,
-                              {
-                                key: gc.id ?? j,
-                                ...(gc.id
-                                  ? {
-                                      'data-shenbi-node-id': gc.id,
-                                      'data-shenbi-component-type': gc.component,
-                                    }
-                                  : {}),
-                                ...gc.props,
-                              },
-                              ...(Array.isArray(gc.children)
-                                ? gc.children.filter((x: any) => typeof x === 'string')
-                                : typeof gc.children === 'string'
-                                  ? [gc.children]
-                                  : []),
-                            )
-                          : convertSchemaLikeToReactNode(gc, resolver, `${nextItem.key}-${j}`),
-                      )
-                    : typeof c.children === 'string'
-                      ? [c.children]
-                      : [];
-                  return createElement(
-                    Comp,
-                    {
-                      key: c.id ?? `schema-item-${i}-${j}`,
-                      ...(c.id && Comp !== Fragment
-                        ? { 'data-shenbi-node-id': c.id, 'data-shenbi-component-type': c.component }
-                        : {}),
-                      ...c.props,
-                    },
-                    ...itemChildren,
-                  );
-                }
-              }
-              return convertSchemaLikeToReactNode(c, resolver, `${nextItem.key}-${j}`);
-            }),
-          };
-        }
-      }
       return nextItem;
     });
   }
@@ -1502,8 +1592,11 @@ export function NodeRenderer({
 
   // Step 11: children
   let children: ReactNode = resolvedProps.children;
-  if (node.childrenFn) {
+  if (node.componentType === 'Dropdown.Item' && 'children' in injectedProps) {
+    children = injectedProps.children;
+  } else if (node.childrenFn) {
     children = evalExpr(node.childrenFn, ctx);
+    if (assistant) children = assistantRenderValue(children);
   } else if (
     node.compiledChildren &&
     node.compiledChildren.length > 0 &&
@@ -1511,7 +1604,9 @@ export function NodeRenderer({
     !usesCalendarCellTemplate
   ) {
     const renderedChildren = node.compiledChildren.map((child, i) =>
-      renderChild(child, child.id ?? i, extraContext),
+      node.componentType === 'Dropdown' && child.componentType === 'Dropdown.Item'
+        ? renderDropdownItem(child, child.id ?? i, extraContext, shenbi)
+        : renderChild(child, child.id ?? i, extraContext),
     );
     children =
       node.componentType === 'Form.Item' && renderedChildren.length === 1

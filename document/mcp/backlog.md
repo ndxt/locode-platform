@@ -4,7 +4,7 @@
 
 ## M01 新修复的npm分发
 
-类型/状态：待交付，具体状态和验收归[ShenBi A01](../shenbi/backlog.md)。当前shared/public源码构建与部署已完成，本轮未重发npm；接续由release负责人按包依赖/Changelog/doctor及外部客户端验证。避免两处维护发布状态。
+已完成（2026-11-17）：用户授权 MCP / Skills 6.0.0 配套公开发布及本机升级。两包官方 tarball 与冻结成品完全一致，官方空缓存安装、stdio/PDF 与技能摘要复验通过；latest / next 均为 6.0.0，release.json 为 published。本机 Codex、Claude Code 配置及 Skills 已升级，认证环境保留，新进程只读查询通过。此前仅本地分发的决定已由本次授权替代。[完整验收记录](../../locode-www/packages/locode-mcp/VALIDATION-6.0.0.md)。
 
 ## M02 服务拆分和错误边界复核
 

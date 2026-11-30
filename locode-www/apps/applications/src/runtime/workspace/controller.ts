@@ -1,3 +1,5 @@
+import { buildRuntimePath } from '../../../../application-runtime-path';
+import { matchRuntimeEntryPath } from '../entry-path';
 import type { ReactNode } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import type { RuntimeRouterAdapter } from '@shenbi/engine';
@@ -9,9 +11,14 @@ import {
   type WorkspaceRefreshTarget,
   type WorkspaceRefreshResult,
 } from '@shenbi/schema';
-import { resolveRuntimeNavigateTarget } from '../runtime-router';
+import {
+  isRuntimeDraftPreviewSearch,
+  resolveRuntimeNavigateTarget,
+  runtimePageEntryQuery,
+  runtimeQueryNavigationState,
+} from '../runtime-router';
 import { buildRuntimeMenuNavigationState } from '../runtime-menu-context';
-import { changedWorkspaceAuthIdentity } from './auth-identity';
+import { changedWorkspaceAuthIdentity } from '../../../../locode-shell/src/locode/auth-identity';
 
 export interface WorkspaceLocation {
   pathname: string;
@@ -20,6 +27,7 @@ export interface WorkspaceLocation {
   state?: unknown;
 }
 export interface WorkspacePageSnapshot {
+  assistantDigest?: string | undefined;
   pageId?: string | undefined;
   ready: boolean;
   title?: string | undefined;
@@ -37,6 +45,8 @@ export interface WorkspaceTab {
   menuId?: string | undefined;
   revision: number;
   content?: ReactNode;
+  assistantEntryDigest?: string;
+  assistantRejected?: boolean;
   dirtyOwners: Set<object>;
   refresh?: (() => Promise<void> | void) | undefined;
   pending: boolean;
@@ -57,14 +67,38 @@ const routeKey = (route: WorkspaceLocation) =>
 const freshId = () =>
   `tab-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
 
+function isSameWorkspaceEntry(tab: WorkspaceTab, location: WorkspaceLocation) {
+  const history = record(record(location.state).__workspace);
+  const before = new URLSearchParams(tab.route.search);
+  const after = new URLSearchParams(location.search);
+  return (
+    tab.route.pathname === location.pathname &&
+    tab.route.hash === location.hash &&
+    before.get('view') === after.get('view') &&
+    before.get('__locodePreview') === after.get('__locodePreview') &&
+    tab.id === history.tabId &&
+    tab.identity === history.identity &&
+    runtimePageEntryQuery(tab.route) === runtimePageEntryQuery(location)
+  );
+}
+
 export class WorkspaceController {
   tabs: WorkspaceTab[] = [];
-  activeId: string | undefined;
+  private selectedId: string | undefined;
+  private selectionVersion = 0;
+  get activeId() {
+    return this.selectedId;
+  }
+  private set activeId(id: string | undefined) {
+    if (this.selectedId !== id) this.selectionVersion++;
+    this.selectedId = id;
+  }
   version = 0;
   disposed = false;
   private listeners = new Set<() => void>();
   private navigations = Promise.resolve();
   private approvedDestination: string | undefined;
+  private flushBeforeLeave: (() => boolean | Promise<boolean>) | undefined;
   private authSnapshot = this.readAuthSnapshot();
   private readAuthSnapshot() {
     try {
@@ -123,10 +157,16 @@ export class WorkspaceController {
       }
     }
   }
-  updateHost(navigate: NavigateFunction, confirm: () => Promise<boolean>, reload?: () => void) {
+  updateHost(
+    navigate: NavigateFunction,
+    confirm: () => Promise<boolean>,
+    reload?: () => void,
+    flushBeforeLeave?: () => boolean | Promise<boolean>,
+  ) {
     this.navigate = navigate;
     this.confirm = confirm;
     this.reload = reload;
+    this.flushBeforeLeave = flushBeforeLeave;
   }
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -176,20 +216,31 @@ export class WorkspaceController {
   }
   pageId(pathname: unknown): string | undefined {
     if (typeof pathname !== 'string') return;
-    const match = /^\/app\/([^/]+)\/page\/([^/]+)\/?$/.exec(pathname);
-    try {
-      return match && decodeURIComponent(match[1]!) === this.applicationId
-        ? decodeURIComponent(match[2]!)
-        : undefined;
-    } catch {
-      return;
-    }
+    const route = matchRuntimeEntryPath(pathname);
+    return route?.applicationId === this.applicationId ? route.pageId : undefined;
   }
   title(tab: WorkspaceTab) {
     return tab.dynamicTitle || tab.initialTitle || tab.pageTitle || tab.pageId;
   }
   get dirty() {
     return this.tabs.some((tab) => tab.dirtyOwners.size > 0);
+  }
+  leavesWorkspace(location: WorkspaceLocation) {
+    const entry = matchRuntimeEntryPath(location.pathname);
+    return (
+      entry?.applicationId !== this.applicationId ||
+      entry.documentsRoute === true ||
+      entry.swaggerRoute === true ||
+      new URLSearchParams(location.search).get('view') === 'standalone' ||
+      isRuntimeDraftPreviewSearch(location.search) !==
+        isRuntimeDraftPreviewSearch(this.latestLocation?.search ?? '')
+    );
+  }
+  async confirmLeave() {
+    if (this.disposed || changedWorkspaceAuthIdentity(this.authSnapshot, this.readAuthSnapshot()))
+      return false;
+    if (this.flushBeforeLeave && !(await this.flushBeforeLeave())) return false;
+    return this.guard(this.tabs);
   }
   async guard(tabs: WorkspaceTab[]) {
     const allowed = !tabs.some((tab) => tab.dirtyOwners.size > 0) || (await this.confirm());
@@ -277,7 +328,11 @@ export class WorkspaceController {
             tab.route.search === search
           )
             return;
-          tab.route = { ...tab.route, search };
+          tab.route = {
+            ...tab.route,
+            search,
+            state: runtimeQueryNavigationState(tab.route, search),
+          };
           if (tab.id === this.activeId) this.write(tab, true);
           this.changed();
         },
@@ -298,7 +353,7 @@ export class WorkspaceController {
     const pageId = this.pageId(location.pathname);
     if (!pageId) {
       const active = this.tabs.find((tab) => tab.id === this.activeId);
-      if (active && location.pathname === `/app/${encodeURIComponent(this.applicationId)}`)
+      if (active && location.pathname === buildRuntimePath('', this.applicationId, 'app'))
         this.write(active, true);
       return;
     }
@@ -316,6 +371,9 @@ export class WorkspaceController {
       }
       tab = this.create(location);
       this.tabs.push(tab);
+    } else if (routeKey(tab.route) !== routeKey(location) && isSameWorkspaceEntry(tab, location)) {
+      tab.route = location;
+      this.changed();
     } else if (routeKey(tab.route) !== routeKey(location)) {
       tab.route = location;
       tab.identity = typeof history.identity === 'string' ? history.identity : routeKey(location);
@@ -323,6 +381,8 @@ export class WorkspaceController {
       tab.businessKey = typeof history.businessKey === 'string' ? history.businessKey : undefined;
       tab.initialTitle = typeof history.title === 'string' ? history.title : undefined;
       tab.pageTitle = undefined;
+      delete tab.assistantEntryDigest;
+      delete tab.assistantRejected;
       tab.content = undefined;
       tab.revision++;
       tab.dirtyOwners.clear();
@@ -333,8 +393,12 @@ export class WorkspaceController {
     }
     let changed = this.activeId !== tab.id;
     this.activeId = tab.id;
-    if (!tab.content && page.ready && page.pageId === tab.pageId) {
-      tab.content = content;
+    if (!tab.content && !tab.assistantRejected && page.ready && page.pageId === tab.pageId) {
+      if (tab.assistantEntryDigest && page.assistantDigest !== tab.assistantEntryDigest) {
+        tab.assistantRejected = true;
+      } else {
+        tab.content = content;
+      }
       tab.pageTitle = page.title;
       changed = true;
     }
@@ -371,15 +435,49 @@ export class WorkspaceController {
     void this.flush(tab);
   }
   open(to: unknown, sourceId?: string, replace = false, menuId?: string): Promise<void> {
-    const operation = this.navigations.then(() => this.openNow(to, sourceId, replace, menuId));
-    this.navigations = operation.catch(() => undefined);
+    return this.enqueueOpen(to, sourceId, replace, menuId).then(() => undefined);
+  }
+  openForAssistant(to: unknown, definitionDigest: string) {
+    if (!/^[a-f0-9]{64}$/.test(definitionDigest)) throw new RuntimeNavigationCancelled();
+    return this.enqueueOpen(to, undefined, false, undefined, definitionDigest);
+  }
+  private enqueueOpen(
+    to: unknown,
+    sourceId: string | undefined,
+    replace: boolean,
+    menuId: string | undefined,
+    assistantDigest?: string,
+  ) {
+    const operation = this.navigations.then(() =>
+      this.openNow(to, sourceId, replace, menuId, assistantDigest),
+    );
+    this.navigations = operation.then(
+      () => undefined,
+      () => undefined,
+    );
     return operation;
+  }
+  private openingReceipt(tab: WorkspaceTab, created: boolean) {
+    const revision = tab.revision;
+    const selection = this.selectionVersion;
+    return {
+      tabId: tab.id,
+      created,
+      stillSelected: () =>
+        this.activeId === tab.id &&
+        this.selectionVersion === selection &&
+        tab.revision === revision &&
+        !this.disposed &&
+        !tab.assistantRejected &&
+        tab.adapter.isCurrent?.() !== false,
+    };
   }
   private async openNow(
     to: unknown,
     sourceId: string | undefined,
     replace: boolean,
-    menuId?: string,
+    menuId: string | undefined,
+    assistantDigest?: string,
   ) {
     if (this.disposed || changedWorkspaceAuthIdentity(this.authSnapshot, this.readAuthSnapshot()))
       throw new RuntimeNavigationCancelled();
@@ -388,7 +486,7 @@ export class WorkspaceController {
     this.cancelBack();
     const background = Boolean(sourceId && sourceId !== this.activeId);
     const base = source?.route ?? {
-      pathname: `/app/${encodeURIComponent(this.applicationId)}`,
+      pathname: buildRuntimePath('', this.applicationId, 'app'),
       search: '',
       hash: '',
     };
@@ -402,7 +500,7 @@ export class WorkspaceController {
     if (typeof resolved === 'string') {
       if (!resolved.startsWith('/')) {
         if (background) throw new RuntimeNavigationCancelled();
-        if (await this.guard(this.tabs)) this.navigate(resolved);
+        if (await this.confirmLeave()) this.navigate(resolved);
         else throw new RuntimeNavigationCancelled();
         return;
       }
@@ -415,9 +513,10 @@ export class WorkspaceController {
         hash: resolved.hash ?? '',
       };
     const pageId = this.pageId(route.pathname);
-    if (!pageId) {
+    const leaving = this.leavesWorkspace(route);
+    if (!pageId || (leaving && this.flushBeforeLeave)) {
       if (background) throw new RuntimeNavigationCancelled();
-      if (await this.guard(this.tabs)) {
+      if (await (leaving ? this.confirmLeave() : this.guard(this.tabs))) {
         this.approvedDestination = routeKey(route);
         this.navigate(resolved, { replace });
       } else throw new RuntimeNavigationCancelled();
@@ -427,7 +526,8 @@ export class WorkspaceController {
     const isQuery =
       !record(to).pageId && !record(to).fileId && !record(to).pathname && Boolean(record(to).query);
     if (isQuery && source) {
-      source.route = { ...route, state: source.route.state };
+      if (routeKey(route) === routeKey(source.route)) return;
+      source.route = { ...route, state: runtimeQueryNavigationState(source.route, route.search) };
       if (source.id === this.activeId) this.write(source, replace);
       this.changed();
       return;
@@ -455,6 +555,12 @@ export class WorkspaceController {
         ? this.tabs.find((tab) => tab.identity === identity && tab.businessKey === intent.key)
         : undefined;
     if (target) {
+      // Restored and unopened tabs have no mounted instance yet.
+      if (assistantDigest && !target.content && target.assistantEntryDigest !== assistantDigest) {
+        target.assistantEntryDigest = assistantDigest;
+        delete target.assistantRejected;
+        target.revision++;
+      }
       if (!background) {
         this.activeId = target.id;
         this.write(target, replace);
@@ -462,7 +568,7 @@ export class WorkspaceController {
       if (intent.refresh)
         await this.refreshTabs(source?.id ?? '', { key: target.businessKey ?? target.id }, target);
       this.changed();
-      return;
+      return this.openingReceipt(target, false);
     }
     if (intent.target === 'tab' || !source) {
       if (this.tabs.length >= 20) {
@@ -470,6 +576,7 @@ export class WorkspaceController {
         throw new RuntimeNavigationCancelled();
       }
       target = this.create(route);
+      if (assistantDigest) target.assistantEntryDigest = assistantDigest;
       target.openerId = source?.id;
       this.tabs.push(target);
     } else {
@@ -482,6 +589,8 @@ export class WorkspaceController {
       target.route = route;
       target.identity = identity;
       target.pageId = pageId;
+      delete target.assistantEntryDigest;
+      delete target.assistantRejected;
       target.content = undefined;
       target.revision++;
       target.refresh = undefined;
@@ -503,6 +612,7 @@ export class WorkspaceController {
       this.write(target, replace);
     }
     this.changed();
+    return this.openingReceipt(target, true);
   }
   async refreshTabs(
     sourceId: string,
@@ -578,6 +688,8 @@ export class WorkspaceController {
   async reloadTab(id: string) {
     const tab = this.tabs.find((tab) => tab.id === id);
     if (!tab || !(await this.guard([tab]))) return;
+    delete tab.assistantEntryDigest;
+    delete tab.assistantRejected;
     tab.content = undefined;
     tab.revision++;
     tab.refresh = undefined;
@@ -589,7 +701,7 @@ export class WorkspaceController {
   }
   async close(ids: string[]) {
     const removed = this.tabs.filter((tab) => ids.includes(tab.id));
-    if (!(await this.guard(removed))) return;
+    if (!(await this.guard(removed))) return false;
     const activeRemoved = removed.some((tab) => tab.id === this.activeId);
     const previousIndex = this.tabs.findIndex((tab) => tab.id === this.activeId);
     const opener = this.tabs.find(
@@ -604,12 +716,13 @@ export class WorkspaceController {
       else {
         this.activeId = undefined;
         this.navigate(
-          { pathname: `/app/${encodeURIComponent(this.applicationId)}`, search: '', hash: '' },
+          { pathname: buildRuntimePath('', this.applicationId, 'app'), search: '', hash: '' },
           { replace: true, state: { __workspaceEmpty: true } },
         );
       }
     }
     this.changed();
+    return true;
   }
   reorder(sourceId: string, targetId: string) {
     const from = this.tabs.findIndex((tab) => tab.id === sourceId);
@@ -624,10 +737,15 @@ export class WorkspaceController {
       this.approvedDestination = undefined;
       return false;
     }
+    if (this.flushBeforeLeave && this.leavesWorkspace(next)) return true;
     if (!this.pageId(next.pathname)) return this.dirty;
     const id = record(record(next.state).__workspace).tabId;
     const tab = this.tabs.find((item) => item.id === id);
-    return Boolean(tab?.dirtyOwners.size && routeKey(tab.route) !== routeKey(next));
+    return Boolean(
+      tab?.dirtyOwners.size &&
+      routeKey(tab.route) !== routeKey(next) &&
+      !isSameWorkspaceEntry(tab, next),
+    );
   }
   blockBack() {
     if (this.pendingBack?.timer) {

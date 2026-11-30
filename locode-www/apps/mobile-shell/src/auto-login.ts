@@ -3,7 +3,6 @@ export const MOBILE_SHELL_LOGIN_SOURCE = 'mobile-shell';
 export interface AutoLoginCredential {
   userCode: string;
   accessToken: string;
-  loginSource: string;
 }
 
 export function parseAutoLoginCredential(value: unknown): AutoLoginCredential | undefined {
@@ -15,7 +14,6 @@ export function parseAutoLoginCredential(value: unknown): AutoLoginCredential | 
   return {
     userCode,
     accessToken,
-    loginSource: readText(record.loginSource) ?? MOBILE_SHELL_LOGIN_SOURCE,
   };
 }
 

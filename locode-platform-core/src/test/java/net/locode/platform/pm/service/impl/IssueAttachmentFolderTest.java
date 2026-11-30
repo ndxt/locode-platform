@@ -6,6 +6,7 @@ import net.locode.platform.file.dao.FileFolderInfoDao;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +32,9 @@ class IssueAttachmentFolderTest {
     @Mock
     private FileLibraryManager fileLibraryManager;
 
+    @Mock
+    private FileFolderManager fileFolderManager;
+
     private DevelopTaskManagerImpl manager;
 
     @BeforeEach
@@ -38,6 +42,7 @@ class IssueAttachmentFolderTest {
         manager = new DevelopTaskManagerImpl();
         ReflectionTestUtils.setField(manager, "fileFolderInfoDao", fileFolderInfoDao);
         ReflectionTestUtils.setField(manager, "fileLibraryManager", fileLibraryManager);
+        ReflectionTestUtils.setField(manager, "fileFolderManager", fileFolderManager);
     }
 
     @Test
@@ -65,9 +70,9 @@ class IssueAttachmentFolderTest {
         Assertions.assertEquals(rootBefore, JSONObject.toJSONString(root));
         Assertions.assertEquals(attachmentsBefore, JSONObject.toJSONString(attachments));
         Assertions.assertEquals(staticBefore, JSONObject.toJSONString(staticFolder));
-        Mockito.verify(fileLibraryManager).saveFileFolderInfo(first);
-        Mockito.verify(fileLibraryManager, Mockito.never()).updateFileFolderInfo(ArgumentMatchers.any(FileFolderInfo.class));
-        InOrder order = Mockito.inOrder(fileFolderInfoDao, fileLibraryManager);
+        Mockito.verify(fileFolderManager).saveFileFolderInfo(first);
+        Mockito.verify(fileFolderManager, Mockito.never()).updateFileFolderInfo(ArgumentMatchers.any(FileFolderInfo.class));
+        InOrder order = Mockito.inOrder(fileFolderInfoDao, fileLibraryManager, fileFolderManager);
         order.verify(fileFolderInfoDao).getFolderByIdForUpdate("app-a");
         order.verify(fileLibraryManager).getFileLibraryInfoById("app-a");
         order.verify(fileFolderInfoDao, Mockito.calls(1)).getObjectByProperties(ArgumentMatchers.anyMap());
@@ -90,8 +95,8 @@ class IssueAttachmentFolderTest {
         Assertions.assertEquals(attachments.getFolderId(), feedback.getParentFolder());
         Assertions.assertEquals(3, folders.size());
         Assertions.assertEquals("W", root.getWritePower());
-        Mockito.verify(fileLibraryManager, Mockito.times(2)).saveFileFolderInfo(ArgumentMatchers.any(FileFolderInfo.class));
-        Mockito.verify(fileLibraryManager, Mockito.never()).updateFileFolderInfo(ArgumentMatchers.any(FileFolderInfo.class));
+        Mockito.verify(fileFolderManager, Mockito.times(2)).saveFileFolderInfo(ArgumentMatchers.any(FileFolderInfo.class));
+        Mockito.verify(fileFolderManager, Mockito.never()).updateFileFolderInfo(ArgumentMatchers.any(FileFolderInfo.class));
     }
 
     @Test
@@ -113,8 +118,8 @@ class IssueAttachmentFolderTest {
         Assertions.assertEquals("T", feedback.getWritePower());
         Assertions.assertEquals("P", attachments.getReadPower());
         Assertions.assertEquals("W", attachments.getWritePower());
-        Mockito.verify(fileLibraryManager).updateFileFolderInfo(feedback);
-        Mockito.verify(fileLibraryManager, Mockito.never()).saveFileFolderInfo(ArgumentMatchers.any(FileFolderInfo.class));
+        Mockito.verify(fileFolderManager).updateFileFolderInfo(feedback);
+        Mockito.verify(fileFolderManager, Mockito.never()).saveFileFolderInfo(ArgumentMatchers.any(FileFolderInfo.class));
     }
 
     @Test
@@ -129,7 +134,7 @@ class IssueAttachmentFolderTest {
             () -> manager.prepareIssueAttachmentFolder("app-a", "tenant-a", "tenant-user"));
         Assertions.assertEquals(ResponseData.ERROR_FORBIDDEN, wrongTenant.getExceptionCode());
         library.setTopUnit("tenant-a");
-        library.setLibraryType("U");
+        library.setLibraryType("O");
         Assertions.assertThrows(ObjectException.class,
             () -> manager.prepareIssueAttachmentFolder("app-a", "tenant-a", "tenant-user"));
         library.setLibraryType("I");
@@ -138,8 +143,8 @@ class IssueAttachmentFolderTest {
             () -> manager.prepareIssueAttachmentFolder("app-a", "tenant-a", "tenant-user"));
 
         Mockito.verify(fileFolderInfoDao, Mockito.never()).getObjectByProperties(ArgumentMatchers.anyMap());
-        Mockito.verify(fileLibraryManager, Mockito.never()).saveFileFolderInfo(ArgumentMatchers.any(FileFolderInfo.class));
-        Mockito.verify(fileLibraryManager, Mockito.never()).updateFileFolderInfo(ArgumentMatchers.any(FileFolderInfo.class));
+        Mockito.verify(fileFolderManager, Mockito.never()).saveFileFolderInfo(ArgumentMatchers.any(FileFolderInfo.class));
+        Mockito.verify(fileFolderManager, Mockito.never()).updateFileFolderInfo(ArgumentMatchers.any(FileFolderInfo.class));
     }
 
     @Test
@@ -156,7 +161,7 @@ class IssueAttachmentFolderTest {
             () -> manager.prepareIssueAttachmentFolder("app-a", "tenant-a", "tenant-user"));
 
         Mockito.verify(fileLibraryManager, Mockito.never()).createFileLibraryInfo(ArgumentMatchers.any(FileLibraryInfo.class));
-        Mockito.verify(fileLibraryManager, Mockito.never()).saveFileFolderInfo(ArgumentMatchers.any(FileFolderInfo.class));
+        Mockito.verify(fileFolderManager, Mockito.never()).saveFileFolderInfo(ArgumentMatchers.any(FileFolderInfo.class));
     }
 
     private void mockLibrary(FileFolderInfo root) {
@@ -169,7 +174,7 @@ class IssueAttachmentFolderTest {
         Mockito.doAnswer(invocation -> {
             folders.add(invocation.getArgument(0, FileFolderInfo.class));
             return null;
-        }).when(fileLibraryManager).saveFileFolderInfo(ArgumentMatchers.any(FileFolderInfo.class));
+        }).when(fileFolderManager).saveFileFolderInfo(ArgumentMatchers.any(FileFolderInfo.class));
     }
 
     private void mockExistingFolders(List<FileFolderInfo> folders) {

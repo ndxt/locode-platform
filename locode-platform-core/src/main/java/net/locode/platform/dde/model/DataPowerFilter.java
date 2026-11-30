@@ -23,8 +23,15 @@ import org.apache.commons.lang3.tuple.ImmutableTriple;
 
 import java.util.*;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class DataPowerFilter implements UserUnitVariableTranslate {
+
+    public static final Set<String> SUBJECT_VARIABLES = Set.of(
+        "topUnitCode", "currentUser", "userUnits", "userRanks", "userStations");
+    public static final Pattern HIERARCHY_SHORTHAND =
+        Pattern.compile("^([A-Za-z_]\\w*)(\\+\\+|--|\\*\\*|[+-]\\d+)$");
 
     /**
      * 过滤条件中可以应用的数据，至少包括 userinfo 用户信息，unitinfo 用户主机构信息
@@ -53,18 +60,22 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
         sourceData.put(name,data);
     }
 
-    public void addSourceData(Object data) {
+    /** 应用设置和算子参数仅提供业务变量；主体变量由服务端按当前身份单独装载。 */
+    public void addSourceData(Map<String, ?> data) {
         if(data==null)
             return;
         if(sourceData == null)
             sourceData = new HashMap<>();
-        if(data instanceof Map){
-            @SuppressWarnings("unchecked")
-            Map<String, Object> objMap = (Map<String, Object>) data;
-            sourceData.putAll(objMap);
-        } else {
-            sourceData.put(data.getClass().getSimpleName(), data);
-        }
+        data.forEach((name, value) -> {
+            if (name != null && !isSubjectVariable(name)) sourceData.put(name, value);
+        });
+    }
+
+    private static boolean isSubjectVariable(String name) {
+        if (SUBJECT_VARIABLES.contains(name)) return true;
+        // Without a trusted userUnits collection, userUnits++ must not resolve as a literal request key.
+        Matcher shorthand = HIERARCHY_SHORTHAND.matcher(name);
+        return shorthand.matches() && "userUnits".equals(shorthand.group(1));
     }
 
     @Override
@@ -265,6 +276,17 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
         StrictSqlResult result = ParamsDrivenSQL.translateQueryStrict(queryStatement,
                 StrictSqlAccess.FILTERED, strictFilters, isUnion,
                 new DataPowerFilterTranslate(jointSql, this));
+        return requireReady(result, strictFilters);
+    }
+
+    /** 明确的全量授权满足 required 锚点，普通 SQL 参数仍只取自本次调用。 */
+    public static QueryAndNamedParams translateUnrestrictedQuery(String sql, Map<String, Object> params) {
+        StrictSqlResult result = ParamsDrivenSQL.translateQueryStrict(sql, StrictSqlAccess.FULL,
+            List.of(), true, new ParamsDrivenSQL.SimpleFilterTranslate(params));
+        return requireReady(result, List.of());
+    }
+
+    private static QueryAndNamedParams requireReady(StrictSqlResult result, List<StrictSqlFilter> strictFilters) {
         if (!result.isReady()) {
             throw new ObjectException(ResponseData.ERROR_PRECONDITION_FAILED,
                 I18nSupport.getMessage("dde.703.datascope_filter_compile_inject_failed",

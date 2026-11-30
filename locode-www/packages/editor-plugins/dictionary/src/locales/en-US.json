@@ -33,7 +33,7 @@
   "invalidResourceList": "The project resource list format is invalid. Refresh and retry.",
   "resourcesUnavailable": "Backend requests are unavailable or no project is open.",
   "resourceReadFailed": "Failed to load project resources.",
-  "fileRefreshFailed": "Resources were updated, but the file list could not be refreshed. Refresh it in the Files panel.",
+  "fileRefreshFailed": "Resources were updated, but the table design file directory could not be synced. Click Refresh on this page to retry; there is no need to create the database again.",
   "databaseCreated": "Local file database created.",
   "databaseCreateFailed": "Failed to create the local file database.",
   "associationRemoved": "Resource association removed.",

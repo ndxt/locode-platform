@@ -60,6 +60,15 @@ public class ImMessageController extends BaseController {
         return PageQueryResult.createJSONArrayResult(messages, pageDesc);
     }
 
+    @Operation(summary = "添加私聊会话")
+    @PostMapping("/chat/conversation")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public void openPrivateConversation(@RequestBody JSONObject body, HttpServletRequest request) {
+        String currentUser = SessionDataUtils.assertGetSessionUserCode(request);
+        imMessageManager.openPrivateConversation(currentUser, body.get("otherUser") instanceof String otherUser ? otherUser : null);
+    }
+
     @Operation(summary = "获取群聊消息列表")
     @GetMapping("/group/{groupId}")
     @WrapUpResponseBody
@@ -139,7 +148,11 @@ public class ImMessageController extends BaseController {
             result.put("lastChatMessage", lastMessage);
         }
         if (StringUtils.isNotBlank(groupId)) {
-            Object lastMessage = imMessageManager.getLastGroupMessage(groupId);
+            if (!imGroupManager.isGroupMember(groupId, currentUser)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("error.611.im_not_member_view_message"));
+            }
+            Object lastMessage = imMessageManager.getLastGroupMessage(groupId, currentUser);
             result.put("lastGroupMessage", lastMessage);
         }
         return result;

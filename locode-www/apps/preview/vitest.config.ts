@@ -72,6 +72,10 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-plugins/workflow/src/index.ts',
       ),
+      '@shenbi/editor-plugin-app-settings/template-center': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/app-settings/src/template-center.ts',
+      ),
       '@shenbi/editor-plugin-app-settings': path.resolve(
         __dirname,
         '../../packages/editor-plugins/app-settings/src/index.ts',

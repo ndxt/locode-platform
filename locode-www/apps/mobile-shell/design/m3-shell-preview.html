@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M3 Mobile Shell · 效果预览</title>
+<style>
+  *{box-sizing:border-box}
+  body{
+    margin:0;padding:44px 28px 64px;background:#ebe5db;color:#1e1b17;
+    font-family:"Inter","Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .board-head{max-width:1400px;margin:0 auto 30px}
+  .eyebrow{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#1f6f52;font-weight:800}
+  h1{font-size:32px;line-height:1.15;margin:10px 0 8px;letter-spacing:-.015em}
+  .board-head p{margin:0;color:#5d564d;font-size:14px}
+
+  .stage{max-width:1400px;margin:0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px;justify-items:center}
+  .frame-wrap{margin:0;display:flex;flex-direction:column;align-items:center;gap:12px}
+  .frame-wrap figcaption{font-size:13px;color:#5d564d;display:flex;align-items:center;gap:8px}
+  .frame-wrap figcaption b{font-size:11px;letter-spacing:.1em;color:#1f6f52}
+
+  .device{
+    width:392px;max-width:100%;padding:10px;border-radius:50px;
+    background:linear-gradient(160deg,#2c2823,#141210 62%);
+    box-shadow:0 34px 64px -24px rgba(28,18,6,.5),0 1px 0 rgba(255,255,255,.22) inset;
+  }
+  .screen{
+    position:relative;width:100%;height:812px;border-radius:40px;overflow:hidden;
+    background:#fbf8f3;display:flex;flex-direction:column;
+  }
+  .island{position:absolute;top:9px;left:50%;transform:translateX(-50%);width:108px;height:26px;border-radius:999px;background:#141210;z-index:6}
+
+  /* ---------- shared tokens ---------- */
+  .statusbar{height:50px;flex:none;display:flex;align-items:flex-end;justify-content:space-between;padding:0 26px 8px;font-size:13px;font-weight:700;color:#1e1b17;z-index:5}
+  .sb-right{display:flex;align-items:center;gap:6px}
+  .sb-bars{display:flex;align-items:flex-end;gap:2px;height:11px}
+  .sb-bars i{display:block;width:3px;border-radius:1px;background:currentColor}
+  .sb-bars i:nth-child(1){height:4px}.sb-bars i:nth-child(2){height:6px}.sb-bars i:nth-child(3){height:8px}.sb-bars i:nth-child(4){height:10px}
+  .sb-wifi{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
+  .sb-batt{width:22px;height:11px;border:1.3px solid currentColor;border-radius:3px;padding:1.5px;display:block}
+  .sb-batt i{display:block;height:100%;width:72%;background:currentColor;border-radius:1px}
+
+  .ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .ico.sm{width:16px;height:16px}
+  .appbar{flex:none;display:flex;align-items:center;justify-content:space-between;padding:4px 18px 10px;gap:12px}
+  .appbar-brand{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:700;letter-spacing:-.01em}
+  .mini-mark{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;background:#1f6f52;color:#d8f7e8}
+  .mini-mark svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .appbar-actions{display:flex;align-items:center;gap:6px}
+  .icon-btn{width:40px;height:40px;border-radius:999px;border:0;background:transparent;display:grid;place-items:center;color:#3f3a33;padding:0}
+  .avatar{border-radius:999px;display:grid;place-items:center;background:linear-gradient(145deg,#e2c79a,#c9a06a);color:#3c2a12;font-weight:700}
+  .avatar.sm{width:32px;height:32px;font-size:13px}
+  .body{flex:1;min-height:0;overflow:hidden;padding:2px 16px 0;display:flex;flex-direction:column;gap:14px}
+
+  .navbar{
+    flex:none;height:76px;display:flex;align-items:center;justify-content:space-around;
+    background:#f1ece4;border-top:1px solid rgba(30,27,23,.05);
+  }
+  .nav-item{display:flex;flex-direction:column;align-items:center;gap:3px;color:#5d564d;font-size:12px;font-weight:500;width:76px}
+  .nav-item .pill{width:62px;height:32px;border-radius:999px;display:grid;place-items:center;transition:none}
+  .nav-item.on{color:#10382a;font-weight:700}
+  .nav-item.on .pill{background:#b9f0d6}
+
+  /* ---------- 01 login ---------- */
+  .login-hero{
+    flex:none;padding:8px 24px 24px;display:flex;flex-direction:column;align-items:center;gap:5px;
+    background:radial-gradient(120% 95% at 50% 0%,#d7f0e2 0%,#eef7f1 48%,#fbf8f3 100%);
+  }
+  .brand-mark{
+    width:66px;height:66px;border-radius:23px;display:grid;place-items:center;margin-bottom:6px;
+    background:linear-gradient(150deg,#2a8a66,#16503a);
+    box-shadow:0 14px 26px -12px rgba(22,80,58,.75),inset 0 1px 0 rgba(255,255,255,.28);
+  }
+  .brand-glyph{width:34px;height:34px;fill:none;stroke:#dcf8ea;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .brand-name{font-size:20px;font-weight:800;letter-spacing:.02em;color:#123a2b}
+  .brand-sub{font-size:12.5px;color:#5d564d;letter-spacing:.06em}
+
+  .login-card{
+    margin:0 18px;padding:18px;border-radius:28px;background:#fffdf9;
+    border:1px solid #e8e0d4;box-shadow:0 18px 36px -26px rgba(60,40,15,.35);
+    display:flex;flex-direction:column;gap:12px;
+  }
+  .segmented{display:flex;padding:3px;border-radius:999px;background:#f4efe6;border:1px solid #e8e0d4}
+  .seg{flex:1;border:0;background:transparent;border-radius:999px;padding:10px 0;font:inherit;font-size:13px;font-weight:600;color:#5d564d}
+  .seg.on{background:#b9f0d6;color:#0e3a29;box-shadow:0 1px 3px rgba(20,40,25,.1)}
+  .field{
+    min-height:58px;border:1px solid #ded6ca;border-radius:14px;background:#fffdf9;
+    padding:8px 14px;display:flex;flex-direction:column;justify-content:center;gap:2px;position:relative;
+  }
+  .field.focus{border-color:#1f6f52;box-shadow:0 0 0 1px #1f6f52}
+  .f-tag{font-size:11px;color:#756d62;letter-spacing:.02em}
+  .f-value{font-size:15px;color:#1e1b17;font-weight:500;letter-spacing:.01em}
+  .f-value.dots{letter-spacing:.28em;font-size:15px}
+  .f-trail{position:absolute;right:14px;top:50%;transform:translateY(-50%);width:21px;height:21px;fill:none;stroke:#756d62;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .field-caption{font-size:12px;color:#5d564d;margin:-4px 0 -6px 2px;font-weight:600}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:2px}
+  .chip{
+    display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:999px;
+    border:1px solid #ded6ca;background:#fffdf9;color:#3f3a33;font-size:12.5px;font-weight:600;
+  }
+  .chip.on{background:#c9f3df;border-color:#8fd8b6;color:#0d3b29}
+  .chip-ico{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+  .btn{border:0;font:inherit;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:8px}
+  .btn-filled{height:52px;background:#1f6f52;color:#ffffff;font-size:16px;font-weight:700;letter-spacing:.02em;box-shadow:0 12px 22px -14px rgba(31,111,82,.9)}
+  .btn-text{height:38px;background:transparent;color:#1f6f52;font-size:13px;font-weight:600}
+  .login-foot{flex:none;margin-top:auto;padding:14px 0 22px;text-align:center;font-size:11.5px;color:#8a8275;letter-spacing:.06em}
+
+  /* ---------- 02 home ---------- */
+  .greet{padding:2px 2px 0}
+  .greet h2{margin:0 0 4px;font-size:22px;font-weight:800;letter-spacing:-.02em}
+  .greet p{margin:0;font-size:12.5px;color:#6b6358}
+  .hero{
+    position:relative;overflow:hidden;border-radius:26px;padding:16px 18px 16px;color:#eafff6;
+    background:linear-gradient(145deg,#1b6549,#23785a 52%,#37a179);
+    box-shadow:0 16px 30px -20px rgba(23,88,63,.95);
+  }
+  .hero-top{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:2}
+  .hero-label{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#bff0da;font-weight:700}
+  .hero-chip{font-size:11px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.16);color:#eafff6}
+  .hero-num{font-size:44px;font-weight:800;line-height:1.05;margin:8px 0 2px;letter-spacing:-.03em;position:relative;z-index:2}
+  .hero-num span{font-size:14px;font-weight:600;margin-left:5px;color:#cdeeda;letter-spacing:0}
+  .hero-desc{font-size:12.5px;color:#cdeeda;position:relative;z-index:2}
+  .hero-btn{
+    position:absolute;right:16px;bottom:16px;z-index:2;border:0;font:inherit;
+    height:34px;padding:0 14px;border-radius:999px;background:#eafff6;color:#0f3f2d;
+    font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:4px;
+  }
+  .hero-orb{position:absolute;border-radius:999px;background:rgba(255,255,255,.1)}
+  .hero-orb.a{width:130px;height:130px;right:-38px;top:-52px}
+  .hero-orb.b{width:76px;height:76px;right:34px;bottom:-40px;background:rgba(255,255,255,.07)}
+
+  .quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .tile{
+    background:#fffdf9;border:1px solid #eae2d6;border-radius:20px;padding:10px 4px 9px;
+    display:flex;flex-direction:column;align-items:center;gap:7px;font-size:11.5px;color:#3f3a33;font-weight:600;
+  }
+  .tile .ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;background:#e6f2ea;color:#1f6f52}
+  .tile:nth-child(2) .ic{background:#f6e9d6;color:#8a5f22}
+  .tile:nth-child(3) .ic{background:#e8e6f6;color:#4a4590}
+  .tile:nth-child(4) .ic{background:#f7e3e0;color:#a8463b}
+  .tile .ic svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+  .section-head{display:flex;align-items:center;justify-content:space-between;padding:0 2px;margin-bottom:-4px}
+  .section-head h3{margin:0;font-size:14px;font-weight:700;letter-spacing:-.01em}
+  .link{border:0;background:transparent;font:inherit;font-size:12px;color:#1f6f52;font-weight:700;padding:0}
+
+  .list-card{background:#fffdf9;border:1px solid #eae2d6;border-radius:22px;overflow:hidden}
+  .list-row{display:flex;align-items:center;gap:12px;padding:11px 14px}
+  .list-row + .list-row{border-top:1px solid #f0e9dd}
+  .row-ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:#eef5f0;color:#1f6f52;flex:none}
+  .row-ic svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .row-main{min-width:0;flex:1}
+  .row-title{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row-sub{font-size:11.5px;color:#7b7266;margin-top:2px}
+  .chev{width:18px;height:18px;flex:none;fill:none;stroke:#a49a8c;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+  .app-chips{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:2px}
+  .app-chip{font-size:12px;font-weight:600;color:#3f3a33;background:#f4efe6;border:1px solid #e8e0d4;border-radius:12px;padding:9px 12px}
+
+  /* ---------- 03 profile ---------- */
+  .page-title{padding:2px 4px 4px;font-size:24px;font-weight:800;letter-spacing:-.02em}
+  .profile-card{
+    display:flex;align-items:center;gap:14px;padding:16px;border-radius:26px;
+    background:linear-gradient(150deg,#ffffff,#f7f1e7);border:1px solid #eae2d6;
+    box-shadow:0 16px 30px -26px rgba(60,40,15,.4);
+  }
+  .avatar.lg{width:62px;height:62px;font-size:23px;flex:none;box-shadow:0 8px 18px -10px rgba(120,80,25,.6)}
+  .pf-name{font-size:18px;font-weight:800;letter-spacing:-.01em}
+  .pf-account{font-size:12.5px;color:#6b6358;margin-top:3px}
+  .pf-chip{
+    display:inline-flex;align-items:center;gap:5px;margin-top:7px;padding:4px 10px;border-radius:999px;
+    background:#e6f2ea;color:#175640;font-size:11px;font-weight:700;letter-spacing:.02em;
+  }
+  .pf-chip svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+  .group-label{font-size:12px;font-weight:700;color:#8a8275;letter-spacing:.08em;padding:2px 6px 0;text-transform:uppercase}
+  .group{background:#fffdf9;border:1px solid #eae2d6;border-radius:22px;overflow:hidden}
+  .g-row{display:flex;align-items:center;gap:12px;padding:13px 14px;min-height:64px}
+  .g-row + .g-row{border-top:1px solid #f0e9dd}
+  .g-main{flex:1;min-width:0}
+  .g-title{font-size:12px;color:#7b7266;font-weight:600}
+  .g-value{font-size:14px;font-weight:600;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .g-note{font-size:11px;color:#9a9082;margin-top:3px}
+  .g-tail{font-size:12px;color:#8a8275;flex:none}
+
+  .spacer{flex:1;min-height:6px}
+  .logout{
+    flex:none;height:50px;border-radius:999px;border:1.4px solid #c8746a;background:#fffdf9;
+    color:#a8412f;font:inherit;font-size:14.5px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;
+  }
+  .logout svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .version-foot{flex:none;text-align:center;font-size:11px;color:#9a9082;padding:12px 0 16px;letter-spacing:.04em}
+
+  /* ---------- decision deck ---------- */
+  .deck{max-width:1400px;margin:44px auto 0;display:grid;grid-template-columns:1.05fr 1fr 1fr;gap:20px;align-items:start}
+  .panel{background:#f8f4ec;border:1px solid #ddd4c4;border-radius:22px;padding:20px 22px}
+  .panel h3{margin:0 0 12px;font-size:15px;letter-spacing:-.01em}
+  .panel p{margin:0 0 10px;font-size:13px;line-height:1.65;color:#3f3a33}
+  .panel ul{margin:0;padding-left:18px;font-size:13px;line-height:1.7;color:#3f3a33}
+  .panel li{margin-bottom:5px}
+  .panel .muted{color:#756d62}
+  .panel code{font-family:"JetBrains Mono","Cascadia Code",Consolas,monospace;font-size:11.5px;background:#efe8db;border-radius:5px;padding:1px 5px}
+
+  .nav-map{display:flex;flex-direction:column;gap:14px;margin-top:4px}
+  .nav-map .case{display:flex;flex-direction:column;gap:6px}
+  .nav-map .case span{font-size:11px;color:#756d62;font-weight:600}
+  .mini-bar{display:flex;align-items:center;gap:4px;background:#f1ece4;border-radius:12px;padding:5px 6px}
+  .mini-tab{flex:1;text-align:center;font-size:10.5px;font-weight:600;color:#5d564d;padding:6px 2px;border-radius:8px;background:#fffdf9;white-space:nowrap}
+  .mini-tab.on{background:#b9f0d6;color:#0e3a29;font-weight:700}
+  .mini-tab.more{flex:.8;background:#e7e0d4}
+  .mini-tab.acct{background:#eae2d6}
+
+  .badge{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.08em;color:#1f6f52;background:#dff2e6;border-radius:6px;padding:3px 7px;margin-bottom:10px}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.6 10.6 12 3.9l8.4 6.7V19a1.6 1.6 0 0 1-1.6 1.6h-4.1V14H9.3v6.6H5.2A1.6 1.6 0 0 1 3.6 19z"/></symbol>
+  <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8.1" r="3.6"/><path d="M4.9 20.2c.9-3.9 3.6-5.8 7.1-5.8s6.2 1.9 7.1 5.8"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24"><rect x="3.4" y="4.2" width="17.2" height="6.2" rx="2"/><rect x="3.4" y="13.6" width="17.2" height="6.2" rx="2"/><path d="M7 7.3h.01M7 16.7h.01"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9.4 6.2 15.2 12l-5.8 5.8"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.9 12S6.1 6.4 12 6.4 21.1 12 21.1 12 17.9 17.6 12 17.6 2.9 12 2.9 12z"/><circle cx="12" cy="12" r="2.7"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M3.6 12h16.8M12 3.6c2.4 2.3 3.6 5.2 3.6 8.4s-1.2 6.1-3.6 8.4c-2.4-2.3-3.6-5.2-3.6-8.4S9.6 5.9 12 3.6z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.4 16.6V11a5.6 5.6 0 1 1 11.2 0v5.6l1.8 1.9H4.6z"/><path d="M9.9 20.6a2.4 2.4 0 0 0 4.2 0"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 9V6.4A2.4 2.4 0 0 1 6.4 4H9M15 4h2.6A2.4 2.4 0 0 1 20 6.4V9M20 15v2.6a2.4 2.4 0 0 1-2.4 2.4H15M9 20H6.4A2.4 2.4 0 0 1 4 17.6V15M4 12h16"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><path d="M8.3 12.2l2.6 2.6 4.9-5.2"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3.8h8l4 4v12.4H6z"/><path d="M14 3.8v4.2h4M9 12h6M9 16h4"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3.5 3.9 8 12 12.5 20.1 8z"/><path d="M4 12.4 12 16.9l8-4.5M4 16.6 12 21.1l8-4.5"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M13.8 4.6H6.6a2 2 0 0 0-2 2v10.8a2 2 0 0 0 2 2h7.2"/><path d="M16 8.6 19.4 12 16 15.4M9.6 12h9.6"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 19 6v5.4c0 4.3-2.9 7.6-7 9-4.1-1.4-7-4.7-7-9V6z"/></symbol>
+  <symbol id="i-msg" viewBox="0 0 24 24"><path d="M4.6 5.6h14.8v10.6h-8.9L6 19.6v-3.4H4.6z"/></symbol>
+  <symbol id="i-apps" viewBox="0 0 24 24"><rect x="4" y="4" width="6.6" height="6.6" rx="1.8"/><rect x="13.4" y="4" width="6.6" height="6.6" rx="1.8"/><rect x="4" y="13.4" width="6.6" height="6.6" rx="1.8"/><rect x="13.4" y="13.4" width="6.6" height="6.6" rx="1.8"/></symbol>
+</svg>
+
+<header class="board-head">
+  <div class="eyebrow">Locode Mobile Shell · Material 3</div>
+  <h1>移动端壳效果预览</h1>
+  <p>登录 / 主框架 / 我的 —— 底部导航与个人中心按 M3 导航栏、列表与操作规范重排</p>
+</header>
+
+<main class="stage">
+
+  <!-- 01 login -->
+  <figure class="frame-wrap">
+    <div class="device">
+      <div class="screen">
+        <div class="island"></div>
+        <div class="statusbar">
+          <span>9:41</span>
+          <span class="sb-right">
+            <span class="sb-bars"><i></i><i></i><i></i><i></i></span>
+            <svg class="sb-wifi" viewBox="0 0 24 24"><path d="M2.6 8.6a15 15 0 0 1 18.8 0"/><path d="M5.6 12.2a10.4 10.4 0 0 1 12.8 0"/><path d="M8.7 15.8a5.6 5.6 0 0 1 6.6 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/></svg>
+            <span class="sb-batt"><i></i></span>
+          </span>
+        </div>
+
+        <div class="login-hero">
+          <div class="brand-mark">
+            <svg class="brand-glyph" viewBox="0 0 24 24"><path d="M12 3.6 4.2 8 12 12.4 19.8 8z"/><path d="M4.2 12.2 12 16.6l7.8-4.4"/><path d="M4.2 16.4 12 20.8l7.8-4.4"/></svg>
+          </div>
+          <div class="brand-name">先腾低代码</div>
+          <div class="brand-sub">企业应用 · 移动工作台</div>
+        </div>
+
+        <div class="login-card">
+          <div class="segmented">
+            <button class="seg on">内部目录</button>
+            <button class="seg">密码登录</button>
+          </div>
+
+          <div class="field focus">
+            <span class="f-tag">账号</span>
+            <span class="f-value">zhang.kai</span>
+          </div>
+
+          <div class="field">
+            <span class="f-tag">密码</span>
+            <span class="f-value dots">••••••••</span>
+            <svg class="f-trail"><use href="#i-eye"/></svg>
+          </div>
+
+          <div class="field-caption">登录目录</div>
+          <div class="chips">
+            <span class="chip on"><svg class="chip-ico"><use href="#i-shield"/></svg>先腾LDAP</span>
+            <span class="chip">本地账号</span>
+          </div>
+
+          <button class="btn btn-filled">登录</button>
+          <button class="btn btn-text"><svg class="ico sm"><use href="#i-server"/></svg>切换服务器</button>
+        </div>
+
+        <div class="login-foot">v1.2.0 · 1024</div>
+      </div>
+    </div>
+    <figcaption><b>01</b> 登录 · 目录登录与服务器入口</figcaption>
+  </figure>
+
+  <!-- 02 home -->
+  <figure class="frame-wrap">
+    <div class="device">
+      <div class="screen">
+        <div class="island"></div>
+        <div class="statusbar">
+          <span>9:41</span>
+          <span class="sb-right">
+            <span class="sb-bars"><i></i><i></i><i></i><i></i></span>
+            <svg class="sb-wifi" viewBox="0 0 24 24"><path d="M2.6 8.6a15 15 0 0 1 18.8 0"/><path d="M5.6 12.2a10.4 10.4 0 0 1 12.8 0"/><path d="M8.7 15.8a5.6 5.6 0 0 1 6.6 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/></svg>
+            <span class="sb-batt"><i></i></span>
+          </span>
+        </div>
+
+        <div class="appbar">
+          <div class="appbar-brand">
+            <div class="mini-mark"><svg viewBox="0 0 24 24"><use href="#i-layers"/></svg></div>
+            <span>先腾工作台</span>
+          </div>
+          <div class="appbar-actions">
+            <button class="icon-btn"><svg class="ico"><use href="#i-globe"/></svg></button>
+            <div class="avatar sm">凯</div>
+          </div>
+        </div>
+
+        <div class="body">
+          <div class="greet">
+            <h2>早上好，张凯</h2>
+            <p>11月10日 星期一 · 低代码平台</p>
+          </div>
+
+          <div class="hero">
+            <div class="hero-top">
+              <span class="hero-label">今日待办</span>
+              <span class="hero-chip">待处理</span>
+            </div>
+            <div class="hero-num">3<span>项</span></div>
+            <div class="hero-desc">2 条流程审批 · 1 条系统消息</div>
+            <button class="hero-btn">去处理<svg class="ico sm"><use href="#i-chevron"/></svg></button>
+            <div class="hero-orb a"></div>
+            <div class="hero-orb b"></div>
+          </div>
+
+          <div class="quick">
+            <div class="tile"><span class="ic"><svg><use href="#i-check"/></svg></span>待办事项</div>
+            <div class="tile"><span class="ic"><svg><use href="#i-doc"/></svg></span>流程审批</div>
+            <div class="tile"><span class="ic"><svg><use href="#i-bell"/></svg></span>消息</div>
+            <div class="tile"><span class="ic"><svg><use href="#i-scan"/></svg></span>扫一扫</div>
+          </div>
+
+          <div class="section-head">
+            <h3>最近访问</h3>
+            <button class="link">全部</button>
+          </div>
+          <div class="list-card">
+            <div class="list-row">
+              <span class="row-ic"><svg><use href="#i-doc"/></svg></span>
+              <div class="row-main">
+                <div class="row-title">采购申请单</div>
+                <div class="row-sub">今天 09:12 · 待我审批</div>
+              </div>
+              <svg class="chev"><use href="#i-chevron"/></svg>
+            </div>
+            <div class="list-row">
+              <span class="row-ic"><svg><use href="#i-apps"/></svg></span>
+              <div class="row-main">
+                <div class="row-title">客户档案</div>
+                <div class="row-sub">昨天 17:40 · 张凯更新</div>
+              </div>
+              <svg class="chev"><use href="#i-chevron"/></svg>
+            </div>
+          </div>
+
+          <div class="app-chips">
+            <span class="app-chip">文档中心</span>
+            <span class="app-chip">项目管理</span>
+            <span class="app-chip">工时填报</span>
+            <span class="app-chip">数据看板</span>
+          </div>
+        </div>
+
+        <nav class="navbar">
+          <div class="nav-item on">
+            <span class="pill"><svg class="ico"><use href="#i-home"/></svg></span>
+            <span>首页</span>
+          </div>
+          <div class="nav-item">
+            <span class="pill"><svg class="ico"><use href="#i-person"/></svg></span>
+            <span>我的</span>
+          </div>
+        </nav>
+      </div>
+    </div>
+    <figcaption><b>02</b> 主框架 · 首页 + 我的</figcaption>
+  </figure>
+
+  <!-- 03 profile -->
+  <figure class="frame-wrap">
+    <div class="device">
+      <div class="screen">
+        <div class="island"></div>
+        <div class="statusbar">
+          <span>9:41</span>
+          <span class="sb-right">
+            <span class="sb-bars"><i></i><i></i><i></i><i></i></span>
+            <svg class="sb-wifi" viewBox="0 0 24 24"><path d="M2.6 8.6a15 15 0 0 1 18.8 0"/><path d="M5.6 12.2a10.4 10.4 0 0 1 12.8 0"/><path d="M8.7 15.8a5.6 5.6 0 0 1 6.6 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/></svg>
+            <span class="sb-batt"><i></i></span>
+          </span>
+        </div>
+
+        <div class="appbar">
+          <div class="appbar-brand"><span>我的</span></div>
+          <div class="appbar-actions">
+            <button class="icon-btn"><svg class="ico"><use href="#i-globe"/></svg></button>
+          </div>
+        </div>
+
+        <div class="body">
+          <div class="profile-card">
+            <div class="avatar lg">张</div>
+            <div>
+              <div class="pf-name">张凯</div>
+              <div class="pf-account">zhang.kai</div>
+              <div class="pf-chip"><svg><use href="#i-shield"/></svg>先腾 LDAP</div>
+            </div>
+          </div>
+
+          <div class="group-label">环境</div>
+          <div class="group">
+            <div class="g-row">
+              <span class="row-ic"><svg><use href="#i-layers"/></svg></span>
+              <div class="g-main">
+                <div class="g-title">当前应用</div>
+                <div class="g-value">低代码平台</div>
+              </div>
+              <span class="g-tail">Pntkpkaw</span>
+            </div>
+            <div class="g-row">
+              <span class="row-ic"><svg><use href="#i-server"/></svg></span>
+              <div class="g-main">
+                <div class="g-title">服务器地址</div>
+                <div class="g-value">192.168.1.20:8080</div>
+                <div class="g-note">修改后需要重新登录</div>
+              </div>
+              <svg class="chev"><use href="#i-chevron"/></svg>
+            </div>
+          </div>
+
+          <div class="group-label">通用</div>
+          <div class="group">
+            <div class="g-row">
+              <span class="row-ic"><svg><use href="#i-globe"/></svg></span>
+              <div class="g-main">
+                <div class="g-title">语言</div>
+                <div class="g-value">简体中文</div>
+              </div>
+              <svg class="chev"><use href="#i-chevron"/></svg>
+            </div>
+          </div>
+
+          <div class="spacer"></div>
+
+          <button class="logout">
+            <svg><use href="#i-logout"/></svg>退出登录
+          </button>
+          <div class="version-foot">版本 1.2.0 (1024)</div>
+        </div>
+
+        <nav class="navbar">
+          <div class="nav-item">
+            <span class="pill"><svg class="ico"><use href="#i-home"/></svg></span>
+            <span>首页</span>
+          </div>
+          <div class="nav-item on">
+            <span class="pill"><svg class="ico"><use href="#i-person"/></svg></span>
+            <span>我的</span>
+          </div>
+        </nav>
+      </div>
+    </div>
+    <figcaption><b>03</b> 我的 · 身份与环境信息</figcaption>
+  </figure>
+
+</main>
+
+<section class="deck">
+  <div class="panel">
+    <div class="badge">结构</div>
+    <h3>底部导航随菜单形态变化</h3>
+    <div class="nav-map">
+      <div class="case">
+        <span>无可见菜单（仅入口页）</span>
+        <div class="mini-bar">
+          <span class="mini-tab on">首页</span>
+          <span class="mini-tab acct">我的</span>
+        </div>
+      </div>
+      <div class="case">
+        <span>1–4 个可见一级菜单</span>
+        <div class="mini-bar">
+          <span class="mini-tab on">菜单 1</span>
+          <span class="mini-tab">菜单 2</span>
+          <span class="mini-tab">菜单 3</span>
+          <span class="mini-tab acct">我的</span>
+        </div>
+      </div>
+      <div class="case">
+        <span>5 个及以上</span>
+        <div class="mini-bar">
+          <span class="mini-tab on">菜单 1</span>
+          <span class="mini-tab">菜单 2</span>
+          <span class="mini-tab">菜单 3</span>
+          <span class="mini-tab more">更多</span>
+          <span class="mini-tab acct">我的</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="badge">决策一</div>
+    <h3>「我的」固定为最后一个 Tab</h3>
+    <ul>
+      <li>M3 导航栏上限 5 个目的地，所以业务菜单最多占 4 个；超过时折叠成 3 个菜单 + 更多 + 我的。</li>
+      <li>单入口应用也走同一套 Tab 壳，替代现在 <code>EntryPageStack</code> 无底部导航、只能点顶栏退出的形态。</li>
+      <li>退出登录统一收进「我的」，顶栏只保留语言切换，避免把破坏性操作放进常驻 chrome。</li>
+      <li><code>menu.ts</code> 的 <code>MAX_TAB_BAR_ITEMS = 5</code> 需要改为「业务菜单 4 + 我的」，否则会溢出成 6 项。</li>
+    </ul>
+  </div>
+
+  <div class="panel">
+    <div class="badge">决策二</div>
+    <h3>四项都保留，但分三层</h3>
+    <ul>
+      <li><b>身份区</b>：头像 / 姓名 / 登录账号 / 认证目录 chip（先腾 LDAP 说明用的是哪套账号）。</li>
+      <li><b>环境组</b>：当前应用（名称 + applicationId）、服务器地址（点击进 Settings，附「修改后需要重新登录」）。</li>
+      <li><b>页脚</b>：应用版本降级成说明文字，不做可点行，避免和「关于」重复。</li>
+      <li><b>唯一强调操作</b>：退出登录用错误色描边按钮 + 二次确认，与页面其他项拉开层级。</li>
+    </ul>
+  </div>
+</section>
+
+</body>
+</html>

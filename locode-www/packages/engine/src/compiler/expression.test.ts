@@ -72,6 +72,25 @@ describe('compiler/expression', () => {
     expect(compiled.fn(createContext({}))).toBeUndefined();
   });
 
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+    ['false', false],
+    ['0', 0],
+    ["''", ''],
+    ['({ field: null })', { field: null }],
+  ])('表达式及函数保留 JavaScript 结果 %s', (source, expected) => {
+    const ctx = createContext();
+    expect(compileExpression(`{{ ${source} }}`).fn(ctx)).toStrictEqual(expected);
+    expect(compileJSFunction([], `return ${source};`)(ctx)).toStrictEqual(expected);
+  });
+
+  it('执行抛错时仍返回 undefined', () => {
+    const ctx = createContext();
+    expect(compileExpression('{{ state.missing.value }}').fn(ctx)).toBeUndefined();
+    expect(compileJSFunction([], 'throw new Error("invalid");')(ctx)).toBeUndefined();
+  });
+
   it('支持 loop 变量访问', () => {
     const compiled = compileExpression('{{item.label + "-" + index}}');
     const ctx = {
@@ -83,7 +102,7 @@ describe('compiler/expression', () => {
   });
 
   it('支持 render 变量访问', () => {
-    const compiled = compileExpression("{{`${text}-${record.id}-${index}`}}");
+    const compiled = compileExpression('{{`${text}-${record.id}-${index}`}}');
     const ctx = {
       ...createContext(),
       text: 'name',
@@ -174,8 +193,8 @@ describe('compiler/expression', () => {
   });
 
   it('extractDeps 处理可选链路径', () => {
-    const deps = extractDeps('{{state.user?.name ?? params.route.id}}');
-    expect(deps).toEqual(['state.user.name', 'params.route.id']);
+    const deps = extractDeps('{{state.user?.name ?? params.route.id ?? app.applicationId}}');
+    expect(deps).toEqual(['state.user.name', 'params.route.id', 'app.applicationId']);
   });
 
   it('extractDeps 遇到函数调用会回退到可监听路径', () => {

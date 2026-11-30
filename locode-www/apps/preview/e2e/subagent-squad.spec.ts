@@ -20,7 +20,7 @@ for (const engineId of ['claude', 'pi'] as const) {
     await installLocodeApiMocks(page, applicationId);
     await installAgentApiMocks(page, concurrency);
 
-    await page.goto(`/?locodeDevAuth=1&id=${applicationId}&topUnit=${TOP_UNIT}`);
+    await page.goto(`/ide?locodeDevAuth=1&id=${applicationId}&topUnit=${TOP_UNIT}`);
 
     const agentPanel = page.locator('.locode-agent-panel');
     await expect(agentPanel).toBeVisible({ timeout: 30_000 });

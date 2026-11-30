@@ -374,6 +374,8 @@ export interface LocodeArtifactDiffValue {
 export interface LocodeArtifactDiffChange {
   path: string;
   type: 'added' | 'removed' | 'changed';
+  /** Workflow node or edge ID when this position identifies one element unambiguously. */
+  elementId?: string;
   beforeValue?: LocodeArtifactDiffValue;
   afterValue?: LocodeArtifactDiffValue;
 }
@@ -868,11 +870,25 @@ export interface LocodeGatewayRunResult {
   businessCode?: number;
   failureKind?: 'http' | 'business' | 'protocol' | 'transport';
   data: unknown;
+  /** Complete bounded attachment; data is absent for a successful binary response. */
+  file?: LocodeGatewayFile;
   duration: number;
   error?: unknown;
   /** True once execution was attempted; does not prove delivery or side effects. */
   executionAttempted: boolean;
   failurePhase?: 'contract-read' | 'input-validation' | 'execution';
+}
+
+/** At most 1 MiB (1048576) raw bytes; decode base64 and verify byteLength/sha256 before use. */
+export interface LocodeGatewayFile {
+  /** Sanitized basename; missing/invalid names use download.bin. Never an output path. */
+  fileName: string;
+  mimeType: string;
+  byteLength: number;
+  sha256: string;
+  encoding: 'base64';
+  /** External MCP: structuredContent.result.file.base64; embedded: ToolResult.data.file.base64. */
+  base64: string;
 }
 
 export interface LocodeApiContractContextInput {
@@ -895,6 +911,7 @@ export interface LocodeApiContractContextResult {
   requestSchema: Record<string, unknown>;
   responseSchema: Record<string, unknown>;
   canonicalMetadata: Record<string, unknown>;
+  agentForm: { supported: true } | { supported: false; path: string; reason: string };
   warnings: string[];
   nodeSchemas: Record<string, Record<string, unknown>>;
   schemaSources: Array<{

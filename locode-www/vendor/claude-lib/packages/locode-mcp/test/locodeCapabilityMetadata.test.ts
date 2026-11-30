@@ -89,7 +89,7 @@ test('publication preview includes workflow and never classifies malformed confi
   assert.equal(metadata.effects.external, 'write');
   assert.equal(metadata.effects.observationMode, 'input-dependent');
   const effects = locodeToolEffects(LOCODE_ARTIFACT_PUBLISH_TOOL_NAME);
-  for (const docType of ['api', 'page', 'mobile', 'flow']) {
+  for (const docType of ['api', 'page', 'mobile', 'flow', 'react-page']) {
     const input = { fileId: 'saved-id', docType };
     assert.equal(effects.observationOnly!(input), true);
     assert.equal(effects.observationOnly!({ ...input, confirmPublish: false }), true);
@@ -101,7 +101,7 @@ test('publication preview includes workflow and never classifies malformed confi
     [],
     {},
     { fileId: ' ', docType: 'flow' },
-    { fileId: 'x', docType: 'react-page' },
+    { fileId: 'x', docType: 'requirement' },
   ])
     assert.equal(effects.observationOnly!(input), false);
 });

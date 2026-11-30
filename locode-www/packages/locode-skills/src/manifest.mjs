@@ -12,6 +12,7 @@ export const BUNDLE_VERSION = packageMetadata.version;
 export const SKILL_NAMES = Object.freeze([
   'locode',
   'locode-requirements',
+  'locode-domain-knowledge-curation',
   'locode-api',
   'locode-db',
   'locode-flow',
@@ -26,6 +27,7 @@ export const SKILL_NAMES = Object.freeze([
 export const SKILL_ROUTING = Object.freeze({
   locode: Object.freeze(['locode']),
   requirements: Object.freeze(['locode-requirements']),
+  domainKnowledgeCuration: Object.freeze(['locode-domain-knowledge-curation']),
   ontology: Object.freeze(['locode', 'locode-ontology']),
   page: Object.freeze(['locode', 'locode-page']),
   adminPage: Object.freeze(['locode-page-theme']),

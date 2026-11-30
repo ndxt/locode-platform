@@ -372,6 +372,31 @@ describe('FileExplorer', () => {
     };
   }
 
+  it('preserves expansion when the host echoes equivalent expanded ids', async () => {
+    function EchoingHost() {
+      const [expandedIds, setExpandedIds] = React.useState<string[]>(['dir-1']);
+      return (
+        <FileExplorer
+          tree={tree}
+          activeFileId="file-1"
+          initialExpandedIds={[...expandedIds]}
+          onExpandedIdsChange={setExpandedIds}
+          onOpenFile={vi.fn()}
+          onCreateFile={vi.fn()}
+          onCreateDirectory={vi.fn()}
+          onDeleteNode={vi.fn()}
+          onRenameNode={vi.fn()}
+          onRefresh={vi.fn()}
+        />
+      );
+    }
+
+    render(<EchoingHost />);
+    expect(await screen.findByText('home')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('pages'));
+    await waitFor(() => expect(screen.queryByText('home')).not.toBeInTheDocument());
+  });
+
   it('shows an explicit loaded-empty state inside an expanded directory', async () => {
     renderExplorer({
       tree: nestedMultiSelectTree,

@@ -13,6 +13,7 @@ import {
 import type { LocodeArtifactService } from './artifactService.js';
 import type { LocodeArtifactInput, LocodeArtifactRef } from './types.js';
 import { isLocodeExecutionFailure } from './executionFeedback.js';
+import { gatewayFileDisplayResult } from './gatewayBinaryResponse.js';
 import { locodeToolEffects, supportsWorkspaceArtifactPaths } from './locodeCapabilityMetadata.js';
 import {
   LOCODE_MODULE_CREATE_TOOL_NAME,
@@ -529,7 +530,14 @@ export function createLocodeArtifactRuntimeTools(
           }
           return isLocodeExecutionFailure(definition.name, output)
             ? toolError(JSON.stringify(output), output)
-            : toolResult(JSON.stringify(output), output);
+            : toolResult(
+                JSON.stringify(
+                  definition.name === LOCODE_GATEWAY_RUN_TOOL_NAME
+                    ? gatewayFileDisplayResult(output, 'ToolResult.data.file.base64')
+                    : output,
+                ),
+                output,
+              );
         } catch (error) {
           if (error instanceof LocodeToolInputValidationError) {
             return toolError(error.message, {

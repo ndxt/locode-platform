@@ -53,7 +53,11 @@ import { resolveGatewayInitialViewport, type GatewayViewport } from './gateway-v
 import { GatewayCanvasProvider, type GatewayCanvasCallbacks } from './GatewayCanvasContext';
 import { clearGatewayInspectorState, setGatewayInspectorState } from './gateway-inspector-state';
 import { clearGatewaySidebarState, setGatewaySidebarState } from './gateway-sidebar-state';
-import { applyGatewayNodeConfigDefaults, gatewayGraphToDocument } from '../gateway-document';
+import {
+  applyGatewayNodeConfigDefaults,
+  gatewayGraphToDocument,
+  mapGatewayEdgeToDocument,
+} from '../gateway-document';
 import { buildGatewayVariableSourceOptions } from '../gateway-context';
 import type { GatewayDocumentContextSchema, GatewayDocumentMeta } from '../types';
 import '../styles/gateway.css';
@@ -762,13 +766,7 @@ export function GatewayCanvas({
           position: node.position,
           config: node.data.config,
         })),
-        edges: edges.map((edge) => ({
-          id: edge.id,
-          source: edge.source,
-          sourceHandle: edge.sourceHandle ?? '',
-          target: edge.target,
-          targetHandle: edge.targetHandle ?? '',
-        })),
+        edges: edges.map(mapGatewayEdgeToDocument),
         ...(documentParams ? { params: documentParams } : {}),
         ...(documentContextSchema ? { contextSchema: documentContextSchema } : {}),
         ...(documentMeta ? { meta: documentMeta } : {}),
@@ -1284,6 +1282,9 @@ export function GatewayCanvas({
         },
       });
 
+      const edgeType = selectorPanel.edgeId
+        ? edgesRef.current.find((edge) => edge.id === selectorPanel.edgeId)?.edgeType
+        : undefined;
       const edgeToNewNode: GatewayEdge = {
         id: `edge_${Date.now()}`,
         type: 'typed',
@@ -1291,6 +1292,7 @@ export function GatewayCanvas({
         sourceHandle: selectorPanel.sourceHandle,
         target: newNode.id,
         targetHandle: getNodeInputs(kind, newNode.data.config, contract)[0]?.id || 'input',
+        ...(edgeType ? { edgeType } : {}),
       };
 
       // 一次性添加新节点 + 所有边
@@ -1323,6 +1325,7 @@ export function GatewayCanvas({
             'output',
           target: selectorPanel.targetNodeId,
           targetHandle: resolvedTargetHandle,
+          ...(edgeType ? { edgeType } : {}),
         };
         nextEdges.push(secondEdge);
       }

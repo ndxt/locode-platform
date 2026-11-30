@@ -7,7 +7,7 @@ const release = readMetadata('locode-mcp/release.json');
 const mcpPackage = readMetadata('locode-mcp/package.json');
 const skillsPackage = readMetadata('locode-skills/package.json');
 
-test('真实配置弹框显示配套版本、删除项及客户端升级说明', async ({ page }) => {
+test('真实配置弹框显示配套版本、协议及客户端升级说明', async ({ page }) => {
   test.setTimeout(120_000);
   const requests: string[] = [];
   page.on('request', (request) => {
@@ -19,7 +19,7 @@ test('真实配置弹框显示配套版本、删除项及客户端升级说明',
   await expect(dialog.getByText(`MCP ${mcpPackage.version}`, { exact: true })).toBeVisible();
   await expect(dialog.getByText(`Skills ${skillsPackage.version}`, { exact: true })).toBeVisible();
   if (release.status === 'published') {
-    await expect(dialog.getByText(/5.0.0 已移除旧测试中心工具及用例指引/)).toBeVisible();
+    await expect(dialog.getByText(/5.0.6 区分 Gateway 时序依赖和参数依赖/)).toBeVisible();
     await expect(dialog.getByText(/连接绿灯不代表升级完成/)).toBeVisible();
   } else {
     await expect(dialog.getByText(/候选版本尚未完成发布验证/)).toBeVisible();

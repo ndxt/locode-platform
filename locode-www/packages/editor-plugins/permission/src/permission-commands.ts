@@ -150,12 +150,7 @@ function memberGrantChanged(
   current: PermissionRoleUserGrant | undefined,
   next: PermissionRoleUserGrant,
 ): boolean {
-  return (
-    !current ||
-    current.effectiveAt !== next.effectiveAt ||
-    current.expireAt !== next.expireAt ||
-    current.description !== next.description
-  );
+  return !current || current.description !== next.description;
 }
 
 function buildRoleUserRecord(
@@ -170,8 +165,6 @@ function buildRoleUserRecord(
     userCode: grant.userId,
     userName: user?.name ?? grant.userId,
     loginName: user?.account ?? grant.userId,
-    obtainDate: grant.effectiveAt,
-    secedeDate: grant.expireAt,
     changeDesc: grant.description,
   };
 }

@@ -1,0 +1,53 @@
+.portal-art {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  position: relative;
+  isolation: isolate;
+}
+.portal-art__illustration {
+  width: 100%;
+  max-width: 220px;
+  aspect-ratio: 1;
+  background-image: url('../../documents/src/portal-business-art.webp');
+  background-size: 300% 200%;
+  mix-blend-mode: multiply;
+}
+.portal-art__symbol {
+  width: 52px;
+  height: 52px;
+  color: var(--portal-pine);
+  opacity: 0.68;
+}
+.portal-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.portal-art--cover {
+  height: 160px;
+  background-color: color-mix(in srgb, var(--portal-pine) 5%, var(--portal-paper));
+  background-image:
+    linear-gradient(var(--portal-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--portal-grid) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.portal-art--cover .portal-art__illustration {
+  display: block;
+  height: 160px;
+  width: 160px;
+  margin: auto;
+}
+.portal-art--cover img {
+  object-fit: cover;
+}
+:root[data-portal-appearance='dark'] .portal-art__illustration {
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: screen;
+}
+
+.ant-card-cover > .portal-art--cover {
+  display: grid;
+  place-items: center;
+}

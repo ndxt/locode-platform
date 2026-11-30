@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAdminPageModule } from '@shenbi/editor-plugin-admin';
+import { adminText } from '@shenbi/editor-plugin-admin/i18n';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { AdminApplicationView } from '../../../../../packages/editor-plugins/admin/src/components/AdminApplicationView';
 import { changeLanguage } from '@shenbi/i18n';
@@ -27,6 +28,7 @@ interface SetupViewOptions {
   applicationRows?: Record<string, unknown>[] | undefined;
   serviceRows?: Record<string, unknown>[] | undefined;
   createLocalDatabaseData?: unknown;
+  previewUrl?: string;
   tenantRole?: string | undefined;
   isSystemAdmin?: boolean | undefined;
 }
@@ -59,6 +61,8 @@ function setupView(options: SetupViewOptions = {}) {
             total: applicationRows.length,
           },
         };
+      case 'preview':
+        return { ok: true, data: { url: options.previewUrl } };
       case 'listServices':
         return { ok: true, data: { rows: serviceRows, total: serviceRows.length } };
       case 'resourceState':
@@ -136,7 +140,7 @@ async function fillCreateForm(user: ReturnType<typeof userEvent.setup>) {
   await user.click(managerOptions[managerOptions.length - 1]!);
 }
 
-describe('AdminApplicationView local database actions', () => {
+describe('AdminApplicationView', () => {
   beforeEach(() => {
     window.localStorage.clear();
     vi.stubGlobal('ResizeObserver', ResizeObserverMock);
@@ -157,6 +161,45 @@ describe('AdminApplicationView local database actions', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('selects rows by application name and opens the published app from the operations column', async () => {
+    const application = { applicationId: 'expenses', appName: 'Expenses', topUnit: 'finance' };
+    const previewUrl = 'http://192.168.133.23:8890/applications/expenses';
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    try {
+      const { execute } = setupView({
+        applicationRows: [{ applicationId: 'directory', appName: 'Directory' }, application],
+        tenantRole: 'tenantMember',
+        previewUrl,
+      });
+
+      const name = await screen.findByRole('cell', { name: application.appName });
+      const row = name.closest('tr')!;
+      expect(row).not.toHaveClass('admin-table__row--selected');
+      expect(within(name).queryByRole('link')).not.toBeInTheDocument();
+      expect(within(name).queryByRole('button')).not.toBeInTheDocument();
+      execute.mockClear();
+      fireEvent.click(name);
+      expect(row).toHaveClass('admin-table__row--selected');
+      expect(execute).not.toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
+
+      const actions = within(within(row).getAllByRole('cell').at(-1)!);
+      expect(actions.getAllByRole('button')).toHaveLength(2);
+      expect(actions.getByRole('button', { name: adminText('openIde') })).toBeInTheDocument();
+      fireEvent.click(actions.getByRole('button', { name: adminText('enterApplication') }));
+      expect(execute).toHaveBeenCalledExactlyOnceWith(
+        'admin.invoke',
+        expect.objectContaining({
+          action: 'preview',
+          params: expect.objectContaining({ applicationId: 'expenses', topUnit: 'finance' }),
+        }),
+      );
+      await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(previewUrl, '_blank'));
+    } finally {
+      open.mockRestore();
+    }
   });
 
   it('updates shared admin UI without resetting search or draft fields or issuing host commands', async () => {
@@ -389,7 +432,7 @@ describe('AdminApplicationView local database actions', () => {
     expect(within(row!).getByLabelText('解除资源关联')).toBeInTheDocument();
   });
 
-  it.each(['developer', 'orgAdmin'])(
+  it.each(['tenantMember', 'orgAdmin'])(
     'only loads the application list without resource initialization for %s',
     async (tenantRole) => {
       const { execute } = setupView({ tenantRole });

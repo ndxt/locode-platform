@@ -1,14 +1,15 @@
 # 产品介绍与展示材料
 
-所属领域：product。状态：当前介绍入口，历史素材另有适用说明。更新日期与代码核验：2026-10-14；退役表样例清理：2026-10-28。
+首次了解 Locode AI 版，读[平台介绍](overview.md)。准备演示时，读[演示步骤与证据要求](presentation.md)。需要判断一个功能是否可用于开发，查[平台架构与领域合同](../platform/README.md)及[未实现事项](../unimplemented.md)。
 
-先读 [平台介绍](overview.md)与 [演示准备](presentation.md)。研发当前事实从 [platform](../platform/README.md)及领域README检索，展示材料不作为能力验收或运行契约。
+规划公开首页时，读[乐扣产品首页设计方案](homepage-design.md)，其中包含首屏文案与布局、两个中心的入口、静态部署方式和竞品首页调研依据。
 
-| 素材 | 内容与保留原因 | 使用限制 |
+## 选择素材
+
+| 材料 | 可从哪里开始 | 重新使用时核对什么 |
 | --- | --- | --- |
-| [平台展示](assets/locode-platform-deck.pptx) | 原260902，25页，市场定位/平台能力/落地价值 | 有旧80算子/35MCP数字、SOP与数据治理愿景；先按当前合同核定 |
-| [IDE展示](assets/shenbi-ide-deck.pptx) | 23页，Agent IDE专题 | 独立专题素材，不把效率/合规宣传当测试 |
-| [技术路线](assets/locode-ai-development-deck.pptx) | 21页，从需求/设计到描述工件与开发生命周期 | 设计/展示稿，实施状态以领域文档为准 |
-| [旧AI版结构样例](examples/platform-ai-schema.json) | 2025-09-19的projectInfo/modules ER导出，移除已退役编译问题表后保留59张表 | 非当前数据库Schema、非初始化资源，不导入生产 |
+| [平台展示，25 页](assets/locode-platform-deck.pptx) | 第 6–7 页讲产品定位，第 14 页介绍四类设计器。 | 第 7、10、14、24 页含历史工具或算子数量，第 12 页的 SOP 和第 23 页的数据治理要按[当下研发方式](../app-development/README.md)与[DDE 领域](../dde/README.md)核对。 |
+| [ShenBi IDE 展示，23 页](assets/shenbi-ide-deck.pptx) | 第 10–14 页讲设计器与研发过程，第 16–17 页讲 Agent。 | 第 6、7、12、16、22 页中的数字需要按当前版本核对，效率与合规主张须对应实测或适用依据。[开发助手验收范围](../shenbi/Description/evaluation.md) |
+| [AI 技术路线，21 页](assets/locode-ai-development-deck.pptx) | 第 5–10 页提出从需求到工件和测试的路线，第 15 页介绍文档化工件。 | 第 10 页的自动测试按具体工具和验收范围判断，第 18 页是案例方向，客户授权与收益数据仍待补充。[材料待办](backlog.md) |
 
-原260804的32页旧全景PPT被更新的平台展示及IDE专题取代，必要公司背景并入overview，旧文件可从Git恢复；不建立archive副本。宣传稿重复大纲与演示路径已合并。需要更新的素材事实见 [backlog](backlog.md)。
+济拓、龙芯/Vastbase 和商务厅各批次的实际环境、工件版本与验证范围见[运维交付归档](../operations/deliveries/README.md)。展示素材后续改版按 [PRD-01](backlog.md)逐项核对。

@@ -255,6 +255,26 @@ describe('workflow layout across editor and MCP persistence', () => {
 });
 
 describe('lossless authored flow writer contract', () => {
+  it('keeps native multi-instance nodes without a business code unnamed on the next save', () => {
+    const native = {
+      nodeList: [
+        { nodeId: 'router-1', nodeType: 'R', optType: 'G', multiInstType: 'U' },
+        { nodeId: 'router-2', nodeType: 'R', optType: 'G', nodeCode: 'reviewers' },
+      ],
+      transList: [],
+    };
+    const expected = {
+      nodeList: [
+        { nodeId: 'router-1', nodeCode: null },
+        { nodeId: 'router-2', nodeCode: 'reviewers' },
+      ],
+    };
+    const editor = backendFormatToFlowDocument(native, 'flow', 'Flow');
+    expect(flowDocumentToBackendFormat(editor)).toMatchObject(expected);
+    const mcp = mcpRead(native, 'flow', 'Flow');
+    expect(mcpWrite(mcp)).toMatchObject(expected);
+  });
+
   const make = (): FlowDocumentSchema => ({
     id: 'projection',
     name: '  Author Name  ',

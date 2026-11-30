@@ -93,6 +93,7 @@ import {
   readReviewedApiMetadata,
   verifyApiMetadataReadback,
   gatewayMethodFromTaskType,
+  readDraftAgentForm,
   readNativeApiDefinition,
 } from './apiDocumentation.js';
 import { LocodeDatabaseService, type LocodeDatabaseSessionState } from './databaseService.js';
@@ -1485,6 +1486,8 @@ export class LocodeArtifactService {
             ...(read.ref.moduleId === undefined ? {} : { moduleId: read.ref.moduleId }),
             name: read.ref.name,
             ...(read.content === undefined ? {} : { content: read.content }),
+            ...(read.source === undefined ? {} : { source: read.source }),
+            ...(read.modules === undefined ? {} : { modules: read.modules }),
           },
         ]);
       },
@@ -2832,7 +2835,7 @@ export class LocodeArtifactService {
           operation: 'update',
           baseReadback: 'observed',
           snapshot: { baseDigest, proposedDigest },
-          ...projectArtifactDiff(before, proposed, offset, limit),
+          ...projectArtifactDiff(before, proposed, offset, limit, artifact.docType),
         };
       }),
     );
@@ -2848,11 +2851,12 @@ export class LocodeArtifactService {
     if (ref.docType !== 'api') {
       throw new Error('API contract context only supports api drafts.');
     }
-    const draft = await this.readNativeArtifactDraft('/dde/info/draft/', ref);
+    const { draft, agentForm } = await readDraftAgentForm(this.client, ref.fileId, this.applicationId);
     const document = backendDraftToGatewayDocument(draft, {
       id: ref.fileId,
       name: ref.name,
     });
+    applyNativeApiRef(ref, draft, document);
     const api = describeGatewayApi(ref, document);
     const inference = await inferGatewayContractSchemas(document, {
       resolveMetadataTable: async (selector) => {
@@ -2875,7 +2879,8 @@ export class LocodeArtifactService {
       requestParams: extractGatewayRequestParams(document),
       requestSchema: schemas.requestSchema,
       responseSchema: schemas.responseSchema,
-      canonicalMetadata: readCanonicalApiMetadata(isRecord(draft) ? draft : {}),
+      canonicalMetadata: readCanonicalApiMetadata(draft),
+      agentForm,
       warnings: schemas.warnings,
       nodeSchemas: inference.nodeSchemas,
       schemaSources: inference.schemaSources,
@@ -3701,12 +3706,12 @@ export class LocodeArtifactService {
       throw new Error(
         'Native artifact identity or application differs from the requested artifact.',
       );
-    ref.raw = { ...ref.raw, ...raw };
-    ref.moduleId = firstString(raw, ['moduleId']);
     if (ref.docType === 'api') {
       const document = backendDraftToGatewayDocument(draft, { id: ref.fileId, name: ref.name });
-      ref.name = firstString(raw, ['optName']) ?? document.name;
+      applyNativeApiRef(ref, raw, document);
     } else {
+      ref.raw = { ...ref.raw, ...raw };
+      ref.moduleId = firstString(raw, ['moduleId']);
       ref.name = firstString(raw, [ref.docType === 'flow' ? 'flowName' : 'pageName']) ?? ref.name;
     }
     return draft;
@@ -4505,6 +4510,16 @@ function summarizePageWorkspace(document: PageSchema): LocodePageWorkspaceSummar
       Object.keys(workspace).length,
     ),
   };
+}
+
+function applyNativeApiRef(
+  ref: LocodeArtifactRef,
+  draft: Record<string, unknown>,
+  document: LocodeGatewayDocument,
+) {
+  ref.raw = { ...ref.raw, ...draft };
+  ref.moduleId = firstString(draft, ['moduleId']);
+  ref.name = firstString(draft, ['optName']) ?? document.name;
 }
 
 function describeGatewayApi(

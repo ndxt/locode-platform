@@ -105,7 +105,7 @@ async function commitName(container: HTMLDivElement, placeholder: string, name: 
   });
 }
 
-function documentBackend({ role = 'developer', hasRoot = false, rejectCreate = false } = {}) {
+function documentBackend({ role = 'member', hasRoot = false, rejectCreate = false } = {}) {
   const rootDoc = {
     docId: 'root-doc',
     applicationId: 'app-1',
@@ -121,7 +121,7 @@ function documentBackend({ role = 'developer', hasRoot = false, rejectCreate = f
       return { code: 0, data: { appName: '考勤管理系统', topUnit: 'tenant-actual' } };
     }
     if (path === '/sys/auth/userPower/tenant-actual') {
-      return { code: 0, data: { userGroupRoles: { 'app-1': { roleCode: role } } } };
+      return { code: 0, data: { userGroupRoles: role ? { 'app-1': { roleCode: role } } : {} } };
     }
     if (path === '/pm/help/tree/app-1') {
       return { code: 0, data: hasRoot ? [rootDoc] : [] };
@@ -397,7 +397,7 @@ describe('DocumentsShell', () => {
   );
 
   it('keeps ordinary users read only even if the host asks for editing', async () => {
-    const backend = documentBackend({ role: 'reporter', hasRoot: true });
+    const backend = documentBackend({ role: '', hasRoot: true });
     const { container } = await mountShell({
       status: 'authenticated',
       onLogin: vi.fn(),
@@ -436,10 +436,10 @@ describe('DocumentsShell', () => {
 
   it('rechecks maintenance permission when the signed-in account changes', async () => {
     const backend = documentBackend({ hasRoot: true });
-    let role = 'developer';
+    let role = 'member';
     const request = vi.fn(async (path: string, options?: DocumentsBackendRequestOptions) => {
       if (path === '/sys/auth/userPower/tenant-actual') {
-        return { code: 0, data: { userGroupRoles: { 'app-1': { roleCode: role } } } };
+        return { code: 0, data: { userGroupRoles: role ? { 'app-1': { roleCode: role } } : {} } };
       }
       return backend.request(path, options);
     });
@@ -450,7 +450,7 @@ describe('DocumentsShell', () => {
       backend: { ...backend, request, userCode: 'developer-user' },
     });
     expect(container.querySelector('button[aria-label="新增文档"]')).not.toBeNull();
-    role = 'reporter';
+    role = '';
     await act(async () => {
       root.render(
         <DocumentsShell

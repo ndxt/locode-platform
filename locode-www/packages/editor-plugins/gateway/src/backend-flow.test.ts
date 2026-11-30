@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import nativeBranchFlow from '../../../../../locode-platform-core/src/test/resources/flows/tc102_branch_multi.json';
+import nativeParameterFlow from '../../../../../locode-platform-core/src/test/resources/flows/tc004_param_dependency.json';
+import nativePagedSyncFlow from '../../../../../locode-platform-core/src/test/resources/dde/integration/flows/full-table-sync-paged.json';
 import { validateGateway } from '@shenbi/schema';
 import { backendDraftToGatewayDocument as readMcpDraft } from '../../../../vendor/claude-lib/packages/locode-mcp/src/gatewayDraft';
 import type { GatewayDocumentSchema } from './types';
 import { getGatewayDefaultMeta } from './types';
+import { gatewayDocumentToGraph, gatewayGraphToDocument } from './gateway-document';
 import {
   applyGatewayMetaToDocument,
   backendDraftToGatewayDocument,
@@ -13,16 +16,35 @@ import {
   type BackendOptFlowDocument,
 } from './backend-flow';
 
+it.each(['native', 'stored'] as const)(
+  'retains the parameter dependency through %s hydration, canvas serialization and save',
+  (source) => {
+    const draft = { dataOptDescJson: nativeParameterFlow };
+    const native = backendDraftToGatewayDocument(draft);
+    const stored = structuredClone(native);
+    for (const edge of stored.edges) delete edge.edgeType;
+    stored.edges[0]!.edgeType = 'T';
+    const document =
+      source === 'native'
+        ? native
+        : backendDraftToGatewayDocument({
+            ...draft,
+            schemaProps: { gatewayEditorDocument: stored },
+          });
+    const graph = gatewayDocumentToGraph(document);
+    const edited = gatewayGraphToDocument({ ...graph, id: document.id, name: document.name });
+    expect(edited.edges[0]?.edgeType).toBe(source === 'stored' ? 'T' : undefined);
+    expect(edited.edges[1]).toMatchObject({ source: 'data1', target: 'map1', edgeType: 'P' });
+    expect(gatewayDocumentToBackendFlow(edited).edges.map((edge) => edge.edgeType)).toEqual([
+      'T',
+      'P',
+      'T',
+    ]);
+  },
+);
+
 it('preserves the native mutually exclusive branches that converge on one result node', () => {
-  const native = JSON.parse(
-    readFileSync(
-      new URL(
-        '../../../../../locode-platform-core/src/test/resources/flows/tc102_branch_multi.json',
-        import.meta.url,
-      ),
-      'utf8',
-    ),
-  ) as BackendOptFlowDocument;
+  const native = nativeBranchFlow as BackendOptFlowDocument;
   const document = backendDraftToGatewayDocument({
     optApiId: 'branch-convergence',
     optName: 'Branch convergence',
@@ -132,15 +154,7 @@ it('round-trips workflow execution edges without treating ports as business ID f
     },
     { id: 'workflow-execution', name: 'Workflow execution' },
   );
-  expect(mcpDocument.edges).toEqual(
-    document.edges.map(({ id, source, sourceHandle, target, targetHandle }) => ({
-      id,
-      source,
-      sourceHandle,
-      target,
-      targetHandle,
-    })),
-  );
+  expect(mcpDocument.edges).toEqual(document.edges);
   expect(validateGateway(mcpDocument)).toEqual([]);
   const roundTrip = gatewayDocumentToBackendFlow(document);
   expect(roundTrip.nodes.map(({ id, type, callParams }) => ({ id, type, callParams }))).toEqual(
@@ -152,15 +166,7 @@ it('round-trips workflow execution edges without treating ports as business ID f
 });
 
 it('keeps the native seven-node paged merge legal as a canonical execution path', () => {
-  const native = JSON.parse(
-    readFileSync(
-      new URL(
-        '../../../../../locode-platform-core/src/test/resources/dde/integration/flows/full-table-sync-paged.json',
-        import.meta.url,
-      ),
-      'utf8',
-    ),
-  ) as BackendOptFlowDocument;
+  const native = nativePagedSyncFlow as BackendOptFlowDocument;
   const document = backendDraftToGatewayDocument({
     optApiId: 'paged-sync-contract',
     optName: 'Paged sync contract',

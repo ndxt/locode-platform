@@ -6,7 +6,7 @@ import lombok.Data;
 @Data
 @Schema(name= "登录表单数据")
 public class LoginDto {
-    @Schema(name= "userCode", title = "用户代码，自动登录时使用")
+    @Schema(name= "userCode", title = "用户代码")
     private String userCode;
     @Schema(name= "username", title = "loginName、emailId、phoneNumber")
     private String username;
@@ -16,8 +16,6 @@ public class LoginDto {
     private String newPassword;
     @Schema(name= "checkCode", title = "验证码，同步验证时需要")
     private String checkCode;
-    @Schema(name= "accessToken", title = "登录凭证，自动登录是使用")
-    private String accessToken;
     @Schema(name= "loginSource", title = "登录来源、设备ID")
     private String loginSource;
     @Schema(name= "autoLogin", title = "下次是否自动登录")

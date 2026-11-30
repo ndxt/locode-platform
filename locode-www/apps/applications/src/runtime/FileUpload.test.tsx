@@ -343,6 +343,27 @@ describe('FileUpload', () => {
     expect(screen.queryByText('上传文件.pdf')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['app-1', 'owner'],
+    ['different-app', undefined],
+  ])('binds upload tenant to its application for %s', async (applicationId, expectedTopUnit) => {
+    vi.mocked(uploadLocodeFile).mockResolvedValue({ fileId: 'file-1' });
+    const { container } = render(
+      <FileUploadRuntimeContext.Provider value={{ applicationId: 'app-1', topUnit: 'owner' }}>
+        <FileUpload applicationId={applicationId} topUnit="system" />
+      </FileUploadRuntimeContext.Provider>,
+    );
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(['content'], 'test.txt')] },
+    });
+    await waitFor(() =>
+      expect(uploadLocodeFile).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ applicationId, topUnit: expectedTopUnit }),
+      ),
+    );
+  });
+
   it('preserves multiple controlled upload values as ID arrays', async () => {
     vi.mocked(uploadLocodeFile).mockResolvedValueOnce({ fileId: 'new-id', fileName: '新材料.pdf' });
     const onChange = vi.fn();

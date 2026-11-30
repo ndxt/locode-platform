@@ -25,6 +25,7 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.po.DataService;
+import net.locode.platform.resource.service.impl.BuiltInH2DatabaseLocator;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -61,6 +62,9 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
 
     @Autowired
     private ProjectWriteGateManager projectWriteGateManager;
+
+    @Autowired
+    private BuiltInH2DatabaseLocator builtInH2DatabaseLocator;
 
     @Override
     public void assertDataServicePower(String serviceId, String userCode) {
@@ -99,19 +103,46 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_write.target"));
         }
         projectWriteGateManager.executeResourceConfiguration(applicationResources.getApplicationId(), expectedGeneration, currentUser, () -> {
-            configureLockedResources(applicationResources, currentUser);
+            configureLockedResources(applicationResources, currentUser, false);
             return null;
         });
     }
 
-    private void configureLockedResources(ApplicationResources applicationResources, UserInfo currentUser) {
+    @Override
+    public void ensureBuiltInH2Resources(String applicationId, String expectedGeneration, UserInfo currentUser) {
+        projectWriteGateManager.executeResourceConfiguration(applicationId, expectedGeneration, currentUser, () -> {
+            ApplicationResources resources = new ApplicationResources();
+            resources.setApplicationId(applicationId);
+            resources.setResourceId(applicationId + "_H2");
+            resources.setResourceType(ApplicationResources.RES_TYPE_DATA_SERVICE);
+            resources.setAssociationType("W");
+            configureLockedResources(resources, currentUser, true);
+            return null;
+        });
+    }
+
+    private void configureLockedResources(ApplicationResources applicationResources, UserInfo currentUser, boolean ensureBuiltInH2) {
         ApplicationInfo existingApp = applicationInfoDao.getObjectById(applicationResources.getApplicationId());
         if (existingApp == null) {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                 I18nSupport.getMessage("error.604.application_not_found"));
         }
         SecurityMetadata.assertResourceAdmin(existingApp.getTopUnit(), currentUser.getUserCode());
-        lockDatabaseResource(applicationResources.getResourceId(), applicationResources.getResourceType(), true);
+        DataService database = lockDatabaseResource(applicationResources.getResourceId(), applicationResources.getResourceType(), true);
+        if (ensureBuiltInH2) {
+            String expectedUrl = builtInH2DatabaseLocator.buildDatabaseUrl(existingApp.getApplicationId());
+            if (database == null || !DataService.TYPE_DATABASE.equals(database.getServiceType())
+                    || !StringUtils.equals(database.getServiceId(), applicationResources.getResourceId())
+                    || !StringUtils.equals(database.getTopUnit(), existingApp.getTopUnit())
+                    || StringUtils.isBlank(expectedUrl) || !expectedUrl.equals(database.getServiceUrl())) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("error.611.h2_resource_identity_mismatch"));
+            }
+            if (applicationResourcesDao.isResourceExist(existingApp.getApplicationId(), database.getServiceId())) {
+                ensureApplicationTableDesignDocument(applicationResources, currentUser);
+                return;
+            }
+        }
         applicationResources.setTopUnit(existingApp.getTopUnit());
         applicationResources.setAllotTime(DatetimeOpt.currentUtilDate());
         applicationResources.setAllotUser(currentUser.getUserCode());
@@ -170,13 +201,15 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
         }
     }
 
-    private void lockDatabaseResource(String resourceId, String resourceType, boolean required) {
+    private DataService lockDatabaseResource(String resourceId, String resourceType, boolean required) {
         if (ApplicationResources.RES_TYPE_DATA_SERVICE.equals(resourceType)) {
             List<DataService> rows = dataServiceDao.listObjectsBySql(
                     "select * from F_DATA_SERVICE where SERVICE_ID=? for update", new Object[]{resourceId});
             if (required && rows.size() != 1) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.604.resource_not_found"));
+            return rows.isEmpty() ? null : rows.get(0);
         }
+        return null;
     }
 
     @Override

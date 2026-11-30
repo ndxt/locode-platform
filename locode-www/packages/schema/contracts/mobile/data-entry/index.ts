@@ -1,4 +1,5 @@
 import type { ComponentContract } from '../../../types/contract';
+import { fileUploadContract } from '../../page/data-entry/data-entry-4';
 import {
   mobileFormContract,
   mobileFormHeaderContract,
@@ -40,6 +41,7 @@ export const mobileDataEntryContracts: ComponentContract[] = [
   mobileCheckListItemContract,
   mobileCheckboxContract,
   mobileCheckboxGroupContract,
+  fileUploadContract,
   mobileFormContract,
   mobileFormItemContract,
   mobileFormHeaderContract,

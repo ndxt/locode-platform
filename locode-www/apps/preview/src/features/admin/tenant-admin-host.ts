@@ -11,7 +11,6 @@ import { adminText, adminHostText } from './i18n';
  */
 
 import {
-  isPlatformModelSettings,
   type AdminHostAdapter,
   type AdminHostAdapterContext,
   type AdminHostInvokeResult,
@@ -151,7 +150,6 @@ export function createLocodeTenantAdminHostAdapter({
           const data = await executeCommand(MODEL_COMMANDS[request.action], {
             ...request.params,
             topUnit,
-            scope: isPlatformModelSettings(runtimeContext) ? 'platform' : 'tenant',
           });
           return { ok: true, data };
         }

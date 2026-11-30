@@ -5,6 +5,7 @@ import { Collapse, Popover, Tag, Tooltip } from 'antd';
 import { resolveContractPresentation } from '@shenbi/schema';
 import { SidebarSearch, useDiagnosticStore } from '@shenbi/editor-ui';
 import * as LucideIcons from 'lucide-react';
+import { mapGatewayEdgeToDocument } from '../gateway-document';
 import { buildGatewayOutlineProjection, type GatewayOutlineItem } from '../gateway-outline';
 import { useGatewaySidebarState } from './gateway-sidebar-state';
 import { NODE_CONTRACTS, type GatewayNode, type GatewayNodeKind } from '../types';
@@ -283,13 +284,7 @@ export function GatewayOutlinePanel() {
       position: node.position,
       config: node.data.config,
     })),
-    edges: edges.map((edge) => ({
-      id: edge.id,
-      source: edge.source,
-      sourceHandle: edge.sourceHandle ?? '',
-      target: edge.target ?? '',
-      targetHandle: edge.targetHandle ?? '',
-    })),
+    edges: edges.map(mapGatewayEdgeToDocument),
   });
   const visibleOutline = searchOutline(outline.tree, query);
 

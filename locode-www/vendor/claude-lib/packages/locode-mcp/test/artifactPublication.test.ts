@@ -114,7 +114,7 @@ test('publication descriptors reject ontology type substitution in browser and e
     assert.equal(tool.description.includes('plan_read'), false);
     assert.doesNotMatch(tool.description, /\bprogress_read\b/);
     const properties = tool.inputSchema.properties as Record<string, { enum?: string[] }>;
-    assert.deepEqual(properties.docType!.enum, ['api', 'page', 'mobile', 'flow']);
+    assert.deepEqual(properties.docType!.enum, ['api', 'page', 'mobile', 'react-page', 'flow']);
   }
   const mismatch = fixture({ statuses: [[]] });
   await assert.rejects(
@@ -439,7 +439,7 @@ test('current native serialization omits null unpublished digest; published dige
   await assert.rejects(inconsistent.run());
 });
 
-for (const docType of ['page', 'mobile'] as const)
+for (const docType of ['page', 'mobile', 'react-page'] as const)
   test(`${docType} publishes through native page endpoint and rejects another type with the same ID`, async () => {
     const row = { ...draft, pageId: input.fileId, docType };
     const f = fixture({
@@ -448,7 +448,9 @@ for (const docType of ['page', 'mobile'] as const)
     });
     assert.equal((await f.run({ ...confirmed, docType })).ok, true);
     assert.equal(f.calls[2]!.url.pathname, '/locode2/api/page/info/publish/native%2Fone');
-    const wrong = fixture({ statuses: [[{ ...row, docType: 'react-page' }]] });
+    const wrong = fixture({
+      statuses: [[{ ...row, docType: docType === 'react-page' ? 'page' : 'react-page' }]],
+    });
     await assert.rejects(wrong.run({ ...confirmed, docType }));
     assert.equal(
       wrong.calls.some((c) => c.method === 'POST'),
@@ -577,10 +579,11 @@ test('embedded publication gates confirmed writes and refreshes only actual obse
   assert.equal(tool.effects?.external, 'write');
   assert.equal(tool.effects?.observationOnly?.(input), true);
   assert.equal(tool.effects?.observationOnly?.({ ...input, confirmPublish: false }), true);
+  assert.equal(tool.effects?.observationOnly?.({ ...input, docType: 'react-page' }), true);
   for (const request of [
     confirmed,
     { ...input, confirmPublish: 'true' },
-    { ...input, docType: 'react-page' },
+    { ...input, docType: 'ontology' },
     null,
   ])
     assert.equal(tool.effects?.observationOnly?.(request), false);

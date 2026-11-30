@@ -23,8 +23,8 @@ import {
 
 const release = vi.hoisted(() => ({
   status: 'published',
-  mcpVersion: '5.0.0',
-  skillsVersion: '5.0.0',
+  mcpVersion: '6.0.0',
+  skillsVersion: '6.0.0',
 }));
 vi.mock('../../../../packages/locode-mcp/release.json', () => ({ default: release }));
 
@@ -45,14 +45,54 @@ const completeInput = {
 describe('codex-mcp-setup', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
-    Object.assign(release, { status: 'published', mcpVersion: '5.0.0', skillsVersion: '5.0.0' });
+    Object.assign(release, { status: 'published', mcpVersion: '6.0.0', skillsVersion: '6.0.0' });
+  });
+
+  it('uses the platform specialty bundle, credential purpose and separate server in all three clients', () => {
+    const bundle = 'https://host.example/locode2/locode-mcp/locode2-mcp-specialty.tgz?v=11';
+    const input = {
+      ...completeInput,
+      baseUrl: 'https://host.example',
+      specialty: { mcpPackage: bundle },
+      mcpStatusScope: undefined,
+    };
+    expect(getCodexMcpSetupMissingFields(input)).toEqual([]);
+    expect(buildCodexMcpToml(input)).toContain('[mcp_servers.locode-specialty.env]');
+    expect(buildCodexMcpToml(input)).toContain('startup_timeout_sec = 120');
+    expect(JSON.parse(buildClaudeCodeMcpJson(input)).mcpServers['locode-specialty'].args).toEqual([
+      '--yes',
+      bundle,
+      'serve',
+    ]);
+    expect(
+      JSON.parse(buildOpenCodeMcpJsonc(input)).mcp['locode-specialty'].environment.LOCODE_MCP_USAGE,
+    ).toBe('specialty');
+    for (const generate of [
+      buildCodexMcpAddCommand,
+      buildClaudeCodeMcpAddCommand,
+      buildOpenCodeMcpSetupCommand,
+    ]) {
+      const cmd = generate(input);
+      expect(cmd).toContain(bundle);
+      expect(cmd).toContain('doctor');
+      expect(cmd).not.toMatch(/@locode2\/skills|LOCODE_MCP_STATUS_|--application-id/);
+    }
+    for (const client of ['codex', 'claude-code', 'opencode'] as const) {
+      const prompt = buildLocodeAgentSetupPrompt(input, client);
+      expect(prompt).toContain('mcp__locode_domain_knowledge__search');
+      expect(prompt).toContain('locode:specialty');
+      expect(prompt).not.toMatch(
+        /application_list|context_get|LOCODE_MCP_STATUS_|@locode2\/skills|@locode2\/mcp/,
+      );
+    }
+    expect(() => buildCodexMcpToml({ ...input, baseUrl: 'https://another.example' })).toThrow();
   });
 
   it('refuses every configuration generator while the exact package pair is unpublished', () => {
     for (const state of [
-      { status: 'candidate', mcpVersion: '5.0.0', skillsVersion: '5.0.0' },
-      { status: 'published', mcpVersion: '1.7.0', skillsVersion: '5.0.0' },
-      { status: 'published', mcpVersion: '5.0.0', skillsVersion: '1.3.0' },
+      { status: 'candidate', mcpVersion: '6.0.0', skillsVersion: '6.0.0' },
+      { status: 'published', mcpVersion: '1.7.0', skillsVersion: '6.0.0' },
+      { status: 'published', mcpVersion: '6.0.0', skillsVersion: '1.3.0' },
     ]) {
       Object.assign(release, state);
       expect(getLocodeMcpReleaseIssue()).toContain('尚未完成发布验证');
@@ -75,10 +115,10 @@ describe('codex-mcp-setup', () => {
   });
 
   it('derives the public package specs from package metadata', () => {
-    expect(LOCODE_SKILLS_VERSION).toBe('5.0.0');
-    expect(LOCODE_MCP_VERSION).toBe('5.0.0');
-    expect(LOCODE_SKILLS_NPM_PACKAGE).toBe('@locode2/skills@5.0.0');
-    expect(LOCODE_MCP_NPM_PACKAGE).toBe('@locode2/mcp@5.0.0');
+    expect(LOCODE_SKILLS_VERSION).toBe('6.0.0');
+    expect(LOCODE_MCP_VERSION).toBe('6.0.0');
+    expect(LOCODE_SKILLS_NPM_PACKAGE).toBe('@locode2/skills@6.0.0');
+    expect(LOCODE_MCP_NPM_PACKAGE).toBe('@locode2/mcp@6.0.0');
   });
 
   it('builds complete Codex MCP TOML', () => {

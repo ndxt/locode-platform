@@ -30,6 +30,7 @@ import type { LocodeApiClient } from './client';
 import { splitPageSchemaForDraft } from './page-draft-payload';
 import { mergeLocodePageDraftToSchema } from './runtime-api';
 import { createFileVersionCommitBinding } from './file-version-commit-bindings';
+import type { ProjectVersionTrackingScope } from './project-version-receipt';
 import type { ResourceDraftPublicationHost } from './resource-publication';
 
 type NativeRecord = Record<string, unknown>;
@@ -49,6 +50,7 @@ export interface FileVersionCommandHost {
   applicationId: string;
   topUnit?: string | undefined;
   publication?: ResourceDraftPublicationHost | undefined;
+  commitScope?: (ProjectVersionTrackingScope & { isCurrent: () => boolean }) | undefined;
   getActiveDocument: () => ActiveFileVersionDocument | undefined;
   getActiveFile: () => Omit<ActiveFileVersionDocument, 'document'> | undefined;
   resolveFileIdentity: (

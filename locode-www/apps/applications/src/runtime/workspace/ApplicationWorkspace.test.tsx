@@ -1,12 +1,13 @@
 import '@testing-library/jest-dom/vitest';
-import { StrictMode } from 'react';
+import { createRef, StrictMode, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import type { PageSchema } from '@shenbi/schema';
 import { ApplicationsLocaleProvider } from '../../locale';
 import { RuntimePageView } from '../RuntimePageView';
-import { ApplicationWorkspace } from './ApplicationWorkspace';
+import { ApplicationWorkspace, type ApplicationWorkspaceHandle } from './ApplicationWorkspace';
+import { AssistantPageWorkspace } from '../agent/assistant-page-workspace';
 import { WorkspaceReactPage } from './WorkspaceReactPage';
 // Load the real TSX compiler before individual interaction test timeouts start.
 import '@shenbi/editor-plugin-react-page/runtime';
@@ -143,16 +144,14 @@ function fixture(reactSource?: string, strict = false) {
     const schema = pageId === 'list' ? list : edit;
     return (
       <ApplicationWorkspace
-        applicationId="app"
-        scope="test"
-        restoreTabs={false}
+        applicationId="app-1"
         page={{ pageId, ready: true, title: schema.name }}
       >
         {pageId !== 'list' && reactSource ? (
           <WorkspaceReactPage
             source={reactSource}
             pageId={pageId}
-            appId="app"
+            appId="app-1"
             params={Object.fromEntries(new URLSearchParams(location.search))}
           />
         ) : (
@@ -160,7 +159,7 @@ function fixture(reactSource?: string, strict = false) {
             schema={schema}
             fetcher={fetch}
             gatewayExecutor={gateway}
-            applicationId="app"
+            applicationId="app-1"
             params={Object.fromEntries(new URLSearchParams(location.search))}
           />
         )}
@@ -168,7 +167,7 @@ function fixture(reactSource?: string, strict = false) {
     );
   }
   const router = createMemoryRouter([{ path: '*', element: <Harness /> }], {
-    initialEntries: ['/app/app/page/list'],
+    initialEntries: ['/app-1/page/list'],
   });
   const application = (
     <ApplicationsLocaleProvider>
@@ -184,6 +183,116 @@ it('keeps the workspace alive through Strict Mode effect replay', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Open A' }));
   expect(await screen.findByRole('tab', { name: 'Contract A' })).toBeInTheDocument();
   expect(await screen.findByRole('textbox', { name: 'Contract name' })).toHaveValue('A');
+  router.dispose();
+});
+
+function temporaryFixture() {
+  const storageKey = 'application-workspace-test';
+  sessionStorage.removeItem(storageKey);
+  const flush = vi.fn<() => Promise<boolean>>().mockResolvedValue(true);
+  function Harness() {
+    const location = useLocation();
+    const pageId = location.pathname.startsWith('/app-1/page/')
+      ? location.pathname.split('/').at(-1)
+      : undefined;
+    const [openRequest, setOpenRequest] = useState(0);
+    return (
+      <>
+        <button onClick={() => setOpenRequest((request) => request + 1)}>Open draft</button>
+        <ApplicationWorkspace
+          applicationId="app-1"
+          storageKey={storageKey}
+          page={{ pageId, ready: Boolean(pageId), title: 'Business page' }}
+          temporaryTab={
+            openRequest > 0
+              ? {
+                  id: 'temporary-draft-id',
+                  title: 'Draft',
+                  content: <input aria-label="Draft value" />,
+                  flush,
+                  openRequest,
+                  onClose: () => setOpenRequest(0),
+                }
+              : undefined
+          }
+        >
+          <div>Published business page</div>
+        </ApplicationWorkspace>
+      </>
+    );
+  }
+  const router = createMemoryRouter([{ path: '*', element: <Harness /> }], {
+    initialEntries: ['/app-1/app'],
+  });
+  render(
+    <ApplicationsLocaleProvider>
+      <RouterProvider router={router} />
+    </ApplicationsLocaleProvider>,
+  );
+  return { router, flush, storageKey };
+}
+
+it('opens an in-memory form without any real page and retains it across page navigation', async () => {
+  const { router, flush, storageKey } = temporaryFixture();
+  fireEvent.click(screen.getByRole('button', { name: 'Open draft' }));
+  const draft = screen.getByRole('tab', { name: 'Draft' });
+  expect(draft).toHaveAttribute('aria-selected', 'true');
+  fireEvent.change(screen.getByRole('textbox', { name: 'Draft value' }), {
+    target: { value: 'private draft value' },
+  });
+  expect(router.state.location.pathname).toBe('/app-1/app');
+  expect(sessionStorage.getItem(storageKey)).toBeNull();
+
+  await act(() => router.navigate('/app-1/page/list'));
+  const page = await screen.findByRole('tab', { name: 'Business page' });
+  expect(page).toHaveAttribute('aria-selected', 'true');
+  expect(screen.queryByRole('textbox', { name: 'Draft value' })).toBeNull();
+  expect(flush).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem(storageKey)).toContain('/app-1/page/list');
+  expect(sessionStorage.getItem(storageKey)).not.toMatch(/temporary-draft-id|private draft value/);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Open draft' }));
+  expect(screen.getByRole('textbox', { name: 'Draft value' })).toHaveValue('private draft value');
+  fireEvent.keyDown(draft, { key: 'ArrowLeft' });
+  expect(page).toHaveAttribute('aria-selected', 'true');
+  expect(document.activeElement).toBe(page);
+  router.dispose();
+});
+
+it('retains the temporary form after a failed flush and closes it when the flush succeeds', async () => {
+  const { router, flush } = temporaryFixture();
+  fireEvent.click(screen.getByRole('button', { name: 'Open draft' }));
+  flush.mockResolvedValueOnce(false);
+  await act(async () => {
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Draft' }), { key: 'Delete' });
+  });
+  expect(flush).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('tab', { name: 'Draft' })).toHaveAttribute('aria-selected', 'true');
+
+  fireEvent.keyDown(screen.getByRole('tab', { name: 'Draft' }), { key: 'Delete' });
+  await waitFor(() => expect(screen.queryByRole('tab', { name: 'Draft' })).toBeNull());
+  expect(flush).toHaveBeenCalledTimes(2);
+  expect(router.state.location.pathname).toBe('/app-1/app');
+  router.dispose();
+});
+
+it('flushes before browser navigation leaves the application workspace', async () => {
+  const { router, flush } = temporaryFixture();
+  fireEvent.click(screen.getByRole('button', { name: 'Open draft' }));
+  await act(() => router.navigate('/app-1/page/list'));
+  expect(screen.getByRole('tab', { name: 'Business page' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  flush.mockResolvedValueOnce(false);
+  await act(() => router.navigate('/app-2/app'));
+  expect(flush).toHaveBeenCalledTimes(1);
+  expect(router.state.location.pathname).toBe('/app-1/page/list');
+  expect(screen.getByRole('tab', { name: 'Draft' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('textbox', { name: 'Draft value' })).toBeVisible();
+  await act(() => router.navigate('/app-2/app'));
+  expect(flush).toHaveBeenCalledTimes(2);
+  expect(router.state.location.pathname).toBe('/app-2/app');
   router.dispose();
 });
 
@@ -220,7 +329,7 @@ it('preserves real runtime input, query state and scroll while notifying the exa
   );
   expect(screen.getByRole('textbox', { name: 'List filter' })).toHaveValue('open contracts');
   expect(listScroll.scrollTop).toBe(240);
-  expect(router.state.location.pathname).toBe('/app/app/page/list');
+  expect(router.state.location.pathname).toBe('/app-1/page/list');
   router.dispose();
 });
 
@@ -253,7 +362,7 @@ it('cancels closing and a history replacement without discarding the edited inst
   expect(screen.getByRole('textbox', { name: 'Contract name' })).toHaveValue('Unsaved contract');
   const before = router.state.location;
   void router.navigate(
-    { pathname: '/app/app/page/edit', search: '?contractCode=B' },
+    { pathname: '/app-1/page/edit', search: '?contractCode=B' },
     { state: before.state },
   );
   const routeConfirmation = await screen.findByRole('dialog');
@@ -294,7 +403,7 @@ it('scopes React page titles, input and Modal state to their owning instance', a
   expect(screen.getByRole('textbox', { name: 'React note' })).toHaveValue('React draft');
   const oldBridge = testGlobal.__workspaceTestBridge!;
   await act(async () => {
-    await router.navigate('/app/app/page/edit?contractCode=B', {
+    await router.navigate('/app-1/page/edit?contractCode=B', {
       state: router.state.location.state,
     });
   });
@@ -305,3 +414,134 @@ it('scopes React page titles, input and Modal state to their owning instance', a
   expect(screen.getByRole('tab', { name: 'React B' })).toBeInTheDocument();
   router.dispose();
 }, 30000);
+
+it('binds a controlled opening to its mounted JSON form and refreshes it once with retained edits', async () => {
+  const digest = 'a'.repeat(64);
+  const pageWorkspace = new AssistantPageWorkspace();
+  const handle = createRef<ApplicationWorkspaceHandle>();
+  const report: PageSchema = {
+    id: 'stats',
+    name: 'Report',
+    paramsSchema: { term: { kind: 'string' }, region: { kind: 'string' } },
+    body: [
+      {
+        component: 'Form',
+        id: 'filters',
+        children: ['term', 'region'].map((name) => ({
+          component: 'Form.Item',
+          props: { name, label: name },
+          children: [{ component: 'Input', props: { 'aria-label': name } }],
+        })),
+      },
+      {
+        component: 'Input',
+        props: { 'aria-label': 'Result', readOnly: true, value: '{{ state.display }}' },
+      },
+    ],
+    state: { display: { type: 'string', default: '' } },
+    methods: {
+      lookup: {
+        params: ['term', 'region'],
+        body: [
+          {
+            type: 'callGateway',
+            method: 'GET',
+            gatewayFileId: 'lookup',
+            params: { q: '{{ params.term }}', r: '{{ params.region }}' },
+            onSuccess: [{ type: 'setState', key: 'display', value: '{{ response.visible }}' }],
+          },
+        ],
+      },
+    },
+    lifecycle: { onMount: [{ type: 'callGateway', method: 'GET', gatewayFileId: 'usual-entry' }] },
+    assistantActions: {
+      filter: {
+        label: 'Filter',
+        effect: 'query',
+        method: 'lookup',
+        formRef: 'filters',
+        inputs: ['term', 'region'],
+      },
+    },
+  };
+  const direct = vi.fn(async () => ({ status: 200, data: {}, logs: [] }));
+  function Host() {
+    const pageId = useLocation().pathname.split('/').at(-1)!;
+    return (
+      <ApplicationWorkspace
+        ref={handle}
+        applicationId="app-1"
+        assistantWorkspace={pageWorkspace}
+        page={{
+          pageId,
+          ready: true,
+          title: pageId === 'stats' ? 'Report' : 'Entry',
+          assistantDigest: digest,
+        }}
+      >
+        {pageId === 'stats' ? (
+          <RuntimePageView
+            schema={report}
+            applicationId="app-1"
+            definitionDigest={digest}
+            fetcher={fetch}
+            gatewayExecutor={direct}
+          />
+        ) : (
+          <div>Entry</div>
+        )}
+      </ApplicationWorkspace>
+    );
+  }
+  const router = createMemoryRouter([{ path: '*', element: <Host /> }], {
+    initialEntries: ['/app-1/page/entry'],
+  });
+  render(
+    <ApplicationsLocaleProvider>
+      <RouterProvider router={router} />
+    </ApplicationsLocaleProvider>,
+  );
+  const opened = await act(async () =>
+    handle.current!.openForAssistant(
+      {
+        pageId: 'stats',
+        workspace: { target: 'tab', reuse: 'match' },
+      },
+      digest,
+    ),
+  );
+  expect(opened!.created).toBe(true);
+  const first = await pageWorkspace.whenReady(
+    opened!.tabId,
+    'stats',
+    digest,
+    opened!.stillSelected,
+  );
+  const region = await screen.findByRole('textbox', { name: 'region' });
+  fireEvent.change(region, { target: { value: 'typed-by-user' } });
+  expect(() => pageWorkspace.resolve(first, 'filter')).toThrow();
+  const fresh = pageWorkspace.capture()!;
+  const { instance, isCurrent } = pageWorkspace.resolve(fresh, 'filter');
+  const gateway = vi.fn(async () => ({
+    status: 200,
+    data: { visible: 'fresh projected value' },
+    logs: [],
+  }));
+  const receipt = await act(async () =>
+    instance.execute(
+      { actionId: 'filter', values: { term: 'new' }, requestId: 'once' },
+      gateway,
+      isCurrent,
+    ),
+  );
+  expect(receipt.status).toBe('success');
+  expect(gateway).toHaveBeenCalledExactlyOnceWith(
+    'lookup',
+    expect.objectContaining({ query: { q: 'new', r: 'typed-by-user' } }),
+  );
+  expect(screen.getByRole('textbox', { name: 'Result' })).toHaveValue('fresh projected value');
+  expect(screen.getByRole('textbox', { name: 'term' })).toHaveValue('new');
+  expect(region).toHaveValue('typed-by-user');
+  expect(direct).not.toHaveBeenCalled();
+  router.dispose();
+});

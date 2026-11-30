@@ -62,6 +62,8 @@ export interface LocodeVditorUploadOptions {
 
 export interface VditorPreviewProps {
   value: string;
+  linkBase?: string | undefined;
+  activeAnchor?: string | undefined;
   className?: string | undefined;
   style?: CSSProperties | undefined;
   theme?: VditorTheme | undefined;

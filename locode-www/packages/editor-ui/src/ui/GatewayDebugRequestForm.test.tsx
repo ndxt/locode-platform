@@ -10,6 +10,19 @@ import {
 import { i18n } from '@shenbi/i18n';
 import { ExecutionOutput } from './ExecutionOutput';
 import { GatewayDebugRequestForm } from './GatewayDebugRequestForm';
+import {
+  GatewayDebugHistoryScopeContext,
+  listGatewayDebugHistory,
+  type GatewayDebugHistoryScope,
+} from './gatewayDebugHistory';
+
+const scopeA: GatewayDebugHistoryScope = {
+  environment: '/api',
+  userCode: 'U',
+  topUnit: 'tenant-a',
+  applicationId: 'A',
+  isCurrent: () => true,
+};
 
 function resetExecutionStore() {
   useExecutionStore.setState({
@@ -252,7 +265,13 @@ describe('GatewayDebugRequestForm', () => {
   });
 
   it('历史下拉支持选择、单条删除、清空，并按接口分组', async () => {
-    const { rerender } = render(<ControlledDebugForm target={createTarget()} />);
+    const { rerender } = render(<ControlledDebugForm target={createTarget()} />, {
+      wrapper: ({ children }) => (
+        <GatewayDebugHistoryScopeContext.Provider value={scopeA}>
+          {children}
+        </GatewayDebugHistoryScopeContext.Provider>
+      ),
+    });
 
     fireEvent.blur(await screen.findByLabelText('查询参数 键'), {
       target: { value: 'id' },
@@ -275,6 +294,66 @@ describe('GatewayDebugRequestForm', () => {
     rerender(<ControlledDebugForm target={createTarget({ fileId: 'api-2', path: '/other' })} />);
 
     expect(screen.getByRole('combobox', { name: '调试历史' }).children).toHaveLength(1);
+  });
+
+  it('以宿主确认的账号、租户和应用恢复历史，执行时使用完整内存输入', () => {
+    const target = createTarget();
+    const onRun = vi.fn();
+    const sensitive = 'test-private-input';
+    const draft = {
+      ...DEFAULT_GATEWAY_DEBUG_DRAFT,
+      query: JSON.stringify({ pageNo: 3, search: sensitive, token: sensitive }),
+      headers: JSON.stringify({ Authorization: sensitive }),
+      cookies: JSON.stringify({ cookie: sensitive }),
+      body: JSON.stringify({ data: sensitive }),
+      urlParams: JSON.stringify({ id: sensitive }),
+      fileName: sensitive,
+    };
+    const form = (scope?: GatewayDebugHistoryScope) => (
+      <GatewayDebugHistoryScopeContext.Provider value={scope}>
+        <ControlledDebugForm target={target} initialDraft={draft} onRun={onRun} />
+      </GatewayDebugHistoryScopeContext.Provider>
+    );
+    const select = () => screen.getByRole('combobox', { name: '调试历史' });
+    const { rerender } = render(form(scopeA));
+    fireEvent.click(screen.getByRole('button', { name: /开始运行/ }));
+    expect(onRun).toHaveBeenCalledWith(draft);
+    expect(select().children).toHaveLength(2);
+    expect(JSON.stringify(window.localStorage)).not.toContain(sensitive);
+    for (const scope of [
+      { ...scopeA, applicationId: 'C' },
+      { ...scopeA, topUnit: 'tenant-b', applicationId: 'B' },
+      { ...scopeA, userCode: 'V' },
+    ]) {
+      rerender(form(scope));
+      expect(select().children).toHaveLength(1);
+      expect(screen.queryByDisplayValue(sensitive)).not.toBeInTheDocument();
+    }
+    rerender(form());
+    expect(screen.getByRole('button', { name: '保存历史' })).toBeDisabled();
+    rerender(form(scopeA));
+    expect(select().children).toHaveLength(2);
+    expect(listGatewayDebugHistory(scopeA, target)[0]?.input).toEqual({
+      bodyMode: 'json',
+      pageNo: 3,
+    });
+    expect(screen.getByLabelText('查询参数 值')).toHaveValue('3');
+  });
+
+  it('测试弹窗和运行输出可以在同一标签中立即看到彼此保存或清空的历史', () => {
+    const target = createTarget();
+    useExecutionStore.setState({ debugTarget: target });
+    render(
+      <GatewayDebugHistoryScopeContext.Provider value={scopeA}>
+        <ExecutionOutput />
+        <ControlledDebugForm target={target} />
+      </GatewayDebugHistoryScopeContext.Provider>,
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: '保存历史' })[1]!);
+    const histories = screen.getAllByRole('combobox', { name: '调试历史' });
+    expect(histories.map((select) => select.children.length)).toEqual([2, 2]);
+    fireEvent.click(screen.getAllByRole('button', { name: '清空当前接口历史' })[0]!);
+    expect(histories.map((select) => select.children.length)).toEqual([1, 1]);
   });
 
   it('执行输出左侧直接展示参数输入，结果区移到右侧', async () => {

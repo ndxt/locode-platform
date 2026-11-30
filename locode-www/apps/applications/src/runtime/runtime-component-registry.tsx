@@ -590,6 +590,7 @@ const mobileStaticRuntimeComponents: RuntimeComponentMap = {
   'Form.Item': MobileForm.Item,
   Icon: AntdSchemaIcon,
   PageEmbed,
+  FileUpload,
   DictionaryPicker,
   UserPicker,
   UnitPicker,

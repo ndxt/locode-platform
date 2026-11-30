@@ -61,7 +61,7 @@ locode-shell 第一次类型检查遇到本地 core 的旧 `dist` 声明与源�
 
 浏览器验收 **3 项通过**。
 
-截图：[项目资源创建与解除结果](../../../locode-www/output/resource-regression-project.png)、[异常资源不清空全局列表](../../../locode-www/output/resource-regression-global.png)。
+截图保存在当次浏览器测试工作区的 `locode-www/output/resource-regression-project.png` 与 `locode-www/output/resource-regression-global.png`。仓库记录保留上表三个场景及其结果。
 
 ## 复查入口
 

@@ -111,23 +111,36 @@ export function createLocodeAgentPlugin(
                 ? (payload as Record<string, unknown>)
                 : {};
             const prompt = typeof record.prompt === 'string' ? record.prompt : '';
-            if (!prompt.trim()) return { accepted: false, reason: 'empty-prompt' };
-            return publishLocodeAgentCompose({
-              prompt,
-              ...(typeof record.applicationId === 'string'
-                ? { applicationId: record.applicationId }
-                : {}),
-              ...(typeof record.taskId === 'string' ? { taskId: record.taskId } : {}),
-              ...(record.mode === 'page' || record.mode === 'api' || record.mode === 'all'
-                ? { mode: record.mode }
-                : {}),
-              ...(record.context &&
-              typeof record.context === 'object' &&
-              !Array.isArray(record.context)
-                ? { context: record.context as Record<string, unknown> }
-                : {}),
-              autoSubmit: false,
-            });
+            const workspacePaths = Array.isArray(record.workspacePaths)
+              ? record.workspacePaths.filter(
+                  (path): path is string => typeof path === 'string' && !!path.trim(),
+                )
+              : [];
+            if (!prompt.trim() && !workspacePaths.length)
+              return { accepted: false, reason: 'empty-prompt' };
+            const host = options.getLocodeContext?.();
+            return publishLocodeAgentCompose(
+              {
+                ...(prompt ? { prompt } : {}),
+                ...(workspacePaths.length ? { workspacePaths } : {}),
+                ...(record.append === true ? { append: true } : {}),
+                applicationId:
+                  typeof record.applicationId === 'string'
+                    ? record.applicationId
+                    : (host?.applicationId ?? options.getProjectId()),
+                ...(typeof record.taskId === 'string' ? { taskId: record.taskId } : {}),
+                ...(record.mode === 'page' || record.mode === 'api' || record.mode === 'all'
+                  ? { mode: record.mode }
+                  : {}),
+                ...(record.context &&
+                typeof record.context === 'object' &&
+                !Array.isArray(record.context)
+                  ? { context: record.context as Record<string, unknown> }
+                  : {}),
+                autoSubmit: false,
+              },
+              host?.userCode,
+            );
           },
         },
         {

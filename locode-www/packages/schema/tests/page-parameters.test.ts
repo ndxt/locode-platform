@@ -40,6 +40,8 @@ describe('native page parameters', () => {
       { kind: 'any' },
       { kind: 'object', properties: {}, allowUnknownChildren: true },
       { kind: 'string', typeRef: { id: 'x' } },
+      { kind: 'string', enumFromState: 'layouts' },
+      { kind: 'array', items: { kind: 'number', enumFromState: 'ranks' } },
     ]) {
       expect(pageParameterJsonSchema(field)).toBeUndefined();
     }

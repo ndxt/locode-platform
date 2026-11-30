@@ -70,6 +70,74 @@ describe('runtime/page-runtime', () => {
     window.history.replaceState(null, '', '/');
   });
 
+  it('updates the application binding and computed dependencies when a host is reused', async () => {
+    const page: PageSchema = {
+      body: [],
+      computed: {
+        currentApp: { deps: ['app.applicationId'], expr: '{{ app.applicationId }}' },
+      },
+    };
+    const harness = renderPageRuntimeHook(page, { applicationId: 'first' });
+    await harness.mount();
+    expect(harness.getLatest().computed.currentApp).toBe('first');
+    await harness.rerender(page, { applicationId: 'second' });
+    expect(harness.getLatest().computed.currentApp).toBe('second');
+    await harness.unmount();
+  });
+
+  it('runs a controlled first query once and preserves native initialization on an ordinary mount', async () => {
+    const native = vi.fn().mockResolvedValue({ status: 200, data: [], logs: [] });
+    const authorized = vi.fn().mockResolvedValue({ status: 200, data: [], logs: [] });
+    const page: PageSchema = {
+      body: { component: 'Form', id: 'filters' },
+      assistantActions: {
+        search: {
+          label: 'Search',
+          effect: 'query',
+          inputs: [],
+          formRef: 'filters',
+          method: 'read',
+        },
+      },
+      methods: { read: { body: [{ type: 'callGateway', gatewayFileId: 'rows', method: 'GET' }] } },
+      lifecycle: { onMount: [{ type: 'callMethod', name: 'read' }] },
+    };
+    const controlled = renderPageRuntimeHook(page, {
+      assistantEntry: true,
+      gatewayExecutor: native,
+    });
+    await controlled.mount();
+    const runtime = controlled.getLatest();
+    runtime.registerRef('filters', { getFieldsValue: () => ({}), setFieldsValue: () => {} });
+    await act(async () => {
+      const receipt = await runtime.assistantPage!.execute(
+        { actionId: 'search', values: {}, requestId: 'first' },
+        authorized,
+      );
+      expect(receipt.status).toBe('success');
+    });
+    expect(native).not.toHaveBeenCalled();
+    expect(authorized).toHaveBeenCalledExactlyOnceWith(
+      'rows',
+      expect.objectContaining({ method: 'GET', accessScope: 'operation' }),
+    );
+    await controlled.unmount();
+    await expect(
+      runtime.assistantPage!.execute(
+        { actionId: 'search', values: {}, requestId: 'stale' },
+        authorized,
+      ),
+    ).rejects.toThrow();
+    const ordinary = renderPageRuntimeHook(page, { gatewayExecutor: native });
+    await ordinary.mount();
+    await ordinary.flush();
+    expect(native).toHaveBeenCalledExactlyOnceWith(
+      'rows',
+      expect.objectContaining({ method: 'GET', accessScope: 'page' }),
+    );
+    await ordinary.unmount();
+  });
+
   it('root initialization, including expression method calls, is page scope; UI calls are operations', async () => {
     const gatewayExecutor = vi.fn().mockResolvedValue({ status: 200, data: {}, logs: [] });
     const page: PageSchema = {

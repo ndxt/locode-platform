@@ -34,6 +34,7 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.dto.AutoLoginDto;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.VerifyCodeDto;
 import net.locode.platform.system.po.LoginInfo;
@@ -206,8 +207,8 @@ public class AuthController extends BaseController {
     @Operation(summary = "根据token自动登录", description = "token只能用一次")
     @RequestMapping(value = "/autoLogin", method = RequestMethod.POST)
     @WrapUpResponseBody
-    public JSONObject autoLogin(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
-        UserInfo userInfo = userAuthManager.userAutoLogin(loginInfo, request);
+    public JSONObject autoLogin(@RequestBody AutoLoginDto credential, HttpServletRequest request) {
+        UserInfo userInfo = userAuthManager.userAutoLogin(credential, request);
         return UserInfoUtil.toJsonWithoutSensitive(userInfo);
     }
 

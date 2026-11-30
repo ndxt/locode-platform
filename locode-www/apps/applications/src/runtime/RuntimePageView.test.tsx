@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
-import type { PageSchema } from '@shenbi/schema';
+import type { PageSchema, SchemaNode } from '@shenbi/schema';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApplicationsLocaleProvider } from '../locale';
 import { createRuntimeConfirmAdapter } from './RuntimePageView';
@@ -159,7 +159,215 @@ describe('RuntimePageView dialogs', () => {
   });
 });
 
+it('scopes a shared page and its nested Model to each application host', async () => {
+  const nested: PageSchema = {
+    body: [],
+    lifecycle: {
+      onLoad: [
+        {
+          type: 'callMethod',
+          name: 'loadRoles',
+          params: { app: { applicationId: 'method-argument' } },
+        },
+      ],
+    },
+    methods: {
+      loadRoles: {
+        body: [
+          {
+            type: 'fetch',
+            url: "{{ '/sys/power/appRole/' + encodeURIComponent(app.applicationId) }}",
+          },
+        ],
+      },
+    },
+  };
+  const page: PageSchema = {
+    body: { component: 'Model', props: { fileId: 'role-picker' } },
+    dataSources: {
+      dictionaries: {
+        auto: true,
+        api: { url: "{{ '/dictionary/' + encodeURIComponent(app.applicationId) }}" },
+      },
+    },
+  };
+  const host = {
+    schema: page,
+    params: { app: { applicationId: 'page-argument' } },
+    fileLoader: vi.fn().mockResolvedValue(nested),
+    gatewayExecutor: vi.fn(),
+  };
+  const first = vi.fn<typeof fetch>().mockImplementation(async () => jsonResponse([]));
+  const second = vi.fn<typeof fetch>().mockImplementation(async () => jsonResponse([]));
+  render(
+    <ApplicationsLocaleProvider>
+      <BrowserRouter>
+        <RuntimePageView
+          {...host}
+          applicationId="first"
+          fileApplicationId="owner"
+          fetcher={first}
+        />
+        <RuntimePageView {...host} fileApplicationId="second" fetcher={second} />
+      </BrowserRouter>
+    </ApplicationsLocaleProvider>,
+  );
+  await waitFor(() => {
+    expect(first.mock.calls.map(([url]) => url).sort()).toEqual([
+      '/dictionary/first',
+      '/sys/power/appRole/first',
+    ]);
+    expect(second.mock.calls.map(([url]) => url).sort()).toEqual([
+      '/dictionary/second',
+      '/sys/power/appRole/second',
+    ]);
+  });
+});
+
+describe('mobile Dropdown item content', () => {
+  function item(key: string, props: SchemaNode['props'] = {}): SchemaNode {
+    return {
+      id: `item-${key}`,
+      component: 'Dropdown.Item',
+      props: { key, title: key, ...props },
+      children: [
+        {
+          component: 'Input',
+          props: { placeholder: `${key} value` },
+          events: { onChange: [{ type: 'setState', key: 'query', value: '{{ event }}' }] },
+        },
+      ],
+    };
+  }
+
+  function renderDropdown(dropdown: SchemaNode) {
+    const schema: PageSchema = {
+      id: 'dropdown-page',
+      surface: 'mobile',
+      state: {
+        active: { type: 'string', default: null },
+        query: { type: 'string', default: '' },
+        __permissions: { type: 'array', default: [] },
+      },
+      body: [
+        dropdown,
+        {
+          component: 'Container',
+          children: "{{ (state.active || 'closed') + '/' + state.query }}",
+        },
+      ],
+    };
+    render(
+      <ApplicationsLocaleProvider>
+        <BrowserRouter>
+          <RuntimePageView schema={schema} fetcher={vi.fn()} gatewayExecutor={vi.fn()} />
+        </BrowserRouter>
+      </ApplicationsLocaleProvider>,
+    );
+  }
+
+  it('opens a single uncontrolled item on demand and closes it through the mask', async () => {
+    renderDropdown({ component: 'Dropdown', children: [item('Filter')] });
+    const title = await screen.findByText('Filter');
+    expect(screen.queryByPlaceholderText('Filter value')).not.toBeInTheDocument();
+    fireEvent.click(title);
+    const input = await screen.findByPlaceholderText('Filter value');
+    expect(input).toBeVisible();
+    fireEvent.change(input, { target: { value: 'needle' } });
+    expect(await screen.findByText('closed/needle')).toBeVisible();
+    fireEvent.click(document.querySelector('.adm-dropdown-popup-mask')!);
+    await waitFor(() =>
+      expect(title.closest('.adm-dropdown')).not.toHaveClass('adm-dropdown-open'),
+    );
+  });
+
+  it('switches a controlled activeKey between distinct item bodies', async () => {
+    renderDropdown({
+      component: 'Dropdown',
+      props: { activeKey: '{{ state.active }}' },
+      events: { onChange: [{ type: 'setState', key: 'active', value: '{{ event }}' }] },
+      children: [item('First', { destroyOnClose: true }), item('Second', { destroyOnClose: true })],
+    });
+    fireEvent.click(await screen.findByText('First'));
+    const first = await screen.findByPlaceholderText('First value');
+    expect(screen.getByText('First/')).toBeVisible();
+    expect(screen.queryByPlaceholderText('Second value')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Second'));
+    expect(await screen.findByPlaceholderText('Second value')).toBeVisible();
+    expect(screen.getByText('Second/')).toBeVisible();
+    expect(first).not.toBeInTheDocument();
+  });
+
+  it('opens the preset key with the matching loop row as the panel context', async () => {
+    renderDropdown({
+      component: 'Dropdown',
+      props: { activeKey: 'Two' },
+      children: [
+        {
+          component: 'Dropdown.Item',
+          loop: { data: "{{ ['One', 'Skip', 'Two'] }}", itemKey: 'row', key: '{{ row }}' },
+          if: "{{ row !== 'Skip' }}",
+          props: { key: '{{ row }}', title: '{{ row }}' },
+          children: [{ component: 'Input', props: { placeholder: "{{ row + ' value' }}" } }],
+        },
+      ],
+    });
+    expect(await screen.findByPlaceholderText('Two value')).toBeVisible();
+    expect(screen.getByText('One')).toBeVisible();
+    expect(screen.queryByPlaceholderText('One value')).not.toBeInTheDocument();
+    expect(screen.queryByText('Skip')).not.toBeInTheDocument();
+  });
+
+  it.each([{ if: '{{ false }}' }, { permission: 'private-filter' }])(
+    'keeps an excluded item and its panel out of the DOM with %o',
+    async (guard) => {
+      renderDropdown({
+        component: 'Dropdown',
+        props: { activeKey: 'Hidden' },
+        children: [
+          { ...item('Hidden', { forceRender: true }), ...guard },
+          item('Public', { forceRender: true }),
+        ],
+      });
+      await screen.findByPlaceholderText('Public value');
+      expect(screen.queryByText('Hidden')).not.toBeInTheDocument();
+      expect(screen.queryByPlaceholderText('Hidden value')).not.toBeInTheDocument();
+    },
+  );
+});
+
 describe('RuntimePageView Agent runtime', () => {
+  it('fits only the container chain of a dedicated fill-container assistant', async () => {
+    const assistant: SchemaNode = {
+      component: 'AgentBubble',
+      props: { displayMode: 'inline', fillContainer: true },
+    };
+    const page = (body: PageSchema['body']) => (
+      <BrowserRouter>
+        <RuntimePageView
+          schema={{ id: 'assistant', body }}
+          fetcher={vi.fn()}
+          gatewayExecutor={vi.fn()}
+        />
+      </BrowserRouter>
+    );
+    const { container, rerender } = render(
+      page([
+        { component: 'Container', children: [{ component: 'Container', children: [assistant] }] },
+      ]),
+    );
+    const layout = '[data-runtime-assistant-layout]';
+    await waitFor(() => expect(container.querySelectorAll(layout)).toHaveLength(3));
+    expect(container.querySelector(layout + '[data-agent-bubble-fill]')).toBeInTheDocument();
+    rerender(page(assistant));
+    expect(container.querySelectorAll(layout)).toHaveLength(1);
+    rerender(page({ ...assistant, props: { displayMode: 'floating', fillContainer: true } }));
+    expect(container.querySelector('[data-agent-bubble-fill]')).toBeNull();
+    rerender(page({ component: 'Container', children: [{ component: 'Input' }, assistant] }));
+    expect(container.querySelector('[data-agent-bubble-fill]')).toBeInTheDocument();
+    expect(container.querySelector(layout)).toBeNull();
+  });
+
   it('keeps AgentBubble requests on the raw agent runtime endpoint', async () => {
     const originalFetch = globalThis.fetch;
     const agentFetch = vi.fn(async (input: RequestInfo | URL) => {

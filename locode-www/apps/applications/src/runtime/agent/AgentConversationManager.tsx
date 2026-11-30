@@ -2,6 +2,7 @@ import { useCurrentLocale } from '@shenbi/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Modal, Popconfirm, Space } from 'antd';
 import { useTranslation } from '@shenbi/i18n';
+import { applicationsText } from '../../i18n';
 import {
   AgentRuntimeRequestError,
   type AgentRuntimeClient,
@@ -15,11 +16,17 @@ export function AgentConversationManager({
   applicationId,
   onClose,
   onDeleted,
+  withLocalTitles,
+  currentSessionId,
+  onClearLocal,
 }: {
   client: AgentRuntimeClient;
   applicationId: string;
   onClose(): void;
-  onDeleted(id: string): void;
+  onDeleted(id: string, profileId?: string): void | Promise<void>;
+  withLocalTitles?(sessions: AgentRuntimeSession[]): Promise<AgentRuntimeSession[]>;
+  currentSessionId?: string | undefined;
+  onClearLocal?(id: string, profileId?: string): Promise<boolean>;
 }) {
   useCurrentLocale();
   const { t } = useTranslation('agentChat');
@@ -28,11 +35,39 @@ export function AgentConversationManager({
   const [pending, setPending] = useState(true);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [localNotice, setLocalNotice] = useState<'agentLocalCleared' | 'agentLocalClearFailed'>();
   const [cursor, setCursor] = useState<string>();
   const [nextCursor, setNextCursor] = useState<string>();
   const alive = useRef(false);
   const acting = useRef(false);
   const key = 'businessAssistant.cleanup.';
+  const localId = summary?.sessionId ?? currentSessionId;
+  const localTitle =
+    summary?.title ||
+    sessions.find((item) => item.sessionId === localId)?.title ||
+    t('businessAssistant.workbench.savedConversation');
+  const clearLocal = async () => {
+    if (!onClearLocal || !localId || acting.current) return;
+    acting.current = true;
+    setPending(true);
+    try {
+      const item = sessions.find((entry) => entry.sessionId === localId);
+      const cleared = await onClearLocal(localId, item?.profileId);
+      if (alive.current) {
+        setLocalNotice(cleared ? 'agentLocalCleared' : 'agentLocalClearFailed');
+        if (cleared) {
+          setSummary(undefined);
+          setCursor(undefined);
+          setAttempt((value) => value + 1);
+        }
+      }
+    } finally {
+      if (alive.current) {
+        setPending(false);
+        acting.current = false;
+      }
+    }
+  };
   useEffect(() => {
     alive.current = true;
     let cancelled = false;
@@ -41,7 +76,8 @@ export function AgentConversationManager({
     setError('');
     void client
       .listSessions(applicationId, '', cursor)
-      .then(({ sessions: items, nextCursor: next }) => {
+      .then(async ({ sessions, nextCursor: next }) => {
+        const items = withLocalTitles ? await withLocalTitles(sessions) : sessions;
         if (!cancelled) {
           setSessions((previous) => [
             ...new Map(
@@ -64,17 +100,22 @@ export function AgentConversationManager({
       cancelled = true;
       alive.current = false;
     };
-  }, [client, applicationId, attempt, cursor]);
+  }, [client, applicationId, attempt, cursor, withLocalTitles]);
 
   const inspect = async (id: string) => {
     if (acting.current) return;
     acting.current = true;
     setPending(true);
     setSummary(undefined);
+    setLocalNotice(undefined);
     setError('');
     try {
       const result = await client.getSessionSummary(id);
-      if (alive.current) setSummary(result);
+      if (alive.current)
+        setSummary({
+          ...result,
+          title: sessions.find((item) => item.sessionId === id)?.title || result.title,
+        });
     } catch {
       if (alive.current) setError('loadFailed');
     } finally {
@@ -90,11 +131,12 @@ export function AgentConversationManager({
     setPending(true);
     setError('');
     try {
-      await client.deleteSession(summary.sessionId, {
-        revision: summary.revision,
-        ...(summary.formRevision ? { discardFormRevision: summary.formRevision } : {}),
-      });
-      if (alive.current) onDeleted(summary.sessionId);
+      await client.deleteSession(summary);
+      if (alive.current) {
+        const profile = sessions.find((item) => item.sessionId === summary.sessionId)?.profileId;
+        if (profile) await onDeleted(summary.sessionId, profile);
+        else await onDeleted(summary.sessionId);
+      }
     } catch (failure) {
       if (alive.current) {
         setSummary(undefined);
@@ -124,6 +166,12 @@ export function AgentConversationManager({
       <Space orientation="vertical" style={{ width: '100%' }}>
         <p>{t(key + 'explanation')}</p>
         {error && <Alert type="warning" title={t(key + error)} />}
+        {localNotice && (
+          <Alert
+            type={localNotice === 'agentLocalCleared' ? 'success' : 'warning'}
+            title={applicationsText(localNotice)}
+          />
+        )}
         <Button
           disabled={pending}
           onClick={() => {
@@ -155,6 +203,18 @@ export function AgentConversationManager({
           >
             {t('businessAssistant.workbench.loadMore')}
           </Button>
+        )}
+        {localId && onClearLocal && (
+          <Popconfirm
+            title={applicationsText('agentClearLocalTitle', { title: localTitle })}
+            description={applicationsText('agentClearLocalDescription')}
+            okText={applicationsText('agentClearLocalApprove')}
+            cancelText={t(key + 'keep')}
+            disabled={pending}
+            onConfirm={clearLocal}
+          >
+            <Button disabled={pending}>{applicationsText('agentClearLocalConfirm')}</Button>
+          </Popconfirm>
         )}
         {summary && (
           <Space orientation="vertical" style={{ width: '100%' }}>

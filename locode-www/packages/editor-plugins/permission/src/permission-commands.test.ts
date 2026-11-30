@@ -192,8 +192,6 @@ describe('permission role commands', () => {
         memberGrants: [
           {
             userId: 'u1',
-            effectiveAt: '2026-01-01',
-            expireAt: '',
             description: 'old',
           },
         ],
@@ -207,8 +205,8 @@ describe('permission role commands', () => {
     await getCommand(PERMISSION_ROLE_COMMAND_IDS.saveMembers).execute(context, {
       roleId: 'admin',
       memberGrants: [
-        { userId: 'u1', effectiveAt: '2026-01-01', expireAt: '', description: 'new' },
-        { userId: 'u2', effectiveAt: '', expireAt: '', description: '' },
+        { userId: 'u1', description: 'new' },
+        { userId: 'u2', description: '' },
       ],
     });
 
@@ -241,6 +239,49 @@ describe('permission role commands', () => {
         }),
       }),
     );
+    expect(
+      execute.mock.calls.map(([, request]) => [request.action, request.params.record]),
+    ).toEqual([
+      ['removeRoleUser', { roleCode: 'admin', userCode: 'u1' }],
+      [
+        'addRoleUser',
+        {
+          roleCode: 'admin',
+          roleName: '管理员',
+          userCode: 'u2',
+          userName: '李四',
+          loginName: 'lisi',
+          changeDesc: '',
+        },
+      ],
+      [
+        'addRoleUser',
+        {
+          roleCode: 'admin',
+          roleName: '管理员',
+          userCode: 'u1',
+          userName: '张三',
+          loginName: 'zhangsan',
+          changeDesc: 'new',
+        },
+      ],
+    ]);
+    expect(getPermissionStateSnapshot().roles[0]?.memberGrants).toEqual([
+      { userId: 'u1', description: 'new' },
+      { userId: 'u2', description: '' },
+    ]);
+  });
+
+  it('keeps an unchanged member association without host writes', async () => {
+    const execute = vi.fn().mockResolvedValue({ ok: true });
+    getPermissionStateSnapshot().setRoles([
+      createRole({ userIds: ['u1'], memberGrants: [{ userId: 'u1', description: 'unchanged' }] }),
+    ]);
+    await getCommand(PERMISSION_ROLE_COMMAND_IDS.saveMembers).execute(createContext(execute), {
+      roleId: 'admin',
+      memberGrants: [{ userId: 'u1', description: 'unchanged' }],
+    });
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it('diffs menu permission saves into role-power host actions', async () => {

@@ -190,8 +190,7 @@ function rememberLocodeTenantDetail(tenant: LocodeTenantInfo | undefined): void 
   locodeTenantDetailSuccess.set(topUnit, cloneLocodeTenantInfo(tenant));
 }
 
-function normalizePersonalAppSet(payload: unknown): LocodePersonalAppSet {
-  const parsed = parseOptionalJsonObject(payload) ?? {};
+function normalizePersonalAppSet(parsed: Record<string, unknown>): LocodePersonalAppSet {
   const appSetPayload = isRecord(parsed.locode) ? parsed.locode : parsed;
   const topUnit = firstString(appSetPayload, ['topUnit']);
   return {
@@ -438,12 +437,30 @@ export async function listLocodeApplications(
   return hydrateApplicationListTenantNames(client, applications);
 }
 
+export async function readLocodePersonalAppSettings(client: LocodeApiClient, applicationId: string) {
+  const payload = await client.request<unknown>(
+    `/sys/person/appSet/${encodeURIComponent(applicationId)}`,
+  );
+  return payload == null ? {} : parseOptionalJsonObject(payload);
+}
+
+export function writeLocodePersonalAppSettings(
+  client: LocodeApiClient,
+  applicationId: string,
+  settings: Record<string, unknown>,
+) {
+  return client.request<void>(`/sys/person/appSet/${encodeURIComponent(applicationId)}`, {
+    method: 'POST',
+    body: settings,
+  });
+}
+
 export async function getLocodePersonalAppSet(
   client: LocodeApiClient,
   applicationId = 'locode',
 ): Promise<LocodePersonalAppSet> {
-  const payload = await client.request<unknown>(`/sys/person/appSet/${applicationId}`);
-  return normalizePersonalAppSet(payload);
+  const payload = await readLocodePersonalAppSettings(client, applicationId);
+  return normalizePersonalAppSet(payload ?? {});
 }
 
 export async function saveLocodePersonalAppSet(
@@ -451,12 +468,7 @@ export async function saveLocodePersonalAppSet(
   input: { applicationId?: string | undefined; topUnit: string },
 ): Promise<void> {
   const applicationId = input.applicationId ?? 'locode';
-  await client.request(`/sys/person/appSet/${applicationId}`, {
-    method: 'POST',
-    body: {
-      topUnit: input.topUnit,
-    },
-  });
+  await writeLocodePersonalAppSettings(client, applicationId, { topUnit: input.topUnit });
 }
 
 export async function listLocodeUserTenants(

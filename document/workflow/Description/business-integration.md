@@ -37,7 +37,7 @@ NodeInfo.optCode 保存业务操作，标准页面打开器将它作为办理页
 待办/节点 → 页面的跳转 URL 由**前端桥接器**统一组装（唯一实现，替代各处手拼）：
 
 ```
-/app/{applicationId}/page/{pageId}?nodeInstId=..&flowInstId=..&flowOptId=..&userCode=..&mode=form&<{params 映射求值结果}>
+/applications/{applicationId}/page/{pageId}?nodeInstId=..&flowInstId=..&flowOptId=..&userCode=..&mode=form&<{params 映射求值结果}>
 ```
 
 - **标准上下文参数集**（保留名，自定义映射不能覆盖）：`nodeInstId`、`flowInstId`、`flowOptId`、`userCode`（办理人）、`grantor`（委托人）、`taskId` 及有效打开方式 `mode`。只传已有值，原生任务没有 taskId 时不虚构。它们成为页面 `params.*`，例如 `{{ params.flowOptId }}` 可读取业务主键。

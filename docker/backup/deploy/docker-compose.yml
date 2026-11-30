@@ -1,0 +1,155 @@
+name: locode
+
+# =============================================================================
+# LoCode 全栈编排
+# 服务：web(nginx) + agent(AI API) + backend(Java) + mysql + redis + es(可选)
+# 使用：docker compose up -d --build
+# 含 ES：docker compose --profile es up -d --build
+# =============================================================================
+
+services:
+  # =========================================================================
+  # 基础设施
+  # =========================================================================
+  mysql:
+    image: mysql:8.0
+    container_name: locode-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-me}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-locodetest}
+      MYSQL_USER: ${MYSQL_USER:-locode2}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-me}
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --lower_case_table_names=1
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks: [locode]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    container_name: locode-redis
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-change-me}
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    networks: [locode]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-change-me}", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:7.17.29
+    container_name: locode-es
+    profiles: ["es"]
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "${ES_PORT:-9200}:9200"
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    networks: [locode]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9200/_cluster/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  # =========================================================================
+  # 应用服务
+  # =========================================================================
+  backend:
+    build:
+      context: ../locode-background-apis
+      dockerfile: Dockerfile
+    image: locode-backend:${RELEASE_TAG:-latest}
+    container_name: locode-backend
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      LOCODE_APP_HOME: /data/locode
+      LOCODE_COOKIE_SECURE: "false"
+      JAVA_OPTS: ${JAVA_OPTS:--Xms512m -Xmx2g}
+      FRAMEWORK_JDBC_DRIVER: com.mysql.cj.jdbc.Driver
+      FRAMEWORK_JDBC_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-locodetest}?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+      FRAMEWORK_JDBC_USERNAME: ${MYSQL_USER:-locode2}
+      FRAMEWORK_JDBC_PASSWORD: ${MYSQL_PASSWORD:-change-me}
+      FRAMEWORK_CACHE_REDIS_HOST: redis
+      FRAMEWORK_CACHE_REDIS_PORT: "6379"
+      FRAMEWORK_CACHE_REDIS_PASSWORD: ${REDIS_PASSWORD:-change-me}
+      FRAMEWORK_CACHE_REDIS_DATABASE: "3"
+      FRAMEWORK_SESSION_REDIS_HOST: redis
+      FRAMEWORK_SESSION_REDIS_PORT: "6379"
+      FRAMEWORK_SESSION_REDIS_PASSWORD: ${REDIS_PASSWORD:-change-me}
+      FRAMEWORK_SESSION_REDIS_DATABASE: "4"
+      FRAMEWORK_ELASTIC_SEARCH_SERVER_HOST_IP: ${ES_HOST:-elasticsearch}
+      FRAMEWORK_ELASTIC_SEARCH_SERVER_HOST_PORT: ${ES_PORT:-9200}
+    volumes:
+      - locode-data:/data/locode
+    networks: [locode]
+    restart: unless-stopped
+
+  agent:
+    build:
+      context: ../locode-www
+      dockerfile: docker/agent/Dockerfile
+      args:
+        RELEASE_TAG: ${RELEASE_TAG:-dev}
+        RELEASE_COMMIT: ${RELEASE_COMMIT:-unknown}
+    image: locode-agent:${RELEASE_TAG:-latest}
+    container_name: locode-agent
+    env_file: [.env]
+    environment:
+      WEB_API_PORT: "3100"
+    networks: [locode]
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ../locode-www
+      dockerfile: docker/web/Dockerfile
+      args:
+        RELEASE_TAG: ${RELEASE_TAG:-dev}
+        RELEASE_COMMIT: ${RELEASE_COMMIT:-unknown}
+    image: locode-web:${RELEASE_TAG:-latest}
+    container_name: locode-web
+    depends_on: [backend, agent]
+    environment:
+      LOCODE_BACKEND_ORIGIN: http://backend:8080
+      LOCODE_AGENT_ORIGIN: http://agent:3100
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    networks: [locode]
+    restart: unless-stopped
+
+networks:
+  locode:
+    driver: bridge
+
+volumes:
+  mysql-data:
+  redis-data:
+  es-data:
+  locode-data:

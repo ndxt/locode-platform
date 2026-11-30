@@ -23,7 +23,7 @@ public interface RolePowerManager {
 
     List<RoleInfo> listRolesByTopUnit(String topUnit, String roleType);
 
-    List<RoleInfo> listRolesByApplication(String applicationId);
+    List<RoleInfo> listRolesByApplication(String applicationId, String topUnit);
 
     List<RoleInfo> listAssignableRolesByApplication(String applicationId, String topUnit);
 
@@ -46,6 +46,10 @@ public interface RolePowerManager {
 
     // 用户角色关系管理接口
     void saveUserRole(UserRole userRole);
+
+    void saveApplicationUserRole(String applicationId, UserRole userRole);
+
+    void deleteApplicationUserRole(String applicationId, String topUnit, String userCode, String roleCode);
 
     UserRole getUserRoleById(String userCode, String roleCode);
 

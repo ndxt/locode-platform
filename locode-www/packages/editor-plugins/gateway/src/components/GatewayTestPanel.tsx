@@ -1,6 +1,6 @@
 import { useCurrentLocale } from '@shenbi/i18n';
 import { gatewayText } from '../i18n';
-import { getDebugFileGeneration, isDebugGenerationCurrent } from '@shenbi/editor-ui';
+import { useGatewayDebugExecutionGuard } from '@shenbi/editor-ui';
 import React, { useMemo, useState } from 'react';
 import { FastForward, Play, Square, StepForward, X } from 'lucide-react';
 import { createGatewayRuntime, type GatewayDocument, type GatewayRequest } from '@shenbi/engine';
@@ -76,6 +76,7 @@ export function GatewayTestPanel({
   const recordGatewayExecutionResult = useRuntimeLogStore(
     (state) => state.recordGatewayExecutionResult,
   );
+  const captureExecutionGuard = useGatewayDebugExecutionGuard(fileId ?? document.id);
   const [running, setRunning] = useState(false);
   const [debugSessionId, setDebugSessionId] = useState<string | null>(null);
 
@@ -147,8 +148,8 @@ export function GatewayTestPanel({
   };
 
   const handleRun = async (draft: GatewayDebugDraft) => {
-    const debugGeneration = getDebugFileGeneration(fileId ?? document.id);
-    if (!debugTarget.canRun) return;
+    const isCurrent = captureExecutionGuard();
+    if (!isCurrent() || !debugTarget.canRun) return;
 
     setDebugDraft(draft);
     setRunning(true);
@@ -173,7 +174,7 @@ export function GatewayTestPanel({
             const runtime = createGatewayRuntime(normalizedDocument as any);
             return runtime.execute(req, runTargetNodeId || undefined);
           })();
-      if (!isDebugGenerationCurrent(fileId ?? document.id, debugGeneration)) return;
+      if (!isCurrent()) return;
       setExecutionResult(res as any, debugTarget);
       recordGatewayExecutionResult(fileId ?? document.id, res as any, {
         gatewayFileId: fileId ?? document.id,
@@ -195,7 +196,7 @@ export function GatewayTestPanel({
         logs: [],
         duration: 0,
       };
-      if (!isDebugGenerationCurrent(fileId ?? document.id, debugGeneration)) return;
+      if (!isCurrent()) return;
       setExecutionResult(errorResult as any, debugTarget);
       recordGatewayExecutionResult(fileId ?? document.id, errorResult as any, {
         gatewayFileId: fileId ?? document.id,
@@ -207,8 +208,8 @@ export function GatewayTestPanel({
   };
 
   const handleStartDebugSession = async (draft: GatewayDebugDraft) => {
-    const debugGeneration = getDebugFileGeneration(fileId ?? document.id);
-    if (!hostAdapter?.startDebugSession || !debugTarget.canRun) {
+    const isCurrent = captureExecutionGuard();
+    if (!isCurrent() || !hostAdapter?.startDebugSession || !debugTarget.canRun) {
       return;
     }
     setDebugDraft(draft);
@@ -229,11 +230,11 @@ export function GatewayTestPanel({
         ...(formData ? { formData } : {}),
         ...(runTargetNodeId ? { runTargetNodeId, breakpoints: [runTargetNodeId] } : {}),
       });
+      if (!isCurrent()) return;
       const stateRecord = state as Record<string, unknown>;
       const sessionId = typeof state.sessionId === 'string' ? state.sessionId : null;
       setDebugSessionId(sessionId && !isTerminalDebugSessionState(stateRecord) ? sessionId : null);
       const result = debugSessionStateToExecutionResult(stateRecord, Date.now() - startedAt);
-      if (!isDebugGenerationCurrent(fileId ?? document.id, debugGeneration)) return;
       setExecutionResult(result as any, debugTarget);
       recordGatewayExecutionResult(fileId ?? document.id, result as any, {
         gatewayFileId: fileId ?? document.id,
@@ -254,7 +255,7 @@ export function GatewayTestPanel({
         logs: [],
         duration: Date.now() - startedAt,
       };
-      if (!isDebugGenerationCurrent(fileId ?? document.id, debugGeneration)) return;
+      if (!isCurrent()) return;
       setExecutionResult(errorResult as any, debugTarget);
     } finally {
       setRunning(false);
@@ -262,8 +263,8 @@ export function GatewayTestPanel({
   };
 
   const handleDebugCommand = async (command: 'continue' | 'stepInto' | 'stop') => {
-    const debugGeneration = getDebugFileGeneration(fileId ?? document.id);
-    if (!debugSessionId || !hostAdapter?.sendDebugCommand) {
+    const isCurrent = captureExecutionGuard();
+    if (!isCurrent() || !debugSessionId || !hostAdapter?.sendDebugCommand) {
       return;
     }
     setRunning(true);
@@ -274,15 +275,15 @@ export function GatewayTestPanel({
         command === 'stop' && hostAdapter.stopDebugSession
           ? await hostAdapter.stopDebugSession(debugSessionId)
           : await hostAdapter.sendDebugCommand(debugSessionId, { command });
+      if (!isCurrent()) return;
       const stateRecord = state as Record<string, unknown>;
       setDebugSessionId(isTerminalDebugSessionState(stateRecord) ? null : debugSessionId);
-      if (!isDebugGenerationCurrent(fileId ?? document.id, debugGeneration)) return;
       setExecutionResult(
         debugSessionStateToExecutionResult(stateRecord, Date.now() - startedAt) as any,
         debugTarget,
       );
     } catch (err) {
-      if (!isDebugGenerationCurrent(fileId ?? document.id, debugGeneration)) return;
+      if (!isCurrent()) return;
       setExecutionResult(
         {
           status: 500,

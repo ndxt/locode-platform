@@ -97,10 +97,21 @@ export function ProjectResourcesView({ context }: { context: PluginContext }) {
   const refreshWorkspace = async () => {
     try {
       if (scopeRef.current !== scope) return;
-      await commands.execute('fs.refreshTree');
+      await commands.execute('fs.syncSharedFileTree', { mode: 'pullManifest' });
     } catch {
       if (scopeRef.current === scope)
         context.notifications?.warning?.(dictionaryText('fileRefreshFailed'));
+    }
+  };
+
+  const refresh = async () => {
+    if (loading || creating || saving) return;
+    setSaving(true);
+    try {
+      await reload();
+      await refreshWorkspace();
+    } finally {
+      if (scopeRef.current === scope) setSaving(false);
     }
   };
 
@@ -171,7 +182,7 @@ export function ProjectResourcesView({ context }: { context: PluginContext }) {
           creating={creating}
           onCreate={create}
           onRemove={remove}
-          onRefresh={() => void reload()}
+          onRefresh={() => void refresh()}
         />
       </div>
     </section>

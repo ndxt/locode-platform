@@ -49,6 +49,71 @@ function dispatched(fixture: Fixture) {
   return fixture.requests.filter((request) => request.path.startsWith('/dde/run/'));
 }
 
+test('another login of the same account discovers the synced form and submits it once', async () => {
+  const fixture = createBusinessRuntimeFixture();
+  const firstSessionId = await session(fixture);
+  const firstPath = `/sessions/${firstSessionId}/form`;
+  const draft = await prepare(fixture, firstSessionId, 'post', {});
+  const savedValues = { purpose: 'Prepared on the first device' };
+  const { form: saved } = await readJson<{ form: Form }>(
+    await fixture.request(firstPath, 'PUT', { revision: draft.revision, values: savedValues }),
+  );
+  assert.equal(saved.parameterStatus, 'needs_input');
+
+  const second = fixture.connect('token-A-second');
+  const listPath = '/sessions?applicationId=app&profileId=default';
+  const otherAccount = fixture.connect('token-B');
+  const hidden = await readJson<{ sessions: unknown[] }>(await otherAccount(listPath));
+  assert.deepEqual(hidden.sessions, []);
+  const { sessions } = await readJson<{ sessions: Array<{ sessionId: string }> }>(
+    await second(listPath),
+  );
+  assert.equal(sessions.length, 1);
+  const secondPath = `/sessions/${sessions[0]!.sessionId}/form`;
+  const { session: restored } = await readJson<{ session: { formReference: { formId: string } } }>(
+    await second(`/sessions/${sessions[0]!.sessionId}`),
+  );
+  assert.equal(restored.formReference.formId, saved.formId);
+  const { form: opened } = await readJson<{ form: Form }>(await second(secondPath));
+  assert.equal(opened.formId, saved.formId);
+  assert.equal(opened.revision, saved.revision);
+  assert.deepEqual(opened.values, savedValues);
+  const finalValues = { ...opened.values, amount: 31 };
+  const { form: edited } = await readJson<{ form: Form }>(
+    await second(secondPath, 'PUT', { revision: opened.revision, values: finalValues }),
+  );
+  assert.notEqual(edited.revision, opened.revision);
+  assert.equal(edited.parameterStatus, 'ready');
+  await readJson(
+    await fixture.request(firstPath + '/submit', 'POST', { revision: saved.revision }),
+    409,
+  );
+  assert.equal(fixture.writes, 0);
+
+  const { form: submitted } = await readJson<{ form: Form }>(
+    await second(secondPath + '/submit', 'POST', { revision: edited.revision }),
+  );
+  assert.equal(submitted.formId, saved.formId);
+  assert.equal(submitted.execution?.status, 'received');
+  const receipt = submitted.execution?.result as { code: number; data: { id: string } };
+  assert.equal(receipt.code, 0);
+  const writes = dispatched(fixture);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0]!.person, 'token-A-second');
+  assert.deepEqual(writes[0]!.body, finalValues);
+  const business = await readJson<{ code: number; data: unknown[] }>(
+    await fixture.readSubmitted(receipt.data.id, 'token-A'),
+  );
+  assert.equal(business.code, 0);
+  assert.deepEqual(business.data, [finalValues]);
+
+  const { form: firstReadback } = await readJson<{ form: Form }>(await fixture.request(firstPath));
+  const { form: secondReadback } = await readJson<{ form: Form }>(await second(secondPath));
+  assert.deepEqual(firstReadback, submitted);
+  assert.deepEqual(secondReadback, submitted);
+  assert.equal(fixture.writes, 1);
+});
+
 for (const [optApiId, method] of [
   ['query', 'GET'],
   ['post', 'POST'],
@@ -172,11 +237,8 @@ test('missing parameters survive a real business continuation and persisted sess
   assert.equal(form.parameterStatus, 'ready');
   assert.deepEqual(form.values, { purpose: 'Already supplied purpose', amount: 31 });
   const saved = fixture.records.get(sessionId)!;
-  assert.ok(
-    saved.state.messages.some(
-      (message) => message.role === 'user' && message.content.includes('amount is 31'),
-    ),
-  );
+  assert.doesNotMatch(JSON.stringify(saved.state), /amount is 31/);
+  assert.deepEqual(saved.state.session.formDraft?.values, form.values);
   assert.ok(
     saved.state.messages.some((message) =>
       message.capabilityReferences?.forms?.some(

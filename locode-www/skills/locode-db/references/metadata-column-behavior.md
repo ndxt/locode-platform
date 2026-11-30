@@ -66,13 +66,13 @@ column order through this tool.
 
 ## Reference Rules
 
-| `referenceType` | Meaning                                            | `referenceData`                               |
-| --------------- | -------------------------------------------------- | --------------------------------------------- |
-| `0`             | none                                               | clear it                                      |
-| `1`             | dictionary/system catalog or explicit JSON mapping | catalog code, `userCode`, `unitCode`, or JSON |
-| `2`             | JSON value mapping                                 | JSON expression/value mapping                 |
-| `3`             | SQL mapping                                        | SQL text                                      |
-| `4`             | compound dictionary                                | compound catalog/config                       |
+| `referenceType` | Meaning                                            | `referenceData`                                |
+| --------------- | -------------------------------------------------- | ---------------------------------------------- |
+| `0`             | none                                               | clear it                                       |
+| `1`             | dictionary/system catalog or explicit JSON mapping | catalog code, `userCode`, `unitCode`, or JSON  |
+| `2`             | JSON value mapping                                 | strict JSON object keyed by stored value codes |
+| `3`             | SQL mapping                                        | SQL text                                       |
+| `4`             | compound dictionary                                | compound catalog/config                        |
 
 For simple type-1 dictionary, `userCode`, and `unitCode`, metadata list/detail responses retain the
 stored code and add read-only `${propertyName}Desc`. Page forms and searches submit the code;
@@ -80,6 +80,13 @@ tables and details display `reference.displayPropertyName`, normally the `Desc` 
 and type-4 JSON mappings do not assume one `Desc` field; honor explicit output properties instead.
 A non-JSON type-4 compound catalog retains `kind: "compound-dictionary"` but also derives
 `${propertyName}Desc`; do not infer an ordinary `DictionaryPicker` from it.
+
+Type-2 keys are stored value codes, including numeric strings, decimal strings and punctuation
+such as `"0"`, `"0.25"` and `"A-B"`; preserve them exactly. They are not derived property names or
+dictionary catalog codes. Type-2 derives only `${propertyName}Desc` and checks that output for
+physical-field collisions. Its `referenceData` must be a strict JSON object, not an array, null
+or malformed JSON. Type-1/type-4 JSON mappings instead use explicit derived property names as
+keys and accessible dictionary catalog codes as values; their existing constraints still apply.
 
 Dictionary validation must be tenant-aware. `userCode` and `unitCode` are platform system catalogs;
 ordinary catalog codes must be readable through the authenticated dictionary detail endpoint.

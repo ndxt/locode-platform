@@ -11,4 +11,12 @@
 | 事务、连接池与提交结果 | [事务](Description/transactions.md) |
 | 修改与验证 | [开发](Description/development.md)、[测试](Description/testing.md)、[遗留](backlog.md) |
 
-后端 `core/resource`，前端 `editor-plugins/database-er`；资源关联与文档身份见 [application](../application/README.md)，DDE数据范围见 [dde](../dde/README.md)。
+操作步骤可从[资源配置](../app-development/resources.md)或[数据库设计](../app-development/database.md)开始。实现见[资源后端](../../locode-platform-core/src/main/java/net/locode/platform/resource/)与 [ER 编辑器](../../locode-www/packages/editor-plugins/database-er/)。资源关联与文档身份由[应用工作区](../application/README.md)维护。
+
+## 设计决定与验证记录
+
+| 要追溯的行为 | 对应记录 |
+| --- | --- |
+| 三方状态如何定义，哪些颜色、分组和错误提示做过现场走查 | [原始需求](process/sync-table-state.md) · [首轮方案与结果](process/table-structure-state-plan.md) · [状态配色现场验收](process/table-structure-state-live-acceptance-20261024.md) · [问题面板审核](process/table-design-problems-review-20261024.md) |
+| 已保存设计如何更新来源，物理表缺失或移除成员时如何处理 | [来源快照刷新](process/table-design-source-refresh-20261029.md) · [缺表发布与移除设计表](process/table-missing-publish-removal-20261029.md) |
+| 数据库发布失败、内置 H2 创建中断或目录未刷新 | [发布错误与批次处理](process/table-publication-feedback-2026-10-30.md) · [H2 重试与目录刷新](process/local-h2-design-recovery-20261106.md) |

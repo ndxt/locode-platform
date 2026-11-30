@@ -1,8 +1,9 @@
 {
   "formatVersion": 1,
-  "baselineId": "vastbase-pg-first-install-20261102-v1",
+  "baselineId": "vastbase-pg-first-install-20261126-v2",
   "scripts": [
-    "db/bootstrap/createTables-vastbase.sql"
+    "db/bootstrap/createTables-vastbase.sql",
+    "db/bootstrap/specialty-submission-postgresql.sql"
   ],
   "referenceData": "db/bootstrap/referenceData.sql",
   "sourceSha256": "09576eddb08b83ece29d08c83c2ce0122adbdc997f94e12be4dadf87419f2dd9"

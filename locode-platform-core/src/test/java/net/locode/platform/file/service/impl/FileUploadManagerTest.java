@@ -3,11 +3,13 @@ package net.locode.platform.file.service.impl;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.file.dao.FileFolderInfoDao;
+import net.locode.platform.file.dao.FileInfoDao;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.service.FileUploadManager;
@@ -43,6 +45,7 @@ class FileUploadManagerTest {
     private String previousTemp;
     private FileUploadManagerImpl manager;
     private FileLibraryManager libraries;
+    private FileFolderManager folderManager;
     private FileFolderInfoDao folderDao;
     private FileManager fileManager;
     private FileStore store;
@@ -59,6 +62,7 @@ class FileUploadManagerTest {
         previousTemp = SystemTempFileUtils.getTempDirectory();
         SystemTempFileUtils.setTempFileDirectory(directory.toString());
         libraries = Mockito.mock(FileLibraryManager.class);
+        folderManager = Mockito.mock(FileFolderManager.class);
         folderDao = Mockito.mock(FileFolderInfoDao.class);
         fileManager = Mockito.mock(FileManager.class);
         store = Mockito.mock(FileStore.class);
@@ -80,12 +84,13 @@ class FileUploadManagerTest {
         user = new UserInfo();
         user.setUserCode("uploader");
         Mockito.when(libraries.getFileLibraryInfoById("app")).thenReturn(library);
-        Mockito.when(libraries.getFileFolderInfoById(Mockito.anyString()))
+        Mockito.when(folderManager.getFileFolderInfoById(Mockito.anyString()))
                 .thenAnswer(invocation -> folders.get(invocation.getArgument(0)));
-        Mockito.when(libraries.getFileFolderPath(Mockito.any())).thenAnswer(invocation -> path(invocation.getArgument(0)));
-        Mockito.when(libraries.checkWebAccessFolderPower(Mockito.eq(user), Mockito.any(), Mockito.eq("W"))).thenReturn(true);
+        Mockito.when(folderManager.getFileFolderPath(Mockito.any())).thenAnswer(invocation -> path(invocation.getArgument(0)));
+        Mockito.when(folderManager.checkWebAccessFolderPower(Mockito.eq(user), Mockito.any(), Mockito.eq("W"))).thenReturn(true);
         Mockito.when(libraries.checkTenantFileSpace("tenant")).thenReturn(true);
-        Mockito.when(folderDao.getFolderByIdForUpdate("static")).thenReturn(target);
+        Mockito.when(folderDao.getFolderByIdForUpdate(Mockito.anyString()))
+                .thenAnswer(invocation -> folders.get(invocation.getArgument(0)));
         Mockito.when(folderDao.getObjectByProperties(Mockito.anyMap())).thenAnswer(invocation -> {
             Map<String, Object> filter = invocation.getArgument(0);
             return folders.values().stream().filter(folder -> folder.getLibraryId().equals(filter.get("libraryId"))
@@ -96,7 +101,7 @@ class FileUploadManagerTest {
             FileFolderInfo folder = invocation.getArgument(0);
             folders.put(folder.getFolderId(), folder);
             return null;
-        }).when(libraries).saveFileFolderInfo(Mockito.any());
+        }).when(folderManager).saveFileFolderInfo(Mockito.any());
         Mockito.when(fileManager.getFileStoreInfoById(Mockito.anyString())).thenAnswer(invocation -> stored.get(invocation.getArgument(0)));
         Mockito.when(store.checkFile(Mockito.any(FileStoreInfo.class))).thenReturn(true);
         Mockito.when(store.saveFile(Mockito.anyString(), Mockito.anyString(), Mockito.eq(false))).thenAnswer(invocation -> {
@@ -112,26 +117,23 @@ class FileUploadManagerTest {
             FileStoreInfo info = invocation.getArgument(0);
             stored.put(info.getFileMd5(), info);
             return null;
-        }).when(fileManager).saveFileStoreInfo(Mockito.any());
+        }).when(fileManager).saveFileStoreInfo(Mockito.any(), Mockito.anyBoolean());
+        FileInfoDao fileDao = Mockito.mock(FileInfoDao.class);
+        Mockito.when(fileDao.listFileVersions(Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
+                .thenAnswer(invocation -> metadata.stream().filter(old -> old.getLibraryId().equals(invocation.getArgument(0))
+                        && old.getFolderId().equals(invocation.getArgument(1))
+                        && old.getFileName().equals(invocation.getArgument(2))).toList());
         Mockito.doAnswer(invocation -> {
-            FileInfo file = invocation.getArgument(0);
-            FileInfo same = metadata.stream().filter(old -> old.getFileMd5().equals(file.getFileMd5())
-                    && old.getFileName().equals(file.getFileName()) && old.getFolderId().equals(file.getFolderId()))
-                    .findFirst().orElse(null);
-            if (same == null) {
-                file.setFileId("file-" + metadata.size());
-                metadata.add(file);
-            } else file.setFileId(same.getFileId());
+            metadata.add(invocation.getArgument(0));
             return null;
-        }).when(fileManager).saveFileInfo(Mockito.any());
-        Mockito.doAnswer(invocation -> {
-            FileInfo file = invocation.getArgument(0);
-            file.setFileId("file-" + metadata.size());
-            metadata.add(file);
-            return null;
-        }).when(fileManager).saveNewFileInfo(Mockito.any());
+        }).when(fileDao).saveNewObject(Mockito.any());
+        FileManagerImpl fileMetadata = new FileManagerImpl();
+        ReflectionTestUtils.setField(fileMetadata, "fileInfoDao", fileDao);
+        Mockito.when(fileManager.saveUploadedFileInfo(Mockito.any()))
+                .thenAnswer(invocation -> fileMetadata.saveUploadedFileInfo(invocation.getArgument(0)));
         manager = new FileUploadManagerImpl();
         ReflectionTestUtils.setField(manager, "fileLibraryManager", libraries);
+        ReflectionTestUtils.setField(manager, "fileFolderManager", folderManager);
         ReflectionTestUtils.setField(manager, "fileManager", fileManager);
         ReflectionTestUtils.setField(manager, "fileStore", store);
         ReflectionTestUtils.setField(manager, "fileFolderInfoDao", folderDao);
@@ -159,19 +161,100 @@ class FileUploadManagerTest {
     }
 
     @Test
-    void ordinaryLibrarySameContentDeduplicatesButChangedContentAndStandaloneUploadsHaveNewIdentity() throws Exception {
-        byte[] archive = zip(new String[]{"logo.png", "readme.txt"}, new byte[][]{{1, 2, 3}, "hello".getBytes()});
-        JSONObject first = upload(archive);
-        JSONObject repeated = upload(archive);
-        Assertions.assertEquals(2, metadata.size());
-        Assertions.assertEquals(first.getJSONArray("files").getJSONObject(0).getString("fileId"),
-                repeated.getJSONArray("files").getJSONObject(0).getString("fileId"));
-        upload(zip(new String[]{"logo.png"}, new byte[][]{{4, 5, 6}}));
-        Assertions.assertEquals(3, metadata.size());
+    void alternatingZipUploadsReuseTheSameTwoIdsAndMakeTheLastUploadLatest() throws Exception {
         Mockito.when(libraries.isStandaloneFileLibrary(library)).thenReturn(true);
-        upload(zip(new String[]{"logo.png"}, new byte[][]{{4, 5, 6}}));
-        Assertions.assertEquals(4, metadata.size());
+        byte[] archiveA = zip(new String[]{"logo.png"}, new byte[][]{{1, 2, 3}});
+        byte[] archiveB = zip(new String[]{"logo.png"}, new byte[][]{{4, 5, 6}});
+        String firstId = upload(archiveA).getJSONArray("files").getJSONObject(0).getString("fileId");
+        String secondId = upload(archiveB).getJSONArray("files").getJSONObject(0).getString("fileId");
+        Assertions.assertNotEquals(firstId, secondId);
+        Assertions.assertEquals("uploader", metadata.get(0).getLastUpdator());
+        user.setUserCode("second-uploader");
+        Assertions.assertEquals(firstId, upload(archiveA).getJSONArray("files").getJSONObject(0).getString("fileId"));
+        Assertions.assertTrue(metadata.get(0).getLastUpdateTime().after(metadata.get(1).getLastUpdateTime()));
+        Assertions.assertEquals("second-uploader", metadata.get(0).getLastUpdator());
+        Assertions.assertEquals("uploader", metadata.get(0).getFileOwner());
+        Assertions.assertEquals(secondId, upload(archiveB).getJSONArray("files").getJSONObject(0).getString("fileId"));
+        Assertions.assertTrue(metadata.get(1).getLastUpdateTime().after(metadata.get(0).getLastUpdateTime()));
+        Assertions.assertEquals(2, metadata.size());
+        Mockito.verify(fileManager, Mockito.never()).increaseFileStoreReference(Mockito.any());
         Mockito.verify(fileManager, Mockito.never()).deleteFile(Mockito.anyString());
+    }
+
+    @Test
+    void sameZipContentAtDifferentPathsSharesStorageAndKeepsSeparateIds() throws Exception {
+        byte[] contentBytes = {1, 2, 3};
+        byte[] archive = zip(new String[]{"asset.txt", "copy.txt", "nested/asset.txt"},
+                new byte[][]{contentBytes, contentBytes, contentBytes});
+        JSONObject firstUpload = upload(archive);
+        JSONObject secondUpload = upload(archive);
+
+        Assertions.assertEquals(3, metadata.size());
+        Assertions.assertEquals(1, stored.size());
+        for (int index = 0; index < metadata.size(); index++) {
+            JSONObject first = firstUpload.getJSONArray("files").getJSONObject(index);
+            JSONObject second = secondUpload.getJSONArray("files").getJSONObject(index);
+            Assertions.assertEquals(first.getString("fileId"), second.getString("fileId"));
+        }
+        Assertions.assertEquals(3, metadata.stream().map(FileInfo::getFileId).distinct().count());
+        Mockito.verify(store).saveFile(Mockito.anyString(), Mockito.anyString(), Mockito.eq(false));
+        Mockito.verify(fileManager, Mockito.times(2)).increaseFileStoreReference(Mockito.any());
+    }
+
+    @Test
+    void importingArchiveEntriesReusesUploadIdentityAndVersionOrdering() throws Exception {
+        byte[] versionA = {0, -1, 3};
+        byte[] versionB = {5, -3, 1};
+        upload(zip(new String[]{"nested/asset.bin"}, new byte[][]{versionA}));
+        String firstId = metadata.get(0).getFileId();
+        Assertions.assertEquals(1, manager.importFiles(Map.of("nested/asset.bin", versionB), "static", user, "app", "tenant"));
+        Assertions.assertEquals(1, manager.importFiles(Map.of("nested/asset.bin", versionA), "static", user, "app", "tenant"));
+        Assertions.assertEquals(2, metadata.size());
+        Assertions.assertEquals(firstId, metadata.get(0).getFileId());
+        Assertions.assertTrue(metadata.get(0).getLastUpdateTime().after(metadata.get(1).getLastUpdateTime()));
+        Assertions.assertArrayEquals(versionA, content.get(metadata.get(0).getFileMd5()));
+        Assertions.assertArrayEquals(versionB, content.get(metadata.get(1).getFileMd5()));
+        Mockito.verify(fileManager, Mockito.never()).increaseFileStoreReference(Mockito.any());
+        assertNoTemporaryFiles();
+    }
+
+    @Test
+    void importingArchiveEntriesReusesPathAndPermissionPreflight() throws Exception {
+        FileFolderInfo denied = new FileFolderInfo();
+        denied.setFolderId("denied");
+        denied.setLibraryId("app");
+        denied.setParentFolder("static");
+        denied.setFolderName("denied");
+        folders.put(denied.getFolderId(), denied);
+        Mockito.when(folderManager.checkWebAccessFolderPower(user, denied, "W")).thenReturn(false);
+
+        Assertions.assertThrows(ObjectException.class,
+                () -> manager.importFiles(Map.of("../outside.txt", new byte[]{1}), "static", user, "app", "tenant"));
+        Assertions.assertThrows(ObjectException.class,
+                () -> manager.importFiles(Map.of("denied/private.txt", new byte[]{1}), "static", user, "app", "tenant"));
+        Assertions.assertThrows(ObjectException.class,
+                () -> manager.importFiles(Map.of("asset.js", new byte[]{1}, "asset.js.rn", new byte[]{2}),
+                        "static", user, "app", "tenant"));
+        Assertions.assertTrue(metadata.isEmpty());
+        Mockito.verify(folderManager, Mockito.never()).saveFileFolderInfo(Mockito.any());
+        Mockito.verify(store, Mockito.never()).saveFile(Mockito.anyString(), Mockito.anyString(), Mockito.anyBoolean());
+        assertNoTemporaryFiles();
+    }
+
+    @Test
+    void importingArchiveEntriesRejectsCaseInsensitiveFolderAlias() {
+        FileFolderInfo existing = new FileFolderInfo();
+        existing.setFolderId("nested");
+        existing.setLibraryId("app");
+        existing.setParentFolder("static");
+        existing.setFolderName("Nested");
+        Mockito.when(folderDao.getObjectByProperties(Map.of("libraryId", "app", "parentFolder", "static",
+                "folderName", "nested"))).thenReturn(existing);
+
+        Assertions.assertThrows(ObjectException.class, () -> manager.importFiles(
+                Map.of("nested/asset.bin", new byte[]{1}), "static", user, "app", "tenant"));
+        Assertions.assertTrue(metadata.isEmpty());
+        Mockito.verify(folderManager, Mockito.never()).saveFileFolderInfo(Mockito.any());
     }
 
     @Test
@@ -185,19 +268,15 @@ class FileUploadManagerTest {
             reused.setFileName("script.js");
             reused.setFolderId("static");
             reused.setLibraryId("app");
+            reused.setTopUnit("tenant");
             reused.setFileMd5(existing.getFileMd5());
             reused.setFileSize(999L);
-            manager.saveExistingFile(library, reused, existing);
+            manager.saveExistingFile(reused, existing);
             JSONObject result = manager.uploadedFileInfo(reused);
             Assertions.assertEquals("static/script.js.rn", result.getString("path"));
             Assertions.assertEquals(3L, result.getLongValue("fileSize"));
-            if (standalone) {
-                Assertions.assertNotEquals(uploaded.getString("fileId"), result.getString("fileId"));
-                Assertions.assertEquals(2, metadata.size());
-            } else {
-                Assertions.assertEquals(uploaded.getString("fileId"), result.getString("fileId"));
-                Assertions.assertEquals(1, metadata.size());
-            }
+            Assertions.assertEquals(uploaded.getString("fileId"), result.getString("fileId"));
+            Assertions.assertEquals(1, metadata.size());
         }
         Mockito.verify(store, Mockito.times(1)).saveFile(Mockito.anyString(), Mockito.anyString(), Mockito.eq(false));
     }
@@ -217,7 +296,7 @@ class FileUploadManagerTest {
                 new byte[][]{{1}, {2}})));
         Assertions.assertEquals(1, folders.size());
         Assertions.assertTrue(metadata.isEmpty());
-        Mockito.verify(libraries, Mockito.never()).saveFileFolderInfo(Mockito.any());
+        Mockito.verify(folderManager, Mockito.never()).saveFileFolderInfo(Mockito.any());
         Mockito.verify(store, Mockito.never()).saveFile(Mockito.anyString(), Mockito.anyString(), Mockito.anyBoolean());
         assertNoTemporaryFiles();
     }
@@ -243,7 +322,7 @@ class FileUploadManagerTest {
         }
         Assertions.assertThrows(ObjectException.class, () -> upload(corrupt));
         Assertions.assertTrue(metadata.isEmpty());
-        Mockito.verify(libraries, Mockito.never()).saveFileFolderInfo(Mockito.any());
+        Mockito.verify(folderManager, Mockito.never()).saveFileFolderInfo(Mockito.any());
         assertNoTemporaryFiles();
     }
 
@@ -252,11 +331,11 @@ class FileUploadManagerTest {
         FileFolderInfo child = new FileFolderInfo();
         child.setFolderId("denied"); child.setParentFolder("static"); child.setLibraryId("app"); child.setFolderName("denied");
         folders.put(child.getFolderId(), child);
-        Mockito.when(libraries.checkWebAccessFolderPower(user, child, "W")).thenReturn(false);
+        Mockito.when(folderManager.checkWebAccessFolderPower(user, child, "W")).thenReturn(false);
         Assertions.assertThrows(ObjectException.class, () -> upload(zip(new String[]{"denied/file"}, new byte[][]{{1}})));
         Mockito.when(libraries.isStandaloneFileLibrary(library)).thenReturn(true);
         Assertions.assertThrows(ObjectException.class, () -> upload(zip(new String[]{"new/file"}, new byte[][]{{1}})));
-        Mockito.verify(libraries, Mockito.never()).saveFileFolderInfo(Mockito.any());
+        Mockito.verify(folderManager, Mockito.never()).saveFileFolderInfo(Mockito.any());
         Assertions.assertTrue(metadata.isEmpty());
     }
 
@@ -272,14 +351,14 @@ class FileUploadManagerTest {
             folders.put(folder.getFolderId(), folder);
             jdbc.update("insert into zip_folder values (?)", folder.getFolderId());
             return null;
-        }).when(libraries).saveFileFolderInfo(Mockito.any());
+        }).when(folderManager).saveFileFolderInfo(Mockito.any());
         AtomicInteger writes = new AtomicInteger();
         Mockito.doAnswer(invocation -> {
             FileInfo info = invocation.getArgument(0);
             info.setFileId("file-" + writes.incrementAndGet());
             jdbc.update("insert into zip_file values (?)", info.getFileId());
-            return null;
-        }).when(fileManager).saveFileInfo(Mockito.any());
+            return true;
+        }).when(fileManager).saveUploadedFileInfo(Mockito.any());
         Mockito.doAnswer(invocation -> {
             if (writes.get() > 0) throw new IOException("storage unavailable");
             FileStoreInfo info = new FileStoreInfo();

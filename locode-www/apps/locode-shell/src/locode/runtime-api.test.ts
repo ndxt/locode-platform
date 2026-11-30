@@ -657,6 +657,32 @@ export default function Page() {
 });
 
 describe('runtime resource identity transport', () => {
+  it('executes the scoped Gateway draft and downloads from the published endpoint', async () => {
+    const request = vi.fn().mockResolvedValue({ id: 1 });
+    const createObjectUrl = vi.fn().mockResolvedValue('blob:export');
+    const client = { request, createObjectUrl } as unknown as RuntimeClient;
+    const scope = { applicationId: 'app-a', kind: 'legacy' as const };
+    const input = {
+      method: 'GET',
+      path: '',
+      query: { id: '1' },
+      params: {},
+      body: undefined,
+      headers: {},
+    };
+
+    await createLocodeGatewayExecutor(client, scope, true)('node-api', input);
+    await createLocodeGatewayDownloader(client, scope)('node-api', input);
+
+    const options = {
+      method: 'GET',
+      query: { id: '1' },
+      headers: { 'X-Locode-Application-Id': 'app-a', 'X-Locode-Reference-Kind': 'legacy' },
+    };
+    expect(request).toHaveBeenCalledExactlyOnceWith('/dde/runDraft/node-api', options);
+    expect(createObjectUrl).toHaveBeenCalledExactlyOnceWith('/dde/run/node-api', options);
+  });
+
   it('passes app scope outside business params and adopts canonical page identity', async () => {
     const request = vi.fn().mockResolvedValue({
       pageId: 'artifact-page',

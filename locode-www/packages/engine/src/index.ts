@@ -5,6 +5,7 @@ export * from './compiler/expression';
 export * from './compiler/schema';
 export * from './runtime/state';
 export * from './runtime/page-runtime';
+export * from './runtime/assistant-page';
 export * from './runtime/design-runtime';
 export * from './runtime/computed';
 export * from './runtime/action-executor';

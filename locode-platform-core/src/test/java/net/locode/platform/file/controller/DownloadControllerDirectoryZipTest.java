@@ -3,7 +3,7 @@ package net.locode.platform.file.controller;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileStoreInfo;
-import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.SystemTempFileUtils;
@@ -30,7 +30,7 @@ import java.util.zip.ZipInputStream;
 class DownloadControllerDirectoryZipTest {
     @TempDir
     Path temporary;
-    private final FileLibraryManager libraries = Mockito.mock(FileLibraryManager.class);
+    private final FileFolderManager libraries = Mockito.mock(FileFolderManager.class);
     private final FileManager files = Mockito.mock(FileManager.class);
     private final FileStore storage = Mockito.mock(FileStore.class);
     private final DownloadController controller = new DownloadController();
@@ -42,7 +42,7 @@ class DownloadControllerDirectoryZipTest {
         previousTemporary = SystemTempFileUtils.getTempDirectory();
         SystemTempFileUtils.setTempFileDirectory(temporary.toString());
         user.setUserCode("developer");
-        ReflectionTestUtils.setField(controller, "fileLibraryManager", libraries);
+        ReflectionTestUtils.setField(controller, "fileFolderManager", libraries);
         ReflectionTestUtils.setField(controller, "fileManager", files);
         ReflectionTestUtils.setField(controller, "fileStore", storage);
         FileFolderInfo root = new FileFolderInfo();
@@ -112,7 +112,7 @@ class DownloadControllerDirectoryZipTest {
         file.setFileId(id);
         file.setFileName("a.txt");
         file.setFileMd5(id);
-        file.setCreateTime(new Date(time));
+        file.setLastUpdateTime(new Date(time));
         FileStoreInfo stored = new FileStoreInfo();
         stored.setFileMd5(id);
         stored.setFileSize((long) content.length);

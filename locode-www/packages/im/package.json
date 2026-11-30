@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/core/api.ts",
+    "./types": "./src/types.ts",
     "./connection": "./src/core/connection-provider.tsx",
     "./message-utils": "./src/core/message-utils.ts",
     "./stomp-client": "./src/core/stomp-client.ts",

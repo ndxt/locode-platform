@@ -14,7 +14,7 @@ import java.util.Date;
 @Data
 @Entity
 @Table(name = "F_file_library_info")
-@Schema(title = "文件库信息", description="一个应用对应一个 文件库  1，开发资源， 2，应用附件")
+@Schema(title = "文件库信息", description="个人P、机构U、项目I和自建工作组G文件库")
 public class FileLibraryInfo {
 
     @Id
@@ -28,7 +28,7 @@ public class FileLibraryInfo {
     private String libraryName;
 
     @Column(name = "library_type")
-    @Schema(title = "类别(组织 U 、项目 I)")
+    @Schema(title = "类别：个人P、机构U、项目I、自建工作组G")
     private String libraryType;
 
     @Column(name = "top_unit")

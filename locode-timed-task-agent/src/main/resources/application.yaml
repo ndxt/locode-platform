@@ -2,8 +2,8 @@ server:
   port: 8080
   #  ssl:
   #    key-store: classpath:training.jks
-  #    key-store-password: centit.1
-  #    key-password: centit.1
+  #    key-store-password: ${LOCODE_SSL_KEYSTORE_PASSWORD}
+  #    key-password: ${LOCODE_SSL_KEY_PASSWORD}
   #    key-alias: training
   servlet:
     context-path: /agent

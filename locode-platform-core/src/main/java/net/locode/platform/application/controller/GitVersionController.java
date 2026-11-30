@@ -3,8 +3,12 @@ package net.locode.platform.application.controller;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.application.dto.GitConfigUpdateRequest;
 import net.locode.platform.application.dto.GitConfigView;
 import net.locode.platform.application.dto.GitConnectionTestResult;
@@ -12,16 +16,13 @@ import net.locode.platform.application.service.GitConfigManager;
 import net.locode.platform.application.service.ProjectGitManager;
 import net.locode.platform.application.service.ProjectGitSyncManager;
 import net.locode.platform.application.utils.GitConfigValidator;
-import net.locode.platform.application.utils.ProjectArchiveSupport;
+import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.*;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
-
-import java.nio.charset.StandardCharsets;
 
 @Tag(name = "项目Git版本管理", description = "HTTP Token配置、全量研发快照与固定提交读取")
 @Controller
@@ -97,6 +98,16 @@ public class GitVersionController extends BaseController {
         return projectGitManager.commit(applicationId, commitId, SessionDataUtils.assertGetSessionUser(request));
     }
 
+    @Operation(summary = "下载指定研发提交的归档", description = "按完整 SHA 读取当前项目开发历史中的固定提交，保留该提交的归档范围")
+    @GetMapping("/{applicationId}/commits/{commitId}/archive")
+    @ApiResponse(responseCode = "200", content = @Content(mediaType = "application/zip",
+            schema = @Schema(type = "string", format = "binary")))
+    public void commitArchive(@PathVariable String applicationId, @PathVariable String commitId,
+                              HttpServletRequest request, HttpServletResponse response) throws Exception {
+        byte[] bytes = projectGitManager.commitArchive(applicationId, commitId, SessionDataUtils.assertGetSessionUser(request));
+        UploadDownloadUtils.downloadZip(bytes, applicationId + "-" + commitId.substring(0, 10) + ".zip", response);
+    }
+
     @Operation(summary = "读取固定提交中的原始文件文本", description = "只允许清单中的相对文件路径，不解析或转换业务正文")
     @GetMapping("/{applicationId}/commits/{commitId}/files")
     @WrapUpResponseBody
@@ -124,14 +135,12 @@ public class GitVersionController extends BaseController {
 
     @Operation(summary = "下载冻结的当前开发版本包", description = "仅计划创建者可下载有效期内的原始全量开发内容；不创建版本或改变Git")
     @GetMapping("/{applicationId}/snapshot-plans/{planId}/archive")
-    public ResponseEntity<byte[]> snapshotPlanArchive(@PathVariable String applicationId, @PathVariable String planId,
-                                                     HttpServletRequest request) throws Exception {
+    @ApiResponse(responseCode = "200", content = @Content(mediaType = "application/zip",
+            schema = @Schema(type = "string", format = "binary")))
+    public void snapshotPlanArchive(@PathVariable String applicationId, @PathVariable String planId,
+                                    HttpServletRequest request, HttpServletResponse response) throws Exception {
         byte[] bytes = projectGitManager.snapshotPlanArchive(applicationId, planId, SessionDataUtils.assertGetSessionUser(request));
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/zip"))
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                        .filename("development-" + applicationId + ".zip", StandardCharsets.UTF_8).build().toString())
-                .header("X-Archive-SHA256", ProjectArchiveSupport.sha256(bytes))
-                .cacheControl(CacheControl.noStore()).contentLength(bytes.length).body(bytes);
+        UploadDownloadUtils.downloadZip(bytes, "development-" + applicationId + ".zip", response);
     }
 
     @Operation(summary = "保存原计划的全量研发快照", description = "固定内容、父提交与幂等键，返回持久操作回执")

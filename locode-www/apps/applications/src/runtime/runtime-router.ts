@@ -1,3 +1,5 @@
+import { buildRuntimePath } from '../../../application-runtime-path';
+import { matchRuntimeEntryPath } from './entry-path';
 import type { NavigateFunction, To } from 'react-router-dom';
 import type { RuntimeRouterAdapter } from '@shenbi/engine';
 import { buildRuntimeMenuNavigationState } from './runtime-menu-context';
@@ -5,7 +7,7 @@ import {
   buildLocodeRuntimeDraftPreviewSearch,
   isLocodeRuntimeDraftPreviewSearch,
   LOCODE_RUNTIME_PREVIEW_QUERY_KEY,
-} from '../../../locode-shell/src/locode/runtime-preview';
+} from '../../../runtime-preview';
 
 interface RuntimeLocation {
   state?: unknown;
@@ -33,20 +35,40 @@ export const isRuntimeDraftPreviewSearch = isLocodeRuntimeDraftPreviewSearch;
 export const buildRuntimeDraftPreviewSearch = buildLocodeRuntimeDraftPreviewSearch;
 
 /** Standard route parameters are business values; runtime/auth markers never enter page params. */
-export function readRuntimePageQuery(
-  search: string,
-  stripLegacyApplicationId = false,
-): Record<string, string> {
+export function readRuntimePageQuery(search: string): Record<string, string> {
   const params = new URLSearchParams(search);
   for (const key of [
     ...RUNTIME_PAGE_ROUTE_QUERY_KEYS,
     ...RUNTIME_AUTH_QUERY_KEYS,
-    '__locodeShell',
     RUNTIME_PREVIEW_QUERY_KEY,
   ])
     params.delete(key);
-  if (stripLegacyApplicationId) params.delete('id');
+  if (params.get('view') === 'standalone') params.delete('view');
   return Object.fromEntries(params);
+}
+
+// An in-page filter change retains the identity of the page that wrote it. Explicit page
+// navigation starts from the destination's parameters, including its business record ID.
+function businessQueryKey(search: string): string {
+  const params = new URLSearchParams(readRuntimePageQuery(search));
+  params.sort();
+  return params.toString();
+}
+
+export function runtimePageEntryQuery(location: RuntimeLocation): string {
+  const current = businessQueryKey(location.search);
+  const entry = asRecord(asRecord(location.state)?.__locodePageQuery);
+  return entry?.current === current && typeof entry.initial === 'string' ? entry.initial : current;
+}
+
+export function runtimeQueryNavigationState(location: RuntimeLocation, search: string) {
+  return {
+    ...asRecord(location.state),
+    __locodePageQuery: {
+      initial: runtimePageEntryQuery(location),
+      current: businessQueryKey(search),
+    },
+  };
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -112,17 +134,8 @@ function stripRuntimePageRouteParams(params: URLSearchParams): void {
   for (const key of RUNTIME_AUTH_QUERY_KEYS) {
     params.delete(key);
   }
-  // Legacy runtime URLs used "id" as applicationId. New standard routes may re-add
-  // id as a business primary key through the explicit navigation query.
+  // Record IDs belong to the current page unless the navigation passes a new one.
   params.delete('id');
-}
-
-export function buildRuntimePagePath(applicationId: string | undefined, pageId: string): string {
-  const encodedPageId = encodeURIComponent(pageId);
-  if (!applicationId) {
-    return `/page/${encodedPageId}`;
-  }
-  return `/app/${encodeURIComponent(applicationId)}/page/${encodedPageId}`;
 }
 
 export function buildRuntimePageSearch(search: string, query?: Record<string, unknown>): string {
@@ -138,8 +151,10 @@ function buildRuntimeQuerySearch(
   query: Record<string, unknown> | undefined,
 ): string {
   const params = new URLSearchParams(search);
+  const currentSearch = params.toString();
   applyQueryPatch(params, query);
   const nextSearch = params.toString();
+  if (nextSearch === currentSearch) return search;
   return nextSearch ? `?${nextSearch}` : '';
 }
 
@@ -160,18 +175,14 @@ export function resolveRuntimeNavigateTarget(
   const query = mergeRouteQuery(target);
   const pageId = firstString(target.pageId, target.fileId);
   if (pageId) {
-    const targetApplicationId = firstString(target.applicationId) ?? applicationId;
-    // Direct page routes carry the application in the query. Dropping it would change the
-    // runtime auth context and force a full sign-in check on every page navigation.
-    const directApplicationId = targetApplicationId
-      ? undefined
-      : new URLSearchParams(location.search).get('applicationId')?.trim() || undefined;
+    const current = matchRuntimeEntryPath(location.pathname);
+    const targetApplicationId =
+      firstString(target.applicationId) ?? applicationId ?? current?.applicationId;
+    if (!targetApplicationId) return location.pathname;
     return {
-      pathname: firstString(target.pathname) ?? buildRuntimePagePath(targetApplicationId, pageId),
-      search: buildRuntimePageSearch(
-        location.search,
-        directApplicationId ? { applicationId: directApplicationId, ...query } : query,
-      ),
+      pathname:
+        firstString(target.pathname) ?? buildRuntimePath('', targetApplicationId, 'page', pageId),
+      search: buildRuntimePageSearch(location.search, query),
       hash: firstString(target.hash) ?? location.hash,
     };
   }
@@ -224,6 +235,14 @@ export function createApplicationRuntimeRouterAdapter({
       }
       navigate(-1);
     },
-    setQuery: (query: Record<string, unknown>) => navigateTo({ query }),
+    setQuery: (query: Record<string, unknown>) => {
+      const search = buildRuntimeQuerySearch(location.search, query);
+      if (search !== location.search) {
+        navigate(
+          { pathname: location.pathname, search, hash: location.hash },
+          { state: runtimeQueryNavigationState(location, search) },
+        );
+      }
+    },
   };
 }

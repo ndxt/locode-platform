@@ -31,7 +31,7 @@ async function openFixture(page: Page, id: string, ready = true, personal = fals
                     provider: 'global',
                     models: ['global-e2e-model'],
                     defaultModel: 'global-e2e-model',
-                    source: 'PLATFORM',
+                    source: 'DEPLOYMENT',
                   },
                 ]
               : []),

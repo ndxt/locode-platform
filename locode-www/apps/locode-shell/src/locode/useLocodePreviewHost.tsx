@@ -1,11 +1,20 @@
+import { buildPlatformPageUrl, platformBasePath } from '../../../documents/site-path';
 import { useCurrentLocale } from '@shenbi/i18n/core';
 import { shellText, shellError } from './i18n';
 import { resolveAgentApiPath } from '@local/claude-code-agent-locode-bridge';
-import { IndexedDBFileSystemAdapter, type VirtualFileSystemAdapter } from '@shenbi/editor-core';
+import {
+  IndexedDBFileSystemAdapter,
+  type IdeHistoryOwner,
+  type VirtualFileSystemAdapter,
+} from '@shenbi/editor-core';
+import {
+  applicationImSettingsChanges,
+  type ApplicationImSettingsSaved,
+} from '@shenbi/editor-plugin-app-settings';
 import { readPersistedMcpActivitySequence } from '@shenbi/editor-plugin-mcp-activity';
 import type { CodexMcpStatus } from '@shenbi/editor-ui';
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   getOrCreateLocodeMcpStatusScope,
   regenerateLocodeMcpStatusScope,
@@ -15,10 +24,10 @@ import { LocodeLoginDialog } from '../../../preview/src/locode/LocodeLoginDialog
 import { LocodeRecoverDialog } from '../../../preview/src/locode/LocodeRecoverDialog';
 import { LocodeRegisterDialog } from '../../../preview/src/locode/LocodeRegisterDialog';
 import { LocodeSetPassDialog } from '../../../preview/src/locode/LocodeSetPassDialog';
-import { loadProjectList, upsertProjectInList } from '../../../preview/src/project-registry';
+import type { ActiveProjectConfig } from '../../../preview/src/constants';
+import { recordRecentProject } from '../../../preview/src/recent-project-history';
 import type { LocodeApplicationListItem, LocodeTenantOption } from './application';
 import {
-  getLocodeApplicationDetail,
   getLocodePersonalAppSet,
   listLocodeApplications,
   listLocodeUserTenants,
@@ -26,7 +35,12 @@ import {
 } from './application';
 import { isPasswordExpiredError, useLocodeAuth } from './auth';
 import { LocodeAuthUnavailable } from './LocodeAuthUnavailable';
-import { LocodeApiClient, resolveLocodeApiPrefix, resolveLocodeTenantRole } from './client';
+import {
+  getCachedUserCode,
+  LocodeApiClient,
+  resolveLocodeApiPrefix,
+  resolveLocodeTenantRole,
+} from './client';
 import type { LocodeShellContext } from './context';
 import { draftDigestMigration } from './draft-digest';
 import type { LocodeExternalWorkspaceChange } from './external-workspace-change';
@@ -63,7 +77,6 @@ type ImportMetaWithMcpStatusToken = ImportMeta & {
 };
 
 type LocodeAuthDialogView = 'login' | 'register' | 'forgot' | 'setPassword';
-const LOCODE_POST_LOGIN_TOP_UNIT_KEY = 'locode.postLoginTopUnit';
 const LOCODE_LAST_SELECTED_TOP_UNIT_KEY = 'locode.lastSelectedTopUnit';
 const LOCODE_MCP_CONNECTION_TTL_MS = 75_000;
 const LOCODE_MCP_ACTIVITY_TTL_MS = 5_000;
@@ -359,64 +372,19 @@ function normalizeTopUnit(value: string | undefined): string | undefined {
   return normalized ? normalized : undefined;
 }
 
-function readPostLoginTopUnit(): string | undefined {
-  if (typeof sessionStorage === 'undefined') {
-    return undefined;
-  }
-  return normalizeTopUnit(sessionStorage.getItem(LOCODE_POST_LOGIN_TOP_UNIT_KEY) ?? undefined);
-}
-
-function writePostLoginTopUnit(topUnit: string): void {
-  if (typeof sessionStorage === 'undefined') {
-    return;
-  }
-  const normalizedTopUnit = normalizeTopUnit(topUnit);
-  if (!normalizedTopUnit) {
-    return;
-  }
-  sessionStorage.setItem(LOCODE_POST_LOGIN_TOP_UNIT_KEY, normalizedTopUnit);
-}
-
-function clearPostLoginTopUnit(): void {
-  if (typeof sessionStorage === 'undefined') {
-    return;
-  }
-  sessionStorage.removeItem(LOCODE_POST_LOGIN_TOP_UNIT_KEY);
-}
-
 function readLastSelectedTopUnit(userCode?: string): string | undefined {
-  if (typeof localStorage === 'undefined') {
-    return undefined;
-  }
-  const normalizedUserCode = normalizeTopUnit(userCode);
-  if (normalizedUserCode) {
-    const userValue = normalizeTopUnit(
-      localStorage.getItem(`${LOCODE_LAST_SELECTED_TOP_UNIT_KEY}:${normalizedUserCode}`) ??
-        undefined,
-    );
-    if (userValue) {
-      return userValue;
-    }
-  }
-  return normalizeTopUnit(localStorage.getItem(LOCODE_LAST_SELECTED_TOP_UNIT_KEY) ?? undefined);
+  const user = userCode?.trim();
+  if (!user || typeof localStorage === 'undefined') return undefined;
+  return normalizeTopUnit(
+    localStorage.getItem(`${LOCODE_LAST_SELECTED_TOP_UNIT_KEY}:${user}`) ?? undefined,
+  );
 }
 
 function writeLastSelectedTopUnit(topUnit: string, userCode?: string): void {
-  if (typeof localStorage === 'undefined') {
-    return;
-  }
-  const normalizedTopUnit = normalizeTopUnit(topUnit);
-  if (!normalizedTopUnit) {
-    return;
-  }
-  localStorage.setItem(LOCODE_LAST_SELECTED_TOP_UNIT_KEY, normalizedTopUnit);
-  const normalizedUserCode = normalizeTopUnit(userCode);
-  if (normalizedUserCode) {
-    localStorage.setItem(
-      `${LOCODE_LAST_SELECTED_TOP_UNIT_KEY}:${normalizedUserCode}`,
-      normalizedTopUnit,
-    );
-  }
+  const user = userCode?.trim();
+  const tenant = normalizeTopUnit(topUnit);
+  if (!user || !tenant || typeof localStorage === 'undefined') return;
+  localStorage.setItem(`${LOCODE_LAST_SELECTED_TOP_UNIT_KEY}:${user}`, tenant);
 }
 
 export function selectAvailableTopUnit(
@@ -462,68 +430,61 @@ export function prioritizeTenantOptions(
   ];
 }
 
-function isPlatformAdminUser(
-  user?: { loginName?: string; userCode?: string } | undefined,
-): boolean {
-  return user?.loginName === 'admin' || user?.userCode === 'admin';
+function requestedAuthView(): 'login' | 'register' {
+  return window.location.hash === '#register' ? 'register' : 'login';
 }
 
-function buildLocodeAdminRedirectUrl(
-  pathname: string,
-  search: string,
-  topUnit?: string,
-  hash = '',
-): string {
-  const currentSearch = search ? (search.startsWith('?') ? search : `?${search}`) : '';
-  const currentParams = new URLSearchParams(currentSearch);
-  const nextParams = new URLSearchParams();
-  const normalizedTopUnit = normalizeTopUnit(topUnit);
-  if (normalizedTopUnit) {
-    nextParams.set('topUnit', normalizedTopUnit);
-  }
-  for (const [key, value] of currentParams.entries()) {
-    if (
-      key === 'id' ||
-      key === 'applicationId' ||
-      key === 'token' ||
-      key === 'unit' ||
-      key === 'topUnit' ||
-      key === 'mode'
-    ) {
-      continue;
-    }
-    nextParams.append(key, value);
-  }
-  const nextSearch = nextParams.toString();
-  return `${pathname}${nextSearch ? `?${nextSearch}` : ''}${hash}`;
-}
-
-function redirectToLocodeUrl(url: string): void {
-  window.history.replaceState(null, '', url);
+function readAuthReturnUrl(): URL | undefined {
+  const { hash, origin, search } = window.location;
+  if (hash !== '#login' && hash !== '#register') return;
+  const redirect = new URLSearchParams(search).get('redirect');
+  if (!redirect?.startsWith('/') || redirect.startsWith('//')) return;
   try {
-    window.location.reload();
+    const target = new URL(redirect, origin);
+    if (target.origin === origin && !target.pathname.startsWith('//')) return target;
   } catch {
-    // jsdom throws "Not implemented: navigation" — safe to ignore in tests.
+    // A malformed return address falls back to the tenant workbench.
   }
 }
 
-function stripAuthPageUrlParams(): void {
-  if (typeof window === 'undefined' || !window.location.search) {
-    return;
+function readWorkbenchReturnUrl(): URL | undefined {
+  const url = new URL(window.location.href);
+  const hostPath = platformBasePath(import.meta.env.BASE_URL);
+  const adminPath = buildPlatformPageUrl('admin', hostPath);
+  const idePath = buildPlatformPageUrl('ide', hostPath);
+  const path = url.pathname.replace(/\/+$/, '');
+  if (path !== idePath && !(path === adminPath && url.searchParams.has('topUnit'))) return;
+  url.searchParams.delete('token');
+  url.searchParams.delete('redirect');
+  if (url.hash === '#login' || url.hash === '#register') url.hash = '';
+  return url;
+}
+
+function cleanAuthPageUrl(view: LocodeAuthDialogView, returnUrl?: URL): void {
+  const { pathname, search, hash } = window.location;
+  const hostPath = platformBasePath(import.meta.env.BASE_URL);
+  const params = returnUrl
+    ? { redirect: returnUrl.pathname + returnUrl.search + returnUrl.hash }
+    : undefined;
+  const authPage = buildPlatformPageUrl('admin', hostPath, params);
+  const nextHash = view === 'register' ? '#register' : '#login';
+  if (pathname + search + hash !== authPage + nextHash) {
+    window.history.replaceState(null, '', authPage + nextHash);
   }
-  window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`);
 }
 
 export interface LocodeProjectBootstrapState {
   status: 'idle' | 'loading' | 'ready';
   projectId?: string | undefined;
   urlProjectIdOverride?: string | null;
+  project?: ActiveProjectConfig | undefined;
 }
 
 export interface LocodePreviewHostBindings {
   auth: ReturnType<typeof useLocodeAuth>;
   projectBootstrap: LocodeProjectBootstrapState;
   previewShellProps: {
+    ideHistoryOwner?: IdeHistoryOwner | undefined;
     title?: string | undefined;
     subtitle?: string | undefined;
     userName?: string | undefined;
@@ -531,6 +492,7 @@ export interface LocodePreviewHostBindings {
     vfsAdapter?: VirtualFileSystemAdapter | undefined;
     resolvedTopUnit?: string | undefined;
     resolvedApplicationTopUnit?: string | undefined;
+    applicationSetup?: Record<string, unknown> | undefined;
     resolvedTenantName?: string | undefined;
     resolvedTenantRole?: string | undefined;
     resolvedTenantRoleName?: string | undefined;
@@ -539,6 +501,7 @@ export interface LocodePreviewHostBindings {
     tenantOptions: LocodeTenantOption[];
     selectedTopUnit?: string | undefined;
     tenantApplicationsLoading: boolean;
+    refreshApplicationDirectory: () => void;
     onSelectTenant: (topUnit: string) => Promise<void>;
     codexMcpStatus?: CodexMcpStatus | undefined;
     codexMcpConnected?: boolean | undefined;
@@ -557,8 +520,9 @@ export function useLocodePreviewHost({
   notifyWarning,
   mcpStatusToken,
 }: UseLocodePreviewHostOptions): LocodePreviewHostBindings {
-  const auth = useLocodeAuth(context);
-  const [authDialogView, setAuthDialogView] = useState<LocodeAuthDialogView>('login');
+  const auth = useLocodeAuth(context, { listenForAccountChange: true });
+  const [authDialogView, setAuthDialogView] = useState<LocodeAuthDialogView>(requestedAuthView);
+  const [authReturnUrl, setAuthReturnUrl] = useState(readAuthReturnUrl);
   const [prefilledLoginName, setPrefilledLoginName] = useState<string | undefined>(undefined);
   const [expiredLoginPayload, setExpiredLoginPayload] = useState<
     { username: string; password: string; reason?: string } | undefined
@@ -566,28 +530,31 @@ export function useLocodePreviewHost({
   const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [loginDialogSession, setLoginDialogSession] = useState(0);
   const [loginCaptchaRefreshToken, setLoginCaptchaRefreshToken] = useState(0);
-  const [backendApplications, setBackendApplications] = useState<LocodeApplicationListItem[]>([]);
-  const [applicationCache, setApplicationCache] = useState<
-    Record<string, LocodeApplicationListItem[]>
-  >({});
-  const [tenantApplicationsLoading, setTenantApplicationsLoading] = useState(false);
-  const [tenantOptions, setTenantOptions] = useState<LocodeTenantOption[]>([]);
-  const [selectedTopUnit, setSelectedTopUnit] = useState<string | undefined>(undefined);
-  const [resolvedTenantRole, setResolvedTenantRole] = useState<string | undefined>(undefined);
-  const [resolvedTenantRoleInfo, setResolvedTenantRoleInfo] =
-    useState<Awaited<ReturnType<typeof resolveLocodeTenantRole>>>(undefined);
-  useCurrentLocale();
-  const resolvedTenantRoleName =
-    resolvedTenantRoleInfo?.roleName ?? resolvedTenantRoleInfo?.roleCode;
-  const [hydratedLocalApplications, setHydratedLocalApplications] = useState<
-    LocodeApplicationListItem[]
-  >([]);
-  const [bootstrappedApplication, setBootstrappedApplication] = useState<
-    LocodeApplicationDetail | undefined
-  >(undefined);
-  const [resolvedApplicationTopUnit, setResolvedApplicationTopUnit] = useState<string | undefined>(
-    undefined,
+  const [catalogRevision, setCatalogRevision] = useState(0);
+  const refreshApplicationDirectory = useCallback(
+    () => setCatalogRevision((value) => value + 1),
+    [],
   );
+  const [directoryResult, setDirectoryResult] = useState<{
+    request: { userCode: string; topUnit: string; revision: number };
+    applications: LocodeApplicationListItem[];
+  }>();
+  const [tenantOptions, setTenantOptions] = useState<LocodeTenantOption[]>([]);
+  const [adminTopUnit, setAdminTopUnit] = useState<string | undefined>(undefined);
+  const [projectCatalogSelection, setProjectCatalogSelection] = useState<{
+    userCode: string;
+    applicationId: string;
+    topUnit: string;
+  }>();
+  const [tenantRole, setTenantRole] = useState<{
+    scope: string;
+    info: Awaited<ReturnType<typeof resolveLocodeTenantRole>>;
+  }>();
+  useCurrentLocale();
+  const [loadedApplication, setLoadedApplication] = useState<{
+    userCode: string;
+    detail: LocodeApplicationDetail;
+  }>();
   const [projectBootstrap, setProjectBootstrap] = useState<LocodeProjectBootstrapState>({
     status: 'idle',
   });
@@ -602,18 +569,109 @@ export function useLocodePreviewHost({
   );
   const [codexMcpStatusScope, setCodexMcpStatusScope] = useState<string | undefined>(undefined);
   const locodeClient = useMemo(() => new LocodeApiClient(), []);
-  const latestTopUnitRef = useRef<string | undefined>(undefined);
-  const latestUserCodeRef = useRef<string | undefined>(undefined);
   const previousAuthStatusRef = useRef(auth.state.status);
   const previousLdapLoadingRef = useRef(auth.ldapDirectoriesLoading);
-  latestUserCodeRef.current = auth.state.user?.userCode;
+  const workspaceUserCode = auth.state.user?.userCode?.trim();
+  const verifiedHistoryUser =
+    auth.state.status === 'authenticated' && !auth.state.user?.raw.devAuthBypass
+      ? workspaceUserCode
+      : undefined;
+  const [ideHistoryOwner, setHistoryOwner] = useState<IdeHistoryOwner>();
+  useLayoutEffect(() => {
+    if (!verifiedHistoryUser) {
+      setHistoryOwner(undefined);
+      return;
+    }
+    let active = true;
+    setHistoryOwner({
+      environment: locodeClient.getApiScope(),
+      userCode: verifiedHistoryUser,
+      isCurrent: () => active && getCachedUserCode() === verifiedHistoryUser,
+    });
+    return () => {
+      active = false;
+    };
+  }, [locodeClient, verifiedHistoryUser]);
+  const resolvedApplicationId = useMemo(() => {
+    if (context.applicationId) {
+      return context.applicationId;
+    }
+    if (
+      context.projectId &&
+      context.projectId !== 'locode-shell' &&
+      !context.projectId.startsWith('local-')
+    ) {
+      return context.projectId;
+    }
+    return undefined;
+  }, [context.applicationId, context.projectId]);
+  const bootstrappedApplication =
+    loadedApplication &&
+    loadedApplication.userCode === workspaceUserCode &&
+    loadedApplication.detail.applicationId === resolvedApplicationId
+      ? loadedApplication.detail
+      : undefined;
+  const resolvedApplicationTopUnit = bootstrappedApplication?.topUnit;
+  useEffect(() => {
+    if (!workspaceUserCode || !resolvedApplicationId || !resolvedApplicationTopUnit) return;
+    const onSettingsSaved = (event: Event) => {
+      const settings = (event as CustomEvent<ApplicationImSettingsSaved>).detail;
+      if (
+        settings.applicationId !== resolvedApplicationId ||
+        settings.topUnit !== resolvedApplicationTopUnit ||
+        settings.userCode !== workspaceUserCode
+      ) {
+        return;
+      }
+      setLoadedApplication((current) =>
+        current?.detail.applicationId === settings.applicationId &&
+        current.detail.topUnit === settings.topUnit &&
+        current.userCode === settings.userCode
+          ? { ...current, detail: { ...current.detail, appSetUp: settings.appSetUp } }
+          : current,
+      );
+    };
+    applicationImSettingsChanges.addEventListener('saved', onSettingsSaved);
+    return () => applicationImSettingsChanges.removeEventListener('saved', onSettingsSaved);
+  }, [resolvedApplicationId, resolvedApplicationTopUnit, workspaceUserCode]);
+  const projectDirectoryTenant =
+    projectCatalogSelection?.userCode === workspaceUserCode &&
+    projectCatalogSelection?.applicationId === resolvedApplicationId
+      ? projectCatalogSelection?.topUnit
+      : undefined;
+  const selectedTopUnit = resolvedApplicationId
+    ? (projectDirectoryTenant ?? resolvedApplicationTopUnit)
+    : adminTopUnit;
+  const catalogRequest = useMemo(
+    () =>
+      auth.state.status === 'authenticated' && workspaceUserCode && selectedTopUnit
+        ? { userCode: workspaceUserCode, topUnit: selectedTopUnit, revision: catalogRevision }
+        : undefined,
+    [auth.state.status, workspaceUserCode, selectedTopUnit, catalogRevision],
+  );
+  const directory = directoryResult?.request === catalogRequest ? directoryResult : undefined;
+  const tenantApplicationsLoading = Boolean(catalogRequest && !directory);
+  const selectedTenantName = tenantOptions.find(
+    (tenant) => tenant.topUnit === selectedTopUnit,
+  )?.tenantName;
+  const backendApplications = useMemo(
+    () =>
+      (directory?.applications ?? []).map((application) => ({
+        ...application,
+        ...(!application.topUnit && selectedTopUnit ? { topUnit: selectedTopUnit } : {}),
+        ...(!application.tenantName && selectedTenantName
+          ? { tenantName: selectedTenantName }
+          : {}),
+      })),
+    [directory, selectedTopUnit, selectedTenantName],
+  );
 
   useEffect(() => {
     if (
       auth.state.status === 'unauthenticated' &&
       previousAuthStatusRef.current !== 'unauthenticated'
     ) {
-      setAuthDialogView('login');
+      setAuthDialogView(requestedAuthView());
       setPrefilledLoginName(undefined);
       setExpiredLoginPayload(undefined);
       setLoginDialogSession((current) => current + 1);
@@ -632,107 +690,33 @@ export function useLocodePreviewHost({
     previousLdapLoadingRef.current = auth.ldapDirectoriesLoading;
   }, [auth.ldapDirectoriesLoading, auth.state.status]);
 
-  const resolvedApplicationId = useMemo(() => {
-    if (context.applicationId) {
-      return context.applicationId;
-    }
-    if (
-      context.projectId &&
-      context.projectId !== 'locode-shell' &&
-      !context.projectId.startsWith('local-')
-    ) {
-      return context.projectId;
-    }
-    return undefined;
-  }, [context.applicationId, context.projectId]);
-  const activeLocodeProjectId = projectBootstrap.projectId;
+  const activeLocodeProjectId =
+    projectBootstrap.projectId === resolvedApplicationId ? projectBootstrap.projectId : undefined;
   const matchedApplicationId = activeLocodeProjectId ?? resolvedApplicationId;
-  const knownBackendApplications = useMemo(() => {
-    if (hydratedLocalApplications.length === 0) {
-      return backendApplications;
-    }
-    const applicationsById = new Map<string, LocodeApplicationListItem>();
-    const appendApplication = (application: LocodeApplicationListItem) => {
-      if (!application.applicationId) {
-        return;
-      }
-      const existing = applicationsById.get(application.applicationId);
-      applicationsById.set(
-        application.applicationId,
-        existing
-          ? {
-              ...existing,
-              ...application,
-              topUnit: application.topUnit ?? existing.topUnit,
-              tenantName: application.tenantName ?? existing.tenantName,
-              raw: {
-                ...existing.raw,
-                ...application.raw,
-              },
-            }
-          : application,
-      );
-    };
-    hydratedLocalApplications.forEach(appendApplication);
-    backendApplications.forEach(appendApplication);
-    return Array.from(applicationsById.values());
-  }, [backendApplications, hydratedLocalApplications]);
   const matchedBackendApplication = useMemo(
     () =>
-      knownBackendApplications.find(
+      backendApplications.find(
         (application) => application.applicationId === matchedApplicationId,
       ),
-    [matchedApplicationId, knownBackendApplications],
+    [matchedApplicationId, backendApplications],
   );
-  const bootstrapFallbackTopUnit = auth.state.loginInfo?.topUnit ?? context.bootstrapTopUnit;
-  const isSystemAdmin = isPlatformAdminUser(auth.state.user);
-  const selectedTenantName = tenantOptions.find(
-    (tenant) => tenant.topUnit === selectedTopUnit,
-  )?.tenantName;
   const orderedTenantOptions = useMemo(
-    () => prioritizeTenantOptions(tenantOptions, isSystemAdmin ? 'system' : selectedTopUnit),
-    [isSystemAdmin, selectedTopUnit, tenantOptions],
+    () => prioritizeTenantOptions(tenantOptions, selectedTopUnit),
+    [selectedTopUnit, tenantOptions],
   );
-  const loginInfoTopUnit =
-    auth.state.loginInfo?.topUnit && auth.state.loginInfo.topUnit !== 'system'
-      ? auth.state.loginInfo.topUnit
-      : undefined;
-  const contextBootstrapTopUnit =
-    context.bootstrapTopUnit && context.bootstrapTopUnit !== 'system'
-      ? context.bootstrapTopUnit
-      : undefined;
-  const resolvedTopUnit =
-    bootstrappedApplication?.topUnit ??
-    matchedBackendApplication?.topUnit ??
-    selectedTopUnit ??
-    loginInfoTopUnit ??
-    contextBootstrapTopUnit;
-  const resolvedTenantName =
-    bootstrappedApplication?.tenantName ??
-    matchedBackendApplication?.tenantName ??
-    selectedTenantName ??
-    auth.state.loginInfo?.tenantName;
-  const selectedTenantTopUnit = selectedTopUnit?.trim();
-  const effectiveTenantTopUnit = selectedTenantTopUnit ?? resolvedTopUnit;
-  const isWaitingForApplicationTopUnit = Boolean(
-    resolvedApplicationId && projectBootstrap.status !== 'ready',
-  );
-  const applicationListTopUnit =
-    selectedTopUnit ??
-    (!isWaitingForApplicationTopUnit ? (loginInfoTopUnit ?? contextBootstrapTopUnit) : undefined);
-  latestTopUnitRef.current = resolvedTopUnit;
+  const resolvedTopUnit = resolvedApplicationId ? resolvedApplicationTopUnit : selectedTopUnit;
+  const resolvedTenantName = resolvedApplicationId
+    ? bootstrappedApplication?.tenantName
+    : selectedTenantName;
   const workspaceScopeKey = useMemo(() => {
-    const topUnit = isWaitingForApplicationTopUnit ? undefined : resolvedTopUnit?.trim();
-    const userCode = auth.state.user?.userCode?.trim();
-    return auth.state.status === 'authenticated' && topUnit && userCode
-      ? `tenant:${topUnit}|user:${userCode}`
+    const topUnit = resolvedTopUnit?.trim();
+    return auth.state.status === 'authenticated' && topUnit && workspaceUserCode
+      ? `tenant:${topUnit}|user:${workspaceUserCode}`
       : undefined;
-  }, [
-    auth.state.status,
-    auth.state.user?.userCode,
-    isWaitingForApplicationTopUnit,
-    resolvedTopUnit,
-  ]);
+  }, [auth.state.status, workspaceUserCode, resolvedTopUnit]);
+  const currentTenantRole = tenantRole?.scope === workspaceScopeKey ? tenantRole?.info : undefined;
+  const resolvedTenantRole = currentTenantRole?.roleCode;
+  const resolvedTenantRoleName = currentTenantRole?.roleName ?? resolvedTenantRole;
   const workspaceVfsKey =
     activeLocodeProjectId && workspaceScopeKey
       ? `${activeLocodeProjectId}\u0000${workspaceScopeKey}`
@@ -753,99 +737,57 @@ export function useLocodePreviewHost({
         scopeKey: workspaceScopeKey,
         syncDigestMigration: draftDigestMigration,
       }),
-      getTopUnit: () => latestTopUnitRef.current,
-      getUserCode: () => latestUserCodeRef.current,
+      getTopUnit: () => resolvedTopUnit,
+      getUserCode: () => workspaceUserCode,
       scopeKey: workspaceScopeKey,
     });
     setWorkspaceVfsState({ key: workspaceVfsKey, adapter });
     return () => adapter.dispose();
-  }, [activeLocodeProjectId, locodeClient, workspaceScopeKey, workspaceVfsKey]);
+  }, [
+    activeLocodeProjectId,
+    locodeClient,
+    resolvedTopUnit,
+    workspaceUserCode,
+    workspaceScopeKey,
+    workspaceVfsKey,
+  ]);
   const locodeVfsAdapter =
     workspaceVfsState && workspaceVfsState.key === workspaceVfsKey
       ? workspaceVfsState.adapter
       : undefined;
 
-  const redirectToAdminAfterLogin = useCallback(async () => {
-    let targetTopUnit: string | undefined;
-    try {
-      const tenants = await listLocodeUserTenants(locodeClient);
-      const availableTenants = tenants.filter((tenant) => tenant.topUnit !== 'system');
-      targetTopUnit = selectAvailableTopUnit(
-        [context.bootstrapTopUnit, readLastSelectedTopUnit(auth.state.user?.userCode)],
-        availableTenants,
-      );
-    } catch {
-      targetTopUnit = normalizeTopUnit(context.bootstrapTopUnit);
-    }
-
-    if (targetTopUnit) {
-      writePostLoginTopUnit(targetTopUnit);
-      writeLastSelectedTopUnit(targetTopUnit, auth.state.user?.userCode);
-      try {
-        await saveLocodePersonalAppSet(locodeClient, { topUnit: targetTopUnit });
-      } catch {
-        // Ignore persistence failures so login redirect still succeeds with the URL topUnit hint.
-      }
-    } else {
-      clearPostLoginTopUnit();
-    }
-
-    closeCustom();
-    redirectToLocodeUrl(
-      buildLocodeAdminRedirectUrl(
-        window.location.pathname,
-        window.location.search,
-        targetTopUnit,
-        window.location.hash,
-      ),
-    );
-  }, [auth.state.user?.userCode, closeCustom, context.bootstrapTopUnit, locodeClient]);
-
   useEffect(() => {
-    const topUnit = effectiveTenantTopUnit?.trim();
-    const userCode = auth.state.user?.userCode?.trim();
-    if (!topUnit || !userCode || auth.state.status !== 'authenticated') {
-      setResolvedTenantRole(undefined);
-      setResolvedTenantRoleInfo(undefined);
+    if (!workspaceScopeKey || !resolvedTopUnit || !workspaceUserCode) {
+      setTenantRole(undefined);
       return;
     }
     let cancelled = false;
-    void resolveLocodeTenantRole(locodeClient, { userCode, topUnit })
-      .then((roleInfo) => {
-        if (cancelled) {
-          return;
-        }
-        setResolvedTenantRole(roleInfo?.roleCode);
-        setResolvedTenantRoleInfo(roleInfo);
+    void resolveLocodeTenantRole(locodeClient, {
+      userCode: workspaceUserCode,
+      topUnit: resolvedTopUnit,
+    })
+      .then((info) => {
+        if (!cancelled) setTenantRole({ scope: workspaceScopeKey, info });
       })
       .catch(() => {
-        if (cancelled) {
-          return;
-        }
-        setResolvedTenantRole(undefined);
-        setResolvedTenantRoleInfo(undefined);
+        if (!cancelled) setTenantRole(undefined);
       });
     return () => {
       cancelled = true;
     };
-  }, [auth.state.status, auth.state.user?.userCode, effectiveTenantTopUnit, locodeClient]);
+  }, [workspaceScopeKey, workspaceUserCode, resolvedTopUnit, locodeClient]);
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated') {
       setTenantOptions([]);
-      setSelectedTopUnit(undefined);
-      setApplicationCache({});
-      setBackendApplications([]);
-      setTenantApplicationsLoading(false);
+      setProjectCatalogSelection(undefined);
+      setAdminTopUnit(undefined);
+      setDirectoryResult(undefined);
       return;
     }
 
     let cancelled = false;
     void (async () => {
-      const postLoginTopUnit = readPostLoginTopUnit();
-      if (postLoginTopUnit) {
-        clearPostLoginTopUnit();
-      }
       const [appSetResult, tenantsResult] = await Promise.allSettled([
         getLocodePersonalAppSet(locodeClient),
         listLocodeUserTenants(locodeClient),
@@ -854,30 +796,15 @@ export function useLocodePreviewHost({
         return;
       }
 
-      const tenants =
-        tenantsResult.status === 'fulfilled'
-          ? tenantsResult.value.filter((tenant) => isSystemAdmin || tenant.topUnit !== 'system')
-          : [];
+      const tenants = tenantsResult.status === 'fulfilled' ? tenantsResult.value : [];
       const appSetTopUnit =
         appSetResult.status === 'fulfilled' ? appSetResult.value.topUnit : undefined;
       const lastSelectedTopUnit = readLastSelectedTopUnit(auth.state.user?.userCode);
-      const loginTopUnit =
-        auth.state.loginInfo?.topUnit && auth.state.loginInfo.topUnit !== 'system'
-          ? auth.state.loginInfo.topUnit
-          : undefined;
-      const bootstrapTopUnit =
-        context.bootstrapTopUnit && context.bootstrapTopUnit !== 'system'
-          ? context.bootstrapTopUnit
-          : undefined;
       const workbenchTopUnit =
         !context.applicationId?.trim() && !context.projectId?.trim()
           ? context.bootstrapTopUnit
           : undefined;
-      const preferredTenantCandidates =
-        appSetTopUnit === 'system'
-          ? [postLoginTopUnit, lastSelectedTopUnit, loginTopUnit, bootstrapTopUnit, appSetTopUnit]
-          : [postLoginTopUnit, lastSelectedTopUnit, appSetTopUnit, loginTopUnit, bootstrapTopUnit];
-      if (workbenchTopUnit) preferredTenantCandidates.unshift(workbenchTopUnit);
+      const preferredTenantCandidates = [workbenchTopUnit, lastSelectedTopUnit, appSetTopUnit];
       const fallbackTopUnit =
         selectAvailableTopUnit(preferredTenantCandidates, tenants, {
           allowUnknownWhenNoTenants: tenantsResult.status !== 'fulfilled',
@@ -885,12 +812,12 @@ export function useLocodePreviewHost({
 
       if (appSetResult.status === 'rejected' || tenantsResult.status === 'rejected') {
         notifyWarning(
-          shellText('messages.failedToLoadTenantPreferencesOrTheTenantListContinuingWithThe'),
+          shellText('messages.failedToLoadTenantPreferencesOrList'),
         );
       }
 
       setTenantOptions(tenants);
-      setSelectedTopUnit((previous) => {
+      setAdminTopUnit((previous) => {
         return (
           selectAvailableTopUnit([previous, ...preferredTenantCandidates], tenants, {
             allowUnknownWhenNoTenants: tenantsResult.status !== 'fulfilled',
@@ -903,7 +830,6 @@ export function useLocodePreviewHost({
       cancelled = true;
     };
   }, [
-    auth.state.loginInfo?.topUnit,
     auth.state.status,
     auth.state.user?.userCode,
     context.applicationId,
@@ -919,10 +845,9 @@ export function useLocodePreviewHost({
     }
     const refreshTenantOptions = () => {
       void listLocodeUserTenants(locodeClient)
-        .then((result) => {
-          const tenants = result.filter((tenant) => isSystemAdmin || tenant.topUnit !== 'system');
+        .then((tenants) => {
           setTenantOptions(tenants);
-          setSelectedTopUnit((previous) => {
+          setAdminTopUnit((previous) => {
             return selectAvailableTopUnit(
               [previous, readLastSelectedTopUnit(auth.state.user?.userCode)],
               tenants,
@@ -937,14 +862,7 @@ export function useLocodePreviewHost({
     return () => {
       window.removeEventListener('locode:tenant-list-changed', refreshTenantOptions);
     };
-  }, [auth.state.status, auth.state.user?.userCode, isSystemAdmin, locodeClient, notifyWarning]);
-
-  useEffect(() => {
-    if (auth.state.status !== 'authenticated' || !selectedTopUnit) {
-      return;
-    }
-    writeLastSelectedTopUnit(selectedTopUnit, auth.state.user?.userCode);
-  }, [auth.state.status, auth.state.user?.userCode, selectedTopUnit]);
+  }, [auth.state.status, auth.state.user?.userCode, locodeClient, notifyWarning]);
 
   const handleSelectTenant = useCallback(
     async (topUnit: string) => {
@@ -952,7 +870,17 @@ export function useLocodePreviewHost({
       if (!nextTopUnit || nextTopUnit === selectedTopUnit) {
         return;
       }
-      setSelectedTopUnit(nextTopUnit);
+      if (resolvedApplicationId) {
+        if (workspaceUserCode) {
+          setProjectCatalogSelection({
+            applicationId: resolvedApplicationId,
+            userCode: workspaceUserCode,
+            topUnit: nextTopUnit,
+          });
+        }
+        return;
+      }
+      setAdminTopUnit(nextTopUnit);
       writeLastSelectedTopUnit(nextTopUnit, auth.state.user?.userCode);
       try {
         await saveLocodePersonalAppSet(locodeClient, { topUnit: nextTopUnit });
@@ -966,53 +894,83 @@ export function useLocodePreviewHost({
         );
       }
     },
-    [auth.state.user?.userCode, locodeClient, notifyWarning, selectedTopUnit],
+    [
+      auth.state.user?.userCode,
+      locodeClient,
+      notifyWarning,
+      resolvedApplicationId,
+      selectedTopUnit,
+      workspaceUserCode,
+    ],
   );
 
+  // A session change revalidates the route in an existing tab. Only the user
+  // who opened that route gets a recent-project entry on successful bootstrap.
+  const projectVisit = useRef<{
+    applicationId: string;
+    userCode?: string;
+    recorded: boolean;
+  } | undefined>(undefined);
   useEffect(() => {
+    if (projectVisit.current?.applicationId !== resolvedApplicationId) {
+      projectVisit.current = resolvedApplicationId
+        ? { applicationId: resolvedApplicationId, recorded: false }
+        : undefined;
+    }
     if (auth.state.status !== 'authenticated') {
-      setBootstrappedApplication(undefined);
-      setResolvedApplicationTopUnit(undefined);
+      setLoadedApplication(undefined);
       setProjectBootstrap({ status: 'idle' });
       return;
     }
     if (!resolvedApplicationId) {
-      setBootstrappedApplication(undefined);
-      setResolvedApplicationTopUnit(undefined);
+      setLoadedApplication(undefined);
       setProjectBootstrap({ status: 'ready', urlProjectIdOverride: null });
       return;
     }
+    const visit = projectVisit.current;
+    if (visit && !visit.userCode && verifiedHistoryUser) visit.userCode = verifiedHistoryUser;
+    if (verifiedHistoryUser && ideHistoryOwner?.userCode !== verifiedHistoryUser) return;
     let cancelled = false;
     setProjectBootstrap({ status: 'loading' });
-    setResolvedApplicationTopUnit(undefined);
     void ensureLocodeProjectBootstrap(locodeClient, {
       applicationId: resolvedApplicationId,
-      ...(bootstrapFallbackTopUnit ? { fallbackTopUnit: bootstrapFallbackTopUnit } : {}),
     })
       .then((result) => {
         if (cancelled) {
           return;
         }
         if (result.status === 'missing' || !result.project) {
-          setBootstrappedApplication(undefined);
-          setResolvedApplicationTopUnit(undefined);
+          setLoadedApplication(undefined);
           setProjectBootstrap({ status: 'ready', urlProjectIdOverride: null });
           notifyWarning(shellText('messages.theProjectDoesNotExistOrAccessIsDenied'));
           return;
         }
-        setBootstrappedApplication(result.application);
-        setResolvedApplicationTopUnit(result.applicationTopUnit);
+        if (
+          result.application &&
+          visit &&
+          !visit.recorded &&
+          ideHistoryOwner?.isCurrent() &&
+          visit.userCode === ideHistoryOwner.userCode
+        ) {
+          recordRecentProject(ideHistoryOwner, result.application);
+          visit.recorded = true;
+        }
+        setLoadedApplication(
+          result.application && workspaceUserCode
+            ? { userCode: workspaceUserCode, detail: result.application }
+            : undefined,
+        );
         setProjectBootstrap({
           status: 'ready',
           projectId: result.project.id ?? result.project.vfsProjectId,
+          project: result.project,
         });
       })
       .catch((error) => {
         if (cancelled) {
           return;
         }
-        setBootstrappedApplication(undefined);
-        setResolvedApplicationTopUnit(undefined);
+        setLoadedApplication(undefined);
         setProjectBootstrap({ status: 'ready', urlProjectIdOverride: null });
         notifyWarning(
           error instanceof Error && error.message
@@ -1024,11 +982,13 @@ export function useLocodePreviewHost({
       cancelled = true;
     };
   }, [
-    bootstrapFallbackTopUnit,
     auth.state.status,
+    ideHistoryOwner,
     locodeClient,
     notifyWarning,
     resolvedApplicationId,
+    verifiedHistoryUser,
+    workspaceUserCode,
   ]);
 
   useEffect(() => {
@@ -1276,158 +1236,31 @@ export function useLocodePreviewHost({
   }, [activeLocodeProjectId, auth.state.status, codexMcpStatusScope, mcpStatusToken]);
 
   useEffect(() => {
-    if (auth.state.status !== 'authenticated' || !applicationListTopUnit) {
-      setBackendApplications([]);
-      setTenantApplicationsLoading(false);
-      return;
-    }
-    const cachedApplications = applicationCache[applicationListTopUnit];
-    if (cachedApplications) {
-      setBackendApplications(
-        cachedApplications.map((application) => ({
-          ...application,
-          ...(application.topUnit ? {} : { topUnit: applicationListTopUnit }),
-          ...(application.tenantName || !selectedTenantName
-            ? {}
-            : { tenantName: selectedTenantName }),
-        })),
-      );
-      setTenantApplicationsLoading(false);
-      return;
-    }
+    if (!catalogRequest) return;
     let cancelled = false;
-    setTenantApplicationsLoading(true);
     void listLocodeApplications(locodeClient, {
-      topUnit: applicationListTopUnit,
+      topUnit: catalogRequest.topUnit,
       involved: true,
     })
       .then((applications) => {
         if (!cancelled) {
-          const normalizedApplications = applications.map((application) => ({
-            ...application,
-            ...(application.topUnit ? {} : { topUnit: applicationListTopUnit }),
-            ...(application.tenantName || !selectedTenantName
-              ? {}
-              : { tenantName: selectedTenantName }),
-          }));
-          setApplicationCache((previous) => ({
-            ...previous,
-            [applicationListTopUnit]: normalizedApplications,
-          }));
-          setBackendApplications(normalizedApplications);
+          setDirectoryResult({ request: catalogRequest, applications });
         }
       })
       .catch((error) => {
         if (!cancelled) {
-          setBackendApplications([]);
+          setDirectoryResult({ request: catalogRequest, applications: [] });
           notifyWarning(
             error instanceof Error && error.message
               ? shellText('messages.failedToLoadTheProjectListParameter', { value1: error.message })
               : shellText('messages.failedToLoadTheProjectList'),
           );
         }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setTenantApplicationsLoading(false);
-        }
       });
     return () => {
       cancelled = true;
     };
-  }, [
-    applicationCache,
-    applicationListTopUnit,
-    auth.state.status,
-    locodeClient,
-    notifyWarning,
-    selectedTenantName,
-  ]);
-
-  useEffect(() => {
-    if (auth.state.status !== 'authenticated') {
-      setHydratedLocalApplications([]);
-      return;
-    }
-    let cancelled = false;
-    const backendApplicationById = new Map(
-      backendApplications
-        .filter((application) => application.applicationId)
-        .map((application) => [application.applicationId!, application]),
-    );
-
-    void (async () => {
-      const localProjects = await loadProjectList();
-      const seenApplicationIds = new Set<string>();
-      const projectsToHydrate = localProjects.filter((project) => {
-        const applicationId = project.applicationId?.trim();
-        if (!applicationId || seenApplicationIds.has(applicationId)) {
-          return false;
-        }
-        seenApplicationIds.add(applicationId);
-        const backendApplication = backendApplicationById.get(applicationId);
-        return !(
-          (project.topUnit && project.tenantName) ||
-          (backendApplication?.topUnit && backendApplication.tenantName)
-        );
-      });
-
-      if (projectsToHydrate.length === 0) {
-        if (!cancelled) {
-          setHydratedLocalApplications([]);
-        }
-        return;
-      }
-
-      const hydratedApplications = await Promise.all(
-        projectsToHydrate.map(async (project): Promise<LocodeApplicationListItem | undefined> => {
-          const applicationId = project.applicationId;
-          if (!applicationId) {
-            return undefined;
-          }
-          try {
-            const detail = await getLocodeApplicationDetail(locodeClient, applicationId);
-            const resolvedApplicationId = detail.applicationId ?? applicationId;
-            if (cancelled || (!detail.topUnit && !detail.tenantName)) {
-              return undefined;
-            }
-            await upsertProjectInList({
-              ...project,
-              id: resolvedApplicationId,
-              vfsProjectId: resolvedApplicationId,
-              applicationId: resolvedApplicationId,
-              ...(detail.topUnit ? { topUnit: detail.topUnit } : {}),
-              ...(detail.tenantName ? { tenantName: detail.tenantName } : {}),
-              ...(detail.appName
-                ? { projectName: detail.appName, displayName: detail.appName }
-                : {}),
-              lastOpenedAt: project.lastOpenedAt,
-            });
-            const hydratedApplication: LocodeApplicationListItem = {
-              ...detail,
-              applicationId: resolvedApplicationId,
-              ...(detail.appName ? { appName: detail.appName } : { appName: project.projectName }),
-            };
-            return hydratedApplication;
-          } catch {
-            return undefined;
-          }
-        }),
-      );
-
-      if (!cancelled) {
-        setHydratedLocalApplications(
-          hydratedApplications.filter((application): application is LocodeApplicationListItem =>
-            Boolean(application),
-          ),
-        );
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [auth.state.status, backendApplications, locodeClient]);
+  }, [catalogRequest, locodeClient, notifyWarning]);
 
   useEffect(() => {
     if (auth.state.status === 'unavailable') {
@@ -1448,7 +1281,9 @@ export function useLocodePreviewHost({
       return;
     }
     if (auth.state.status === 'unauthenticated') {
-      stripAuthPageUrlParams();
+      const returnUrl = authReturnUrl ?? readWorkbenchReturnUrl();
+      if (returnUrl && !authReturnUrl) setAuthReturnUrl(returnUrl);
+      cleanAuthPageUrl(authDialogView, returnUrl);
       custom({
         closable: false,
         maskClosable: false,
@@ -1557,7 +1392,6 @@ export function useLocodePreviewHost({
                       shellText('messages.loginFailedCheckTheAccountDetailsAndTryAgain'),
                     );
                   }
-                  await redirectToAdminAfterLogin();
                 } finally {
                   setLoginSubmitting(false);
                 }
@@ -1569,6 +1403,11 @@ export function useLocodePreviewHost({
     }
     if (auth.state.status === 'authenticated') {
       closeCustom();
+      if (authReturnUrl) {
+        window.location.replace(authReturnUrl.href);
+      } else if (window.location.hash === '#login' || window.location.hash === '#register') {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
     }
   }, [
     auth.ldapDirectories,
@@ -1587,17 +1426,18 @@ export function useLocodePreviewHost({
     auth.resetPassword,
     auth.sendVerifyCode,
     authDialogView,
+    authReturnUrl,
     loginCaptchaRefreshToken,
     loginDialogSession,
     loginSubmitting,
     prefilledLoginName,
-    redirectToAdminAfterLogin,
   ]);
 
   return {
     auth,
     projectBootstrap,
     previewShellProps: {
+      ideHistoryOwner,
       ...(context.appName ||
       bootstrappedApplication?.appName ||
       matchedBackendApplication?.appName ||
@@ -1622,16 +1462,18 @@ export function useLocodePreviewHost({
       ...(locodeVfsAdapter ? { vfsAdapter: locodeVfsAdapter } : {}),
       ...(resolvedTopUnit ? { resolvedTopUnit } : {}),
       ...(resolvedApplicationTopUnit ? { resolvedApplicationTopUnit } : {}),
+      applicationSetup: bootstrappedApplication?.appSetUp,
       ...(resolvedTenantName ? { resolvedTenantName } : {}),
       ...(resolvedTenantRole ? { resolvedTenantRole } : {}),
       ...(resolvedTenantRoleName ? { resolvedTenantRoleName } : {}),
       onLogout: () => {
         void auth.logout();
       },
-      backendApplications: knownBackendApplications,
+      backendApplications,
       tenantOptions: orderedTenantOptions,
       ...(selectedTopUnit ? { selectedTopUnit } : {}),
       tenantApplicationsLoading,
+      refreshApplicationDirectory,
       onSelectTenant: handleSelectTenant,
       codexMcpStatus,
       codexMcpConnected: codexMcpStatus.connected,

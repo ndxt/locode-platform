@@ -39,8 +39,8 @@ include a stable page-local `id`, and every component id must be unique within t
   - Keep a single top `SafeArea(position="top")` (id ending with `-safe-top`) and a single top
     header (`NavBar` or a row `Container` whose id ends with `-header` / `-navbar` / `-top-bar`) as
     the first direct children of the root shell container.
-  - Standalone H5 renders this top header normally. When opened inside `mobile-shell`
-    (`__locodeShell=1`), the runtime automatically strips the leading `SafeArea(top)` and top header
+  - Standalone H5 renders this top header normally. In the native `mobile-shell` WebView,
+    the runtime recognizes the `LocodeMobileShell` user agent and strips the leading `SafeArea(top)` and top header
     node, adds `12px` top breathing room when the first content card starts with `margin: "0 ..."`,
     syncs `pageSchema.name` to the native navigation bar title, and drives back navigation via
     `window.history.back()`.

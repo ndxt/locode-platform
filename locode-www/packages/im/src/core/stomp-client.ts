@@ -88,9 +88,9 @@ export class StompClient {
       return;
     }
     const connectSeq = ++this.connectSeq;
-    let SockJS: SockJsFactory;
+    let SockJS: SockJsFactory | undefined;
     try {
-      SockJS = await loadSockJsFactory();
+      if (!this.options.webSocketFactory) SockJS = await loadSockJsFactory();
     } catch {
       this.emit({
         type: 'error',
@@ -105,18 +105,25 @@ export class StompClient {
       return;
     }
     this.client = new Client({
-      webSocketFactory: () =>
-        new SockJS(
+      webSocketFactory: () => {
+        if (this.options.webSocketFactory)
+          return this.options.webSocketFactory(this.options.tokenProvider?.());
+        if (!SockJS) throw new Error(imText('theChatClientFailedToLoad'));
+        return new SockJS(
           resolveEndpoint(this.options.endpoint, this.options.tokenProvider?.()),
           undefined,
           { transports: SOCKJS_TRANSPORTS },
-        ),
+        );
+      },
       beforeConnect: () => {
         if (this.client)
           this.client.connectHeaders = buildConnectHeaders(this.options.tokenProvider?.());
       },
       heartbeatIncoming: 15000,
       heartbeatOutgoing: 15000,
+      connectionTimeout: 10000,
+      forceBinaryWSFrames: this.options.forceBinaryWSFrames ?? false,
+      appendMissingNULLonIncoming: this.options.appendMissingNULLonIncoming ?? false,
       reconnectDelay: 3000,
       onConnect: () => {
         this.subscribeChannels();
@@ -125,6 +132,11 @@ export class StompClient {
       },
       onDisconnect: () => this.emit({ type: 'disconnected' }),
       onWebSocketClose: () => this.emit({ type: 'disconnected' }),
+      onWebSocketError: () =>
+        this.emit({
+          type: 'error',
+          payload: { msgType: 'E', content: imText('theChatConnectionEncounteredAnError') },
+        }),
       onStompError: (frame) => {
         this.emit({
           type: 'error',

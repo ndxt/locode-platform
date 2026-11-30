@@ -67,7 +67,6 @@
     "figmaTokenLabel": "Figma PAT",
     "figmaTokenPlaceholder": "Figma Personal Access Token",
     "figmaModeLabel": "还原模式",
-    "figmaRememberToken": "在本机浏览器记住 token",
     "figmaImport": "导入",
     "figmaImportPackage": "从导出包导入",
     "figmaCancel": "取消",
@@ -97,7 +96,6 @@
     "noRecentProjects": "暂无最近项目",
     "noProjects": "暂无历史项目，请先新建一个",
     "status": {
-      "deleted": "已删除",
       "cloud": "云端",
       "normal": "正常",
       "opened": "已打开"
@@ -142,6 +140,6 @@
       "creating": "创建中...",
       "localHint": "项目文件保存到本地浏览器。"
     },
-    "selectApplication": "打开其他应用"
+    "selectApplication": "打开应用"
   }
 }

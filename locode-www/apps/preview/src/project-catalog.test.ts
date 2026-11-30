@@ -1,127 +1,63 @@
-import { describe, expect, it } from 'vitest';
-import {
-  mergeProjectCatalog,
-  selectRecentProjects,
-  selectTenantApplications,
-} from './project-catalog';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { IdeHistoryOwner } from '@shenbi/editor-core';
+import { buildApplicationCatalog, selectRecentProjects } from './project-catalog';
+import { readProjectLastOpenedAt, recordRecentProject } from './recent-project-history';
 
-describe('mergeProjectCatalog', () => {
-  it('keeps tenant metadata from backend applications', () => {
-    const projects = mergeProjectCatalog(
-      [],
-      [
-        {
-          applicationId: 'app-1',
-          appName: '考勤管理系统',
-          topUnit: 'tenant-1',
-          tenantName: '乐扣平台',
-          raw: {},
-        },
-      ],
-    );
+const appA = { applicationId: 'app-a', topUnit: 'tenant-1', appName: 'A', raw: {} };
+const appB = { applicationId: 'app-b', topUnit: 'tenant-2', appName: 'B', raw: {} };
+const appC = { ...appA, applicationId: 'app-c', appName: 'C' };
 
-    expect(projects).toEqual([
-      expect.objectContaining({
-        id: 'app-1',
-        applicationId: 'app-1',
-        topUnit: 'tenant-1',
-        tenantName: '乐扣平台',
-      }),
-    ]);
+describe('recent applications in the IDE project picker', () => {
+  let currentUser: string;
+  function owner(userCode: string, environment = '/apis/locode'): IdeHistoryOwner {
+    return { environment, userCode, isCurrent: () => userCode === currentUser };
+  }
+  function recent(
+    user: IdeHistoryOwner | undefined,
+    topUnit: string,
+    applications = [appA, appB, appC],
+  ) {
+    return selectRecentProjects(
+      buildApplicationCatalog(applications, topUnit, (tenant, id) =>
+        readProjectLastOpenedAt(user, tenant, id),
+      ),
+    ).map((project) => project.projectName);
+  }
+  beforeEach(() => {
+    window.localStorage.clear();
+    currentUser = 'u';
   });
 
-  it('preserves local tenant metadata when backend does not return it', () => {
-    const projects = mergeProjectCatalog(
-      [
-        {
-          id: 'app-1',
-          vfsProjectId: 'app-1',
-          applicationId: 'app-1',
-          projectName: '本地名称',
-          topUnit: 'tenant-1',
-          tenantName: '乐扣平台',
-          lastOpenedAt: 1,
-        },
-      ],
-      [
-        {
-          applicationId: 'app-1',
-          appName: '后台名称',
-          raw: {},
-        },
-      ],
-    );
-
-    expect(projects).toEqual([
-      expect.objectContaining({
-        id: 'app-1',
-        applicationId: 'app-1',
-        topUnit: 'tenant-1',
-        tenantName: '乐扣平台',
-      }),
-    ]);
+  it('keeps each opened application in its own tenant and uses current directory metadata', () => {
+    const u = owner('u');
+    recordRecentProject(u, appA);
+    recordRecentProject(u, appB);
+    expect(recent(u, 'tenant-1')).toEqual(['A']);
+    expect(recent(u, 'tenant-2')).toEqual(['B']);
+    expect(recent(u, 'tenant-1', [appC])).toEqual([]);
+    expect(recent(u, 'tenant-1', [{ ...appA, appName: 'Renamed A' }])).toEqual(['Renamed A']);
+    expect(recent(u, 'tenant-2', [{ ...appA, topUnit: 'tenant-2' }])).toEqual([]);
   });
 
-  it('keeps backend-only applications out of recent projects', () => {
-    const projects = mergeProjectCatalog(
-      [
-        {
-          id: 'local-app-1',
-          vfsProjectId: 'local-app-1',
-          applicationId: 'app-1',
-          projectName: '已打开应用',
-          topUnit: 'tenant-1',
-          lastOpenedAt: 100,
-        },
-      ],
-      [
-        {
-          applicationId: 'app-1',
-          appName: '已打开应用',
-          topUnit: 'tenant-1',
-          raw: {},
-        },
-        {
-          applicationId: 'app-2',
-          appName: '未打开应用',
-          topUnit: 'tenant-1',
-          raw: {},
-        },
-      ],
-    );
-
-    expect(selectRecentProjects(projects)).toEqual([
-      expect.objectContaining({
-        applicationId: 'app-1',
-        hasLocalRecord: true,
-      }),
-    ]);
+  it('switches accounts, rejects a late open and restores the original account on return', () => {
+    const u = owner('u');
+    recordRecentProject(u, appA);
+    currentUser = 'v';
+    const v = owner('v');
+    recordRecentProject(u, appC);
+    expect(recent(v, 'tenant-1')).toEqual([]);
+    recordRecentProject(v, appC);
+    expect(recent(v, 'tenant-1')).toEqual(['C']);
+    currentUser = 'u';
+    expect(recent(u, 'tenant-1')).toEqual(['A']);
+    expect(recent(owner('u', '/another-deployment'), 'tenant-1')).toEqual([]);
   });
 
-  it('lists backend applications for the selected tenant', () => {
-    const projects = mergeProjectCatalog(
-      [],
-      [
-        {
-          applicationId: 'app-1',
-          appName: '租户一应用',
-          topUnit: 'tenant-1',
-          raw: {},
-        },
-        {
-          applicationId: 'app-2',
-          appName: '租户二应用',
-          topUnit: 'tenant-2',
-          raw: {},
-        },
-      ],
-    );
-
-    expect(selectTenantApplications(projects, 'tenant-1')).toEqual([
-      expect.objectContaining({
-        applicationId: 'app-1',
-        hasBackendRecord: true,
-      }),
-    ]);
+  it('requires an owner and both application coordinates before writing', () => {
+    recordRecentProject(undefined, appA);
+    recordRecentProject(owner('u'), { applicationId: appA.applicationId });
+    recordRecentProject(owner('u'), { topUnit: appA.topUnit });
+    expect(localStorage.length).toBe(0);
+    expect(recent(undefined, 'tenant-1')).toEqual([]);
   });
 });

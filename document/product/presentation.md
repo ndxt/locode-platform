@@ -1,7 +1,7 @@
 # 演示准备与材料口径
 
 所属领域：product。状态：任务指南与展示编辑规则。更新日期与代码核验：2026-10-14。
-当前流程参考：[guides](../guides/README.md)、[application](../application/README.md)、[operations](../operations/README.md)。
+操作步骤见[应用研发指南](../app-development/README.md)，发布与版本见[应用工作区](../application/README.md)，运行环境的实际验证见[交付归档](../operations/deliveries/README.md)。
 
 演示前确定隔离租户/应用、已授权用户和资源、需求与样例数据。应用由有权管理入口创建，IDE打开或切换已有应用；原演示稿中的“个人中心创建租户尚无UI”不作为当前导航事实，先使用当前system合同与界面。
 

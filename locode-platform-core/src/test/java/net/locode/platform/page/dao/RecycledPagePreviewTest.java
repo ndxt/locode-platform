@@ -8,6 +8,7 @@ import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ResourceIdentityManager;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.page.controller.PageController;
+import net.locode.platform.page.po.PageDefine;
 import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.page.service.PageDefineManager;
 import net.locode.platform.system.po.UserInfo;
@@ -18,6 +19,24 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class RecycledPagePreviewTest {
+    @Test
+    void publishedDefinitionReturnsThePageNameWhenTheSchemaHasNoName() {
+        PageController controller = new PageController();
+        PageDefineManager pages = Mockito.mock(PageDefineManager.class);
+        ReflectionTestUtils.setField(controller, "pageDefineManager", pages);
+        PageDefine page = new PageDefine();
+        page.setPageId("published-page");
+        page.setPageName("年度统计");
+        Mockito.when(pages.getPageDefine("published-page")).thenReturn(page);
+        Mockito.when(pages.getPcPageDefJson("published-page"))
+            .thenReturn(JSONObject.of("page", JSONObject.of("body", JSONObject.of("id", "root"))));
+
+        JSONObject result = controller.getPageDefinition("published-page", new MockHttpServletRequest());
+
+        Assertions.assertEquals("年度统计", result.getString("pageName"));
+        Assertions.assertEquals("published-page", result.getString("pageId"));
+    }
+
     @Test
     void legacyIncidentLinkResolvesBeforeAuthorizationAndNeverFallsBackToDraft() {
         PageController controller = new PageController();

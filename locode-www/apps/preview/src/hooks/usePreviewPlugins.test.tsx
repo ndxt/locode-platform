@@ -332,7 +332,7 @@ describe('usePreviewPlugins', () => {
           ...base,
           locode: { applicationId, userCode, tenantRole, topUnit: 'tenant-1' },
         }),
-      { initialProps: { applicationId: 'app-1', userCode: 'user-1', tenantRole: 'developer' } },
+      { initialProps: { applicationId: 'app-1', userCode: 'user-1', tenantRole: 'tenantMember' } },
     );
     const stats = () =>
       result.current.find((plugin) => plugin.id === 'shenbi.plugin.project-stats');

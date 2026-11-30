@@ -8,6 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { createLocodeApiProxy } from '../locode-proxy.config';
 import { createLocodePublicDefines } from '../locode-public-config';
+import { productDocumentsPlugin } from '../documents/vite-plugin';
+import { productHomepagePlugin } from '../documents/homepage/vite-plugin';
+import { specialtyMcpArtifactPlugin } from '../documents/homepage/specialty-mcp-artifact';
 import { readLocodeDevEnv, resolveLocodeServiceOrigin } from '../../scripts/locode-dev-config.mjs';
 import { resolveApplicationsPort } from '../../scripts/applications-runtime-port-utils.mjs';
 import { resolvePort } from '../../scripts/preview-web-port-utils.mjs';
@@ -16,11 +19,8 @@ import { locodeSkillsManifestPlugin } from '../../packages/locode-skills/src/vit
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const locodeClientBuildId = resolveLocodeClientBuildId();
 
-export default defineConfig(({ command }) => {
+export default defineConfig(({ command, isPreview }) => {
   const devEnv = readLocodeDevEnv();
-  const applicationsOrigin =
-    devEnv.VITE_APPLICATIONS_ORIGIN?.trim() ||
-    resolveLocodeServiceOrigin(devEnv, resolveApplicationsPort(devEnv));
   const agentOrigin =
     devEnv.WEB_API_ORIGIN?.trim() ||
     resolveLocodeServiceOrigin(devEnv, resolvePort(devEnv.WEB_API_PORT, 3100));
@@ -29,12 +29,16 @@ export default defineConfig(({ command }) => {
     worker: { format: 'es' },
     envDir: false,
     envPrefix: [],
-    base: command === 'build' ? devEnv.VITE_SHELL_PUBLIC_BASE?.trim() || '/locode/shell/' : '/',
+    base: command === 'build' || isPreview ? devEnv.VITE_SHELL_PUBLIC_BASE?.trim() || '/' : '/',
     define: {
       ...createLocodePublicDefines(devEnv),
       __LOCODE_CLIENT_BUILD_ID__: JSON.stringify(locodeClientBuildId),
       ...(command === 'serve'
-        ? { 'import.meta.env.VITE_APPLICATIONS_ORIGIN': JSON.stringify(applicationsOrigin) }
+        ? {
+            'import.meta.env.VITE_APPLICATIONS_DEV_PORT': JSON.stringify(
+              String(resolveApplicationsPort(devEnv)),
+            ),
+          }
         : {}),
     },
     server: {
@@ -56,13 +60,16 @@ export default defineConfig(({ command }) => {
       },
     },
     plugins: [
+      productDocumentsPlugin(),
+      productHomepagePlugin(devEnv.VITE_SHOW_BRAND_FOOTER !== 'false'),
+      specialtyMcpArtifactPlugin(),
       vditorAssetsPlugin(),
       monacoLocalePlugin(),
       locodeSkillsManifestPlugin(),
       react(),
       tailwindcss(),
     ],
-    appType: 'spa',
+    appType: 'mpa',
     optimizeDeps: {
       exclude: ['monaco-editor'],
     },
@@ -84,6 +91,10 @@ export default defineConfig(({ command }) => {
         '@shenbi/editor-plugin-admin': path.resolve(
           __dirname,
           '../../packages/editor-plugins/admin/src/index.ts',
+        ),
+        '@shenbi/editor-plugin-app-settings/template-center': path.resolve(
+          __dirname,
+          '../../packages/editor-plugins/app-settings/src/template-center.ts',
         ),
         '@shenbi/editor-plugin-app-settings': path.resolve(
           __dirname,

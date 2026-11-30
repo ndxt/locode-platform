@@ -93,15 +93,22 @@ Use these backend roots:
 - GET/DELETE request params: `__request_params`
 - POST/PUT JSON body: `__request_body`
 - POST/PUT file payload: `__request_file`
-- Current user Java bean: `__session_user`
-- Current login info: `__session_login`
+- Authenticated user supplied by the backend: `__session_user`
+- Login record, when available: `__session_login`
+- Target API metadata on a Gateway HTTP call: `__api_info.applicationId` and `__topUnit` (API tenant)
 - Upstream node result: the node id, for example `node_query`
 
 Session fields:
 
 - Current user's display name: `__session_user.userName`
 - Current user's code: `__session_user.userCode`
-- Login top unit: `__session_login.topUnit`
+- `__session_login.topUnit` and `__session_login.applicationId` record where the user logged in.
+  Use these fields only for login auditing. They may be empty or differ from the target of a later request.
+
+DDE enforces the configured API permissions and data scope for the authenticated caller and the target API.
+Do not add a Script or branch comparing login fields with the target tenant, application or user to grant or deny access.
+A unit selected by the client is a business input. When acting in that unit is required, use the
+backend-verified membership in the target tenant.
 
 In JS `scriptText`, `__session_user` may be a Java `UserInfo` bean. Use a helper that supports
 Java getters such as `getUserName()` / `getUserCode()`; do not rely only on
@@ -112,12 +119,16 @@ Java getters such as `getUserName()` / `getUserCode()`; do not rely only on
 Supported in `variable.value`, `template` `=expr`, and `${expr}`:
 
 - Field paths: `__request_params.userName`, `__request_body.id`, `node_query.objList`
-- Array/list index inside formulas: `${node_sql[0].fieldName}`. The native formula lexer
-  treats bare `node_sql[0].fieldName` as a label followed by an array literal and may silently
-  leave the comparison unevaluated. This is a typed variable-path reference inside a formula;
-  it differs from whole `template.value` string substitution. For example, use
-  `${node_sql[0].nodeCode} == 'review'` in a branch and
-  `{ "__type__": "variable", "value": "${node_sql[0].flowInstId}" }` for a typed binding.
+- For a field in an indexed row, use `${node_sql[0].code}` inside a formula.
+  For example, a branch can compare `${node_sql[0].code} == 'A1'`.
+  The wrapper also determines how a node parameter evaluates the path. With
+  `node_sql = [{"code":"A1","name":"Sample"}]`, these two bindings both return `"A1"`:
+  - `{ "__type__": "variable", "value": "${node_sql[0].code}" }`
+  - `{ "__type__": "template", "value": "=${node_sql[0].code}" }` for a template-only field.
+  A bare `variable.value` of `node_sql[0].code` can return the entire dataset because the
+  formula lexer stops at the index. Omitting the leading `=` from the template selects text
+  interpolation and can yield the serialized row. Use the formula bindings above for a scalar
+  query parameter.
 - Operators: `+`, `-`, `*`, `/`, `%`
 - Comparisons: `>`, `>=`, `<`, `<=`, `==`, `!=`
 - Boolean operators: `&&`, `||`, `!`

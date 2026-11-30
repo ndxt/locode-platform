@@ -1,4 +1,4 @@
-const MAX_TAB_BAR_ITEMS = 5;
+const MAX_TAB_BAR_ITEMS = 3;
 
 export interface ShellMenuPage {
   key: string;
@@ -40,7 +40,7 @@ export function splitShellTabs(entries: ShellMenuEntry[]): ShellTabs {
   if (entries.length <= MAX_TAB_BAR_ITEMS) {
     return { tabs: entries, overflow: [] };
   }
-  // The bar itself stays at five items: four menus plus the More tab.
+  // Reserve fixed destinations for chat and profile; overflow occupies a business slot.
   return {
     tabs: entries.slice(0, MAX_TAB_BAR_ITEMS - 1),
     overflow: entries.slice(MAX_TAB_BAR_ITEMS - 1),

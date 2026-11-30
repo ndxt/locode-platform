@@ -56,7 +56,7 @@ export async function assertLocodeToolScope(
     headers: Headers;
     policyDigest?: string | undefined;
     definitionDigest?: string | undefined;
-    purpose?: 'execute-read' | 'prepare-form';
+    purpose?: 'execute-read' | 'prepare-form' | 'bind-page-read';
   },
   options: { baseUrl: string; fetch: typeof fetch },
 ): Promise<AuthorizedRuntimeTool> {
@@ -108,7 +108,18 @@ export async function assertLocodeToolScope(
       policy.schemaVersion === 2
         ? input.definitionDigest
         : policy.apiDefinitionDigests[input.toolId];
-    if (!expected || payload.data._meta.definitionDigest !== expected) {
+    // A published action lists stable API IDs, not API revisions. Pin the current
+    // authorized synchronous GET here; execution will recheck that exact digest.
+    const digest = payload.data._meta.definitionDigest;
+    const bindingRead = input.purpose === 'bind-page-read';
+    if (
+      bindingRead
+        ? typeof digest !== 'string' ||
+          !/^[a-f0-9]{64}$/.test(digest) ||
+          (policy.schemaVersion === 1 && !expected) ||
+          (expected !== undefined && digest !== expected)
+        : !expected || digest !== expected
+    ) {
       throw new RuntimePolicyError(
         409,
         'API definition changed or is missing; refresh capabilities and retry.',
@@ -120,7 +131,9 @@ export async function assertLocodeToolScope(
     }
     if (
       payload.data._meta.execution?.effect !== 'read' ||
-      payload.data.annotations?.readOnlyHint !== true
+      payload.data.annotations?.readOnlyHint !== true ||
+      (bindingRead &&
+        (payload.data._meta.httpMethod !== 'GET' || payload.data._meta.asyncRun === true))
     ) {
       throw new RuntimePolicyError(
         403,

@@ -6,6 +6,17 @@ function page(key: string, title = key): ShellMenuEntry {
 }
 
 describe('buildShellMenu', () => {
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8])(
+    'retains all %i business entries within five bottom destinations',
+    (count) => {
+      const entries = Array.from({ length: count }, (_, index) => page(String(index)));
+      const result = splitShellTabs(entries);
+      expect([...result.tabs, ...result.overflow]).toEqual(entries);
+      expect(
+        result.tabs.length + (result.overflow.length ? 1 : 0) + (count ? 0 : 1) + 2,
+      ).toBeLessThanOrEqual(5);
+    },
+  );
   it('opens a root page directly and lists descendant pages of a folder', () => {
     const menu = buildShellMenu([
       {
@@ -126,15 +137,15 @@ describe('buildShellMenu', () => {
     expect(menu.tabs[0]?.pageId).toBe('promoted-page');
   });
 
-  it('keeps the tab bar at five items by moving the rest into overflow', () => {
+  it('reserves chat and profile destinations and moves excess menus into overflow', () => {
     const entries = ['a', 'b', 'c', 'd', 'e', 'f'].map((key) => page(key));
-    expect(splitShellTabs(entries.slice(0, 5))).toEqual({
-      tabs: entries.slice(0, 5),
+    expect(splitShellTabs(entries.slice(0, 3))).toEqual({
+      tabs: entries.slice(0, 3),
       overflow: [],
     });
     expect(splitShellTabs(entries)).toEqual({
-      tabs: entries.slice(0, 4),
-      overflow: entries.slice(4),
+      tabs: entries.slice(0, 2),
+      overflow: entries.slice(2),
     });
   });
 });

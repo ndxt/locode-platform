@@ -1515,6 +1515,37 @@ describe('NodeRenderer', () => {
     expect(screen.getByText('OK')).toBeTruthy();
   });
 
+  it('Dropdown.Item 展开内容渲染失败时显示该项的 fallback', () => {
+    const leaf: CompiledNode = {
+      Component: 'span',
+      componentType: 'Text',
+      staticProps: {},
+      dynamicProps: {},
+      allDeps: [],
+    };
+    const item: CompiledNode = {
+      ...leaf,
+      componentType: 'Dropdown.Item',
+      errorBoundary: { fallback: { ...leaf, staticProps: { children: '面板加载失败' } } },
+      compiledChildren: [
+        {
+          ...leaf,
+          Component: () => {
+            throw new Error('Panel failed');
+          },
+        },
+      ],
+    };
+    // Like the native Dropdown, render the popup from the direct Item's children.
+    renderWithContext({
+      ...leaf,
+      componentType: 'Dropdown',
+      Component: ({ children }) => children[0].props.children,
+      compiledChildren: [item],
+    });
+    expect(screen.getByText('面板加载失败')).toBeTruthy();
+  });
+
   it('未知组件: 显示红色错误框', () => {
     const node: CompiledNode = {
       Component: null,

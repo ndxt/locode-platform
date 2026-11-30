@@ -1,0 +1,2 @@
+# runs.json records the SHA-256 of each verbatim model answer.
+*.md -text -whitespace

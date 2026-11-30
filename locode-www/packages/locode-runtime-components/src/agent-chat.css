@@ -2,6 +2,71 @@
   min-width: 0;
   max-width: 100%;
 }
+
+.locode-agent-chat__body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.locode-agent-chat__conversation-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.locode-agent-chat__conversation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-inline-start: auto;
+}
+.locode-agent-chat__conversation-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.locode-agent-chat__conversation-text {
+  flex: 1;
+  min-width: 0;
+}
+.locode-agent-chat__conversation-text > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.locode-agent-chat__conversation-text > small {
+  opacity: 0.65;
+}
+.locode-agent-chat__conversation-delete {
+  display: inline-flex;
+  flex: none;
+}
+@media (hover: hover) {
+  .locode-agent-chat__conversation-item:not(:hover, :focus-within)
+    .locode-agent-chat__conversation-delete:not([data-open]) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.locode-agent-chat .locode-agent-chat__split {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  gap: 0;
+}
+.locode-agent-chat__split > [role='separator'] {
+  display: block;
+}
+.locode-agent-chat .locode-agent-chat__split--collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+.locode-agent-chat__split--collapsed > [role='separator'] {
+  display: none;
+}
 .locode-agent-chat .ant-bubble,
 .locode-agent-chat .ant-bubble-list,
 .locode-agent-chat .ant-bubble-body,
@@ -26,4 +91,37 @@
 }
 .locode-agent-chat .ant-bubble-content pre {
   white-space: pre;
+}
+
+.locode-agent-chat .ant-sender-content {
+  container-type: inline-size;
+}
+.locode-agent-model-control {
+  align-self: center;
+  display: inline-flex;
+  min-width: 0;
+  max-width: min(11rem, 34cqi);
+  margin-inline-end: 0.4rem;
+  color: var(--ant-color-text-secondary, inherit);
+  font-size: 0.8125rem;
+}
+.locode-agent-model-control > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.locode-agent-model-control select {
+  field-sizing: content;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.locode-agent-model-control select option,
+.locode-agent-model-control select optgroup {
+  color: CanvasText;
+  background: Canvas;
 }

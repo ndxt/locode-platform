@@ -24,6 +24,7 @@ export interface AgentFormField {
   minLength?: number;
   maxLength?: number;
   nonBlank?: boolean;
+  digitCount?: number;
   minimum?: number;
   maximum?: number;
   exclusiveMinimum?: number;
@@ -72,6 +73,7 @@ export interface AgentFormIssue {
 }
 
 const unsafeKeys = new Set(['__proto__', 'prototype', 'constructor']);
+const maxStringLength = 4000;
 const annotations = [
   'title',
   'description',
@@ -284,12 +286,22 @@ export function compileAgentForm(inputSchema: unknown): AgentFormCompilation {
       bound('maxLength', true);
       if ((field.minLength ?? 0) > (field.maxLength ?? Infinity))
         fail('contradictory-bounds', path);
-      if ((field.minLength ?? 0) > 4000) fail('string-requires-business-page', path);
-      field.maxLength = Math.min(field.maxLength ?? 4000, 4000);
+      if ((field.minLength ?? 0) > maxStringLength) fail('string-requires-business-page', path);
+      field.maxLength = Math.min(field.maxLength ?? maxStringLength, maxStringLength);
       if (value.pattern !== undefined) {
         if (value.pattern === '\\S') field.nonBlank = true;
-        else if (!(value.format === 'date' && value.pattern === '^\\d{4}-\\d{2}-\\d{2}$'))
-          fail('unsupported-pattern', path);
+        else if (!(value.format === 'date' && value.pattern === '^\\d{4}-\\d{2}-\\d{2}$')) {
+          // Parse only a literal, anchored repetition. Never execute a supplied regex.
+          const fixedDigits =
+            typeof value.pattern === 'string' &&
+            /^\^(?:\[0-9\]|\\d)\{(0|[1-9][0-9]{0,3})\}\$$/.exec(value.pattern);
+          if (!fixedDigits) return fail('unsupported-pattern', path);
+          const count = Number(fixedDigits[1]);
+          if (count > maxStringLength) fail('string-requires-business-page', path);
+          if (count < (field.minLength ?? 0) || count > field.maxLength)
+            fail('contradictory-bounds', path);
+          field.digitCount = count;
+        }
       }
       if (value.format !== undefined) {
         if (
@@ -322,7 +334,7 @@ export function compileAgentForm(inputSchema: unknown): AgentFormCompilation {
         version: 1,
         fields: root.fields!,
         ...(root.condition ? { condition: root.condition } : {}),
-        limits: { maxArrayItems: 20, maxStringLength: 4000 },
+        limits: { maxArrayItems: 20, maxStringLength },
       },
     };
   } catch {
@@ -387,6 +399,12 @@ export function validateAgentFormValues(
       if ((mode === 'submit' && len < (field.minLength ?? 0)) || len > field.maxLength!)
         issue(path, 'string-length');
       if (mode === 'submit' && field.nonBlank && !/\S/u.test(v)) issue(path, 'non-blank');
+      if (
+        mode === 'submit' &&
+        field.digitCount !== undefined &&
+        (v.length !== field.digitCount || /[^0-9]/u.test(v))
+      )
+        issue(path, 'fixed-digits');
       if (mode === 'submit' && field.format === 'date' && !validDate(v)) issue(path, 'date');
       if (mode === 'submit' && field.format === 'date-time' && !validTimestamp(v))
         issue(path, 'date-time');

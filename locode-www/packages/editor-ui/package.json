@@ -7,6 +7,7 @@
   "exports": {
     "./validation": "./src/diagnostics/validation-message.ts",
     "./canvas-controls": "./src/canvas-controls.ts",
+    "./resizable-split-pane": "./src/ui/ResizableSplitPane.tsx",
     "./workbench-navigation": "./src/ui/WorkbenchNavigation.tsx",
     ".": "./src/index.ts",
     "./canvas-preview": "./src/canvas-preview.ts",

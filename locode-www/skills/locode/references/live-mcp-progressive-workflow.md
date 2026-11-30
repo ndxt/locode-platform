@@ -66,9 +66,10 @@ backend; it does not collect uncommitted external files or browser edits. `proje
 archives the platform's existing publication sources into the application release/tag, without
 publishing individual pages, APIs, flows, ontologies or database designs.
 
-Project save/publish default to previews. Within the user's authorized scope, send
-`confirmWrite:true` with the returned plan's unchanged command/CAS fields and one stable idempotency
-key. Preserve the original request after an uncertain result and query its receipt through
+Preview either operation with just `applicationId`. To confirm, set `confirmWrite:true` and put
+the returned plan's unchanged CAS fields, a stable `idempotencyKey` and optional `note` in
+`command`. For a release, also include `command.versionLabel`. Preserve the original request
+after an uncertain result and query its receipt through
 `project_version_read`; do not create another plan/key to replay it. Report the actual state/phase
 and distinguish `LOCAL_ONLY` from `REMOTE_VERIFIED`. These tools do not modify Git configuration,
 accept Git credentials, force-push or perform manual synchronization.

@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.FileLibraryPaths;
@@ -39,6 +40,9 @@ public class BrowseController extends BaseController {
     private static final Logger logger = LoggerFactory.getLogger(BrowseController.class);
     @Autowired
     private FileManager fileManager;
+
+    @Autowired
+    private FileFolderManager fileFolderManager;
 
     @Autowired
     private FileLibraryManager fileLibraryManager;
@@ -86,12 +90,12 @@ public class BrowseController extends BaseController {
         if(fileInfo == null){
             throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
-        fileLibraryManager.checkWebAccessFilePower(SessionDataUtils.getSessionUser(request), fileInfo);
+        fileFolderManager.checkWebAccessFilePower(SessionDataUtils.getSessionUser(request), fileInfo);
         String entityTag = UploadDownloadUtils.entityTag(fileInfo.getFileId() + "\n"
                 + fileInfo.getFileMd5() + "\n" + fileInfo.getPreviewFileMd5() + "\n" + fileInfo.getFileName());
         UploadDownloadUtils.revalidate(response, entityTag);
         if (UploadDownloadUtils.notModified(request, response, entityTag)) return;
-        DownloadController.viewFileInBrowser(fileManager, fileLibraryManager, fileStore,
+        DownloadController.viewFileInBrowser(fileManager, fileLibraryManager, fileFolderManager, fileStore,
                 fileInfo, request, response, true);
     }
 

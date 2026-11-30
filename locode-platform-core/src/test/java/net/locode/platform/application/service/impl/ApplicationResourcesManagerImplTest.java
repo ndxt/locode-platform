@@ -15,6 +15,7 @@ import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.po.DataService;
+import net.locode.platform.resource.service.impl.BuiltInH2DatabaseLocator;
 import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -59,6 +61,8 @@ class ApplicationResourcesManagerImplTest {
 
     @Mock private ProjectWriteGateManager projectWriteGateManager;
 
+    @Mock private BuiltInH2DatabaseLocator builtInH2DatabaseLocator;
+
     private ApplicationResourcesManagerImpl manager;
     private MessageSource previousMessageSource;
     private LocaleContext previousLocaleContext;
@@ -76,6 +80,7 @@ class ApplicationResourcesManagerImplTest {
                 .thenAnswer(call -> { DataService service = dataServiceDao.getDataServiceById((String) ((Object[]) call.getArgument(1))[0]); return service == null ? List.of() : List.of(service); });
         manager = new ApplicationResourcesManagerImpl();
         ReflectionTestUtils.setField(manager, "projectWriteGateManager", projectWriteGateManager);
+        ReflectionTestUtils.setField(manager, "builtInH2DatabaseLocator", builtInH2DatabaseLocator);
         lenient().when(projectWriteGateManager.executeResourceConfiguration(anyString(), anyString(), any(), any()))
                 .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(3)).get());
         lenient().when(projectWriteGateManager.execute(anyString(), anyString(), any(), any(), any()))
@@ -197,6 +202,78 @@ class ApplicationResourcesManagerImplTest {
             verifyNoInteractions(workspaceSyncManager);
             assertEquals(existingContent, existing.getDocContent());
         }
+    }
+
+    @Test
+    void repeatedH2EnsurePreservesResourceBindingAndExistingDesign() {
+        DataService database = prepareBuiltInH2();
+        database.setUsername("retained-user");
+        database.setPassword("retained-password");
+        String originalResource = JSON.toJSONString(database);
+        when(applicationResourcesDao.isResourceExist("app-1", "app-1_H2")).thenReturn(true);
+        String existingContent = "{\"resources\":[{\"resourceId\":\"app-1_H2\"}],\"tables\":[{\"id\":\"keep\"}]}";
+        when(applicationDocumentDao.listDocumentsWithContent("app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
+                .thenReturn(List.of(document("doc-1", "Renamed design", existingContent)));
+
+        try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            manager.ensureBuiltInH2Resources("app-1", "0", user("user-1"));
+
+            verify(applicationResourcesDao, never()).saveNewObject(any(ApplicationResources.class));
+            verify(applicationResourcesDao, never()).listObjectsByProperties(anyMap());
+            verify(projectWriteGateManager, never()).markChanged(anyString());
+            verifyNoInteractions(workspaceSyncManager);
+            assertEquals(originalResource, JSON.toJSONString(database));
+        }
+    }
+
+    @Test
+    void repeatedH2EnsureCreatesOnlyMissingDesignForExistingBinding() {
+        prepareBuiltInH2();
+        when(applicationResourcesDao.isResourceExist("app-1", "app-1_H2")).thenReturn(true);
+        when(applicationDocumentDao.listDocumentsWithContent("app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
+                .thenReturn(List.of());
+
+        try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            UserInfo currentUser = user("user-1");
+            manager.ensureBuiltInH2Resources("app-1", "0", currentUser);
+
+            verify(applicationResourcesDao, never()).saveNewObject(any(ApplicationResources.class));
+            verify(workspaceSyncManager).commitArtifact(eq("app-1"),
+                    argThat(operation -> "create".equals(operation.getKind())
+                            && "tableDesign".equals(operation.getDocType())), eq(currentUser));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"tenant", "type", "id", "url", "url-options", "unconfigured"})
+    void h2EnsureRejectsExistingResourceWithDifferentIdentityBeforeBindingOrDocumentAccess(String mismatch) {
+        DataService database = prepareBuiltInH2();
+        switch (mismatch) {
+            case "tenant" -> database.setTopUnit("other-tenant");
+            case "type" -> database.setServiceType(DataService.TYPE_ES);
+            case "id" -> database.setServiceId("other-app_H2");
+            case "url" -> database.setServiceUrl("jdbc:h2:file:C:/other/h2/app-1");
+            case "url-options" -> database.setServiceUrl(database.getServiceUrl() + ";INIT=RUNSCRIPT FROM 'other.sql'");
+            case "unconfigured" -> when(builtInH2DatabaseLocator.buildDatabaseUrl("app-1")).thenReturn(null);
+            default -> throw new IllegalArgumentException(mismatch);
+        }
+
+        try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            assertThrows(com.centit.support.common.ObjectException.class,
+                    () -> manager.ensureBuiltInH2Resources("app-1", "0", user("user-1")));
+            verifyNoInteractions(applicationResourcesDao, applicationDocumentDao, workspaceSyncManager);
+            verify(projectWriteGateManager, never()).markChanged(anyString());
+        }
+    }
+
+    private DataService prepareBuiltInH2() {
+        when(applicationInfoDao.getObjectById("app-1")).thenReturn(application("app-1", "tenant-real"));
+        DataService database = dataService("app-1_H2", "Built-in database");
+        database.setTopUnit("tenant-real");
+        database.setServiceUrl("jdbc:h2:file:C:/configured/h2/app-1");
+        when(dataServiceDao.getDataServiceById("app-1_H2")).thenReturn(database);
+        when(builtInH2DatabaseLocator.buildDatabaseUrl("app-1")).thenReturn(database.getServiceUrl());
+        return database;
     }
 
     @Test

@@ -39,6 +39,6 @@ When metadata does not already derive the label, `map` and `append` `fieldMap` e
 }
 ```
 
-`dict(catalogCode, value)` has two required arguments. It uses the authenticated tenant and request
+`dict(catalogCode, value)` has two required arguments. It uses the target API's tenant and request
 language from runtime context; do not accept a client `topUnit` to switch tenants. Verify ordinary
 catalogs with `mcp__locode_dictionary__list` and `mcp__locode_dictionary__read` before generation.

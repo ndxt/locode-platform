@@ -102,9 +102,14 @@ describe('shared title bar language switcher', () => {
       ),
     );
 
-    const documents = screen.getByRole('button', { name: '打开文档' });
+    const documents = screen.getByRole('button', { name: '文档中心' });
     const language = screen.getByRole('button', { name: '语言' });
     const theme = screen.getByRole('button', { name: '切换主题' });
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    fireEvent.click(documents);
+    expect(openSpy).toHaveBeenCalledWith('/documents/', '_blank', 'noopener,noreferrer');
+    expect(props.onOpenDocuments).not.toHaveBeenCalled();
+    openSpy.mockRestore();
     expect(
       documents.compareDocumentPosition(language) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -118,7 +123,7 @@ describe('shared title bar language switcher', () => {
     fireEvent.click(screen.getByRole('button', { name: 'English' }));
 
     await waitFor(() => expect(i18n.language).toBe('en-US'));
-    expect(screen.getByRole('button', { name: 'Open Documents' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Documentation Center' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Change Theme' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Language' })).toBe(language);
     await waitFor(() =>
@@ -135,6 +140,7 @@ describe('shared title bar language switcher', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Maximize Center Area' })).toBeInTheDocument(),
     );
+    expect(screen.getByRole('button', { name: 'Project Documents' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Language' })).toBe(language);
     fireEvent.click(language);
     expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
@@ -259,7 +265,7 @@ it('retains a new admin language choice when the current workspace preference re
     ),
   );
   expect(i18n.language).toBe('en-US');
-  expect(screen.getByRole('button', { name: 'Open Documents' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Documentation Center' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Language' })).toBe(language);
   expect(businessRequest).toHaveBeenCalledTimes(requestCount);
   expect(adapter.getJSON).toHaveBeenCalledTimes(readCount);

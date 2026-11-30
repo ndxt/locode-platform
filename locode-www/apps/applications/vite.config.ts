@@ -8,19 +8,19 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createLocodeApiProxy } from '../locode-proxy.config';
 import { createLocodePublicDefines } from '../locode-public-config';
+import { buildRuntimePath } from '../application-runtime-path';
+import { renderNotFoundPage, sendNotFoundPage } from '../documents/homepage/not-found-page';
+import {
+  matchRuntimeEntryPath,
+  readRuntimeApplicationId,
+  relativeRuntimePath,
+} from './src/runtime/entry-path';
+import type { Connect } from 'vite';
 import { readLocodeDevEnv, resolveLocodeServiceOrigin } from '../../scripts/locode-dev-config.mjs';
+import { resolveApplicationsPort } from '../../scripts/applications-runtime-port-utils.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
-
-const DEFAULT_APPLICATIONS_PORT = 8890;
-
-function resolvePort(value: string | undefined): number {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 && parsed <= 65535
-    ? parsed
-    : DEFAULT_APPLICATIONS_PORT;
-}
 
 function normalizePublicBase(value: string | undefined, fallback: string): string {
   const trimmed = value?.trim() || fallback;
@@ -42,7 +42,7 @@ type RollupPluginOption = RollupPlugins extends Array<infer Plugin> ? Plugin : n
 
 export default defineConfig(({ command }) => {
   const devEnv = readLocodeDevEnv();
-  const applicationsPort = resolvePort(devEnv.APPLICATIONS_PORT);
+  const applicationsPort = resolveApplicationsPort(devEnv);
   const agentOrigin =
     devEnv.WEB_API_ORIGIN?.trim() ||
     resolveLocodeServiceOrigin(devEnv, Number(devEnv.WEB_API_PORT) || 3100);
@@ -61,10 +61,7 @@ export default defineConfig(({ command }) => {
           }) as unknown as RollupPluginOption,
         ]
       : [];
-  const publicBase =
-    command === 'build'
-      ? normalizePublicBase(devEnv.VITE_APPLICATIONS_PUBLIC_BASE, '/locode2/applications/')
-      : '/';
+  const publicBase = normalizePublicBase(devEnv.VITE_APPLICATIONS_PUBLIC_BASE, '/applications/');
   const locodeApiPrefix =
     command === 'build'
       ? normalizePathPrefix(devEnv.VITE_LOCODE_API_PREFIX, '/locode2/api')
@@ -73,6 +70,33 @@ export default defineConfig(({ command }) => {
     appName: 'applications',
     command,
   });
+  const runtimeMount = new URL(publicBase, 'http://localhost').pathname;
+  const notFoundPage = renderNotFoundPage(undefined, '返回应用首页', runtimeMount);
+  const handlePageRequest: Connect.NextHandleFunction = (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    const url = new URL(req.url || '/', 'http://localhost');
+    const pathname = url.pathname;
+    if (/^\/(?:api\/|apis\/|locode2\/(?:api|agents)\/)/.test(pathname)) return next();
+    const relativePath = relativeRuntimePath(pathname, runtimeMount);
+    if (relativePath !== undefined) {
+      const entry = matchRuntimeEntryPath(relativePath);
+      if (entry) {
+        req.url = `${runtimeMount}index.html${url.search}`;
+        return next();
+      }
+      if (/^\/(?:@|src\/|node_modules\/|assets\/|vendor\/)/.test(relativePath)) return next();
+    }
+    const isDocument =
+      req.headers.accept?.includes('text/html') || req.headers['sec-fetch-dest'] === 'document';
+    if (!isDocument && path.extname(pathname) && !pathname.endsWith('.html')) return next();
+    const applicationId = readRuntimeApplicationId(url, runtimeMount);
+    sendNotFoundPage(
+      res,
+      applicationId
+        ? renderNotFoundPage(buildRuntimePath(runtimeMount, applicationId, 'app'), '返回应用首页')
+        : notFoundPage,
+    );
+  };
 
   return {
     envDir: false,
@@ -97,6 +121,13 @@ export default defineConfig(({ command }) => {
             response.setHeader('Cache-Control', 'no-store');
             response.end(JSON.stringify({ target: locodeProxy.target }));
           });
+          server.middlewares.use(handlePageRequest);
+        },
+        configurePreviewServer(server) {
+          server.middlewares.use(handlePageRequest);
+        },
+        generateBundle() {
+          this.emitFile({ type: 'asset', fileName: '404.html', source: notFoundPage });
         },
       },
     ],
@@ -126,7 +157,7 @@ export default defineConfig(({ command }) => {
         '/apis/locode': locodeProxy,
       },
     },
-    appType: 'spa',
+    appType: 'mpa',
     resolve: {
       alias: [
         {
@@ -153,6 +184,7 @@ export default defineConfig(({ command }) => {
           'canvas-preview': 'canvas-preview.ts',
           'json-document-editor': 'ui/JsonDocumentEditor.tsx',
           'canvas-controls': 'canvas-controls.ts',
+          'resizable-split-pane': 'ui/ResizableSplitPane.tsx',
           'workbench-navigation': 'ui/WorkbenchNavigation.tsx',
         }).map(([subpath, source]) => ({
           find: `@shenbi/editor-ui/${subpath}`,

@@ -13,8 +13,10 @@ import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.engine.RunOptApi;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
+import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.dde.service.impl.OptApiInfoCache;
+import net.locode.platform.dde.utils.ApiDefinitionDigest;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.certification.ApiClientAuthenticationContext;
@@ -47,6 +49,7 @@ import java.util.*;
  * @author codefan@sina.com
  */
 public abstract class DoApiController extends BaseController {
+    static final String EXPECTED_API_DIGEST_HEADER = "X-Locode-Expected-Api-Digest";
     @Autowired
     private ResourceIdentityManager resourceIdentityManager;
 
@@ -321,6 +324,13 @@ public abstract class DoApiController extends BaseController {
                     getI18nMessage("dde.604.api_not_found", request, optApiId));
         }
         ResourceIdentityManager.assertApplication(request, optApiInfo.getApplicationId());
+        String expectedDigest = request.getHeader(EXPECTED_API_DIGEST_HEADER);
+        if (expectedDigest != null && (!ConstantValue.RUN_TYPE_NORMAL.equals(runType)
+            || !ConstantValue.TASK_TYPE_GET.equals(taskType)
+            || !(optApiInfo instanceof OptApiInfo published) || !published.canRunAsPublishedReadQuery()
+            || !expectedDigest.equals(ApiDefinitionDigest.compute(published)))) {
+            throw new ObjectException(HttpServletResponse.SC_CONFLICT, getI18nMessage("dde.409.read_query_changed", request));
+        }
         if (ConstantValue.TASK_TYPE_MSG.equals(optApiInfo.getTaskType())) {
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
                     getI18nMessage("dde.405.method_not_support", request, optApiId));

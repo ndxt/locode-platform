@@ -111,7 +111,8 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
         assertFrozen(application(appId, user), facts, true, null);
         String fingerprint = ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(facts)); facts.put("fingerprint", fingerprint);
         long expiry = System.currentTimeMillis() + TTL;
-        remember(new RestorePlan(user.getUserCode(), facts, prepared, released, expiry, bytes(source) + bytes(protection) + (released == null ? 0 : bytes(released))));
+        remember(new RestorePlan(user.getUserCode(), facts, prepared, released, expiry,
+                source.fileBytes() + protection.fileBytes() + (released == null ? 0 : released.fileBytes())));
         JSONObject view = copy(facts); view.remove("topUnit"); view.remove("restorePlan"); view.remove("expectedRemoteHead");
         view.put("expiresAt", new Date(expiry)); view.put("canExecute", true);
         JSONObject counts = new JSONObject();
@@ -410,7 +411,6 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
     }
     private static JSONObject config(ApplicationInfo app) { return GitConfigValidator.readStored(app.getGitConfig(), app.getProjectIdentity()); }
     private static JSONObject copy(JSONObject value) { return JSON.parseObject(ProjectArchiveSupport.canonicalBytes(value)); }
-    private static long bytes(ProjectArchivePackage archive) { return archive.files().values().stream().mapToLong(value -> value.length).sum(); }
     private static String requestFingerprint(JSONObject command) { JSONObject facts = copy(command); facts.remove("idempotencyKey"); return ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(facts)); }
     private static void sha(String value, boolean nullable) { if (value == null && nullable) return; if (value == null || !value.matches("[0-9a-f]{40}")) throw error("sha_invalid"); }
     private static void validate(JSONObject command) {

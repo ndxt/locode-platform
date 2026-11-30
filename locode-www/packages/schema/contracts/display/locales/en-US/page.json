@@ -976,7 +976,7 @@
     "props/libraryId/description": "File library ID; uses the current applicationId when empty",
     "props/folderPath/description": "Folder path; read by backend fetchFileInfoFromRequest as folderPath",
     "props/applicationId/description": "Application ID; uses the current runtime application when empty",
-    "props/topUnit/description": "Tenant or top-level organization code, passed to the backend as upload tenant context",
+    "props/topUnit/description": "Upload tenant when no application hosts the component. Hosted uploads use the application's tenant. For uploads to another application, the target file library determines the tenant.",
     "props/uploadMode/description": "Upload mode: whole for normal upload; resumable for resumable uploads with instant upload support",
     "props/chunkSize/description": "Resumable upload chunk size in bytes",
     "props/deleteOnRemove/description": "Whether removing an item calls the backend file deletion API; disabled in controlled mode, which only removes the form association",

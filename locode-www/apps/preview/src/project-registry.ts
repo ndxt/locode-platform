@@ -117,7 +117,8 @@ export async function loadProjectList(): Promise<ActiveProjectConfig[]> {
         return store.getAll();
       },
     );
-    return projects.map((project) => normalizeProject(project));
+    // Only standalone preview projects belong to this ownerless registry.
+    return projects.filter((project) => !project.applicationId).map(normalizeProject);
   } catch {
     return [];
   }
@@ -155,7 +156,7 @@ export async function loadActiveProject(): Promise<ActiveProjectConfig | null> {
         return store.get(ACTIVE_PROJECT_META_KEY);
       },
     );
-    return record?.value ? normalizeProject(record.value) : null;
+    return record?.value && !record.value.applicationId ? normalizeProject(record.value) : null;
   } catch {
     return null;
   }

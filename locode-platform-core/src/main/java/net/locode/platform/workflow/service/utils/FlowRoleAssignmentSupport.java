@@ -3,7 +3,9 @@ package net.locode.platform.workflow.service.utils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -34,29 +36,16 @@ public final class FlowRoleAssignmentSupport {
                                            Function<E, String> codeGetter,
                                            Consumer<E> deleter,
                                            Consumer<String> saver) {
+        Set<String> toAdd = new LinkedHashSet<>(desiredCodes);
         if (existing != null) {
             for (E entity : existing) {
-                if (!desiredCodes.contains(codeGetter.apply(entity))) {
+                if (!toAdd.remove(codeGetter.apply(entity))) {
                     deleter.accept(entity);
                 }
             }
         }
-        for (String code : desiredCodes) {
-            if (StringUtils.isBlank(code)) {
-                continue;
-            }
-            boolean inDb = false;
-            if (existing != null) {
-                for (E entity : existing) {
-                    if (code.equals(codeGetter.apply(entity))) {
-                        inDb = true;
-                        break;
-                    }
-                }
-            }
-            if (!inDb) {
-                saver.accept(code);
-            }
+        for (String code : toAdd) {
+            if (StringUtils.isNotBlank(code)) saver.accept(code);
         }
     }
 }

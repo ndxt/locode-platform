@@ -860,7 +860,12 @@ export async function listAgentTraceRuns(
   db: ClaudeWebDatabase,
   query: AgentTraceRunQuery = {},
 ): Promise<WebAgentTraceRunRecord[]> {
-  let records = await db.agentTraceRuns.toArray();
+  const collection = query.traceId
+    ? db.agentTraceRuns.where('traceId').equals(query.traceId)
+    : query.projectId
+      ? db.agentTraceRuns.where('projectId').equals(query.projectId)
+      : db.agentTraceRuns.toCollection();
+  let records = await collection.toArray();
   records = records.filter((record) => {
     if (query.traceId && record.traceId !== query.traceId) return false;
     if (query.projectId && record.projectId !== query.projectId) return false;
@@ -948,10 +953,14 @@ export async function clearAgentTraces(
   query: ClearAgentTraceQuery = {},
 ): Promise<void> {
   const before = dateMs(query.before);
-  const events = await db.agentTraceEvents.toArray();
+  const events = query.traceId
+    ? await db.agentTraceEvents.where('traceId').equals(query.traceId).toArray()
+    : await db.agentTraceEvents.toArray();
   const matchingEvents = events.filter((record) => matchesClear(record, query, before));
   const traceIds = new Set(matchingEvents.map((record) => record.traceId));
-  const runs = await db.agentTraceRuns.toArray();
+  const runs = query.traceId
+    ? await db.agentTraceRuns.where('traceId').equals(query.traceId).toArray()
+    : await db.agentTraceRuns.toArray();
   const matchingRuns = runs.filter((record) => matchesClear(record, query, before));
   for (const record of matchingRuns) traceIds.add(record.traceId);
   await db.transaction(

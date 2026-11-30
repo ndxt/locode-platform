@@ -4,8 +4,8 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.NumberBaseOpt;
-import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import net.locode.platform.file.po.FileInfo;
+import net.locode.platform.file.utils.FileVersionOrder;
 import org.springframework.stereotype.Repository;
 
 import java.util.*;
@@ -57,19 +57,17 @@ public class FileInfoDao extends BaseDaoImpl<FileInfo, String> {
                 new Object[]{libraryId});
     }
 
-    public FileInfo getLaseVersionFile(String libraryId, String folderId, String fileName){
-        List<FileInfo> fileInfoLis = this.listObjectsByProperties(
-                Map.of(
-                        "libraryId", libraryId,
-                        "folderId", folderId,
-                        "fileName", fileName,
-                        GeneralJsonObjectDao.SELF_ORDER_BY, "create_time desc, file_id asc"
-                )
-        );
-        if(fileInfoLis!=null && !fileInfoLis.isEmpty()){
-            return fileInfoLis.get(0);
-        }
-        return null;
+    public FileInfo getLaseVersionFile(String libraryId, String folderId, String fileName) {
+        return listFileVersions(libraryId, folderId, fileName).stream()
+                .min(FileVersionOrder.LATEST_FIRST)
+                .orElse(null);
+    }
+
+    public List<FileInfo> listFileVersions(String libraryId, String folderId, String fileName) {
+        return listObjectsByProperties(
+                Map.of("libraryId", libraryId, "folderId", folderId, "fileName", fileName)).stream()
+                .filter(file -> fileName.equals(file.getFileName()))
+                .toList();
     }
 
     /**

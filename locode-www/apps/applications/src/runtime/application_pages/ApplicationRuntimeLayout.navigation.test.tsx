@@ -15,7 +15,7 @@ vi.mock('./application-menu', async (original) => ({
 const app = 'P5r46zx8',
   province = 'd143277d',
   city = '632124b14990e4320603f4';
-const pathname = (id: string) => `/app/${app}/page/${id}`;
+const pathname = (id: string) => `/${app}/page/${id}`;
 const modules = [
   {
     moduleId: 'approval',

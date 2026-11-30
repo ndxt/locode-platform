@@ -1,0 +1,160 @@
+# =============================================================================
+# Locode Web — nginx 站点模板
+#
+# 由官方 entrypoint 在启动时用 envsubst 渲染到 /etc/nginx/conf.d/default.conf。
+# 只有 NGINX_ENVSUBST_FILTER 匹配的变量会被替换，nginx 自身的 $host / $uri /
+# $args 等不受影响。可注入变量：
+#
+#   ${LOCODE_BACKEND_ORIGIN}   后端 origin，如 http://locode-backend:8080
+#   ${LOCODE_AGENT_ORIGIN}     Agent origin，如 http://locode-agent:3100
+#   ${LOCODE_API_PREFIX}       浏览器侧 API 前缀，默认 /locode2/api
+#   ${LOCODE_AGENT_PREFIX}     浏览器侧 Agent 前缀，默认 /locode2/agents
+#   ${NGINX_RESOLVER}          动态 DNS：compose=127.0.0.11 / k8s=集群 DNS
+#   ${CLIENT_MAX_BODY_SIZE}    上传体积上限，如 50m
+#   ${PROXY_READ_TIMEOUT}      SSE / 长连接超时，如 3600s
+#
+# 两个前缀必须与构建镜像时传入的 VITE_LOCODE_API_PREFIX / VITE_LOCODE_AGENT_PREFIX
+# 一致，入口脚本会校验，不一致直接拒绝启动（否则前端发新前缀、nginx 只认旧前缀 → 404）。
+#
+# 后端 context-path 固定为 /apis（见 locode-background-apis/application.yaml）。
+# =============================================================================
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 80;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+    error_page 404 /404.html;
+    absolute_redirect off;
+
+    # 后端主机名在请求时解析（配合 proxy_pass 变量），因此必须显式指定 resolver
+    resolver ${NGINX_RESOLVER} valid=30s ipv6=off;
+
+    client_max_body_size ${CLIENT_MAX_BODY_SIZE};
+
+    gzip on;
+    gzip_types text/plain text/css application/json application/javascript application/xml image/svg+xml;
+
+    location = /404.html {
+        internal;
+    }
+
+    location = / {
+        if ($args != "") {
+            return 404;
+        }
+        return 302 /home;
+    }
+
+    location = /index.html {
+        return 404;
+    }
+
+    location = /documents {
+        return 301 /documents/$is_args$args;
+    }
+
+    # 文档站由 apps/preview 构建时内联产出到 dist/documents，随镜像一起提供。
+    location ^~ /documents/ {
+        error_page 404 /documents/404.html;
+        try_files $uri $uri.html $uri/index.html =404;
+
+        location ~ ^/documents/404(\.html)?$ {
+            internal;
+        }
+    }
+
+    location = /applications {
+        return 301 /applications/$is_args$args;
+    }
+
+    location ^~ /applications/ {
+        error_page 404 /applications/404.html;
+        try_files $uri =404;
+
+        location ~ ^/applications/(index\.html)?$ {
+            return 404;
+        }
+
+        # 运行端入口路由：/applications/{applicationId}/(app|page/xx|helpdoc|swagger)
+        # 命名形状必须与运行时入口解析器保持一致。
+        location ~ ^/applications/(?!(?i:app|apps|application|applications|page|pages|helpdoc|docs|documents|swagger|assets|vendor)/)(?!\s*/)[^/.\x00-\x1f\x5c]+/(app|helpdoc|swagger|page/(?!\s*(?:/|$))[^/\x00-\x1f\x5c]+)/?$ {
+            if ($request_uri ~* "^[^?]*(%2f|%5c|//)") { return 404; }
+            try_files /applications/index.html =404;
+        }
+
+        location = /applications/404.html {
+            internal;
+        }
+    }
+
+    # ---- Agent：${LOCODE_AGENT_PREFIX}/* → ${LOCODE_AGENT_ORIGIN}/api/agent/* ----
+    location = ${LOCODE_AGENT_PREFIX} {
+        return 301 ${LOCODE_AGENT_PREFIX}/$is_args$args;
+    }
+
+    location ^~ ${LOCODE_AGENT_PREFIX}/ {
+        # set 必须在 rewrite...break 之前：break 会终止 rewrite 模块后续指令，
+        # 放在后面会让变量为空（proxy_pass 报 invalid URL prefix）。
+        set $agent_backend "${LOCODE_AGENT_ORIGIN}";
+        rewrite ^${LOCODE_AGENT_PREFIX}/?(.*)$ /api/agent/$1 break;
+        proxy_pass $agent_backend;
+        include /etc/nginx/snippets/locode-proxy.conf;
+        proxy_read_timeout ${PROXY_READ_TIMEOUT};
+        proxy_send_timeout ${PROXY_READ_TIMEOUT};
+    }
+
+    # ---- 后端 API：${LOCODE_API_PREFIX}/* → ${LOCODE_BACKEND_ORIGIN}/apis/* ----
+    location = ${LOCODE_API_PREFIX} {
+        return 301 ${LOCODE_API_PREFIX}/$is_args$args;
+    }
+
+    location ^~ ${LOCODE_API_PREFIX}/ {
+        set $java_backend "${LOCODE_BACKEND_ORIGIN}";
+        rewrite ^${LOCODE_API_PREFIX}/?(.*)$ /apis/$1 break;
+        proxy_pass $java_backend;
+        include /etc/nginx/snippets/locode-proxy.conf;
+        proxy_read_timeout ${PROXY_READ_TIMEOUT};
+        proxy_send_timeout ${PROXY_READ_TIMEOUT};
+    }
+
+    location ~ ^/specialty(?:/(?:categories|search|entry|manage))?/?$ {
+        try_files /index.html =404;
+    }
+
+    location ~ ^/(home|admin|template)/?$ {
+        try_files /index.html =404;
+    }
+
+    location ~ ^/(ide|helpdoc)/?$ {
+        # 无查询参数时 IDE 提供应用选择页
+        if ($request_uri ~ "^/ide/?[?]?$") {
+            rewrite ^ /index.html break;
+        }
+        # 拒绝空 id / 纯空白 id
+        if ($arg_id ~* "^([+]|%20|%09|%0a|%0d)*$") {
+            return 404;
+        }
+        try_files /index.html =404;
+    }
+
+    location ~* \.(?:css|js|png|jpg|jpeg|gif|ico|svg|woff2?|ttf|eot)$ {
+        expires 1h;
+        add_header Cache-Control "public, max-age=3600";
+    }
+
+    location = /health {
+        access_log off;
+        return 200 "healthy\n";
+        add_header Content-Type text/plain;
+    }
+
+    location / {
+        try_files $uri =404;
+    }
+}

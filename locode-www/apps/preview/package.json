@@ -17,6 +17,7 @@
     "test:e2e:install": "playwright install"
   },
   "dependencies": {
+    "@locode/specialty": "workspace:*",
     "@ant-design/charts": "^2.6.7",
     "@ant-design/icons": "^6.1.0",
     "@ant-design/x": "^2.8.0",
@@ -59,7 +60,6 @@
     "lucide-react": "^0.575.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-draggable": "^4.7.0",
     "three": "^0.184.0",
     "tslib": "^2.8.1",
     "vanta": "^0.5.24"

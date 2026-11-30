@@ -16,9 +16,11 @@ import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.im.dto.CreateImGroupRequest;
 import net.locode.platform.im.po.ImGroup;
 import net.locode.platform.im.po.ImGroupMember;
 import net.locode.platform.im.service.ImGroupManager;
+import net.locode.platform.im.service.ImMessageSender;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -34,6 +36,9 @@ public class ImGroupController extends BaseController {
     @Autowired
     private ImGroupManager imGroupManager;
 
+    @Autowired
+    private ImMessageSender imMessageSender;
+
     // ===== 群组管理接口 =====
 
     @Operation(summary = "创建群组")
@@ -41,14 +46,27 @@ public class ImGroupController extends BaseController {
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "group.topUnit")
     @RecordOperationLog(content = "创建群组：{group.groupName}", module = "im", method = "create", topUnit = "group.topUnit")
-    public ImGroup createGroup( @RequestBody ImGroup group, HttpServletRequest request) {
-        String currentUser = SessionDataUtils.getSessionUserCode(request);
-        group.setCreator(currentUser);
+    public ImGroup createGroup(@RequestBody CreateImGroupRequest group, HttpServletRequest request) {
         if (StringUtils.isBlank(group.getGroupName())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_group_name_required"));
         }
-        group.setGroupType("G");
-        return imGroupManager.createGroup(group);
+        ImGroup newGroup = new ImGroup();
+        newGroup.setTopUnit(group.getTopUnit());
+        newGroup.setGroupName(group.getGroupName());
+        newGroup.setGroupNotice(group.getGroupNotice());
+        newGroup.setCreator(SessionDataUtils.assertGetSessionUserCode(request));
+        return imMessageSender.createGroup(newGroup, group.getUserCodes());
+    }
+
+    @Operation(summary = "打开或创建机构群")
+    @PostMapping("/unit/{unitCode}/open")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public ImGroup openUnitGroup(@PathVariable String unitCode, @RequestBody JSONObject body,
+                                 HttpServletRequest request) {
+        String currentUser = SessionDataUtils.assertGetSessionUserCode(request);
+        String applicationId = body.get("applicationId") instanceof String value ? value : null;
+        return imGroupManager.openUnitGroup(applicationId, unitCode, currentUser);
     }
 
     @Operation(summary = "更新群组信息")
@@ -58,11 +76,6 @@ public class ImGroupController extends BaseController {
     @RecordOperationLog(content = "修改群组：{groupId}", module = "im", method = "update", topUnit = "group.topUnit")
     public void updateGroup(@PathVariable String groupId, @RequestBody ImGroup group, HttpServletRequest request) {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
-
-        // 验证是否是群主
-        if (!imGroupManager.isGroupAdmin(groupId, currentUser)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_only_owner_can_modify"));
-        }
 
         group.setGroupId(groupId);
         group.setLastUpdator(currentUser);
@@ -98,12 +111,13 @@ public class ImGroupController extends BaseController {
         return imGroupManager.getGroupById(groupId);
     }
 
-    @Operation(summary = "获取我加入的群组列表")
+    @Operation(summary = "获取我加入的群组列表", description = "工作组按当前账号参与的有效项目查询，普通群和机构群须指定租户")
     @GetMapping("/my")
     @WrapUpResponseBody
     @CertificateFilter
-    public List<ImGroup> listMyGroups(@RequestParam String topUnit, @RequestParam String groupType, HttpServletRequest request) {
-        String currentUser = SessionDataUtils.getSessionUserCode(request);
+    public List<ImGroup> listMyGroups(@RequestParam(required = false) String topUnit,
+                                      @RequestParam String groupType, HttpServletRequest request) {
+        String currentUser = SessionDataUtils.assertGetSessionUserCode(request);
         return imGroupManager.listUserGroups(groupType, topUnit, currentUser);
     }
 
@@ -127,10 +141,6 @@ public class ImGroupController extends BaseController {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
         String userCode = requestBody.getString("userCode");
         String groupAlias = requestBody.getString("groupAlias");
-        // 验证是否是群主
-        if (!imGroupManager.isGroupMember(groupId, currentUser)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_only_member_can_add"));
-        }
         ImGroupMember result = imGroupManager.addGroupMember(groupId, userCode, currentUser, groupAlias);
         ImGroup group = imGroupManager.getGroupById(groupId);
         OperationLogCenter.log(OperationLog.create()
@@ -150,12 +160,18 @@ public class ImGroupController extends BaseController {
                                               HttpServletRequest request) {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
         List<String> userCodes = requestBody.getList("userCodes", String.class);
-        // 验证是否是群主
-        if (!imGroupManager.isGroupAdmin(groupId, currentUser)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_only_owner_can_add"));
-        }
-
         return imGroupManager.addGroupMembers(groupId, userCodes, currentUser);
+    }
+
+    @Operation(summary = "设置普通群成员角色")
+    @PutMapping("/{groupId}/members/{userCode}/role")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public ImGroupMember updateGroupMemberRole(@PathVariable String groupId, @PathVariable String userCode,
+                                               @RequestBody JSONObject body, HttpServletRequest request) {
+        String currentUser = SessionDataUtils.assertGetSessionUserCode(request);
+        String roleCode = body.get("roleCode") instanceof String value ? value : null;
+        return imGroupManager.updateGroupMemberRole(groupId, userCode, currentUser, roleCode);
     }
 
     @Operation(summary = "移除群成员")

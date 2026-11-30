@@ -47,12 +47,13 @@ class DataScopePowerManagerImplTest {
         }
     }
 
-    /** 任一角色绑定 'all'：整体全量放开，返回 null 且不查过滤表达式。 */
+    /** 任一角色绑定 'all'：整体为显式全量，不查过滤表达式。 */
     @Test
     void allScopeCodeMeansFullAccess() {
         when(rolePowerDao.listRolePowerScopeByApiId(anyList(), anyString()))
             .thenReturn(Set.of("scopeA", DataScopePowerManager.SCOPE_CODE_ALL));
-        assertNull(manager.listRoleDataFiltersByApiId("T001", List.of("R1", "R2"), "api-1"));
+        assertEquals(DataScopePowerManager.ApiScope.ALL,
+            manager.listRoleDataFiltersByApiId("T001", List.of("R1", "R2"), "api-1"));
         verify(optDataScopeDao, never()).listDataScopeFilters(anyCollection());
     }
 
@@ -77,8 +78,8 @@ class DataScopePowerManagerImplTest {
             .thenReturn(Set.of("scopeA", "scopeB"));
         when(optDataScopeDao.listDataScopeFilters(anyCollection()))
             .thenReturn(List.of("[t.a] = 1", "[t.b] = 2"));
-        List<String> filters = manager.listRoleDataFiltersByApiId("T001", List.of("R1", "R2"), "api-1");
-        assertEquals(2, filters.size());
+        assertEquals(new DataScopePowerManager.ApiScope(false, List.of("[t.a] = 1", "[t.b] = 2")),
+            manager.listRoleDataFiltersByApiId("T001", List.of("R1", "R2"), "api-1"));
         verify(optDataScopeDao).listDataScopeFilters(anyCollection());
     }
 

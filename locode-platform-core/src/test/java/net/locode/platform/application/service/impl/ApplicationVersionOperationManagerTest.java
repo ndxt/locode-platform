@@ -364,6 +364,21 @@ class ApplicationVersionOperationManagerTest {
     }
 
     @Test
+    void unacceptedReleaseTracksTheExactVersionAndNote() {
+        JSONObject command = JSONObject.of("planId", "ABCDEFGHIJKLMNOPQRSTUV", "fingerprint", fingerprint,
+                "idempotencyKey", "lost-release", "expectedRevision", "9007199254740993", "expectedGeneration", "7");
+        JSONObject tracking = JSONObject.of("kind", "release", "command", command);
+        Assertions.assertThrows(ObjectException.class, () -> manager.resolveUnaccepted(app.getApplicationId(), tracking, user));
+        command.put("versionLabel", "1.0"); command.put("note", "first version");
+        Assertions.assertThrows(ObjectException.class, () -> manager.resolveUnaccepted(app.getApplicationId(), JSONObject.of("kind", "snapshot", "command", command), user));
+        JSONObject resolved = manager.resolveUnaccepted(app.getApplicationId(), tracking, user);
+        Assertions.assertEquals("NOT_ACCEPTED", resolved.getString("resolution"));
+        Assertions.assertEquals(tracking, resolved.getJSONObject("operation").getJSONObject("tracking"));
+        command.put("versionLabel", "2.0");
+        Assertions.assertThrows(ObjectException.class, () -> manager.resolveUnaccepted(app.getApplicationId(), tracking, user));
+    }
+
+    @Test
     void missingRequestIsDurablyFencedAndAnAcceptedRequestIsNeverCalledNotAccepted() {
         JSONObject tracking = JSONObject.of("kind", "import", "command", JSONObject.of("planId", "ABCDEFGHIJKLMNOPQRSTUV",
                 "fingerprint", fingerprint, "idempotencyKey", "lost-response", "expectedRevision", "9007199254740993", "expectedGeneration", "7"));

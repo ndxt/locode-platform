@@ -20,6 +20,9 @@ public class OptionQueryRequest implements Serializable {
     @Schema(title = "应用ID", description = "可选；用于从已授权应用解析租户上下文")
     private String applicationId;
 
+    @Schema(title = "管理租户", description = "无应用上下文的管理页面所选租户，服务端验证调用方权限")
+    private String topUnit;
+
     @Schema(title = "数据字典代码", description = "source 为 dictionary 时必填")
     private String catalogCode;
 

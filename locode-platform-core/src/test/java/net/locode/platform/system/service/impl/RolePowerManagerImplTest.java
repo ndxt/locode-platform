@@ -87,10 +87,13 @@ class RolePowerManagerImplTest {
         RoleApiPowerSyncRequest request = request(manager.getRoleApiPowers("reader", "app-1").getFingerprint(),
                 List.of("api-1"), item("api-1", "all"));
         MemoryRoleInfoDao roles = (MemoryRoleInfoDao) ReflectionTestUtils.getField(manager, "roleInfoDao");
-        for (String type : List.of("G", "I", "F", "D")) {
+        for (String type : List.of("G", "I", "F")) {
             roles.role.setRoleType(type);
             assertThrows(ObjectException.class, () -> manager.syncRoleApiPowers("reader", "app-1", "tester", request));
         }
+        roles.role.setRoleType("D");
+        roles.role.setTopUnit("another-tenant");
+        assertThrows(ObjectException.class, () -> manager.syncRoleApiPowers("reader", "app-1", "tester", request));
         roles.role.setRoleCode("public");
         roles.role.setRoleType("F");
         roles.role.setApplicationId(null);

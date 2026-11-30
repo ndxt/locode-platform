@@ -25,6 +25,13 @@ public class UnitInfoDao extends BaseDaoImpl<UnitInfo, String> {
 
     public static final Logger logger = LoggerFactory.getLogger(UnitInfoDao.class);
 
+    /** Serialize first-open initialization for one real institution without another lock table. */
+    public UnitInfo getUnitByIdForUpdate(String unitCode) {
+        List<UnitInfo> rows = listObjectsBySql("select * from F_UNIT_INFO where UNIT_CODE=? for update",
+                new Object[]{unitCode});
+        return rows == null || rows.isEmpty() ? null : rows.get(0);
+    }
+
     @Override
     public Map<String, String> getFilterField() {
         Map<String, String> filterField = new HashMap<>(10);

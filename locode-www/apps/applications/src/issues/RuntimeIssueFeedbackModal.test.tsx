@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { changeLanguage } from '@shenbi/i18n';
 import { ApplicationRuntimeLayout } from '../runtime/application_pages/ApplicationRuntimeLayout';
-import { APPLICATION_LAYOUT_SETTINGS_STORAGE_KEY } from '../runtime/application_pages/application-layout-settings';
+import { applicationLayoutSettingsKey } from '../runtime/application_pages/application-layout-settings';
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -206,7 +206,7 @@ describe('runtime problem feedback', () => {
 
   it('uses the application dark theme for the feedback editor', async () => {
     localStorage.setItem(
-      APPLICATION_LAYOUT_SETTINGS_STORAGE_KEY,
+      applicationLayoutSettingsKey('tenant-a', 'member-a', 'app-a'),
       JSON.stringify({ pageStyle: 'dark' }),
     );
     mountRuntime();

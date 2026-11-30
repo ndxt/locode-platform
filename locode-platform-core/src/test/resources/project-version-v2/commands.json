@@ -71,10 +71,7 @@
     {
       "requestSchema": "releasePlan",
       "endpoint": "POST /app/version/{applicationId}/release-plans",
-      "body": {
-        "versionLabel": "v1.0.0",
-        "note": "Formal published snapshot"
-      }
+      "body": null
     },
     {
       "requestSchema": "releaseExecute",
@@ -84,7 +81,9 @@
         "fingerprint": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
         "idempotencyKey": "request-key-release",
         "expectedRevision": "9",
-        "expectedGeneration": "3"
+        "expectedGeneration": "3",
+        "versionLabel": "1.0.0",
+        "note": "Formal published snapshot"
       }
     },
     {

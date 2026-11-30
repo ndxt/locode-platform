@@ -6,10 +6,10 @@ const {chromium} = require('/home/locode/tools/playwright-core');
   try {
     const page=await context.newPage(),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    await page.goto('https://192.168.137.12:8088/locode2/?id=loonglab_demo',{waitUntil:'networkidle',timeout:90000});
+    await page.goto('https://192.168.137.12:8088/ide?id=loonglab_demo',{waitUntil:'networkidle',timeout:90000});
     await page.getByText('文件树加载中...', {exact:true}).waitFor({state:'hidden',timeout:60000});
     await page.screenshot({path:'/home/locode/evidence/kylin-native-ide.png'});
-    await page.goto('https://192.168.137.12:8088/locode2/applications/#/app/loonglab_demo/page/45dab8e1f68b42349b65c944c4b571e6',{waitUntil:'networkidle',timeout:90000});
+    await page.goto('https://192.168.137.12:8088/applications/loonglab_demo/page/45dab8e1f68b42349b65c944c4b571e6',{waitUntil:'networkidle',timeout:90000});
     const row=page.getByRole('row').filter({hasText:'LOONG-001'}).filter({hasText:'修改后的国产验收订单'});
     await row.waitFor();
     await row.getByRole('button',{name:/^详\s*情$/}).click();

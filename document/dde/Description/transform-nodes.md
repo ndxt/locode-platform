@@ -254,7 +254,7 @@ append 节点在现有目标中派生或覆盖字段，保留其他字段并写�
 
 ### 功能说明
 
-assignment 节点用于修改其他节点已存在的数据集或其字段，支持直接赋值、追加、合并和删除。禁止以自身节点 ID 或其子路径为目标；新建数据集使用 define-data。
+assignment 节点支持直接赋值、追加、合并、属性赋值和删除。目标须指向其他节点已创建的数据集或其字段。新建数据集使用 define-data。
 
 ### callParams 参数说明
 
@@ -262,8 +262,8 @@ assignment 节点用于修改其他节点已存在的数据集或其字段，支
 |--------|------|------|------|
 | `assignType` | string | 否 | 赋值类型，默认 assign，见下表 |
 | `targetData` | object | 是 | 其他已有数据集或字段，使用 leftValue 格式 |
-| `property` | string | 否 | 属性名(property/delete 类型使用) |
-| `data` | any | 否 | 赋值数据,可以是任意值 |
+| `property` | string | 条件 | 属性赋值或删除指定属性时填写属性名 |
+| `data` | any | 条件 | 除 delete 外必填。可直接写常量，也可用模板或变量，求值结果须为非 null |
 
 **assignType 说明:**
 
@@ -272,8 +272,8 @@ assignment 节点用于修改其他节点已存在的数据集或其字段，支
 | `assign` | 直接赋值 | 将 data 的值直接赋给 targetData 指定的变量 |
 | `append` | 追加 | 将 data 追加到 targetData(数组类型)末尾 |
 | `merge` | 合并 | 将 data 合并到 targetData(对象类型)中 |
-| `property` | 当前实现缺陷 | 实际删除属性且未使用 data；设置字段使用 assign 加目标字段路径 |
-| `delete` | 删除 | 删除 targetData 的 property 指定的属性 |
+| `property` | 属性赋值 | 将 data 的值写入 targetData 对象的指定属性，目标为集合时逐个设置其中的对象 |
+| `delete` | 删除 | 指定 property 时删除对应属性；目标为整个数据集且省略 property 时删除数据集 |
 
 ### 示例
 
@@ -342,11 +342,12 @@ assignment 节点用于修改其他节点已存在的数据集或其字段，支
   "nodeId": "assignment_004",
   "nodeType": "assignment",
   "callParams": {
-    "assignType": "assign",
+    "assignType": "property",
     "targetData": {
       "__type__": "leftValue",
-      "value": "orderInfo.status"
+      "value": "orderInfo"
     },
+    "property": "status",
     "data": "completed"
   }
 }

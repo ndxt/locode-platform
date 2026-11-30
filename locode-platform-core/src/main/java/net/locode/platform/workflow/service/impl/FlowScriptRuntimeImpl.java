@@ -350,7 +350,7 @@ public class FlowScriptRuntimeImpl implements FlowScriptRuntime {
                 if (param!=null) {
                     String roleCode = StringBaseOpt.castObjectToString(param);
                     if(StringUtils.isNotBlank(roleCode)){
-                        flowTeamService.deleteFlowWorkTeam(flowInst.getFlowInstId(), roleCode);
+                        flowTeamService.deleteFlowWorkTeam(flowInst.getFlowInstId(), roleCode, nodeInst.getRunToken(), null);
                     }
                 }
                 break;

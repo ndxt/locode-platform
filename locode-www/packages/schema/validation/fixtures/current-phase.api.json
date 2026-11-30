@@ -1,0 +1,40 @@
+{
+  "id": "current_phase",
+  "name": "Current phase filter",
+  "type": "api-gateway",
+  "meta": { "taskType": "G", "routeUrl": "/" },
+  "nodes": [
+    { "id": "start", "kind": "start", "config": {} },
+    {
+      "id": "lookup",
+      "kind": "query",
+      "config": {
+        "tableId": "aaaaaaaaaaaaaaaaaaaaaa",
+        "queryType": "list",
+        "isAppendRequestParams": false,
+        "queryParams": {
+          "currentPhase": { "__type__": "template", "value": "=__request_params.currentPhase" }
+        },
+        "pageNo": { "__type__": "variable", "value": "__request_params.pageNo" },
+        "pageSize": { "__type__": "variable", "value": "__request_params.pageSize" }
+      }
+    },
+    { "id": "end", "kind": "end", "config": { "resultType": "data" } }
+  ],
+  "edges": [
+    {
+      "id": "in",
+      "source": "start",
+      "target": "lookup",
+      "sourceHandle": "request",
+      "targetHandle": "params"
+    },
+    {
+      "id": "out",
+      "source": "lookup",
+      "target": "end",
+      "sourceHandle": "result",
+      "targetHandle": "result"
+    }
+  ]
+}

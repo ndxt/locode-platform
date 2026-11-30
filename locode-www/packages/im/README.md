@@ -1,29 +1,38 @@
 # @shenbi/im
 
-Shared human messaging capability for the editor and application runtime. This package owns
+Shared human messaging for the editor, application runtime, template center and specialty center. This package owns
 the IM API adapter, STOMP connection, message/read state, chat workspace, directory,
-conversation panel, attachment UI and runtime chat window. It has no editor plugin dependency.
-Hosts supply authenticated requests, the WebSocket endpoint and current user/tenant identity.
-Shared capability imports come directly from `@shenbi/im`; the editor plugin exposes only
-its IDE contribution and project-member adapter. IDE window and directory-management styles
-and form/dialog types belong to that plugin rather than this shared runtime package.
+conversation panel, attachment UI and shared chat window.
+Hosts supply authenticated requests, the WebSocket endpoint and the current user. Application hosts
+also supply the target application and its tenant.
 
-`@shenbi/im/workspace` exports `ChatWorkspace` and `ChatDirectory`. Both hosts use the same
-five-section rail (history, contacts or project members, group chats, work groups and
-organizations) and conversation panel. `ChatWorkspace` receives a controlled directory view,
-a directory content slot and `PanelProps`; it performs no project management requests.
-`ChatDirectory` receives ordered rows, search/refresh callbacks and optional action slots.
-It does not trim history or choose another conversation while loading. Hosts provide directory
-data and their permitted actions; target identity includes both conversation type and id.
+Web hosts use `ChatWindow` from `@shenbi/im/runtime-chat`. A host opening chat over a
+template dialog passes `modal` so keyboard input goes to the chat and the template stays open.
+Template contact actions select the named person in Messages and add the conversation when first
+opened. Messages shows the account's paginated private and group conversations. The Organizations
+directory shows the target application's organization tree and loads direct members when a unit expands.
+Selecting someone in the tree opens their chat beside the tree. The first sent message
+adds the conversation to Messages, while the explicit New conversation action adds it immediately.
+The runtime's `Chat` composes the window and its configurable launcher. The editor opens
+the same window from its activity bar. Both use `useChatNotifications` to open an incoming
+conversation directly.
 
-`@shenbi/im/runtime-chat` exports `Chat`. It owns the runtime chat window, directory loading,
-conversation selection, notifications and connection lifecycle. The default framework's
-`ApplicationIm` is an adapter for the authenticated request, token, file URL and header slot;
-it does not implement a separate chat page. The IDE plugin supplies project-member and group
-management adapters to the shared workspace rather than exposing editor commands to runtime users.
+The editor enables Work groups with `showWorkGroups` and opens the current project's exact
+group ID. The runtime opens existing work group conversations from Messages or notifications.
+Its launcher keeps the selected conversation when reopened. Target identity includes the
+conversation type and ID.
 
-The legacy standalone `apps/im` portal (port 5180) has been removed. The supported hosts
-are the applications runtime and the editor IM plugin; neither requires that portal.
+The native mobile shell uses the same IM APIs and transport as the web hosts.
+
+Native hosts import `@shenbi/im/api`, `@shenbi/im/types`, `@shenbi/im/message-utils` and
+`@shenbi/im/stomp-client` without importing the web UI. API translations use the UI-free
+`@shenbi/i18n/core` entry. `StompClientOptions.webSocketFactory(token)` injects a native
+transport and bypasses SockJS; browser hosts keep their existing SockJS transport.
+The mobile shell uses authenticated native handshake headers with `/ws/websocket` and
+enables `forceBinaryWSFrames` / `appendMissingNULLonIncoming` for Android frame handling.
+These flags default to false for existing web hosts. `removeGroupMember` exposes the existing
+member-delete API. The native group picker uses the same atomic group creation API as the
+web window. Mobile screens and native file pickers live in `apps/mobile-shell`.
 
 `ConnectionProvider` lives outside page content and stays mounted when a chat closes.
 `mergeMessages` hydrates history without generating unread counts or notifications.
@@ -48,20 +57,27 @@ $env:VITE_IM_CONNECTION_ENABLED = 'false' # Omit this override for normal chat o
 pnpm preview:web -t 4
 ```
 
-Application settings use `appSetUp.im.enabled`; only boolean `true` enables IM. Applications
-use `appSetUp.im.placement` to choose one entry: `right-bottom` (legacy/default),
-`left-bottom`, or `header`. `readApplicationImConfig` normalizes missing/invalid placement
-to `right-bottom`, including serialized backend settings. Placement does not change
-connection identity, account-wide history or the deployment connection switch.
+The runtime shows its entry when `appSetUp.im.enabled` is boolean `true`.
+`appSetUp.im.placement` chooses `right-bottom` (default), `left-bottom` or `header`.
+`readApplicationImConfig` reads object or serialized settings. Both hosts read
+`appSetUp.im.unitAsImGroup` as a boolean. When enabled, the organization tree presents
+a group button for units in which the signed-in user is a direct member. The server
+checks the application setting and direct membership before opening or creating a unit group.
 
-Applications share the account's existing conversations and unread totals. Tenant filtering applies to
-the contact/group directory, not to the backend inbox. No per-application message scope
-or schema migration is introduced.
+Applications share the account's conversations and unread totals. The current application's
+tenant scopes contact candidates and organization queries. Work groups always lists projects the
+signed-in account belongs to across tenants. The specialty center and the template center's Contact
+applicant action show Messages and Work groups. In an application, select a person in the tree or
+use New conversation in Messages to start a private chat.
+Messages also supports group creation. The private chat header can start an ordinary group with
+the other participant already selected when they belong to the current tenant.
 
-`Chat` loads the current-tenant `/sys/user` contacts and the user's joined `W/U/G` groups.
-It uses `allowGroupManagement={false}` and `autoSelectProjectGroup={false}` for its panel.
-Ordinary runtime users do not invoke IDE project-member or administration commands.
-The editor plugin retains project developer management and its existing group permissions.
+The group pane shows notices and members for all group types. Within the current tenant, any
+ordinary group member can invite eligible users. Owners and administrators can promote
+ordinary members and remove other members, including administrators. The owner can
+cancel an administrator role, edit the notice or delete the group. Other members can leave.
+Work groups (`W`) and organizations (`U`) use project and organization membership.
+[Project Settings](../editor-plugins/app-settings/README.md)
 
 Desktop runtime entries and windows preserve independent dragging, viewport bounds and
 the selected placement. At <=720px the runtime shows a full-screen directory or conversation,

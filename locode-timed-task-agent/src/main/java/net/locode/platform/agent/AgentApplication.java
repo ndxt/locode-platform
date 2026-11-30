@@ -20,9 +20,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Import(AboutController.class)
 @ComponentScan(
         basePackages = "net.locode.platform",
-        excludeFilters = @ComponentScan.Filter(
-                type = FilterType.ANNOTATION,
-                classes = {Controller.class, RestController.class}))
+        excludeFilters = {
+                @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = {Controller.class, RestController.class}),
+                @ComponentScan.Filter(type = FilterType.REGEX, pattern = "net\\.locode\\.platform\\.specialty\\..*")
+        })
 public class AgentApplication {
     /**
      * 运行一个后台进程，最好作为服务启动

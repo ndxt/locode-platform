@@ -122,6 +122,6 @@ function SegmentedLanguages({ locale }: { locale: string }) {
 const textStyles = StyleSheet.create({
   languages: { flexDirection: 'row', gap: 4 },
   button: { paddingHorizontal: 3, paddingVertical: 8 },
-  label: { color: '#756b61', fontSize: 12 },
-  selected: { color: '#28614b', fontWeight: '700' },
+  label: { color: '#687080', fontSize: 12 },
+  selected: { color: '#284BFA', fontWeight: '700' },
 });

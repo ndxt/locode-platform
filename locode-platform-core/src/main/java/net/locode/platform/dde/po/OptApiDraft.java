@@ -5,6 +5,8 @@ import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
 import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.algorithm.GeneralAlgorithm;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -28,6 +30,7 @@ public class OptApiDraft implements ExecutableOptApiInfo {
     @Id
     @Column(name = "OPT_API_ID")
     @Schema(title = "接口ID（操作代码）", description = "接口ID（操作代码）")
+    @ValueGenerator(strategy = GeneratorType.UUID22)
     private String optApiId;
 
     @Column(name = "OPT_NAME")

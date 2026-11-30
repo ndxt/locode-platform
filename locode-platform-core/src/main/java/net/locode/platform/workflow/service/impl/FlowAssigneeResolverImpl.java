@@ -14,7 +14,6 @@ import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.po.FlowInstance;
-import net.locode.platform.workflow.po.FlowWorkTeam;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowAssigneeResolver;
@@ -156,27 +155,7 @@ public class FlowAssigneeResolverImpl implements FlowAssigneeResolver {
                         + ",node_inst_id:" + nextOptNode.getNodeId() + "；自动运行节点忽略这个信息。");
             }
         } else if (SysUserFilterEngine.ROLE_TYPE_ITEM.equalsIgnoreCase(nextOptNode.getRoleType())) {
-            optUsers = new HashSet<>();
-            List<FlowWorkTeam> users = varTrans.listTeamUserByRole(nextOptNode.getRoleCode());
-            //nodeToken
-            String currNodeToken = null;
-            for (FlowWorkTeam u : users) {
-                //匹配令牌
-                if (Strings.CS.equals(currNodeToken, u.getRunToken())) {
-                    optUsers.add(u.getUserCode());
-                } else {
-                    boolean chargeToken = Strings.CS.equals(nodeToken, u.getRunToken())
-                            || currNodeToken == null || StringUtils.isBlank(currNodeToken)
-                            || (nodeToken.startsWith(u.getRunToken())
-                            && (!nodeToken.startsWith(currNodeToken) || u.getRunToken().length() > currNodeToken.length()));
-                    if (chargeToken) {
-                        optUsers.clear();
-                        currNodeToken = u.getRunToken();
-                        optUsers.add(u.getUserCode());
-                    }
-                }
-            }
-            //流程角色（审批角色）待测试
+            optUsers = new HashSet<>(varTrans.findFlowTeam(nextOptNode.getRoleCode(), nodeToken));
         } else/*gw xz ro(system)*/
             if (StringUtils.isNotBlank(nextOptNode.getRoleType())
                     && StringUtils.isNotBlank(nextOptNode.getRoleCode())) {
@@ -189,13 +168,23 @@ public class FlowAssigneeResolverImpl implements FlowAssigneeResolver {
 
     @Override
     public String checkTaskGrantor(NodeInstance nodeInst, String userCode) {
-        if (Strings.CS.equals(userCode, nodeInst.getUserCode())) {
+        boolean dynamicStation = NodeInstance.TASK_ASSIGN_TYPE_DYNAMIC.equals(nodeInst.getTaskAssigned())
+                && SysUserFilterEngine.ROLE_TYPE_GW.equalsIgnoreCase(nodeInst.getRoleType());
+        if (!dynamicStation && Strings.CS.equals(userCode, nodeInst.getUserCode())) {
             return userCode;
         }
-        //检验对应的授权信息
         FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
         if (flowInst == null) {
             return null;
+        }
+        if (dynamicStation) {
+            if (StringUtils.isBlank(nodeInst.getRoleCode())) return null;
+            Set<String> members = SysUserFilterEngine.getUsersByRoleAndUnit(
+                new SystemUserUnitFilterCalcContext(flowInst.getTopUnit()), nodeInst.getRoleType(),
+                nodeInst.getRoleCode(), nodeInst.getUnitCode());
+            if (members.contains(userCode)) return userCode;
+            // A dynamic task may already name an owner after a transfer. Only that member can delegate it.
+            if (StringUtils.isBlank(nodeInst.getUserCode()) || !members.contains(nodeInst.getUserCode())) return null;
         }
         int granted = roleRelegateService.checkGrantee(flowInst.getTopUnit(), nodeInst.getUserCode(),
             userCode, nodeInst.getUnitCode(), nodeInst.getRoleCode());

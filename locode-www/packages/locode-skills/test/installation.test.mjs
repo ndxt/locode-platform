@@ -40,7 +40,7 @@ async function saveState(path, installations) {
   await writeFile(path, JSON.stringify({ schemaVersion: 1, installations }));
 }
 
-async function packagedFixture(t) {
+async function packagedFixture(t, { entryPointsOnly = false } = {}) {
   const paths = await fixture(t);
   const dist = join(paths.home, 'package', 'dist');
   await mkdir(dist, { recursive: true });
@@ -51,7 +51,17 @@ async function packagedFixture(t) {
   for (const name of ['index.mjs', 'manifest.mjs'])
     await copyFile(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), join(dist, name));
   const source = join(dist, 'skills');
-  writeSkillsBundle(createSkillsBundle(resolveBundledSkillsRoot()), source);
+  if (entryPointsOnly) {
+    for (const name of SKILL_NAMES) {
+      await mkdir(join(source, name), { recursive: true });
+      await copyFile(
+        join(resolveBundledSkillsRoot(), name, 'SKILL.md'),
+        join(source, name, 'SKILL.md'),
+      );
+    }
+  } else {
+    writeSkillsBundle(createSkillsBundle(resolveBundledSkillsRoot()), source);
+  }
   let revision = 0;
   return {
     ...paths,
@@ -103,6 +113,60 @@ async function assertNoInstallRemnants(home, target) {
     [],
   );
 }
+
+test('multi-client installs recognize official peers and protect unverified discoveries', async (t) => {
+  const bundle = await packagedFixture(t, { entryPointsOnly: true });
+  const { home, state } = bundle;
+  const installer = await bundle.revision();
+  const cwd = join(home, 'project');
+  await installer.installSkills({ client: 'all', home, cwd });
+  const all = await installer.inspectInstallation({ client: 'all', home, cwd });
+  assert.equal(all.ok, true);
+  for (const client of all.results) {
+    assert.equal(client.installed.filter((skill) => skill.current).length, SKILL_NAMES.length);
+    assert.deepEqual(client.conflicts, []);
+  }
+  await installer.installSkills({ client: 'opencode', home, cwd, dryRun: true });
+
+  const peer = join(home, '.claude', 'skills');
+  const saved = JSON.parse(await readFile(state, 'utf8'));
+  const registered = saved.installations.find((item) => item.target === peer);
+  // A local edit, an excluded file, and an intact skill missing from the ledger.
+  await writeFile(join(peer, 'locode', 'SKILL.md'), 'local change');
+  await writeFile(join(peer, 'locode-api', 'user.log'), 'local note');
+  registered.skills = registered.skills.filter((skill) => skill.name !== 'locode-menu');
+  // A state digest alone cannot turn modified content into official content.
+  await writeFile(join(peer, 'locode-flow', 'SKILL.md'), 'different content');
+  registered.skills.find((skill) => skill.name === 'locode-flow').digest =
+    await computeDirectoryDigest(join(peer, 'locode-flow'));
+  // Even the current package bytes and a copied state entry cannot authorize a project directory.
+  const foreign = join(cwd, '.opencode', 'skills');
+  const foreignSkill = join(foreign, 'locode-mobile');
+  await fsPromises.cp(join(peer, 'locode-mobile'), foreignSkill, { recursive: true });
+  saved.installations.push({ ...registered, target: foreign });
+  await saveState(state, saved.installations);
+
+  const inspected = await installer.inspectInstallation({ client: 'opencode', home, cwd });
+  assert.equal(inspected.ok, false);
+  assert.deepEqual(
+    inspected.conflicts.map((item) => item.path).sort(),
+    [
+      foreignSkill,
+      ...['locode', 'locode-api', 'locode-flow', 'locode-menu'].map((name) => join(peer, name)),
+    ].sort(),
+  );
+  await assert.rejects(
+    installer.installSkills({ client: 'opencode', home, cwd }),
+    /其他目录的同名/,
+  );
+  assert.equal(await readFile(join(peer, 'locode', 'SKILL.md'), 'utf8'), 'local change');
+  assert.equal(await readFile(join(peer, 'locode-api', 'user.log'), 'utf8'), 'local note');
+  assert.equal(await readFile(join(peer, 'locode-flow', 'SKILL.md'), 'utf8'), 'different content');
+  assert.equal(
+    await computeDirectoryDigest(foreignSkill),
+    await computeDirectoryDigest(join(peer, 'locode-mobile')),
+  );
+});
 
 test('partial updates persist only completed skills and can retry after the source changes again', async (t) => {
   const bundle = await packagedFixture(t);

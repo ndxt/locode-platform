@@ -267,7 +267,7 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
   preview: {
     action: 'preview',
     get label() {
-      return adminText('run');
+      return adminText('enterApplication');
     },
     description: '通过宿主命令解析应用运行入口',
   },
@@ -277,13 +277,6 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
       return adminText('openIde');
     },
     description: '通过宿主命令解析应用设计器入口',
-  },
-  openDocuments: {
-    action: 'openDocuments',
-    get label() {
-      return adminText('help');
-    },
-    description: '通过宿主命令解析应用帮助文档入口',
   },
   changeManager: {
     action: 'changeManager',
@@ -1392,7 +1385,6 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
       'delete',
       'preview',
       'openIde',
-      'openDocuments',
       'changeManager',
       'createLocalDatabase',
       'listServices',

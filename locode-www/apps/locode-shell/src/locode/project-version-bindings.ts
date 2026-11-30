@@ -1,26 +1,20 @@
 import { shellText, shellError, shellFrontendLocaleResources } from './i18n';
 import { getEditorCoreDisplayMessage } from '@shenbi/editor-core';
-import { PROJECT_VERSION_COMMANDS as IDS } from '@shenbi/editor-plugin-app-settings';
+import {
+  APPLICATION_TEMPLATE_COMMANDS as TEMPLATES,
+  SUBMISSION_COMMANDS,
+  PROJECT_VERSION_COMMANDS as IDS,
+  releaseRejection,
+} from '@shenbi/editor-plugin-app-settings';
 import { LocodeApiClient, LocodeApiError } from './client';
-import { isUnchangedProjectVersionReceipt } from './project-version-receipt';
+import {
+  isProjectVersionTrackingScope,
+  isUnchangedProjectVersionReceipt,
+  projectVersionTrackingKey,
+  type ProjectVersionTrackingScope,
+} from './project-version-receipt';
 
 type RecordValue = Record<string, unknown>;
-export type ProjectVersionTrackingScope = {
-  environment: string;
-  topUnit: string;
-  userCode: string;
-  applicationId: string;
-  projectIdentity: string;
-};
-export function projectVersionTrackingKey(scope: ProjectVersionTrackingScope): string {
-  return `locode:project-version:${JSON.stringify([
-    scope.environment,
-    scope.topUnit,
-    scope.userCode,
-    scope.applicationId,
-    scope.projectIdentity,
-  ])}`;
-}
 type Pending = {
   kind: 'snapshot' | 'release' | 'import' | 'import-design' | 'restore' | 'sync';
   command: RecordValue;
@@ -86,17 +80,14 @@ export function createProjectVersionCommandBindings({
   const encodedId = encodeURIComponent(applicationId);
   const git = `/app/git/${encodedId}`,
     version = `/app/version/${encodedId}`;
+  const submissions = `/specialty/submissions/application/${encodedId}`;
   let trackingScope: ProjectVersionTrackingScope | undefined;
   let scopeRequest: Promise<void> | undefined;
   let pendingWait: AbortController | undefined;
   const ensureScope = () => {
     scopeRequest ??= getTrackingScope()
       .then((scope) => {
-        if (
-          Object.values(scope).some((value) => typeof value !== 'string' || !value.trim()) ||
-          scope.applicationId !== applicationId ||
-          !/^[A-Za-z0-9_-]{22}$/.test(scope.projectIdentity)
-        )
+        if (!isProjectVersionTrackingScope(scope, applicationId))
           throw shellError(() => shellText('messages.versionTrackingScopeRequired'));
         trackingScope = scope;
       })
@@ -402,7 +393,9 @@ export function createProjectVersionCommandBindings({
         if (plan.configRevision !== undefined)
           command.configRevision = revision(plan.configRevision);
       }
-      if (kind === 'snapshot' && input.note !== undefined) command.note = input.note;
+      if (kind === 'release') command.versionLabel = string(input.versionLabel);
+      if ((kind === 'snapshot' || kind === 'release') && input.note !== undefined)
+        command.note = input.note;
     }
     if ((isImport || kind === 'restore') && !withProjectReplacement)
       throw shellError(() =>
@@ -453,7 +446,16 @@ export function createProjectVersionCommandBindings({
         if (pendingWait === wait) pendingWait = undefined;
       }
     }
-    return send();
+    try {
+      return await send();
+    } catch (error) {
+      if (kind === 'release' && error instanceof LocodeApiError && releaseRejection(error)) {
+        const pending = readPending();
+        if (pending && pending.command.idempotencyKey === command.idempotencyKey)
+          localStorage.removeItem(pending.storageKey);
+      }
+      throw error;
+    }
   };
   const targetOptions = async (payload?: unknown) => {
     const input = record(payload);
@@ -515,6 +517,25 @@ export function createProjectVersionCommandBindings({
     };
   };
   return {
+    [SUBMISSION_COMMANDS.status]: (payload) =>
+      client.request(submissions, { query: record(payload) }),
+    [SUBMISSION_COMMANDS.detail]: (payload) =>
+      client.request(`${submissions}/${encodeURIComponent(string(record(payload).submissionId))}`),
+    [SUBMISSION_COMMANDS.linked]: () => client.request(`${submissions}/linked`),
+    [SUBMISSION_COMMANDS.submit]: (payload) =>
+      client.request(submissions, { method: 'POST', body: record(payload) }),
+    [TEMPLATES.list]: () => client.request('/app/template'),
+    [TEMPLATES.status]: () => client.request(`/app/template/application/${encodedId}`),
+    [TEMPLATES.apply]: (payload) =>
+      client.request(`/app/template/application/${encodedId}`, {
+        method: 'POST',
+        body: record(payload),
+      }),
+    [TEMPLATES.importSource]: (payload) =>
+      client.request(
+        `/app/template/${encodeURIComponent(string(record(payload).templateId))}/imports/${encodedId}`,
+        { method: 'POST' },
+      ),
     [IDS.cancelPendingWait]: async () => {
       if (!pendingWait) return { cancelled: false };
       pendingWait.abort();
@@ -734,8 +755,7 @@ export function createProjectVersionCommandBindings({
     },
     [IDS.sync]: (payload) => execute('sync', payload),
     [IDS.releases]: () => client.request(`${version}/releases`),
-    [IDS.releasePlan]: (payload) =>
-      client.request(`${version}/release-plans`, { method: 'POST', body: record(payload) }),
+    [IDS.releasePlan]: () => client.request(`${version}/release-plans`, { method: 'POST' }),
     [IDS.release]: (payload) => execute('release', payload),
     [IDS.source]: (payload) => {
       const input = record(payload);
@@ -1053,25 +1073,30 @@ export function createProjectVersionCommandBindings({
     [IDS.download]: async (payload) => {
       const input = record(payload);
       const id = encodeURIComponent(string(input.id));
-      if (!['release', 'export', 'snapshot'].includes(string(input.kind)))
-        throw shellError(() => shellText('messages.invalidDownloadSource'));
-      const kind = input.kind === 'release' ? 'releases' : 'exports';
-      const blob = await client.readProjectArchive(
-        input.kind === 'snapshot'
-          ? `${git}/snapshot-plans/${id}/archive`
-          : `${version}/${kind}/${id}/archive`,
+      let path: string;
+      switch (input.kind) {
+        case 'commit':
+          path = `${git}/commits/${commitId(input.id)}/archive`;
+          break;
+        case 'snapshot':
+          path = `${git}/snapshot-plans/${id}/archive`;
+          break;
+        case 'release-preview':
+          path = `${version}/release-plans/${id}/archive`;
+          break;
+        case 'release':
+          path = `${version}/releases/${id}/archive`;
+          break;
+        case 'export':
+          path = `${version}/exports/${id}/archive`;
+          break;
+        default:
+          throw shellError(() => shellText('messages.invalidDownloadSource'));
+      }
+      await client.downloadProjectArchive(
+        path,
+        input.kind === 'snapshot' ? 'project-development-preview.zip' : undefined,
       );
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download =
-        input.kind === 'snapshot'
-          ? 'project-development-preview.zip'
-          : input.kind === 'release'
-            ? 'project-release.zip'
-            : 'project-package.zip';
-      anchor.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
       return { downloaded: true };
     },
   };

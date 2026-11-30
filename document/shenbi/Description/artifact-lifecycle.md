@@ -18,13 +18,7 @@
 
 ## 普通计划指导与连续工件开发
 
-研发框架/方案/计划请求先使用 locode 与可裁剪 SOP 指导，专业内容按需使用领域 Skill；仅规划不自动实施或发布。普通 plan 可有多份、正文可选关联。Browser 新建保留 `mcp__locode_plan_host__create_plan(path,source,expectedAbsent:true)` 与实际 ID/type/原生保存读回；已创建但保存待确认时查同一原操作，不重复创建或改型。
-
-已有计划用普通 Read/Edit/VFS 保存和原生 file_read 读回，外部客户端走当前 Markdown 工件通道。章节、任务/核对编号均不是执行格式，不把计划解析为强制验收源，不绑定会话、不自动写机器进度区。
-
-开发者可自己执行，也可明确委托 ShenBi 开发、审核、测试并维护进度。委托后沿原 session 连续处理依赖就绪工作，专业工件仍按上节原生保存/读回及实际校验；普通进度与技术持久化不停止运行，不按小批数或诊断次数停轮。进度只在约定节点作为普通文档任务更新，不要求工件成功后自动二次保存计划；计划写失败不重做已保存成果。
-
-会话、内部 BatchProgress、实际验收、权限与 CAS 保留。人工变更按当前指令和受影响工作重读核对，不以任务摘要变化阻断会话。刷新/中断后由用户继续原身份/引擎/session，只核下一任务与未知原回执；无全量继续前扫描、清账本或未知重放。关闭页面后台续跑不在需求中。完整当前边界见 [SOP 合同](../../sop/Description/contracts.md)，历史业务/恢复覆盖见 [backlog](../backlog.md)。
+Browser 通过 `mcp__locode_plan_host__create_plan(path,source,expectedAbsent:true)` 建立指定类型的计划，保存后按实际 ID 和原生内容回读。已有计划使用普通 Read/Edit/VFS，外部客户端使用 Markdown 工件提交渠道。回执未确认时查原操作。有关委托条件、计划内容、进度更新和恢复，见 [SOP 合同](../../app-development/sop/Description/contracts.md)及 [IDE 开发会话的保存与恢复](contracts.md#ide-开发会话的保存与恢复)。
 
 ## API create/edit 的写前合同
 
@@ -40,9 +34,9 @@ I06 纯 builder 只为已审 create 工单生成 authoring-only 身份/请求响
 
 ## 其它工件与输入合同
 
-页面字段/组件/NamePath、ActionChain/参数初始化查[页面](../../page/README.md)。I01 无搜索字段模板不引用不存在 Form，有搜索字段时重置/查询/分页保持。表、API、Flow、菜单标识接受当前实际语法，不靠12位/8位版本兼容分支；文档身份与图节点不同。
+生成和修改页面时，根据真实控件及绑定接口声明可供调用方传入的筛选项、主键或预填字段。页面作者负责初始化、回显与首次只读查询。字段形状、静态选项引用和用例见[页面入参合同](../../page/Description/contracts.md#可带参打开的页面)，生成器的紧凑输入见[页面 Skill](../../../locode-www/skills/locode-page/references/page-patterns.md)。
 
-API 局改保留完整 extProps，包括正式 params/requestBody/responses/effect、自定义字段、异常/日志设置与事务策略；顶层默认/调试参数不覆盖描述数组。页面 params 与 paramsSchema 分别随结构/定义保存，发布/归档/运行合并；React source 改写也必须保留参数元数据。
+API 局改保留原有 extProps、正式描述、事务及异常处理配置。页面修改同样需保留未涉及的入参元数据，包括 React 页的独立元数据。跨工件的草稿、发布和恢复规则由[工件生命周期](../../platform/Description/artifact-lifecycle.md)维护。
 
 菜单、角色菜单/API/data-scope 是不同交付物。应用内用户的业务403不能按空页或 HTTP200误记成功；开发 PAT 与浏览器 LoginInfo 不可互相伪造。物理 DDL/DML、全局 sync、发布和业务流转不由“保存文档”授权自动推导。
 

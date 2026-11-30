@@ -25,7 +25,6 @@ import {
   missingTopUnitResult,
   pickString,
   type AdminCommandExecutor,
-  type AdminListCommandParams,
   type AdminListCommandResult,
 } from './locode-admin-utils';
 
@@ -67,18 +66,6 @@ function supportsAuthorizationAction(context: AdminHostAdapterContext): boolean 
       'listUserOptions',
     ].includes(context.request.action)
   );
-}
-
-function buildListQuery(input: AdminListCommandParams): Record<string, unknown> {
-  const roleName = firstQueryString(input.query, ['roleName', 'keyword']);
-  const applicationId = firstQueryString(input.query, ['applicationId']);
-  return {
-    topUnit: input.topUnit,
-    ...(roleName ? { '(like)roleName_lk': roleName } : {}),
-    ...(applicationId ? { applicationId } : {}),
-    ...(input.page?.pageNo ? { pageNo: input.page.pageNo } : {}),
-    ...(input.page?.pageSize ? { pageSize: input.page.pageSize } : {}),
-  };
 }
 
 function normalizeAuthorizationListResult(payload: unknown): AdminListCommandResult {
@@ -132,15 +119,28 @@ export function createLocodeAuthorizationAdminHostAdapter({
           const params = buildListParams(topUnit, request);
           if (!params)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const payload = await executeCommand(
-            LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.list,
-            buildListQuery(params),
-          );
+          const payload = await executeCommand(LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.list, {
+            topUnit: params.topUnit,
+          });
           const result = normalizeAuthorizationListResult(payload);
+          // topUnitRole returns the complete tenant role list and does not accept these filters.
+          const roleName = firstQueryString(params.query, ['roleName', 'keyword'])?.toLowerCase();
+          const applicationId = firstQueryString(params.query, ['applicationId']);
+          result.rows = result.rows.filter((row) => {
+            if (
+              roleName &&
+              !String(row.roleName ?? '')
+                .toLowerCase()
+                .includes(roleName)
+            )
+              return false;
+            return !applicationId || (row.roleType === 'S' && row.applicationId === applicationId);
+          });
           result.rows = result.rows.map(normalizeRoleRow).filter(Boolean) as Record<
             string,
             unknown
           >[];
+          result.total = result.rows.length;
           return {
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),

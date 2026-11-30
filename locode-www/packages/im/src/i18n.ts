@@ -1,4 +1,4 @@
-import { i18n, registerTranslationNamespace } from '@shenbi/i18n';
+import { i18n, registerTranslationNamespace } from '@shenbi/i18n/core';
 import zhCN from './locales/zh-CN.json';
 import enUS from './locales/en-US.json';
 

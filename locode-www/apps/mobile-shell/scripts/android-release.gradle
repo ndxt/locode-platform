@@ -1,0 +1,82 @@
+// Applied by the Expo config plugin, after the existing Android app configuration.
+def setting = { String property, String envName, String fallback ->
+    providers.gradleProperty(property).orElse(providers.environmentVariable(envName)).getOrElse(fallback)
+}
+// Optional workstation/CI mirror; default repository selection stays unchanged.
+def googleMavenUrl = providers.environmentVariable('MOBILE_SHELL_GOOGLE_MAVEN_URL').getOrElse('')
+if (googleMavenUrl) {
+    def mirror = new URI(googleMavenUrl)
+    if (!(mirror.scheme in ['https', 'file']) || mirror.userInfo) {
+        throw new GradleException('MOBILE_SHELL_GOOGLE_MAVEN_URL must use https/file without credentials')
+    }
+    rootProject.allprojects { subproject ->
+        def mirrorRepository = subproject.repositories.maven {
+            name 'mobileShellGoogleMirror'
+            url mirror
+            content { includeGroupByRegex 'androidx\\..*'; includeGroupByRegex 'com\\.android.*' }
+        }
+        subproject.repositories.remove(mirrorRepository)
+        subproject.repositories.addFirst(mirrorRepository)
+    }
+}
+
+// pnpm's long dependency paths can exceed Ninja's Windows path limit. Keep
+// intermediates in a short, per-workspace temp directory and hash object paths.
+if (System.getProperty('os.name').toLowerCase().contains('windows')) {
+    rootProject.subprojects { subproject ->
+        ['com.android.application', 'com.android.library'].each { pluginId ->
+            subproject.plugins.withId(pluginId) {
+                def workspaceHash = Integer.toHexString(rootProject.projectDir.absolutePath.hashCode())
+                def moduleHash = Integer.toHexString(subproject.name.hashCode())
+                subproject.android.externalNativeBuild.cmake.buildStagingDirectory =
+                    new File(System.getProperty('java.io.tmpdir'), "lc-${workspaceHash}/${moduleHash}")
+                subproject.android.defaultConfig.externalNativeBuild.cmake.arguments '-DCMAKE_OBJECT_PATH_MAX=240'
+            }
+        }
+    }
+}
+def packageId = setting('mobileShellApplicationId', 'MOBILE_SHELL_APPLICATION_ID', 'net.locode.mobileshell')
+if (!(packageId ==~ /[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+/)) {
+    throw new GradleException('Invalid mobileShellApplicationId')
+}
+def storePath = setting('mobileShellStoreFile', 'MOBILE_SHELL_STORE_FILE', '')
+def storePasswordValue = providers.environmentVariable('MOBILE_SHELL_STORE_PASSWORD').getOrElse('')
+def keyAliasValue = setting('mobileShellKeyAlias', 'MOBILE_SHELL_KEY_ALIAS', '')
+def keyPasswordValue = providers.environmentVariable('MOBILE_SHELL_KEY_PASSWORD').getOrElse('')
+def signingProvided = [storePath, storePasswordValue, keyAliasValue, keyPasswordValue].any { it }
+if (signingProvided && ![storePath, storePasswordValue, keyAliasValue, keyPasswordValue].every { it }) {
+    throw new GradleException('Provide all four MOBILE_SHELL_STORE_FILE/STORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD values')
+}
+
+android {
+    // Preserve namespace and Kotlin packages; only the install identity changes.
+    defaultConfig {
+        applicationId packageId
+        versionName setting('mobileShellVersionName', 'MOBILE_SHELL_VERSION_NAME', '0.1.0')
+        versionCode Integer.parseInt(setting('mobileShellVersionCode', 'MOBILE_SHELL_VERSION_CODE', '1'))
+        resValue 'string', 'app_name', setting('mobileShellAppName', 'MOBILE_SHELL_APP_NAME', 'Locode')
+    }
+    if (signingProvided) {
+        signingConfigs {
+            mobileShellRelease {
+                storeFile file(storePath)
+                storePassword storePasswordValue
+                keyAlias keyAliasValue
+                keyPassword keyPasswordValue
+            }
+        }
+        buildTypes.release.signingConfig = signingConfigs.mobileShellRelease
+    }
+    // Otherwise retain the project's existing release signing config (currently debug).
+}
+
+// React Native's normal source inputs don't include environment variables. Track these
+// so changing the deployment URL/version cannot reuse a bundle from the previous APK.
+tasks.configureEach { task ->
+    if (task.name == 'createBundleReleaseJsAndAssets') {
+        ['URL', 'API_URL', 'H5_URL', 'VERSION', 'RUNTIME_APPLICATION_ID', 'ENTRY_PAGE_ID'].each { key ->
+            task.inputs.property("mobileShell${key}",
+                providers.environmentVariable("EXPO_PUBLIC_MOBILE_SHELL_${key}").getOrElse(''))
+        }
+    }
+}

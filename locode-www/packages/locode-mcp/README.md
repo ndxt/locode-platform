@@ -1,5 +1,29 @@
 # @locode2/mcp
 
+领域中心的 `mcp__locode_domain_knowledge__*` 工具在现有 `serve` 中按 Java 授权发现，使用 8080 主 API，无需选择项目。持编辑委托的 PAT 可编修或删除未发布候选，持发布委托的 PAT 可按准确修订和内容摘要直接发布。[领域知识维护与授权](../../../document/domain-knowledge/Description/operations.md)
+
+领域检索返回摘要，以命中项的 `entry.entryId` 调用 `read({entryId})` 读取最新正文及来源。以 `sourceRegion` 筛选来源省或市，以 `documentNumber` 和 `clause` 定位公开标准条款。续页时保留原条件，将 `nextCursor` 作为请求的 `cursor`。发布前查重须核对 `watermark` 已覆盖 `confirmedSeq`，落后时核对发行增量或稍后重新检索。
+
+编修前先用 `search` 检索相同业务问题，用 `read` 核对当前正文的适用条件、结论和来源，并据返回的 `ref` 和 `contentHash` 确定编修基线。已覆盖的条目直接复用。补充已有问题时沿用编号，独立问题新建并关联相关条目。候选的 `rationale` 记录检索结果及理由，发布前复查同题新版本并核对候选与差异。[整理方法](../../skills/locode-domain-knowledge-curation/SKILL.md)
+
+
+Version 6.0.0 preserves Gateway parameter dependencies and checks their port types.
+Execution-order edges can connect ports with different types.
+Version 5.0.5 previews a project release with just `applicationId`. When confirming, pass the
+reviewed plan fields, `idempotencyKey`, `versionLabel` and optional `note` together in `command`.
+Upgrade MCP and Skills together against the matching backend, then reconnect the client.
+The 5.0.0 `fileType` inputs are no longer accepted. Plans, requirements and table designs retain
+their real types. Version 5.0.4 preserves an empty business code when reading a stored workflow node.
+The matching backend accepts PAT requests for the workflow module tools.
+Install the matched public packages `@locode2/mcp@6.0.0` and `@locode2/skills@6.0.0`.
+Version 6 replaces the 5.0.0 `fileType` protocol with semantic `docType` inputs;
+upgrade both packages together and reconnect every client.
+
+For a Gateway binary download, `gateway_run` returns `structuredContent.result.file` with a
+filename, MIME type, raw byte length, SHA-256, `encoding: "base64"` and `base64`. Decode the
+field and verify its length and digest before using the file. The per-response limit is 1 MiB
+(1,048,576 raw bytes). A size error describes an execution that was already attempted.
+
 Project Git and file version tools share the implementation documented in the
 [shared MCP package](../../vendor/claude-lib/packages/locode-mcp/README.md). Use
 `project_version_read`, `project_version_save` and `project_version_publish` for native project
@@ -27,14 +51,13 @@ and publication is not actor/field/dual-terminal runtime acceptance.
 
 Standalone Locode MCP server for Codex, OpenCode, Claude Code, and other MCP clients.
 
-The external MCP package exposes ShenBi development capabilities only. Agent Bubble business
-conversation, application knowledge, navigation, queries, parameter preparation and charts remain
-in the application runtime; they are not a separate MCP persona or CLI command.
+The external MCP package exposes Locode project development and global domain knowledge tools.
+Agent Bubble handles business conversations, application knowledge, navigation, queries,
+parameter preparation, and charts in the application runtime.
 
 The configuration dialog uses the repository release status to disable installation and copying
 until the exact MCP/Skills pair has been verified in the registry. It does not fall back to an
-older MCP. The npm commands below apply only after that release verification. Local candidate
-tests run the packed CLI directly. The frontend release status is not part of the npm tarball.
+older MCP. Release tests run the installed CLI directly. The frontend release status is not part of the npm tarball.
 
 Current source contracts use one semantic `docType` for workspace files, artifact inputs,
 validation and returned identities. For example, table designs use `docType: tableDesign`,
@@ -46,7 +69,7 @@ as a draft and does not publish physical DDL. The `locode` and `locode-db` Skill
 The published 4.1.0 MCP/Skills pair introduced the requirements Skill and database draft-artifact
 contract. Its original inputs and validation evidence are preserved in
 [the dated 4.1.0 checklist](RELEASE_CHECKLIST-4.1.0.md); that historical contract does not describe
-the unpublished source changes above.
+the 6.0.0 protocol changes above.
 
 The 4.0.0 pair adds bounded file-tree and diff results, guarded database draft saves, explicit
 saved-artifact publication and native resolution of uncertain creates. Workflow layout protection
@@ -88,12 +111,13 @@ status/digest checks.**
   invalidates the session; open a new project session and review again. Old stages lacking a
   frozen generation must be reviewed and staged under the new contract.
 
-`artifact_publish` supports saved API, PageSchema, mobile and workflow drafts. Its default preview
+`artifact_publish` supports saved API, PageSchema, mobile, React page and workflow drafts. Its default preview
 returns the exact draft digest and a `nextAction` for a valid, reviewed confirmation. Under an
 authorized release scope, submit that input unchanged. A changed digest, failed validation or
 uncertain response never authorizes replay. Publication is separate from draft commit and does
-not prove actor, field or business runtime acceptance. React source and ontology publication are
-not covered by this tool.
+not prove actor, field or business runtime acceptance. React pages use their real `react-page`
+type and native page resource ID; the existing React project validator checks saved source,
+modules and parameter metadata. Ontology publication is not covered by this tool.
 
 ## Earlier migration: 2.0.1 to 3.0.0
 
@@ -125,7 +149,7 @@ consumers before upgrading. External MCP and embedded Agent tools follow the sam
 Requires Node.js 20.19 or newer.
 
 ```bash
-npx --yes @locode2/mcp@5.0.0 serve
+npx --yes @locode2/mcp@6.0.0 serve
 ```
 
 Configure `LOCODE_BASE_URL`, `LOCODE_AUTH_MODE`, and `LOCODE_AUTH_TOKEN`. Set
@@ -160,7 +184,7 @@ between Redis and H2.
 Validate a new credential before replacing an existing client configuration:
 
 ```bash
-npx --yes @locode2/mcp@5.0.0 doctor
+npx --yes @locode2/mcp@6.0.0 doctor
 ```
 
 `doctor` verifies the current user and tenant list and reports network, 401, and
@@ -185,6 +209,7 @@ does not cascade into business page/API deletion.
 it does not echo entire nested documents. Use `offset:nextOffset` and all returned `snapshot`
 digests in `expectedSnapshots` (same artifact order) to continue. Either compared content changing
 rejects the page. An unavailable baseline reports `changed:null` and cannot prove a new artifact.
+Workflow node and edge changes include an `elementId` when the native ID fits the preview (160 characters) and both versions identify the same element, or when the element was added or removed. Use the path and a draft read if two different IDs occupy the same array position.
 Read necessary source explicitly; comparison digests do not prove publication or runtime acceptance.
 
 Large page/API/flow definitions can be validated, diffed, and staged without embedding the full
@@ -208,7 +233,7 @@ from the home directory or a system temporary directory.
 Use doctor to check an explicitly configured root before restarting the MCP client:
 
 ```bash
-LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@5.0.0 doctor --offline
+LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@6.0.0 doctor --offline
 ```
 
 ## Portable skills
@@ -230,7 +255,7 @@ or batch rewrite. Root/per-transition `editorLayout` preserves ports
 and routes, while per-node/group/stage `editorLayout` preserves ownership and fixed markers.
 New overlapping or unrouted graphs are rejected before writes; existing drafts receive geometry
 warnings without implicit relayout. Page ActionChains are unaffected. Reconnect local clients
-after upgrading. Verify MCP initialize version 5.0.0, skill_list bundleVersion 5.0.0, current
+after upgrading. Verify MCP initialize version 6.0.0, skill_list bundleVersion 6.0.0, current
 Skill digests, tool options and result shape; a green connection indicator alone does not prove
 that the active process loaded the new package. Consult the current locode and locode-flow guidance
 when needed.
@@ -243,14 +268,14 @@ Set new workflows' actual business owner in `attrs.moduleId` and preserve it on 
 `moduleId`, directory or stage argument is not a substitute. Validation, staging and unfinished
 commits check the submitted topology, while completed commits keep their idempotent receipts.
 
-The 11 Locode Skills are published independently as `@locode2/skills@5.0.0`.
+The Locode Skills are distributed independently in `@locode2/skills`.
 The MCP server exposes the same bundle as MCP resources, prompts, and the
 `skill_list` / `skill_read` fallback tools. Install native skills before starting
 an external agent:
 
 ```bash
-npx --yes @locode2/skills@5.0.0 install --client codex
-npx --yes @locode2/skills@5.0.0 doctor --client codex
+npx --yes @locode2/skills@6.0.0 install --client codex
+npx --yes @locode2/skills@6.0.0 doctor --client codex
 ```
 
 Codex and OpenCode use `~/.agents/skills`; Claude Code uses
@@ -318,8 +343,8 @@ error with the completed write receipt. Re-read the draft to resolve that state;
 the database write merely because readback failed. Uncertain Workspace commits likewise retain
 their frozen transaction and resolve the original receipt before any later action.
 
-For a newly committed API, call `gateway_run` with `mode: "draft"` to use `/dde/runDraft/{fileId}`.
-The default `published` mode uses `/dde/run/{fileId}`. Draft execution requires developer access
+For a newly committed API, `gateway_run` defaults to `mode: "draft"` and `/dde/runDraft/{fileId}`.
+Select `mode: "published"` explicitly for `/dde/run/{fileId}`. Draft execution requires developer access
 and can modify business data; it does not establish published runtime permissions. Public 1.6.1
 used automatic publishing and did not support draft execution; restarting that version does not
 apply the new behavior.

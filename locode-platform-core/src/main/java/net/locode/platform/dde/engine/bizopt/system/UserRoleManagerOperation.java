@@ -71,36 +71,30 @@ public class UserRoleManagerOperation implements BizOperation {
                     messageSource.getMessage("error.701.field_is_blank", new Object[]{"userRole"}, dataOptContext.getLocale()));
         }
         String topUnit = dataOptContext.fetchTopUnit();
+        String applicationId = dataOptContext.getOptApiInfo() == null ? null : dataOptContext.getOptApiInfo().getApplicationId();
+        if (StringUtils.isBlank(applicationId)) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    messageSource.getMessage("error.701.field_is_blank", new Object[]{"applicationId"}, dataOptContext.getLocale()));
+        }
+        String userCode = userRoleJson.getString("userCode");
+        String roleCode = userRoleJson.getString("roleCode");
+        if (StringUtils.isAnyBlank(userCode, roleCode)) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    messageSource.getMessage("error.701.field_is_blank",
+                            new Object[]{StringUtils.isBlank(userCode) ? "userCode" : "roleCode"}, dataOptContext.getLocale()));
+        }
 
         return switch (optType) {
             case "create" -> {
-                UserRole userRole = JSON.to(UserRole.class, userRoleJson);
-                if(StringUtils.isBlank(userRole.getUserCode())){
-                    throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"userCode"}, dataOptContext.getLocale()));
-                }
-                if(StringUtils.isBlank(userRole.getRoleCode())){
-                    throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"roleCode"}, dataOptContext.getLocale()));
-                }
+                UserRole userRole = new UserRole(userCode, roleCode, topUnit);
+                userRole.setChangeDesc(userRoleJson.getString("changeDesc"));
                 userRole.setCreator(dataOptContext.getCurrentUserCode());
-                userRole.setTopUnit(topUnit);
-                rolePowerManager.saveUserRole(userRole);
+                rolePowerManager.saveApplicationUserRole(applicationId, userRole);
                 bizModel.putDataSet(bizOptNode.getId(), JSON.toJSON(userRole));
                 yield BizOptUtil.createResponseSuccessData(1);
             }
             case "delete" -> {
-                String userCode = userRoleJson.getString("userCode");
-                String roleCode = userRoleJson.getString("roleCode");
-                if(StringUtils.isBlank(userCode)){
-                    throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"userCode"}, dataOptContext.getLocale()));
-                }
-                if(StringUtils.isBlank(roleCode)){
-                    throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"roleCode"}, dataOptContext.getLocale()));
-                }
-                rolePowerManager.deleteUserRole(userCode, roleCode);
+                rolePowerManager.deleteApplicationUserRole(applicationId, topUnit, userCode, roleCode);
                 bizModel.putDataSet(bizOptNode.getId(), userRoleJson);
                 yield BizOptUtil.createResponseSuccessData(1);
             }

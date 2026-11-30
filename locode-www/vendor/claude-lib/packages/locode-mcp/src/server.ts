@@ -1,6 +1,13 @@
 #!/usr/bin/env node
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import {
+  createSpecialtyToolsFromEnv,
+  isSpecialtyTool,
+  isSpecialtyUsage,
+  type SpecialtyTools,
+} from './specialtyTools.js';
 import { isLocodeExecutionFailure } from './executionFeedback.js';
+import { gatewayFileDisplayResult } from './gatewayBinaryResponse.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
   CallToolRequestSchema,
@@ -18,7 +25,12 @@ import {
   createLocodeMultiApplicationRuntimeFromEnv,
   LocodeMultiApplicationRuntime,
 } from './multiApplicationRuntime.js';
-import { LOCODE_ARTIFACT_TOOLS, resolveLocodeToolWireName } from './toolDefinitions.js';
+import {
+  LOCODE_ARTIFACT_TOOLS,
+  LOCODE_GATEWAY_RUN_TOOL_NAME,
+  resolveLegacyLocodeToolName,
+  resolveLocodeToolWireName,
+} from './toolDefinitions.js';
 import { getLocodeCapabilityMetadata } from './locodeCapabilityMetadata.js';
 import { executeLocodeArtifactToolWithActivity } from './toolHandlers.js';
 import { createId } from './utils.js';
@@ -71,17 +83,25 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
     },
   );
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => {
+  server.setRequestHandler(ListToolsRequestSchema, async (_request, extra) => {
     if (runtime instanceof LocodeMultiApplicationRuntime) {
       await runtime.recordConnectionHeartbeat();
     } else {
       await recordMcpToolListActivity(runtime);
     }
+    // A failure in global knowledge discovery must not suppress unrelated development tools.
+    const specialty =
+      runtime instanceof LocodeMultiApplicationRuntime
+        ? await runtime.specialtyTools.list(extra.signal).catch(() => [])
+        : [];
     return {
-      tools: LOCODE_ARTIFACT_TOOLS.map((tool) => ({
-        ...tool,
-        _meta: { 'locode/capability': getLocodeCapabilityMetadata(tool.name) },
-      })),
+      tools: [
+        ...LOCODE_ARTIFACT_TOOLS.map((tool) => ({
+          ...tool,
+          _meta: { 'locode/capability': getLocodeCapabilityMetadata(tool.name) },
+        })),
+        ...specialty,
+      ],
     };
   });
 
@@ -100,6 +120,17 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
       }
     };
     try {
+      if (
+        runtime instanceof LocodeMultiApplicationRuntime &&
+        isSpecialtyTool(request.params.name)
+      ) {
+        return await callSpecialtyTool(
+          runtime.specialtyTools,
+          request.params.name,
+          request.params.arguments,
+          extra.signal,
+        );
+      }
       const validatedInput = validateLocodeToolInput(request.params.name, request.params.arguments);
       const input = await hydrateLocodeLocalArtifactFiles(request.params.name, validatedInput);
       reportWriteProgress = isMcpPersistentWriteToolCall(request.params.name, input);
@@ -121,7 +152,18 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
       );
       return {
         ...(failed ? { isError: true } : {}),
-        content: [{ type: 'text', text: JSON.stringify(execution.result, null, 2) }],
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              resolveLegacyLocodeToolName(request.params.name) === LOCODE_GATEWAY_RUN_TOOL_NAME
+                ? gatewayFileDisplayResult(execution.result, 'structuredContent.result.file.base64')
+                : execution.result,
+              null,
+              2,
+            ),
+          },
+        ],
         structuredContent: {
           result: execution.result,
           ...(execution.activity ? { activity: execution.activity } : {}),
@@ -278,9 +320,57 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
   return server;
 }
 
-export async function startStdioServer(
-  runtime: LocodeServerRuntime = getEnvRuntime(),
-): Promise<void> {
+async function callSpecialtyTool(
+  tools: SpecialtyTools,
+  name: string,
+  args: unknown,
+  signal: AbortSignal,
+) {
+  const result = await tools.call(name, args, signal);
+  return {
+    content: [{ type: 'text' as const, text: JSON.stringify(result) }],
+    structuredContent: { result },
+  };
+}
+
+function createSpecialtyMcpServer(): Server {
+  const tools = createSpecialtyToolsFromEnv();
+  const server = new Server(
+    { name: 'locode-specialty', version: process.env.LOCODE_MCP_SERVER_VERSION?.trim() || '0.1.0' },
+    {
+      capabilities: { tools: {} },
+      instructions:
+        '维护全局领域知识时，先用 search 按业务问题、别名或标准号查找已有条目，用 read 按命中项的 entry.entryId 回读最新条目。以此次读到的 ref 和 contentHash 核对编修基线。按每个引用的 claim、role、subjects、validity、supports 对照来源锚点；默认 discovery 先列准确命中，再列其他版次或时段的关联材料，按 sourceMatch 与 matchedSourceRefs 说明实际版本、对象和日期，供开发者选择。作硬性依据时按 strict 查证并精读对应锚点。无文号政府文件标明 unnumbered，保留发布机关、题名、日期和官方出处。比较业务对象、条件、结论和来源，决定复用、修订、新建或关联，并记录理由。发布前复查同题新版本。搜索返回 watermark 与 confirmedSeq 时须确认索引已覆盖已确认发行，未追平或检索失败则稍后重查。深页保持条件并传 nextCursor，用 candidate_read 和 merge_preview 核对基线、来源、修订号和内容摘要，再按当前授权直接发布。同次导入经核验的新增和修订可用 release_publish_batch 一次发行，跳过复用项。同号重试保持清单和顺序一致。',
+    },
+  );
+  server.setRequestHandler(ListToolsRequestSchema, async (_request, extra) => {
+    try {
+      return { tools: await tools.list(extra.signal) };
+    } catch (error) {
+      throw new Error(errorToMessage(error));
+    }
+  });
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+    try {
+      return await callSpecialtyTool(
+        tools,
+        request.params.name,
+        request.params.arguments,
+        extra.signal,
+      );
+    } catch (error) {
+      return { isError: true, content: [{ type: 'text', text: errorToMessage(error) }] };
+    }
+  });
+  return server;
+}
+
+export async function startStdioServer(runtime?: LocodeServerRuntime): Promise<void> {
+  if (isSpecialtyUsage()) {
+    await createSpecialtyMcpServer().connect(new StdioServerTransport());
+    return;
+  }
+  runtime ??= getEnvRuntime();
   const server = createLocodeMcpServer(runtime);
   await server.connect(new StdioServerTransport());
   await recordConnectionHeartbeat(runtime);

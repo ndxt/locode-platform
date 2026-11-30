@@ -9,6 +9,7 @@ import { FormulaDialog } from '@shenbi/formula-tools';
 import type { FormulaExpressionValue } from '@shenbi/formula-tools';
 import { ChevronDown, FunctionSquare } from 'lucide-react';
 import { flowExpressionFunctions } from './flow-expression-functions';
+import { FlowBusinessOptionsContext } from './flow-business-options-context';
 import type {
   BaseFieldProps,
   SelectFieldProps,
@@ -359,6 +360,7 @@ export function UnitSuggestField({
   onChange,
 }: UnitSuggestFieldProps) {
   const locale = useCurrentLocale();
+  const { pluginContext } = React.useContext(FlowBusinessOptionsContext);
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 
@@ -409,6 +411,7 @@ export function UnitSuggestField({
         </Tooltip>
       </div>
       <FormulaDialog
+        topUnit={pluginContext?.backend?.topUnit}
         open={dialogOpen}
         value={currentFormulaValue}
         referenceKinds={['organization']}

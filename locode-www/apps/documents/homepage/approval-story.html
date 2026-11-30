@@ -1,0 +1,84 @@
+<section class="story-band" id="story-zone" data-story-band aria-labelledby="home-case-title">
+  <div class="story-left-col">
+    <div class="story-left">
+      <div class="coord-tag" aria-hidden="true">004 // WORKFLOW QUORUM PROOF</div>
+      <h2 id="home-case-title">一张出库单，什么时候才算通过？</h2>
+
+      <div class="schematic-card">
+        <div class="schematic-head">
+          <strong>出库单 #CK-2048</strong>
+          <span class="schematic-stamp" data-story-stamp>01 · 会签规则就绪</span>
+        </div>
+
+        <div class="quorum-graph">
+          <div class="quorum-root">三人会签 · 全员同意通过</div>
+          <svg class="quorum-svg" viewBox="0 0 300 38" fill="none" aria-hidden="true">
+            <path
+              d="M150 0 V16 H50 V38 M150 16 V38 M150 16 H250 V38"
+              stroke="#CBD5E1"
+              stroke-width="1.5"
+            />
+            <path
+              data-story-wire
+              d="M150 0 V16 H50 V38 M150 16 V38 M150 16 H250 V38"
+              stroke="#08634F"
+              stroke-width="2"
+              stroke-dasharray="320"
+              stroke-dashoffset="250"
+            />
+          </svg>
+          <div class="quorum-nodes">
+            <button type="button" class="q-node" data-quorum-node="0">
+              <strong>审批人甲</strong>
+              <span>已绑定角色</span>
+            </button>
+            <button type="button" class="q-node" data-quorum-node="1">
+              <strong>审批人乙</strong>
+              <span>已绑定角色</span>
+            </button>
+            <button type="button" class="q-node" data-quorum-node="2">
+              <strong>审批人丙</strong>
+              <span>已绑定角色</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="quorum-bar" aria-hidden="true">
+          <i data-quorum-bar="0"></i><i data-quorum-bar="1"></i><i data-quorum-bar="2"></i>
+        </div>
+
+        <div class="schematic-foot" data-story-summary>
+          <span>会签条件：3 人全票通过（节点可点击测试）</span>
+          <strong>单据状态：规则已配置</strong>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="story-right">
+    <article class="story-step is-current" data-story-step="1">
+      <div class="num" aria-hidden="true">CHAPTER 01 // RULE DEFINITION</div>
+      <h3>开发者在画布中设定三人会签</h3>
+      <p>
+        仓库要求三人会签。开发者在流程设计器中指定甲、乙、丙三名审批角色，并将汇聚规则明确设为“全员同意后放行”。
+      </p>
+    </article>
+
+    <article class="story-step" data-story-step="2">
+      <div class="num" aria-hidden="true">CHAPTER 02 // IN-FLIGHT QUORUM</div>
+      <h3>前两人同意，单据继续等待</h3>
+      <p>
+        审批人甲与乙相继提交同意意见，进度锁定在 2 /
+        3。单据不会提前放行，审批人丙仍可随时从个人待办打开这笔申请核对明细。
+      </p>
+    </article>
+
+    <article class="story-step" data-story-step="3">
+      <div class="num" aria-hidden="true">CHAPTER 03 // FINAL COMMIT</div>
+      <h3>第三人同意，出库单即刻获批</h3>
+      <p>
+        当审批人丙提交同意意见后，会签节点立即汇聚办结，业务列表中的出库单状态自动写回为“已批准”。
+      </p>
+    </article>
+  </div>
+</section>

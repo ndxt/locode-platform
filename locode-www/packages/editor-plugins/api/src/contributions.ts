@@ -250,6 +250,8 @@ export interface AuxiliaryPanelContribution extends OrderedContribution {
 }
 
 export interface WorkbenchViewRenderContext {
+  /** Whether this tab is active when rendering a kept-alive view. */
+  active?: boolean;
   fileId: string;
   fileName: string;
   viewId: string;

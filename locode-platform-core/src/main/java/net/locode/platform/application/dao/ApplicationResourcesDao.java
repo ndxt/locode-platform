@@ -14,6 +14,13 @@ import java.util.List;
 @Repository("applicationResourcesDao")
 public class ApplicationResourcesDao extends BaseDaoImpl<ApplicationResources, JSONObject> {
 
+    public boolean lockWritableDictionary(String applicationId, String topUnit, String catalogCode) {
+        return !listObjectsBySql("select * from F_APPLICATION_RESOURCES where APPLICATION_ID = ?"
+                        + " and TOP_UNIT = ? and RESOURCE_ID = ? and RESOURCE_TYPE = '2'"
+                        + " and ASSOCIATION_TYPE = 'W' for update",
+                new Object[]{applicationId, topUnit, catalogCode}).isEmpty();
+    }
+
     public boolean isResourceExist(String appId, String resourceId){
         return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(this,
                 "select count(*) as resourceSum from f_application_resources " +

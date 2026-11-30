@@ -11,7 +11,6 @@ import type {
 } from '../types';
 import { sortMessages } from './message-utils';
 
-const GROUP_NOTICE_PREFIX = 'locode-project-im:';
 const DEFAULT_UPLOAD_FOLDER_PATH = 'static/im';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -83,34 +82,6 @@ function resolveUploadedFileUrl(file: UploadedFile): string {
   return file.previewUrl?.trim() || file.fileUrl?.trim() || file.url?.trim() || '';
 }
 
-export function buildProjectGroupNotice(applicationId: string): string {
-  return `${GROUP_NOTICE_PREFIX}${applicationId}`;
-}
-
-export function buildProjectGroupName(input: {
-  applicationId: string;
-  projectName?: string | undefined;
-}): string {
-  const name = input.projectName?.trim();
-  return name ? `${name} 项目群` : `项目群 ${input.applicationId}`;
-}
-
-function isProjectGroup(group: Group, applicationId: string, groupName: string): boolean {
-  const notice = group.groupNotice?.trim();
-  return notice === buildProjectGroupNotice(applicationId) || group.groupName === groupName;
-}
-
-export function findProjectGroupInList(
-  groups: Group[],
-  input: {
-    applicationId: string;
-    projectName?: string | undefined;
-  },
-): Group | undefined {
-  const groupName = buildProjectGroupName(input);
-  return groups.find((group) => isProjectGroup(group, input.applicationId, groupName));
-}
-
 export class Api {
   constructor(
     private readonly request: BackendRequest,
@@ -126,6 +97,13 @@ export class Api {
       },
     });
     return sortMessages(normalizePageResult<Message>(payload).objList);
+  }
+
+  async openPrivateConversation(otherUser: string): Promise<void> {
+    await this.request('/im/message/chat/conversation', {
+      method: 'POST',
+      body: { otherUser },
+    });
   }
 
   async listGroupMessages(groupId: string, query: PageQuery = {}): Promise<Message[]> {
@@ -170,13 +148,10 @@ export class Api {
     return normalizePageResult<Conversation>(payload).objList;
   }
 
-  async getMyGroups(topUnit: string, query: PageQuery & { groupType: string }): Promise<Group[]> {
-    const payload = await this.request<unknown>('/im/group/my', {
-      query: {
-        topUnit,
-        groupType: query.groupType,
-      },
-    });
+  async getMyGroups(
+    query: { groupType: 'W' } | { groupType: 'G' | 'U'; topUnit: string },
+  ): Promise<Group[]> {
+    const payload = await this.request<unknown>('/im/group/my', { query });
     return normalizePageResult<Group>(payload).objList;
   }
 
@@ -196,10 +171,18 @@ export class Api {
     groupName: string;
     groupType?: string | undefined;
     groupNotice?: string | undefined;
+    userCodes?: string[] | undefined;
   }): Promise<Group> {
     return await this.request<Group>('/im/group', {
       method: 'POST',
       body: input,
+    });
+  }
+
+  async openUnitGroup(applicationId: string, unitCode: string): Promise<Group> {
+    return await this.request<Group>(`/im/group/unit/${encodeURIComponent(unitCode)}/open`, {
+      method: 'POST',
+      body: { applicationId },
     });
   }
 
@@ -254,6 +237,22 @@ export class Api {
       method: 'POST',
       body: { userCodes: normalizedCodes },
     });
+  }
+
+  async removeGroupMember(groupId: string, userCode: string): Promise<void> {
+    await this.request(
+      `/im/group/${encodeURIComponent(groupId)}/members/${encodeURIComponent(userCode)}`,
+      {
+        method: 'DELETE',
+      },
+    );
+  }
+
+  async setGroupMemberRole(groupId: string, userCode: string, roleCode: 'M' | 'U'): Promise<void> {
+    await this.request(
+      `/im/group/${encodeURIComponent(groupId)}/members/${encodeURIComponent(userCode)}/role`,
+      { method: 'PUT', body: { roleCode } },
+    );
   }
 
   async uploadImage(input: {

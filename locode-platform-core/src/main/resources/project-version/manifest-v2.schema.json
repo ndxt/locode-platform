@@ -168,7 +168,7 @@
             "minimum": 0
           },
           "mediaType": {
-            "const": "JSON"
+            "enum": ["JSON", "application/octet-stream"]
           },
           "sha256": {
             "type": "string",

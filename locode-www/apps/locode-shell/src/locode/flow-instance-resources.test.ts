@@ -247,6 +247,12 @@ describe('LocodeFlowInstanceApi', () => {
     ]);
     await api.createInstanceRole({ flowInstId: 'inst-1', roleCode: 'ysr', userCode: 'u2' });
     await api.deleteInstanceRole({ flowInstId: 'inst-1', roleCode: 'ysr', userCode: 'u2' });
+    await api.deleteInstanceRole({
+      flowInstId: 'inst-1',
+      roleCode: 'ysr',
+      userCode: 'u2',
+      runToken: 'T.1',
+    });
     await expect(api.listInstanceVariables({ flowInstId: 'inst-1' })).resolves.toEqual([
       { varName: 'v1', varValue: 'x' },
     ]);
@@ -260,6 +266,10 @@ describe('LocodeFlowInstanceApi', () => {
     });
     expect(request).toHaveBeenCalledWith('/flow/engine/workTeam/inst-1/ysr/u2', {
       method: 'DELETE',
+    });
+    expect(request).toHaveBeenCalledWith('/flow/engine/workTeam/inst-1/ysr/u2', {
+      method: 'DELETE',
+      query: { runToken: 'T.1' },
     });
     expect(request).toHaveBeenCalledWith('/flow/engine/flowVariables/inst-1');
     expect(request).toHaveBeenCalledWith('/flow/engine/flowVariable', {

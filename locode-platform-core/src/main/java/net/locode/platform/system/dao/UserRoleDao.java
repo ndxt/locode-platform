@@ -17,6 +17,20 @@ import java.util.Map;
 @Repository("userRoleDao")
 public class UserRoleDao extends BaseDaoImpl<UserRole, JSONObject> {
 
+    public boolean lockActiveMember(String topUnit, String userCode) {
+        List<?> memberships = DatabaseOptUtils.listObjectsBySql(this,
+                "select m.USER_UNIT_ID from F_USER_UNIT m join F_USER_INFO u on u.USER_CODE=m.USER_CODE"
+                        + " where m.TOP_UNIT=? and m.USER_CODE=? and u.USER_STATUS='T' order by m.USER_UNIT_ID for update",
+                new Object[]{topUnit, userCode});
+        return memberships != null && !memberships.isEmpty();
+    }
+
+    public UserRole lockUserRole(String userCode, String roleCode) {
+        List<UserRole> rows = listObjectsBySql("select * from F_USER_ROLE where USER_CODE=? and ROLE_CODE=? for update",
+                new Object[]{userCode, roleCode});
+        return rows == null || rows.isEmpty() ? null : rows.get(0);
+    }
+
     public Map<String, String> getFilterField() {
         Map<String, String> filterField = new HashMap<>();
         filterField.put("roleName", CodeBook.LIKE_HQL_ID);

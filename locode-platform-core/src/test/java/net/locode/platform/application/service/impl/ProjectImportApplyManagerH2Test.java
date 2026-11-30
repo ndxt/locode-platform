@@ -24,6 +24,8 @@ import net.locode.platform.application.service.ProjectImportApplyManager.ObjectA
 import net.locode.platform.application.service.ProjectImportApplyManager.SourceIdentity;
 import net.locode.platform.application.service.ProjectImportBindingVerifier.BindingProof;
 import net.locode.platform.application.service.ProjectImportMappingManager.ExpectedMapping;
+import net.locode.platform.application.utils.ProjectArchiveIO;
+import net.locode.platform.application.utils.ProjectArchiveLayout;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.ontology.dao.OntologyDefineDao;
 import net.locode.platform.ontology.dao.OntologyDependencyDao;
@@ -126,15 +128,33 @@ class ProjectImportApplyManagerH2Test {
     }
 
     @Test
-    void aFailureAfterDomainMappingCounterAndJournalMutationRollsEverythingBack() {
-        Environment env = new Environment(); FrozenPlan plan = env.plan(OPERATION, Decision.CREATE, 7L, 2L); String before = env.workspaceBody().toJSONString();
+    void aFailureAfterDomainStaticMappingCounterAndJournalMutationRollsEverythingBack() {
+        String asset = ProjectArchiveLayout.STATIC_PREFIX + "templates/report.xlsx";
+        byte[] bytes = {0, (byte) 0xff, 3};
+        Environment env = new Environment(Map.of(asset, bytes));
+        FrozenPlan plan = env.plan(OPERATION, Decision.CREATE, 7L, 2L);
+        String before = env.workspaceBody().toJSONString();
+        env.jdbc.execute("create table TEST_STATIC_FILE(APPLICATION_ID varchar(32), ARCHIVE_PATH varchar(100))");
+        Mockito.when(env.staticAssets.importFiles(Mockito.any(), Mockito.same(env.archive), Mockito.same(env.user))).thenAnswer(invocation -> {
+            ApplicationInfo target = invocation.getArgument(0);
+            env.gate.requireScope(target.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
+            Assertions.assertEquals("B", target.getApplicationId());
+            Assertions.assertEquals("tenant", target.getTopUnit());
+            ProjectArchivePackage frozen = invocation.getArgument(1);
+            Assertions.assertArrayEquals(bytes, frozen.files().get(asset));
+            return env.jdbc.update("insert into TEST_STATIC_FILE values(?,?)", target.getApplicationId(), asset);
+        });
         env.failAfterJournal = true;
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             Assertions.assertThrows(IllegalStateException.class, () -> env.transaction.execute(status -> env.apply.apply("B", plan, env.user)));
             Assertions.assertEquals(0, env.targetModuleCount()); Assertions.assertEquals(0, env.mappingCount()); Assertions.assertEquals("ARTIFACT_READY", env.phase(OPERATION));
+            Assertions.assertEquals(0, env.jdbc.queryForObject("select count(*) from TEST_STATIC_FILE", Integer.class));
             env.assertCounters(7, 2); Assertions.assertEquals(before, env.workspaceBody().toJSONString()); env.assertSentinels();
             env.failAfterJournal = false;
-            env.transaction.execute(status -> env.apply.apply("B", plan, env.user)); env.assertCounters(8, 3);
+            JSONObject receipt = env.transaction.execute(status -> env.apply.apply("B", plan, env.user));
+            Assertions.assertEquals(1, receipt.getIntValue("staticFiles"));
+            Assertions.assertEquals(1, env.jdbc.queryForObject("select count(*) from TEST_STATIC_FILE", Integer.class));
+            env.assertCounters(8, 3);
         }
     }
 
@@ -440,6 +460,7 @@ class ProjectImportApplyManagerH2Test {
         final ProjectImportMappingManagerImpl mapping = new ProjectImportMappingManagerImpl();
         final ApplicationVersionOperationManager journal = Mockito.mock(ApplicationVersionOperationManager.class);
         final ProjectImportApplyManagerImpl apply = new ProjectImportApplyManagerImpl();
+        final ProjectStaticAssets staticAssets = Mockito.mock(ProjectStaticAssets.class);
         final ApplicationDocumentManagerImpl documentManager = new ApplicationDocumentManagerImpl();
         final ApplicationDocumentDao documentDao = new ApplicationDocumentDao();
         final ProjectWriteGateManagerImpl gate = new ProjectWriteGateManagerImpl();
@@ -453,6 +474,9 @@ class ProjectImportApplyManagerH2Test {
         JSONArray originalTombstones;
         boolean failAfterJournal;
         Environment() {
+            this(Map.of());
+        }
+        Environment(Map<String, byte[]> staticFiles) {
             var data = new DriverManagerDataSource("jdbc:h2:mem:typed_apply_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
             jdbc = new JdbcTemplate(data); schema(jdbc, ApplicationInfo.class); schema(jdbc, ApplicationDocument.class); schema(jdbc, ModuleInfo.class); schema(jdbc, ApplicationImportMapping.class);
             schema(jdbc, OntologyDefine.class); schema(jdbc, OntologyDependency.class);
@@ -490,6 +514,7 @@ class ProjectImportApplyManagerH2Test {
             ReflectionTestUtils.setField(apply, "applications", applications); ReflectionTestUtils.setField(apply, "gate", gate); ReflectionTestUtils.setField(apply, "operations", journal);
             ReflectionTestUtils.setField(apply, "references", references); ReflectionTestUtils.setField(apply, "targets", targets); ReflectionTestUtils.setField(apply, "mappings", mapping);
             ReflectionTestUtils.setField(apply, "drafts", drafts); ReflectionTestUtils.setField(apply, "documents", documentManager); ReflectionTestUtils.setField(apply, "workspace", workspace);
+            ReflectionTestUtils.setField(apply, "staticAssets", staticAssets);
             ProjectImportBindingVerifier verifier = new ProjectImportBindingVerifier() {
                 @Override public ProjectImportBindingVerifier lockForImport(ApplicationInfo app, List<ProjectImportDefinition> definitions, List<Binding> bindings, List<TypedKey> previousMappingTargets) {
                     gate.requireScope(app.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
@@ -510,7 +535,17 @@ class ProjectImportApplyManagerH2Test {
             List<SnapshotDefinition> definitions = new ArrayList<>(); definitions.add(new SnapshotDefinition("application", JSONObject.of("applicationId", "A"), "CURRENT", null, null, "PROJECT", JSONObject.of("applicationId", "A", "appName", "Source")));
             definitions.add(new SnapshotDefinition("module", MODULE.key(), "CURRENT", null, null, "PROJECT", JSONObject.of("moduleId", "source-module", "applicationId", "A", "moduleType", "O", "moduleName", "Imported business")));
             JSONObject sourceTree = JSONObject.of("nodes", JSONArray.of(JSONObject.of("id", "source-directory", "type", "directory", "name", "Imported directory", "createdAt", 123L, "updatedAt", 123L, "dirty", true, "archiveSources", JSONObject.of("source-only", true))));
-            archive = new ProjectSnapshotManagerImpl().assemble(new LoadedProject(source, sourceTree, definitions, new JSONArray()), new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "source-author");
+            ProjectArchivePackage sourceArchive = new ProjectSnapshotManagerImpl().assemble(new LoadedProject(source, sourceTree, definitions, new JSONArray()), new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "source-author");
+            if (staticFiles.isEmpty()) {
+                archive = sourceArchive;
+            } else {
+                Map<String, byte[]> files = new LinkedHashMap<>(sourceArchive.files());
+                files.putAll(staticFiles);
+                JSONObject manifest = sourceArchive.manifest();
+                staticFiles.keySet().forEach(path -> manifest.getJSONArray("files")
+                        .add(JSONObject.of("path", path, "mediaType", ProjectArchiveLayout.STATIC_MEDIA_TYPE)));
+                archive = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
+            }
         }
         FrozenPlan plan(String operationId, Decision decision, long revision, long generation) {
             List<Binding> bindings = new ArrayList<>(); List<ObjectAction> actions = new ArrayList<>();

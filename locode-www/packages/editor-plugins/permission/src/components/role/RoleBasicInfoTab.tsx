@@ -1,5 +1,5 @@
 import { permissionText, usePermissionLocale } from '../../i18n';
-import { Button, DatePicker, Input, Popconfirm, Select, Table, Tooltip } from 'antd';
+import { Button, Input, Popconfirm, Select, Table, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { Check, Trash2, X } from 'lucide-react';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
@@ -16,8 +16,6 @@ interface RoleBasicInfoTabProps {
   onMemberGrantsChange: (memberGrants: PermissionRoleUserGrant[]) => void | Promise<void>;
 }
 
-const DEFAULT_EFFECTIVE_AT = '2026-04-27';
-
 interface MemberRow {
   rowType: 'member';
   user: PermissionUser;
@@ -33,28 +31,20 @@ type MemberTableRow = MemberRow | PendingMemberRow;
 
 interface PendingMemberDraft {
   userId: string;
-  effectiveAt: string;
-  expireAt: string;
   description: string;
 }
 
 export function roleToMemberGrants(role: PermissionRole): PermissionRoleUserGrant[] {
   if (role.memberGrants) {
-    return role.memberGrants.map((grant) => ({ ...grant, description: grant.description ?? '' }));
+    return role.memberGrants.map((grant) => ({
+      userId: grant.userId,
+      description: grant.description ?? '',
+    }));
   }
   return role.userIds.map((userId) => ({
     userId,
-    effectiveAt: '2026-01-01',
-    expireAt: '',
     description: '',
   }));
-}
-
-function formatGrantDate(value: string, emptyText: string) {
-  if (!value) {
-    return emptyText;
-  }
-  return value.replaceAll('-', '/');
 }
 
 export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTabProps>(
@@ -108,8 +98,6 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
     const startAddMember = useCallback(() => {
       setPendingMember({
         userId: '',
-        effectiveAt: DEFAULT_EFFECTIVE_AT,
-        expireAt: '',
         description: '',
       });
     }, []);
@@ -187,35 +175,6 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
               {row.rowType === 'pending' ? pendingUser?.id || '-' : row.user.id}
             </span>
           ),
-        },
-        {
-          get title() {
-            return permissionText('effectiveDate');
-          },
-          key: 'effectiveAt',
-          ellipsis: true,
-          render: (_, row) =>
-            row.rowType === 'pending' ? (
-              <DatePicker.RangePicker
-                size="small"
-                style={{ width: '100%' }}
-                onChange={(_, dateStrings) =>
-                  setPendingMember((previous) =>
-                    previous
-                      ? {
-                          ...previous,
-                          effectiveAt: dateStrings[0] ?? '',
-                          expireAt: dateStrings[1] ?? '',
-                        }
-                      : previous,
-                  )
-                }
-              />
-            ) : (
-              <span className="permission-role-member-list__date">
-                {formatGrantDate(row.grant.effectiveAt, permissionText('effectiveImmediately'))}
-              </span>
-            ),
         },
         {
           get title() {

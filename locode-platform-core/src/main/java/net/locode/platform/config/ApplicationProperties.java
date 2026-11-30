@@ -41,6 +41,7 @@ public class ApplicationProperties {
         private String fileDbDir;
         private String repoDir;
         private String logDir;
+        private String templateDir;
         private String pswEncryptType;
         private Integer pswValidityPeriod;
     }

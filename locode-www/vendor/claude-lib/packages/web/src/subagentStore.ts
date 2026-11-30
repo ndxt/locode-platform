@@ -301,7 +301,8 @@ export class BrowserSubagentRunStore {
     }
   }
 
-  async recoverInterrupted(query: Pick<SubagentRunQuery, 'projectId' | 'sessionId'> = {}) {
+  async recoverInterrupted(query: { projectId: string; sessionId: string }) {
+    if (!query.projectId || !query.sessionId) return 0;
     return await this.db.transaction('rw', this.db.subagentRuns, async () => {
       const records = await this.list({ ...query, includeTerminal: false });
       if (records.length === 0) return 0;
@@ -364,7 +365,6 @@ function projectSubagentRunRecord(
     pageWorkflowProtocolVersion:
       context.pageWorkflowProtocolVersion ?? existing?.pageWorkflowProtocolVersion,
     toolRegistryFingerprint: context.toolRegistryFingerprint ?? existing?.toolRegistryFingerprint,
-    historicalRuntime: existing?.historicalRuntime,
     terminalSource:
       terminalSource(result, state, snapshot.schedulerErrorCode) ?? existing?.terminalSource,
     activeMs:

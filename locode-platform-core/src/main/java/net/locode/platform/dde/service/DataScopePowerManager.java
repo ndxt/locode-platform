@@ -22,27 +22,16 @@ public interface DataScopePowerManager {
      */
     String SCOPE_CODE_ALL = "all";
 
-    /**
-     * 获得用户某个功能方法的数据范围权限，返回 null 或者 size==0 表示拥有所有权限。
-     * 用户的多角色 scope 取并集（OR）；任一角色含 {@link #SCOPE_CODE_ALL} 即视为全量，
-     * 返回 null。
-     * @param topUnit 用户租户代码
-     * @param sUserCode sUserCode
-     * @param apiId 应用接口ID
-     * @return 过滤条件表达式列表；null 或空表示拥有所有权限
-     */
-    List<String> listUserDataFiltersByApiId(String topUnit, String sUserCode, String apiId);
+    /** 显式全量授权与普通过滤条件；未配置范围由服务返回 null。 */
+    record ApiScope(boolean unrestricted, List<String> filters) {
+        public static final ApiScope ALL = new ApiScope(true, List.of());
+    }
 
-    /**
-     * 按显式角色列表（API Client 绑定角色、匿名角色等非用户会话主体）解析数据范围。
-     * 语义与 {@link #listUserDataFiltersByApiId} 一致：scope 取并集，任一角色含
-     * {@link #SCOPE_CODE_ALL} 返回 null。
-     * @param topUnit 租户代码
-     * @param roleCodes 主体角色代码列表；null 或空返回 null（未启用数据范围）
-     * @param apiId 应用接口ID
-     * @return 过滤条件表达式列表；null 或空表示拥有所有权限
-     */
-    List<String> listRoleDataFiltersByApiId(String topUnit, List<String> roleCodes, String apiId);
+    /** 用户角色的范围取并集；仅 API 授权绑定含 {@link #SCOPE_CODE_ALL} 时返回显式全量。 */
+    ApiScope listUserDataFiltersByApiId(String topUnit, String sUserCode, String apiId);
+
+    /** 按显式主体角色解析同一范围，包括 API Client 和匿名角色。 */
+    ApiScope listRoleDataFiltersByApiId(String topUnit, List<String> roleCodes, String apiId);
 
     /**
      * 创建用户数据范围过滤器，和上面的方法结合使用。

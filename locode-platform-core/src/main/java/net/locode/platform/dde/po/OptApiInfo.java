@@ -31,7 +31,6 @@ public class OptApiInfo implements ExecutableOptApiInfo {
     @Id
     @Column(name = "OPT_API_ID")
     @Schema(title = "接口ID（操作代码）", description = "表主键，API_ID 为业务接口编号")
-    @ValueGenerator(strategy = GeneratorType.UUID22)
     private String optApiId;
 
     @Column(name = "OPT_NAME")
@@ -190,6 +189,14 @@ public class OptApiInfo implements ExecutableOptApiInfo {
     @Override
     public Boolean isAsyncRun() {
         return asyncRun != null && asyncRun;
+    }
+
+    /** Eligibility for a version-bound business assistant page query. */
+    public boolean canRunAsPublishedReadQuery() {
+        return "G".equals(taskType) && "N".equals(optStatus) && publishTime != null
+            && !isDeleted() && !isAsyncRun() && extProps != null
+            && extProps.get("x-agent") instanceof JSONObject agent
+            && agent.get("execution") instanceof JSONObject execution && "read".equals(execution.get("effect"));
     }
 
     @Override

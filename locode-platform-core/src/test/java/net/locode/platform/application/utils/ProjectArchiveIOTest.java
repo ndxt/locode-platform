@@ -438,6 +438,78 @@ class ProjectArchiveIOTest {
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files)));
     }
 
+    @Test
+    void staticFilesKeepExactBytesAndAreCoveredByTheManifestAndDigest() throws Exception {
+        ProjectArchivePackage source = fixture("partial-package");
+        String path = ProjectArchiveLayout.STATIC_PREFIX + "模板/config.json";
+        byte[] bytes = {0, (byte) 0xff, 13, 10};
+        ProjectArchivePackage archive = ProjectArchiveIO.prepare(addFile(source, path, ProjectArchiveLayout.STATIC_MEDIA_TYPE, bytes));
+        Assertions.assertNotEquals(source.manifest().getString("contentDigest"), archive.manifest().getString("contentDigest"));
+        Assertions.assertEquals(ProjectArchiveIO.decodeDefinitions(source), ProjectArchiveIO.decodeDefinitions(archive));
+
+        Path directory = temporary.resolve("project");
+        ProjectArchiveIO.writeDirectory(directory, archive);
+        for (ProjectArchivePackage read : java.util.List.of(ProjectArchiveIO.readDirectory(directory),
+                ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(archive)),
+                ProjectArchiveIO.readTree(ProjectArchiveIO.treeFiles(archive)))) {
+            Assertions.assertArrayEquals(bytes, read.files().get(path));
+            Assertions.assertEquals(archive.manifest(), read.manifest());
+        }
+        Map<String, byte[]> tampered = new LinkedHashMap<>(archive.files());
+        tampered.get(path)[0] = 1;
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.validate(new ProjectArchivePackage(archive.manifest(), tampered)));
+    }
+
+    @Test
+    void staticFilesCannotBeNativeDefinitionLocations() throws Exception {
+        ProjectArchivePackage source = fixture("full-package");
+        JSONObject manifest = source.manifest();
+        JSONObject location = manifest.getJSONArray("objects").getJSONObject(0).getJSONArray("definitions")
+                .getJSONObject(0).getJSONArray("locations").getJSONObject(0);
+        String original = location.getString("path");
+        String path = ProjectArchiveLayout.STATIC_PREFIX + "definition.json";
+        Map<String, byte[]> files = new LinkedHashMap<>(source.files());
+        files.put(path, files.remove(original));
+        for (Object value : manifest.getJSONArray("files")) {
+            JSONObject item = (JSONObject) value;
+            if (original.equals(item.getString("path"))) {
+                item.put("path", path);
+                item.put("mediaType", ProjectArchiveLayout.STATIC_MEDIA_TYPE);
+            }
+        }
+        location.put("path", path);
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {".locode/static", ".locode/assets/image.png", ".locode/Static/image.png", ".locode/static/../image.png"})
+    void binaryPayloadsRequireAnExactStaticPath(String path) throws Exception {
+        ProjectArchivePackage source = fixture("partial-package");
+        Assertions.assertThrows(ObjectException.class, () ->
+                ProjectArchiveIO.prepare(addFile(source, path, ProjectArchiveLayout.STATIC_MEDIA_TYPE, new byte[]{1})));
+    }
+
+    @Test
+    void staticPayloadsRequireBinaryMediaTypeAndPortableDirectoryNames() throws Exception {
+        ProjectArchivePackage source = fixture("partial-package");
+        String first = ProjectArchiveLayout.STATIC_PREFIX + "Templates/a.json";
+        String second = ProjectArchiveLayout.STATIC_PREFIX + "templates/b.json";
+        Assertions.assertThrows(ObjectException.class, () ->
+                ProjectArchiveIO.prepare(addFile(source, first, "JSON", new byte[0])));
+        ProjectArchivePackage added = addFile(source, first, ProjectArchiveLayout.STATIC_MEDIA_TYPE, new byte[0]);
+        Assertions.assertThrows(ObjectException.class, () ->
+                ProjectArchiveIO.prepare(addFile(added, second, ProjectArchiveLayout.STATIC_MEDIA_TYPE, new byte[0])));
+    }
+
+    private ProjectArchivePackage addFile(ProjectArchivePackage source, String path, String mediaType, byte[] bytes) {
+        JSONObject manifest = source.manifest();
+        manifest.getJSONArray("files").add(JSONObject.of("path", path, "mediaType", mediaType,
+                "bytes", bytes.length, "sha256", ProjectArchiveSupport.sha256(bytes)));
+        Map<String, byte[]> files = new LinkedHashMap<>(source.files());
+        files.put(path, bytes);
+        return new ProjectArchivePackage(manifest, files);
+    }
+
     private JSONObject decoded(ProjectArchivePackage archive, String kind, String key, String state) {
         return ProjectArchiveIO.decodeDefinitions(archive).stream().filter(value -> kind.equals(value.objectKey().getString("kind"))
                 && key.equals(value.objectKey().getString("portableKey")) && state.equals(value.state())).findFirst().orElseThrow().body();

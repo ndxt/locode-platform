@@ -187,8 +187,9 @@ describe('file-upload-api', () => {
   });
 
   it('preserves download bytes and the disposition filename through the injected fetcher', async () => {
+    const bytes = Uint8Array.of(0x25, 0x50, 0x44, 0x46, 0x00, 0xff);
     const fetcher = vi.fn().mockResolvedValue(
-      new Response('file bytes', {
+      new Response(bytes, {
         headers: {
           'content-type': 'application/pdf',
           'content-disposition':
@@ -198,13 +199,7 @@ describe('file-upload-api', () => {
     );
     const content = await fetchFileContent('file A', 'download', { apiPrefix: '/apis', fetcher });
     expect(content.fileName).toBe('空白证.pdf');
-    const text = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(reader.error);
-      reader.readAsText(content.blob);
-    });
-    expect(text).toBe('file bytes');
+    expect(new Uint8Array(await content.blob.arrayBuffer())).toEqual(bytes);
     expect(fetcher).toHaveBeenCalledWith('/apis/file/download/file/file%20A', expect.anything());
   });
 

@@ -1,6 +1,6 @@
 {
   "name": "@locode2/skills",
-  "version": "5.0.0",
+  "version": "6.0.0",
   "description": "Portable Locode skills for Codex, OpenCode, Claude Code, and other agents.",
   "license": "ISC",
   "type": "module",

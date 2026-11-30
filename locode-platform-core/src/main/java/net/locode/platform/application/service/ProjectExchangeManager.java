@@ -9,5 +9,6 @@ public interface ProjectExchangeManager {
     JSONObject exportPlan(String appId, JSONObject request, UserInfo user) throws Exception;
     byte[] download(String appId, String planId, UserInfo user) throws Exception;
     JSONObject upload(String appId, byte[] bytes, UserInfo user) throws Exception;
+    JSONObject registerUpload(String appId, ProjectArchivePackage archive, UserInfo user);
     ProjectArchivePackage uploadedArchive(String appId, String uploadId, UserInfo user);
 }

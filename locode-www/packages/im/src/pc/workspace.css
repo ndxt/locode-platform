@@ -202,12 +202,11 @@
   font-size: 12px;
 }
 
-.im-directory__trailing {
+.im-organization__unit {
   display: flex;
-  flex: 0 0 auto;
   align-items: center;
+  justify-content: space-between;
   gap: 4px;
-  padding-right: 5px;
 }
 
 @media (max-width: 720px) {

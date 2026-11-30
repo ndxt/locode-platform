@@ -70,6 +70,23 @@ test('container kind changes are observable; canonical digests ignore object key
   );
 });
 
+test('workflow diffs only attach unambiguous top-level element IDs', () => {
+  const first = { id: 'first', properties: { label: 'one' } };
+  const second = { id: 'second', properties: { label: 'two' } };
+  const from = { nodes: [first, second], edges: [{ id: 'removed' }] };
+  const to = { nodes: [second, first, { id: 'added' }], edges: [] };
+  const { changes } = projectArtifactDiff(from, to, 0, 25, 'flow');
+  assert.deepEqual(
+    changes.filter((change) => change.elementId).map(({ path, elementId }) => [path, elementId]),
+    [
+      ['$.edges[0]', 'removed'],
+      ['$.nodes[2]', 'added'],
+    ],
+  );
+  assert.ok(changes.some(({ path }) => path === '$.nodes[0].properties.label'));
+  assert.ok(projectArtifactDiff(from, to, 0, 25, 'api').changes.every((c) => !c.elementId));
+});
+
 function fixture() {
   let current: Record<string, unknown> = Object.fromEntries(
     Array.from({ length: 40 }, (_, i) => [`p${i}`, i]),

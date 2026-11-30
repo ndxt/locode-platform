@@ -1,3 +1,4 @@
+import type { PageAssistantAction } from './assistant-page';
 import type { ActionChain } from './action';
 import type { ContextValueSchema } from './context';
 import type { DataSourceDef } from './datasource';
@@ -81,6 +82,7 @@ export interface PageDebugDef {
 }
 
 export interface PageSchema {
+  assistantActions?: Record<string, PageAssistantAction>;
   workspace?: PageWorkspaceDefinition;
   id?: string;
   name?: string;
@@ -93,7 +95,13 @@ export interface PageSchema {
   viewport?: PageViewportDef;
   state?: Record<string, StateFieldDef>;
   params?: Record<string, unknown>;
-  paramsSchema?: Record<string, ContextValueSchema>;
+  paramsSchema?: Record<
+    string,
+    ContextValueSchema & {
+      /** A page-state array whose static default contains the published value/label choices. */
+      enumFromState?: string;
+    }
+  >;
   computed?: Record<string, ComputedFieldDef>;
   methods?: Record<string, MethodDef>;
   watchers?: WatcherDef[];

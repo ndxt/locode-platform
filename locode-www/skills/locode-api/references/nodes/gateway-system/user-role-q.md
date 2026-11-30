@@ -10,7 +10,7 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `queryType`: enum; default=topUnit; enum=topUnit | application; setter=enum - 查询范围
+- `queryType`: enum; default=topUnit; enum=topUnit | application; setter=enum - 查询范围。application 仅返回应用所属租户有效成员在当前执行应用中获授的专属业务角色。
 - `userCode`: string; required; setter=typedValue, valueKinds=template|constant - 用户代码
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。

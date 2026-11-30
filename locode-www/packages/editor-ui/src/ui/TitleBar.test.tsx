@@ -27,6 +27,13 @@ function renderTitleBar(overrides: Partial<React.ComponentProps<typeof TitleBar>
 }
 
 describe('TitleBar', () => {
+  it.each(['tenant', 'project'] as const)('links the %s toolbar logo to the homepage', (variant) => {
+    renderTitleBar({ switcherVariant: variant });
+    const home = screen.getByRole('link', { name: '返回首页' });
+    expect(home).toHaveAttribute('href', '/home');
+    expect(home.querySelector('img')).toBeInTheDocument();
+  });
+
   it.each([true, false])(
     'falls back to the name after avatar load failure (settings: %s)',
     (withSettings) => {
@@ -110,8 +117,10 @@ describe('TitleBar', () => {
 
   it('offers project manager access without requiring cloud applications in the recent list', () => {
     const onOpenProjectManager = vi.fn();
+    const onOpenProjectDropdown = vi.fn();
     renderTitleBar({
       onOpenProjectManager,
+      onOpenProjectDropdown,
       projectList: [
         {
           id: 'local-1',
@@ -123,6 +132,7 @@ describe('TitleBar', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /考勤管理系统/ }));
     expect(screen.getByText('最近项目')).toBeInTheDocument();
+    expect(onOpenProjectDropdown).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByText('打开其他应用...'));
 
     expect(onOpenProjectManager).toHaveBeenCalledTimes(1);
@@ -280,8 +290,7 @@ describe('TitleBar', () => {
     expect(container.querySelector('.lucide-panel-left')).toBeNull();
     expect(container.querySelector('.lucide-search')).toBeNull();
     expect(container.querySelector('.lucide-maximize')).toBeNull();
-    expect(screen.getByRole('button', { name: '打开文档' })).toBeInTheDocument();
-    const documents = screen.getByRole('button', { name: '打开文档' });
+    const documents = screen.getByRole('button', { name: '文档中心' });
     const language = screen.getByRole('button', { name: '语言' });
     const theme = screen.getByRole('button', { name: '切换主题' });
     expect(

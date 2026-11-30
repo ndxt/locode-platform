@@ -136,7 +136,6 @@ export interface WebSubagentRunRecord {
   hostInstanceId?: string;
   pageWorkflowProtocolVersion?: string;
   toolRegistryFingerprint?: string;
-  historicalRuntime?: boolean;
   terminalSource?: string;
   activeMs?: number;
   permissionWaitMs?: number;

@@ -76,7 +76,7 @@ pnpm --filter @shenbi/locode-shell dev   # 编辑器 + 平台壳（对接后端�
 pnpm preview:web                         # 三件套：preview + applications + AI web-api
 ```
 
-`preview:web` 的编辑器端口固定为 **5173**，访问 `http://localhost:5173/`；
+`preview:web` 默认在 **5173** 提供乐扣产品首页。访问 `http://localhost:5173/`，点击「文档中心」阅读产品帮助，或选择「进入研发中心」打开 ShenBi 系统管理。
 应用门户默认使用 **8890**，AI web-api 默认使用 **3100**。
 编辑器和应用门户端口被本工作区对应的旧 Vite 服务占用时，会自动停止旧服务并等待端口释放，再继续启动，
 不再自动递增到 5174、5175。其他程序或其他工作区占用时会提示并退出，需要手动处理。
@@ -238,7 +238,7 @@ $ pnpm gen
 启用方式：
 
 ```text
-http://localhost:5173/?locodeDevAuth=1
+http://localhost:5173/admin?locodeDevAuth=1
 ```
 
 也可以在浏览器控制台持久启用：
@@ -256,7 +256,7 @@ localStorage.setItem('locode.devAuthBypass', '1');
 关闭方式：
 
 ```text
-http://localhost:5173/?locodeDevAuth=0
+http://localhost:5173/admin?locodeDevAuth=0
 ```
 
 或在浏览器控制台清理：

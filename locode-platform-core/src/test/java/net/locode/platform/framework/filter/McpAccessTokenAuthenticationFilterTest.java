@@ -10,6 +10,7 @@ import net.locode.platform.system.service.McpAccessTokenManager;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -23,6 +24,68 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 class McpAccessTokenAuthenticationFilterTest {
+
+    @ParameterizedTest
+    @CsvSource({
+            "GET,context/Mod_1-A,200",
+            "POST,context/Mod_1-A,200",
+            "GET,assignment-context/Mod_1-A,200",
+            "POST,organization-dictionary/Mod_1-A,200",
+            "POST,assignment-context/Mod_1-A,403",
+            "GET,organization-dictionary/Mod_1-A,403",
+            "PUT,context/Mod_1-A,403",
+            "DELETE,context/Mod_1-A,403",
+            "POST,role,403",
+            "GET,context/,403",
+            "GET,context/Mod_1-A/extra,403",
+            "GET,context/Mod%2F1,403"
+    })
+    void onlyDedicatedFlowModuleMethodsReachTheController(String method, String route, int status) throws Exception {
+        StubManager manager = new StubManager();
+        MockHttpServletRequest request = request(method, "/apis/flow/module/" + route);
+        request.addHeader("Authorization", "Bearer loc_pat_test.synthetic");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+        new McpAccessTokenAuthenticationFilter(manager).doFilter(request, response, chain);
+        Assertions.assertEquals(status, response.getStatus());
+        Assertions.assertEquals(status == 200, chain.getRequest() != null);
+        Assertions.assertEquals(status == 200, McpAccessTokenAuthenticationContext.getPrincipal(request) != null);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET,capabilities,200", "POST,capabilities,403", "POST,search,200", "POST,source_register,200", "POST,release_publish,200",
+            "POST,release_publish_batch,200", "GET,release_publish_batch,403",
+            "POST,candidate_delete,200", "POST,review_submit,403", "POST,review_decide,403", "POST,release_withdraw,403", "GET,candidate_read,403",
+            "POST,candidate_create/extra,403"})
+    void knowledgeDelegationAdmitsOnlyMcpRoutes(String method, String route, int status) throws Exception {
+        MockHttpServletRequest request = request(method, "/apis/specialty/" + route);
+        request.addHeader("Authorization", "Bearer loc_pat_test.synthetic");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+        new McpAccessTokenAuthenticationFilter(new StubManager()).doFilter(request, response, chain);
+        Assertions.assertEquals(status, response.getStatus());
+        Assertions.assertEquals(status == 200, chain.getRequest() != null);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET,/specialty/capabilities,200", "POST,/specialty/search,200",
+            "POST,/specialty/candidate_create,200", "POST,/specialty/release_publish,200",
+            "POST,/specialty/release_publish_batch,200", "POST,/specialty/release_publish_batch/extra,403",
+            "POST,/specialty/release_withdraw,403", "GET,/sys/auth/currentUser,403",
+            "GET,/sys/auth/userTenants,403", "GET,/app/info,403",
+            "POST,/app/workspace/app-1/commit,403", "POST,/sys/mcp/tokens,403"})
+    void limitsSpecialtyScopedTokenToKnowledgeRoutes(String method, String route, int status) throws Exception {
+        StubManager manager = new StubManager();
+        manager.scopes = McpAccessTokenManager.SPECIALTY_SCOPE;
+        MockHttpServletRequest request = request(method, "/apis" + route);
+        request.addHeader("Authorization", "Bearer loc_pat_test.specialty");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+        new McpAccessTokenAuthenticationFilter(manager).doFilter(request, response, chain);
+        Assertions.assertEquals(status, response.getStatus());
+        Assertions.assertEquals(status == 200, chain.getRequest() != null);
+        Assertions.assertEquals(status == 200, McpAccessTokenAuthenticationContext.getPrincipal(request) != null);
+    }
 
     @Test
     void authenticatesProjectVersionRoutesAndKeepsDownstreamProjectAuthorization() throws Exception {
@@ -69,7 +132,7 @@ class McpAccessTokenAuthenticationFilterTest {
                 {"POST", version + "operations/" + id + "/retries"}, {"POST", version + "operations/" + id + "/abandon"},
                 {"POST", version + "operations/" + id + "/sync-abandonments"},
                 {"GET", version + "operations/" + id + "/retries"}, {"GET", version + "operations/short"},
-                {"GET", version + "releases/" + id + "/archive"}, {"GET", version + "release-plans"},
+                {"GET", version + "releases/" + id + "/archive"}, {"GET", version + "release-plans/" + id + "/archive"}, {"GET", version + "release-plans"},
                 {"PATCH", version + "releases"}, {"GET", "/apis/app/version/app;param/releases"}
         };
         for (String[] route : routes) {
@@ -787,6 +850,7 @@ class McpAccessTokenAuthenticationFilterTest {
         private final AtomicInteger calls = new AtomicInteger();
         private boolean valid = true;
         private DataAccessException storeFailure;
+        private String scopes = McpAccessTokenManager.MCP_SCOPE;
 
         @Override
         public McpAccessTokenCreateResponse createToken(
@@ -817,6 +881,7 @@ class McpAccessTokenAuthenticationFilterTest {
             userInfo.setUserCode("user-1");
             McpAccessTokenPrincipal principal = new McpAccessTokenPrincipal();
             principal.setTokenId("token-1");
+            principal.setScopes(scopes);
             principal.setUserInfo(userInfo);
             return principal;
         }

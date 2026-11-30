@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { readPaletteDragPayload } from '@shenbi/editor-ui';
 import { GatewayNodePanel } from './GatewayNodePanel';
+import { NODE_CONTRACTS } from '../types';
 
 afterEach(() => {
   cleanup();
@@ -77,7 +78,7 @@ describe('GatewayNodePanel', () => {
       kind: 'gateway-node',
       type: 'sql-query',
       label: 'SQL 查询',
-      description: '执行 SQL 查询语句',
+      description: NODE_CONTRACTS['sql-query'].description,
       icon: 'Database',
       meta: {
         color: '#f59e0b',

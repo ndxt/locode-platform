@@ -75,6 +75,7 @@ export class LocodeGatewayRuntimeService {
       };
     }
     const requestOptions = {
+      responseFormat: 'gateway' as const,
       method,
       ...(this.applicationId
         ? { resourceScope: { applicationId: this.applicationId, kind: 'resource' as const } }
@@ -97,6 +98,7 @@ export class LocodeGatewayRuntimeService {
         status: response.status,
         ...(response.businessCode !== undefined ? { businessCode: response.businessCode } : {}),
         data: response.payload,
+        ...(response.file ? { file: response.file } : {}),
         duration: Date.now() - startedAt,
         executionAttempted: true,
       };

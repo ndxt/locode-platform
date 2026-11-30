@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * <p>构造方式：A(开始)→C(审批，双出口线)→F(结束，通过线)/N2(否决线 else)。
  * G 多实例展开的组实例（token 1.1/1.2/1.3）直接手工插入——审批收敛按
  * "同 nodeId + 同组令牌"聚合，与 G 展开产物等效，避开 H2 环境的人员解析依赖。
- * C 节点 optType=DYNAMIC + roleType=GW：跳过 checkTaskGrantor（同 SubmitOptIntegrationTest）。</p>
+ * 合成的多实例审批节点分别锁定到各自办理人。</p>
  */
 @SpringBootTest(classes = IdePlatformApplication.class)
 @ActiveProfiles("test")
@@ -700,6 +700,7 @@ class ApproveConvergenceIntegrationTest {
             ni.setRunToken("1." + i);
             ni.setNodeState(NodeInstance.NODE_STATE_NORMAL);
             ni.setUserCode("u" + i);
+            ni.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_STATIC);
             ni.setUnitCode(UNIT_CODE);
             ni.setPrevNodeInstId(prevNodeInstId);
             ni.setCreateTime(new Date(2000 + i));

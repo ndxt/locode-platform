@@ -21,6 +21,7 @@ function readDepValue(
   path: string,
   state: Record<string, any>,
   computed: Record<string, any>,
+  app: ExpressionContext['app'],
 ): any {
   const parts = path.split('.').filter(Boolean);
   if (parts.length === 0) {
@@ -33,6 +34,8 @@ function readDepValue(
     cursor = state;
   } else if (root === 'computed') {
     cursor = computed;
+  } else if (root === 'app') {
+    cursor = app;
   } else {
     return undefined;
   }
@@ -50,8 +53,10 @@ function readDepValue(
 function buildComputedContext(
   state: Record<string, any>,
   computed: Record<string, any>,
+  app: ExpressionContext['app'],
 ): ExpressionContext {
   return {
+    ...(app ? { app } : {}),
     state,
     params: {},
     computed,
@@ -64,6 +69,7 @@ function buildComputedContext(
 export function useComputed(
   computedDef: PageSchema['computed'],
   state: Record<string, any>,
+  app?: ExpressionContext['app'],
 ): Record<string, any> {
   const compiledMap = useMemo<Record<string, CompiledExpression>>(() => {
     const output: Record<string, CompiledExpression> = {};
@@ -105,7 +111,7 @@ export function useComputed(
             evaluate(target);
           }
         }
-        return readDepValue(depPath, state, nextValues);
+        return readDepValue(depPath, state, nextValues, app);
       });
 
       const signature = serializeDepValues(depValues);
@@ -116,7 +122,7 @@ export function useComputed(
         value = prev.value;
       } else {
         const expr = compiledMap[name];
-        value = expr?.fn(buildComputedContext(state, nextValues));
+        value = expr?.fn(buildComputedContext(state, nextValues, app));
       }
 
       nextValues[name] = value;
@@ -132,5 +138,5 @@ export function useComputed(
 
     cacheRef.current = nextCache;
     return nextValues;
-  }, [compiledMap, computedDef, state]);
+  }, [app, compiledMap, computedDef, state]);
 }

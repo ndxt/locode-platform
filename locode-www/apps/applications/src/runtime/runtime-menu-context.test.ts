@@ -7,7 +7,7 @@ import type { NavigateFunction } from 'react-router-dom';
 const app = 'P5r46zx8',
   province = 'd143277d',
   city = '632124b14990e4320603f4';
-const pathname = (id: string, applicationId = app) => `/app/${applicationId}/page/${id}`;
+const pathname = (id: string, applicationId = app) => `/${applicationId}/page/${id}`;
 const location = (id: string, state?: unknown) => ({
   pathname: pathname(id),
   search: '?__locodePreview=draft&djId=existing',
@@ -183,7 +183,14 @@ describe('runtime menu navigation context', () => {
       applicationId: app,
     });
     router.setQuery?.({ pageNo: 2 });
-    expect((vi.mocked(navigate).mock.calls[0] as unknown as unknown[])[1]).toEqual({ state });
+    const [, options] = vi.mocked(navigate).mock.calls[0]! as unknown as [
+      unknown,
+      { state: unknown },
+    ];
+    expect(options.state).toMatchObject(state!);
+    expect(resolveRuntimeMenuPageId(modules, city, location(city, options.state), app)).toBe(
+      province,
+    );
   });
   it.each(['?djId=case2', '#section', '?djId=case2#section'])(
     'preserves a string page destination unchanged while deriving menu identity from its pathname: %s',
@@ -210,7 +217,7 @@ describe('runtime menu navigation context', () => {
     `https://example.test${pathname(city)}?djId=case2#section`,
     `//example.test${pathname(city)}?djId=case2#section`,
     `${pathname(city, 'other')}?djId=case2#section`,
-    '/login?next=/app/P5r46zx8/page/632124b14990e4320603f4',
+    '/login?next=/P5r46zx8/page/632124b14990e4320603f4',
   ])(
     'query/hash parsing cannot turn a foreign or non-page target into a same-app route: %s',
     (target) => {

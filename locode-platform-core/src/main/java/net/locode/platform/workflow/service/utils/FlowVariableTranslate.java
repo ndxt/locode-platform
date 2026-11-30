@@ -12,6 +12,7 @@ import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowVariable;
 import net.locode.platform.workflow.po.FlowWorkTeam;
 import net.locode.platform.workflow.po.NodeInstance;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 
 import java.util.*;
@@ -35,18 +36,6 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
     private NodeInstance nodeInst;
     @Setter
     private FlowInstance flowInst;
-
-    public List<FlowWorkTeam> listTeamUserByRole(String roleCode){
-        List<FlowWorkTeam> users = new ArrayList<>();
-        if(flowWorkTeam!=null && !flowWorkTeam.isEmpty()){
-            for(FlowWorkTeam u : flowWorkTeam){
-                if(Strings.CS.equals(roleCode ,u.getRoleCode())){
-                    users.add(u);
-                }
-            }
-        }
-        return users;
-    }
 
     public void collectNodeUnitsAndUsers(FlowInstance flowInst) {
         nodeUnits = new HashMap<>();
@@ -174,34 +163,23 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
     }
 
     public List<String> findFlowTeam(String varName) {
-        if(flowWorkTeam==null || flowWorkTeam.isEmpty())
-            return null;
-        String thisToken = nodeInst ==null? null : nodeInst.getRunToken();
-        String currentToken = thisToken;
-        int nTL=0;
+        return findFlowTeam(varName, nodeInst == null ? null : nodeInst.getRunToken());
+    }
 
-        // 找到最匹配的token
-        for(FlowWorkTeam team : flowWorkTeam){
-            if(Strings.CS.equals(varName, team.getRoleCode())){
-                String currToken = team.getRunToken();
-                int cTL = currToken.length();
-                if( (NodeInstance.RUN_TOKEN_GLOBAL.equals(thisToken) || thisToken==null
-                    || currToken.equals(thisToken) || thisToken.startsWith(currToken+'.' )) &&  nTL< cTL) {
-                    nTL = cTL;
-                    currentToken = currToken;
+    /** 最近一级有此角色绑定的令牌决定全部候选，例如 T.10.1 → T.10 → T。 */
+    public List<String> findFlowTeam(String roleCode, String nodeToken) {
+        if (flowWorkTeam == null || flowWorkTeam.isEmpty()) return Collections.emptyList();
+        List<String> users = new ArrayList<>();
+        for (String scope = StringUtils.defaultIfBlank(nodeToken, NodeInstance.RUN_TOKEN_GLOBAL);
+             !scope.isEmpty(); scope = NodeInstance.calcSuperToken(scope)) {
+            for (FlowWorkTeam member : flowWorkTeam) {
+                if (scope.equals(member.getRunToken()) && Strings.CS.equals(roleCode, member.getRoleCode())) {
+                    users.add(member.getUserCode());
                 }
             }
+            if (!users.isEmpty()) break;
         }
-
-        //找到所有的对应额的用户
-        List<String> sValue = new ArrayList<>();
-        for(FlowWorkTeam team : flowWorkTeam){
-            if(Strings.CS.equals(varName, team.getRoleCode())
-                    && Strings.CS.equals(currentToken, team.getRunToken())){
-                sValue.add(team.getUserCode());
-            }
-        }
-        return sValue;
+        return users;
     }
 
     @Override

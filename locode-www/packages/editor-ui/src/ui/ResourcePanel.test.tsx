@@ -33,14 +33,14 @@ function folderRow(folderId: string, folderName: string, parentFolder = 'root'):
 function fileRow(
   fileId: string,
   fileName: string,
-  createTime: string | number,
+  lastUpdateTime: string | number | null,
   folderId = 'root',
   extra: HostResource = {},
 ): HostResource {
   return {
     fileId,
     fileName,
-    createTime,
+    lastUpdateTime,
     folderId,
     libraryId: 'root',
     fileSize: 1024,
@@ -277,12 +277,13 @@ describe('ResourcePanel file versions', () => {
     expect(main.getByRole('button', { name: '查看版本：report.pdf' })).toBeInTheDocument();
   });
 
-  it('orders versions by upload createTime rather than a later metadata update time', async () => {
+  it('orders file versions by update time and ignores file creation metadata', async () => {
     const execute = createResourceExecutor({
       root: [
-        fileRow('middle', '版本资料.txt', Date.parse('2026-02-01T08:00:00Z')),
-        fileRow('old', '版本资料.txt', '2026-01-01T08:00:00Z', 'root', {
-          lastUpdateTime: '2099-01-01T08:00:00Z',
+        fileRow('middle', '版本资料.txt', '2026-02-15T08:00:00Z'),
+        fileRow('old', '版本资料.txt', Date.parse('2026-03-01T08:00:00.001Z')),
+        fileRow('unknown', '版本资料.txt', null, 'root', {
+          createTime: '2099-01-01T08:00:00Z',
         }),
         fileRow('new', '版本资料.txt', '2026-03-01T08:00:00Z'),
       ],
@@ -292,17 +293,16 @@ describe('ResourcePanel file versions', () => {
     const dialog = within(await screen.findByRole('dialog', { name: '版本资料.txt 的属性' }));
 
     expect(dialog.getAllByRole('group').map((row) => row.getAttribute('aria-label'))).toEqual([
+      '版本 old',
       '版本 new',
       '版本 middle',
-      '版本 old',
+      '版本 unknown',
     ]);
   });
 
-  it('downloads the newest record and does not expose group-wide mutation actions', async () => {
+  it('downloads the record uploaded again most recently using its original ID', async () => {
     const files = [
-      fileRow('old', '同名资料.pdf', '2026-01-01T08:00:00Z', 'root', {
-        lastUpdateTime: '2099-01-01T08:00:00Z',
-      }),
+      fileRow('old', '同名资料.pdf', Date.parse('2026-03-01T08:00:00.001Z')),
       fileRow('new', '同名资料.pdf', '2026-03-01T08:00:00Z'),
     ];
     const execute = vi.fn(async (command: string, payload?: unknown) => {
@@ -326,9 +326,9 @@ describe('ResourcePanel file versions', () => {
     await waitFor(() => {
       expect(execute).toHaveBeenCalledWith(
         'locode.projectFiles.downloadUrl',
-        expect.objectContaining({ id: 'new' }),
+        expect.objectContaining({ id: 'old' }),
       );
-      expect(open).toHaveBeenCalledWith('https://files.test/new', '_blank', 'noopener,noreferrer');
+      expect(open).toHaveBeenCalledWith('https://files.test/old', '_blank', 'noopener,noreferrer');
     });
   });
 
@@ -366,15 +366,15 @@ describe('ResourcePanel file versions', () => {
     expect(screen.getByRole('group', { name: '版本 new-version' })).toBeInTheDocument();
   });
 
-  it('opens properties for the selected older record and leaves missing modification time blank', async () => {
+  it('opens properties for the selected older record and uses its update metadata', async () => {
     const execute = createResourceExecutor({
       root: [
         fileRow('old-version', '同名资料.pdf', '2026-01-01T08:00:00Z', 'root', {
-          creator: 'old-uploader',
+          lastUpdator: 'old-updater',
           fileSize: 2048,
         }),
         fileRow('new-version', '同名资料.pdf', '2026-03-01T08:00:00Z', 'root', {
-          creator: 'new-uploader',
+          lastUpdator: 'new-updater',
           fileSize: 4096,
         }),
       ],
@@ -394,10 +394,13 @@ describe('ResourcePanel file versions', () => {
 
     expect(execute).toHaveBeenCalledWith('locode.projectFiles.detail', { id: 'old-version' });
     expect(properties.getByText('old-version')).toBeInTheDocument();
-    expect(properties.getByText('old-uploader')).toBeInTheDocument();
+    expect(properties.getByText('更新人').nextElementSibling).toHaveTextContent('old-updater');
     expect(properties.getByText('/同名资料.pdf')).toBeInTheDocument();
     expect(properties.getByLabelText('文件名称')).toHaveValue('同名资料.pdf');
-    expect(properties.getByText('修改时间').nextElementSibling).toHaveTextContent('—');
+    expect(properties.getByText('更新时间').nextElementSibling).toHaveTextContent(
+      '2026-01-01T08:00:00Z',
+    );
+    expect(properties.queryByText('创建人')).toBeNull();
     expect(properties.queryByText('new-version')).toBeNull();
     expect(screen.queryByRole('dialog', { name: '同名资料.pdf 的属性' })).toBeNull();
   });

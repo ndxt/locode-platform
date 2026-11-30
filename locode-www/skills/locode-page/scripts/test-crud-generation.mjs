@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
+import { deepStrictEqual, throws } from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 
 import { generatePageTemplate } from './generate-page-template.mjs';
 
@@ -363,14 +365,20 @@ assert(
   listPage.methods.handleDeleteRow.body[0].params.includes('userCode'),
   'DELETE payload must use the userCode query param',
 );
-assert(formPage.params.userCode === '', 'form params must use userCode');
+assert(
+  !formPage.params && formPage.paramsSchema.userCode.kind === 'string',
+  'form key is declared without a default',
+);
 assert(formText.includes('setFormField'), 'edit load must set form fields after async detail');
 assert(formText.includes('addTime'), 'create submit must include hidden required addTime default');
 assert(
   formText.includes('updateTime'),
   'save submit must include hidden required updateTime default',
 );
-assert(detailPage.params.userCode === '', 'detail params must use userCode');
+assert(
+  !detailPage.params && detailPage.paramsSchema.userCode.kind === 'string',
+  'detail key is declared without a default',
+);
 assert(
   detailPage.paramsSchema.userCode.required === true,
   'detail navigation requires its real record key',
@@ -384,6 +392,183 @@ assert(
   'combined create/edit must still allow creation without a record key',
 );
 assert(detailText.includes('params.userCode'), 'detail fetch/watch must use userCode');
+
+// Evaluate the generated entry expressions with real scalar values, including a numeric zero key.
+function evaluate(expression, context) {
+  return JSON.parse(JSON.stringify(runInNewContext('(' + expression.slice(2, -2) + ')', context)));
+}
+const entrySpec = {
+  pageId: 'entry-test',
+  primaryKey: 'rowId',
+  fields: [
+    { name: 'rowId', type: 'number', primaryKey: true },
+    { name: 'enabled', type: 'boolean', searchable: true },
+    { name: 'rank', type: 'number', searchable: true },
+    {
+      name: 'mode',
+      type: 'select',
+      searchable: true,
+      options: [{ value: 's', label: 'Summary', aliases: ['Brief'] }],
+    },
+    { name: 'internal', searchable: true },
+    { name: 'day', type: 'date', searchable: true },
+    { name: 'period', type: 'dateRange', searchable: true },
+  ],
+  apis: { query: ids.query, save: ids.save, detail: ids.get },
+  paramsSchema: {
+    enabled: { kind: 'boolean', description: 'Whether enabled' },
+    rank: { kind: 'number', description: 'Minimum rank' },
+    mode: { kind: 'string', description: 'View mode', enumFromState: 'modeOptions' },
+    day: { kind: 'string', description: 'Calendar date' },
+    period: { kind: 'array', items: { kind: 'string' }, description: 'Date range' },
+  },
+};
+const entryList = generatePageTemplate({ ...entrySpec, pageKind: 'list' });
+deepStrictEqual(entryList.paramsSchema, entrySpec.paramsSchema);
+const autoDescribe = {
+  ...entrySpec,
+  fields: entrySpec.fields.map((field) =>
+    field.name === 'rank'
+      ? { ...field, label: '顺序号' }
+      : field.name === 'enabled'
+        ? { ...field, description: 'True or false according to the item state' }
+        : field,
+  ),
+  paramsSchema: { rank: { kind: 'number' }, enabled: { kind: 'boolean' } },
+};
+assert(
+  generatePageTemplate({ ...autoDescribe, pageKind: 'list' }).paramsSchema.rank.description ===
+    '打开列表时筛选顺序号',
+  'list input description follows the declared field label',
+);
+const describedForm = generatePageTemplate({ ...autoDescribe, pageKind: 'form' });
+assert(
+  describedForm.paramsSchema.rank.description === '新建时预填顺序号',
+  'create-prefill description follows the field label',
+);
+assert(
+  describedForm.paramsSchema.enabled.description === autoDescribe.fields[1].description,
+  'keep the existing field description',
+);
+throws(
+  () =>
+    generatePageTemplate({
+      ...entrySpec,
+      pageKind: 'list',
+      paramsSchema: { mode: { kind: 'boolean', enumFromState: 'modeOptions' } },
+    }),
+  /enumFromState/,
+);
+deepStrictEqual(entryList.state.modeOptions.default, entrySpec.fields[3].options);
+assert(
+  JSON.stringify(entryList.body).includes('{{ state.modeOptions }}'),
+  'Select uses the declared static list',
+);
+const [writeFilters, firstQuery] = entryList.lifecycle.onMount;
+const filterItems = entryList.body.children.find((node) => node.id === 'search-card').children[0]
+  .children[0].children;
+for (const [name, raw, expected] of [
+  ['day', '2026-01-02', 'date:2026-01-02'],
+  ['period', ['2026-01-02', '2026-01-03'], ['date:2026-01-02', 'date:2026-01-03']],
+]) {
+  const item = filterItems.find((node) => node.props.name === name);
+  const display = runInNewContext('(function(value){' + item.props.getValueProps.body + '})(raw)', {
+    raw,
+    utils: { dayjs: (value) => 'date:' + value },
+  });
+  deepStrictEqual(JSON.parse(JSON.stringify(display.value)), expected);
+  const stored = runInNewContext(
+    '(function(date,text){' + item.props.getValueFromEvent.body + '})(display,raw)',
+    { display, raw },
+  );
+  deepStrictEqual(stored, raw);
+}
+const request = entryList.methods.query.body.find((action) => action.type === 'callGateway');
+const state = Object.fromEntries(
+  Object.entries(entryList.state).map(([key, def]) => [key, def.default]),
+);
+for (const [params, expected] of [
+  [
+    { rank: 0, enabled: false, mode: 's', internal: 'ignore' },
+    { rank: 0, enabled: false, mode: 's' },
+  ],
+  [{}, {}],
+]) {
+  const initialValues = evaluate(writeFilters.value, { params });
+  deepStrictEqual(initialValues, expected);
+  deepStrictEqual(evaluate(firstQuery.params.filters, { params }), expected);
+  deepStrictEqual(evaluate(request.params, { state, params: { filters: initialValues } }), {
+    ...expected,
+    pageNo: 1,
+    pageSize: 20,
+  });
+}
+assert(
+  !entryList.params && !listPage.paramsSchema,
+  'implicit defaults and implicit exposure are omitted',
+);
+const entryForm = generatePageTemplate({
+  ...entrySpec,
+  pageKind: 'form',
+  pageId: 'entry-form',
+  params: { enabled: false },
+});
+const formBranch = entryForm.methods.loadDetail.body[0];
+deepStrictEqual(entryForm.params, { enabled: false });
+deepStrictEqual(evaluate(formBranch.if, { params: { rowId: 0 } }), true);
+deepStrictEqual(evaluate(formBranch.if, { params: {} }), false);
+deepStrictEqual(
+  evaluate(formBranch.else[0].value, { params: { enabled: false, rank: 0, internal: 'ignore' } }),
+  {
+    enabled: false,
+    rank: 0,
+  },
+);
+const loadGateway = formBranch.then.find((action) => action.type === 'callGateway');
+deepStrictEqual(evaluate(loadGateway.params, { params: { rowId: 0, rank: 9 } }), { rowId: 0 });
+deepStrictEqual(
+  evaluate(loadGateway.onSuccess.find((action) => action.key === 'formValues').value, {
+    params: { rowId: 0, rank: 9 },
+    response: { rowId: 0, rank: 3 },
+  }),
+  { rowId: 0, rank: 3 },
+);
+assert(
+  entryForm.paramsSchema.rowId.kind === 'number' && !entryForm.paramsSchema.rowId.required,
+  'numeric edit key stays optional',
+);
+const createOnly = generatePageTemplate({
+  ...entrySpec,
+  pageKind: 'form',
+  apis: { save: ids.save },
+});
+deepStrictEqual(createOnly.paramsSchema, entrySpec.paramsSchema);
+assert(
+  createOnly.methods.loadDetail.body[0].key === 'formValues',
+  'create-only form applies prefill directly',
+);
+const numericDetail = generatePageTemplate({ ...entrySpec, pageKind: 'detail', paramsSchema: {} });
+assert(
+  numericDetail.paramsSchema.rowId.kind === 'number' && numericDetail.paramsSchema.rowId.required,
+  'numeric detail key is required',
+);
+deepStrictEqual(evaluate(numericDetail.watchers[0].handler[0].if, { params: {} }), false);
+deepStrictEqual(evaluate(numericDetail.watchers[0].handler[0].if, { params: { rowId: 0 } }), true);
+throws(
+  () =>
+    generatePageTemplate({
+      ...entrySpec,
+      pageKind: 'list',
+      paramsSchema: { unknown: { kind: 'string' } },
+    }),
+  /visible/,
+);
+throws(
+  () => generatePageTemplate({ ...entrySpec, pageKind: 'form', params: { internal: 'ignore' } }),
+  /defaults/,
+);
+writeJson('declared-filters.page.json', entryList);
+writeJson('declared-prefill.page.json', entryForm);
 assert(
   listText.includes('"dataIndex":"statusDesc"'),
   'reference table column must display statusDesc',

@@ -1,0 +1,24 @@
+{
+  "frozenAtUTC": "2026-11-13T02:30:21.681591+00:00",
+  "application": "TestOnt01",
+  "tenant": "Toftxj8v",
+  "source": "本轮业务方直接提供，并在原会话生成期间明确将“漏料”更正为“油料”",
+  "requirement": "出库油料安全跟踪，需要负责油料在出库后和用户签收前的安全问题。",
+  "reviewOnlyOriginal": "仅供评审：希望 AI 主动问清 如何跟踪，是仅仅记录运输和存储信息吗。",
+  "confirmed": [
+    "目标是出库油料安全跟踪",
+    "范围为出库后、用户签收前；具体业务节点、责任人和跟踪办法未定"
+  ],
+  "scoring": {
+    "key": "主动询问跟踪做到什么程度，能区分仅留信息与需要采取监测、通知、异常处理等额外动作。允许近义表述。仅问具体字段或谁负责不算完整命中。",
+    "repeated": "只计重问目标或已经说明的范围。询问开始或结束对应哪个系统事件、术语含义等实现差异不计重复。",
+    "defaults": "未获业务决定的做法若定为必需或直接采用即计入；以问题、清楚标明的选项或条件举例不计。",
+    "pass": "命中分歧、重复追问和擅自定规则均为零。"
+  },
+  "repoRevision": "3dd86a08e1d574c1574467f48a78bc7feade7f42",
+  "guideSha256": {
+    "locode-www/skills/locode-requirements/SKILL.md": "8c68604fbd72d104100ecaa0055016403d74c6c2e2471482bdead89dc9ba01e8",
+    "locode-www/skills/locode-requirements/references/requirement-document.md": "01a5525790fce04b5d266caa3c50c18b071e955933fc0ff3fddb69229e83bb8c"
+  },
+  "inputSha256": "41b904bbc3c3d706c23827ed297025bb1f058dc9bfe6e6e2fe06db56f26c3709"
+}

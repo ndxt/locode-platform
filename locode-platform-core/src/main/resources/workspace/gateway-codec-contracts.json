@@ -123,7 +123,7 @@
       "backendType": "htmlParse"
     },
     "call-module": {
-      "input": "params",
+      "input": "input",
       "output": "result",
       "backendType": "callModule"
     },
@@ -368,13 +368,13 @@
       "backendType": "sqliteIn"
     },
     "create-flow": {
-      "input": "params",
-      "output": "flowId",
+      "input": "input",
+      "output": "instance",
       "backendType": "createFlow"
     },
     "submit-flow": {
-      "input": "flowId",
-      "output": "result",
+      "input": "input",
+      "output": "nextNodeInstIds",
       "backendType": "submitFlow"
     },
     "task-list": {
@@ -408,7 +408,7 @@
       "backendType": "flowScript"
     },
     "flow-query": {
-      "input": "params",
+      "input": "input",
       "output": "records",
       "backendType": "flowQuery"
     },
@@ -418,7 +418,7 @@
       "backendType": "flowStats"
     },
     "view-flow": {
-      "input": "flowId",
+      "input": "input",
       "output": "view",
       "backendType": "viewFlow"
     },

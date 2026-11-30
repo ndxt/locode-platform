@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Palette,
@@ -172,6 +173,7 @@ interface TitleBarProps {
   onLogout?: (() => void) | undefined;
   /** Called when user clicks project name to open project manager */
   onOpenProjectManager?: (() => void) | undefined;
+  onOpenProjectDropdown?: (() => void) | undefined;
   /** Project list for dropdown */
   projectList?: ProjectDropdownItem[] | undefined;
   /** Tenant applications for dropdown quick access */
@@ -231,6 +233,7 @@ export function TitleBar({
   userTenantRoleName,
   onLogout,
   onOpenProjectManager,
+  onOpenProjectDropdown,
   projectList,
   tenantApplications,
   activeProjectId,
@@ -343,9 +346,14 @@ export function TitleBar({
     <div className="relative z-[100] h-8 bg-bg-activity-bar border-b border-border-ide flex items-center justify-between pr-4 shrink-0 select-none">
       <div className="flex min-w-0 items-center h-full">
         {/* ActivityBar Column Header */}
-        <div className="w-12 h-full flex items-center justify-center shrink-0">
-          <img src={locodeLogoUrl} alt="Locode" className="w-[28px] h-[28px] object-contain" />
-        </div>
+        <a
+          href={`${import.meta.env.BASE_URL}home`}
+          aria-label={t('titleBar.returnHome')}
+          title={t('titleBar.returnHome')}
+          className="w-12 h-full flex items-center justify-center shrink-0 rounded hover:bg-bg-sidebar focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2"
+        >
+          <img src={locodeLogoUrl} alt="" className="w-[28px] h-[28px] object-contain" />
+        </a>
 
         {/* Leading Tenant Chip */}
         {showTenantChipLeading ? tenantChip : null}
@@ -363,6 +371,7 @@ export function TitleBar({
                 if (isTenantSwitcher && !canOpenTenantDropdown) {
                   return;
                 }
+                if (!isTenantSwitcher && !isProjectDropdownOpen) onOpenProjectDropdown?.();
                 setIsProjectDropdownOpen(!isProjectDropdownOpen);
               }}
             >
@@ -635,7 +644,9 @@ export function TitleBar({
         ) : null}
         {onOpenDocuments || documentsUrl ? (
           <TooltipButton
-            label={t('titleBar.openDocuments')}
+            label={t(
+              isTenantSwitcher ? 'titleBar.documentationCenter' : 'titleBar.projectDocuments',
+            )}
             onClick={handleOpenDocuments}
             className="p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
           >

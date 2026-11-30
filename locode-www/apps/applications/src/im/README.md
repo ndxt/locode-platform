@@ -6,22 +6,22 @@ endpoint/token provider, file URLs, and application/user/tenant identity. It own
 conversation directory, message UI, notifications or chat stylesheet. The identity
 key unmounts the previous shared chat before another account or tenant is shown.
 
-The shared IM module owns the floating entry/window, notifications and tenant directory.
-Its `ChatWorkspace` and `ChatDirectory` are also used by the IDE's project-member host:
-both use the same five-item navigation rail, conversation rows and `Panel` message UI.
-The runtime contact rail is a tenant address book; it never loads IDE project membership,
-developer administration or project commands. Group rails list only the current user's
-joined `G` chat groups, `W` work groups and `U` organizations, grouped by kind.
-`allowGroupManagement` and `autoSelectProjectGroup` remain `false` in the runtime.
+The shared IM module owns the floating entry, `IM 即时通讯` window, notifications, and
+organization directory. The IDE opens the same `ChatWindow` component with Work groups
+enabled and focused on its current project. The application entry preserves the
+conversation selected before closing.
 
 The application shell mounts this host only for authenticated users when the current
 application has `appSetUp.im.enabled === true` and a tenant/user identity. It is outside
 page/cache content, so ordinary page navigation does not reconnect. Direct `/page`,
 embedded and document routes do not mount it. Configuration is refreshed on entry/reload.
 
-Conversations and unread counts are account-wide, shared with the editor IM plugin.
-The directory loads current-tenant `/sys/user` contacts and joined `W/U/G` groups.
-The runtime provides chat, not project developer management or group administration.
+Messages and unread counts are account-wide, shared with the editor IM plugin. The runtime
+opens work group conversations from Messages or notifications. The organization tree and
+contact candidates use the target application's tenant. When `appSetUp.im.unitAsImGroup`
+is boolean `true`, a direct member can use the unit's group button to open or create its
+organization chat. The shared group pane shows notices, members and actions allowed for
+ordinary groups in this tenant. Project members are managed in IDE Project Settings.
 Session requests are aborted and notification state removed on unmount/account/tenant change.
 
 The launcher stays connected while closed. The shared chat module is lazy-loaded by the shell; desktop uses a floating
@@ -56,8 +56,8 @@ preserve the open conversation and do not reset the connection. Entering the <=7
 full-screen layout clears offsets and disables dragging,
 preserving the existing mobile list/back, safe-area and soft-keyboard behavior.
 The shared `@shenbi/locode-runtime-components/floating-drag` hook handles pointer
-capture, cancellation and bounds; Modal animation completes before measuring the
-lazy-mounted window. No local position storage, page-schema fields or backend API changes.
+capture, cancellation and bounds. Modal animation completes before measuring the
+lazy-mounted window. Drag offsets are kept in memory.
 Authenticated IM hosts connect and refresh the account inbox by default. Deployment
 configuration can explicitly disable background connection, inbox refresh and notifications
 with `VITE_IM_CONNECTION_ENABLED=false`; omitting the flag keeps IM enabled. This switch

@@ -5,6 +5,7 @@ import { FormulaDialog, type FormulaExpressionValue } from '@shenbi/formula-tool
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import type { FlowDocumentSchema, FlowRole } from '../types';
 import { SelectField } from './FlowFields';
+import { FlowBusinessOptionsContext } from './flow-business-options-context';
 import type {
   FlowRoleFieldProps,
   FlowRoleOption,
@@ -281,6 +282,7 @@ function PermissionExpressionField({
   error,
   onChange,
 }: PermissionExpressionFieldProps) {
+  const { pluginContext } = React.useContext(FlowBusinessOptionsContext);
   const locale = useCurrentLocale();
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
@@ -327,6 +329,7 @@ function PermissionExpressionField({
         {error ? <span className="flow-config__field-error">{error}</span> : null}
       </label>
       <FormulaDialog
+        topUnit={pluginContext?.backend?.topUnit}
         open={dialogOpen}
         value={currentFormulaValue}
         referenceKinds={['user', 'organization', 'role', 'job']}

@@ -1,3 +1,4 @@
+import { buildPlatformPageUrl, platformBasePath } from '../../../documents/site-path';
 import { shellText, shellError } from './i18n';
 import type {
   DatabaseTableRevertInput,
@@ -7,9 +8,10 @@ import { LOCODE_USER_PROFILE_UPDATED_EVENT } from './client';
 import { projectSharedWriteHeaders, projectWriteHeaders } from '@shenbi/editor-plugin-api';
 import { createProjectVersionCommandBindings } from './project-version-bindings';
 import { EXPRESSION_DIALOG_HOST_COMMAND_IDS } from '@shenbi/expression-tools';
-import { FORMULA_DIALOG_HOST_COMMAND_IDS } from '@shenbi/formula-tools';
+import { FORMULA_DIALOG_HOST_COMMAND_IDS, previewFormulaUsers } from '@shenbi/formula-tools';
 import {
   buildFileBrowsePath,
+  encodeAgentModelSelection,
   parseFileResourcePath,
   type ContractCommandEnumResult,
 } from '@shenbi/schema';
@@ -76,13 +78,12 @@ import {
   LOCODE_ADMIN_RULE_COMMAND_IDS as LOCODE_ADMIN_RULE_COMMAND_IDS_FROM_HOST,
   LOCODE_ADMIN_FORMULA_COMMAND_IDS as LOCODE_ADMIN_FORMULA_COMMAND_IDS_FROM_HOST,
 } from '../../../preview/src/features/admin/rule-formula-admin-host';
-import { MEMBER_COMMAND_IDS } from '@shenbi/editor-plugin-im';
-import { APP_SETTINGS_GIT_COMMAND_IDS } from '@shenbi/editor-plugin-app-settings';
-import { LOCODE_PROJECT_FILE_COMMAND_IDS } from '../../../preview/src/features/project-files/project-files-host';
 import {
-  buildApplicationDocumentsEntryUrl,
-  buildApplicationRuntimeEntryUrl,
-} from './application-runtime-url';
+  APP_SETTINGS_GIT_COMMAND_IDS,
+  PROJECT_MEMBER_COMMAND_IDS,
+} from '@shenbi/editor-plugin-app-settings';
+import { LOCODE_PROJECT_FILE_COMMAND_IDS } from '../../../preview/src/features/project-files/project-files-host';
+import { buildApplicationRuntimeEntryUrl } from './application-runtime-url';
 import type {
   LocodeExpressionCalculateInput,
   LocodeDatabaseResourceApi,
@@ -138,6 +139,7 @@ import {
   setAccessToken,
   type LocodeApiClient,
   resolveLocodeApiPrefix,
+  resolveLocodeAgentPrefix,
 } from './client';
 import type { LocodeFlowInstanceApi } from './flow-instance-resources';
 import type { LocodeFlowModuleApi } from './flow-module-resources';
@@ -428,79 +430,19 @@ type ImportMetaWithOptionalEnv = ImportMeta & {
   env?: {
     DEV?: boolean;
     VITE_LOCODE_IDE_ORIGIN?: string;
-    VITE_LOCODE_AGENT_PREFIX?: string;
     VITE_PREVIEW_PUBLIC_BASE?: string;
   };
 };
 
-type LocodePublicEnvKey =
-  | 'VITE_LOCODE_IDE_ORIGIN'
-  | 'VITE_LOCODE_AGENT_PREFIX'
-  | 'VITE_PREVIEW_PUBLIC_BASE';
+type LocodePublicEnvKey = 'VITE_LOCODE_IDE_ORIGIN' | 'VITE_PREVIEW_PUBLIC_BASE';
 
-const DEFAULT_PRODUCTION_LOCODE2_IDE_PATH = '/locode2/';
 const LOCODE_AGENT_RUNTIME_MODEL_OPTIONS_COMMAND_ID = 'locode.agent.listRuntimeModelOptions';
 const LOCODE_AGENT_KNOWLEDGE_BASE_OPTIONS_COMMAND_ID = 'locode.agent.listKnowledgeBaseOptions';
-const DEFAULT_AGENT_API_PREFIX = '/api/agent';
-const DEFAULT_PRODUCTION_AGENT_PROXY_PREFIX = '/locode2/agents';
-
-function normalizePublicBase(value: string | undefined, fallback: string): string {
-  const trimmed = value?.trim() || fallback;
-  const normalized =
-    trimmed.startsWith('/') || /^[a-z][a-z\d+\-.]*:\/\//i.test(trimmed) ? trimmed : `/${trimmed}`;
-  return normalized.endsWith('/') ? normalized : `${normalized}/`;
-}
 
 function readPublicEnv(key: LocodePublicEnvKey): string | undefined {
   const processEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } })
     .process?.env;
   return (import.meta.env as ImportMetaWithOptionalEnv['env'])?.[key] ?? processEnv?.[key];
-}
-
-function resolveLocodeIdeUrl(): URL {
-  const configuredUrl = readPublicEnv('VITE_LOCODE_IDE_ORIGIN')?.trim();
-  if (configuredUrl) {
-    return new URL(configuredUrl.endsWith('/') ? configuredUrl : `${configuredUrl}/`);
-  }
-
-  const configuredPublicBase = readPublicEnv('VITE_PREVIEW_PUBLIC_BASE')?.trim();
-  if (configuredPublicBase) {
-    const url = new URL(normalizePublicBase(configuredPublicBase, '/'), window.location.origin);
-    url.search = '';
-    url.hash = '';
-    return url;
-  }
-
-  const currentUrl = new URL(window.location.href);
-  const url = new URL(window.location.origin);
-  if ((import.meta.env as ImportMetaWithOptionalEnv['env'])?.DEV === true) {
-    // dev server（含通过局域网 IP 访问）下 IDE 就是本应用根路径；
-    // /locode2/ 前缀只属于生产部署形态（构建产物 base）。
-    url.pathname = '/';
-  } else if (isLocode2IdePath(currentUrl.pathname)) {
-    url.pathname = DEFAULT_PRODUCTION_LOCODE2_IDE_PATH;
-  } else if (currentUrl.hostname === 'localhost' || currentUrl.hostname === '127.0.0.1') {
-    url.pathname = '/';
-  } else {
-    url.pathname = DEFAULT_PRODUCTION_LOCODE2_IDE_PATH;
-  }
-  url.search = '';
-  url.hash = '';
-  return url;
-}
-
-function isLocode2IdePath(pathname: string): boolean {
-  return pathname === '/locode2' || pathname.startsWith(DEFAULT_PRODUCTION_LOCODE2_IDE_PATH);
-}
-
-function normalizeAgentPrefix(prefix: string | undefined): string | undefined {
-  const trimmed = prefix?.trim();
-  if (!trimmed) return undefined;
-  return (trimmed.startsWith('/') ? trimmed : `/${trimmed}`).replace(/\/+$/g, '');
-}
-
-function resolveAgentModelOptionsUrl(): string {
-  return resolveAgentApiUrl('/model/options');
 }
 
 function resolveAgentKnowledgeBaseOptionsUrl(applicationId: string | undefined): string {
@@ -510,10 +452,9 @@ function resolveAgentKnowledgeBaseOptionsUrl(applicationId: string | undefined):
 }
 
 async function requestTenantModelAction(action: 'discover' | 'test', payload: unknown) {
-  const { topUnit, scope, ...body } = payload as ModelSettingsTarget & Record<string, unknown>;
+  const { topUnit, ...body } = payload as ModelSettingsTarget & Record<string, unknown>;
   const token = getAccessToken();
-  const query = { topUnit, ...(scope === 'platform' ? { scope } : {}) };
-  const response = await fetch(resolveAgentApiUrl(`/model/${action}`, query), {
+  const response = await fetch(resolveAgentApiUrl(`/model/${action}`, { topUnit }), {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -529,22 +470,15 @@ async function requestTenantModelAction(action: 'discover' | 'test', payload: un
   return response.json().catch(() => ({ code: 'LLM_BRIDGE_UNAVAILABLE' }));
 }
 
-type ModelSettingsTarget = { topUnit: string; scope?: 'platform' | 'tenant' | undefined };
+type ModelSettingsTarget = { topUnit: string };
 
-function modelSettingsPath({ topUnit, scope }: ModelSettingsTarget): string {
-  return scope === 'platform'
-    ? '/sys/llm/platform/providers'
-    : `/sys/llm/tenant/${encodeURIComponent(topUnit)}`;
+function modelSettingsPath({ topUnit }: ModelSettingsTarget): string {
+  return `/sys/llm/tenant/${encodeURIComponent(topUnit)}`;
 }
 
 function resolveAgentApiUrl(path: string, query?: Record<string, string>): string {
   const origin = typeof window === 'undefined' ? 'http://localhost' : window.location.origin;
-  const configuredPrefix = normalizeAgentPrefix(readPublicEnv('VITE_LOCODE_AGENT_PREFIX'));
-  const prefix =
-    configuredPrefix ??
-    (typeof window !== 'undefined' && isLocode2IdePath(window.location.pathname)
-      ? DEFAULT_PRODUCTION_AGENT_PROXY_PREFIX
-      : DEFAULT_AGENT_API_PREFIX);
+  const prefix = resolveLocodeAgentPrefix();
   const url = new URL(`${prefix}${path.startsWith('/') ? path : `/${path}`}`, origin);
   if (query) {
     for (const [key, value] of Object.entries(query)) {
@@ -554,10 +488,6 @@ function resolveAgentApiUrl(path: string, query?: Record<string, string>): strin
     }
   }
   return url.toString();
-}
-
-function encodeAgentModelSelection(provider: string, model: string): string {
-  return `${encodeURIComponent(provider)}::${encodeURIComponent(model)}`;
 }
 
 function normalizeAgentModelOptionsPayload(payload: unknown): ContractCommandEnumResult {
@@ -584,10 +514,14 @@ function normalizeAgentModelOptionsPayload(payload: unknown): ContractCommandEnu
   return { options };
 }
 
-async function listLocodeAgentRuntimeModelOptions(): Promise<ContractCommandEnumResult> {
-  const payload = await fetch(resolveAgentModelOptionsUrl(), {
+async function listLocodeAgentRuntimeModelOptions(
+  applicationId: string,
+): Promise<ContractCommandEnumResult> {
+  if (!applicationId) return { options: [] };
+  const token = getAccessToken();
+  const payload = await fetch(resolveAgentApiUrl('/runtime/model/options', { applicationId }), {
     credentials: 'include',
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json', ...(token ? { 'x-auth-token': token } : {}) },
   }).then(readLocodeFetchPayload);
   return normalizeAgentModelOptionsPayload(payload);
 }
@@ -651,9 +585,11 @@ async function listLocodeAgentKnowledgeBaseOptions(
 function buildOpenIdeUrl(applicationId: string): string {
   const normalizedApplicationId = applicationId.trim();
   if (!normalizedApplicationId) return '';
-  const url = resolveLocodeIdeUrl();
-  url.searchParams.set('id', normalizedApplicationId);
-  return url.toString();
+  const hostBase =
+    readPublicEnv('VITE_LOCODE_IDE_ORIGIN')?.trim() ||
+    platformBasePath(readPublicEnv('VITE_PREVIEW_PUBLIC_BASE')?.trim() || import.meta.env.BASE_URL);
+  const path = buildPlatformPageUrl('ide', hostBase, { id: normalizedApplicationId });
+  return new URL(path, window.location.origin).href;
 }
 
 function adminMetadataList(payload: unknown): Array<{ tableId: string; tableName: string }> {
@@ -769,51 +705,51 @@ export function createLocodeAdminCommandBindings({
           onPublicationChanged,
         })
       : {}),
-    [LOCODE_AGENT_RUNTIME_MODEL_OPTIONS_COMMAND_ID]: () => listLocodeAgentRuntimeModelOptions(),
+    [LOCODE_AGENT_RUNTIME_MODEL_OPTIONS_COMMAND_ID]: () =>
+      listLocodeAgentRuntimeModelOptions(databaseHostApplicationId),
     [LOCODE_AGENT_KNOWLEDGE_BASE_OPTIONS_COMMAND_ID]: () =>
       listLocodeAgentKnowledgeBaseOptions(databaseHostApplicationId),
     [EXPRESSION_DIALOG_HOST_COMMAND_IDS.calculate]: (payload) =>
       locodeDatabaseApi?.calculateExpression(payload as LocodeExpressionCalculateInput),
     [FORMULA_DIALOG_HOST_COMMAND_IDS.previewUsers]: (payload) => {
-      const request = payload as { formula?: string; topUnit?: string; unitCode?: string };
-      if (!request.formula) {
-        return [];
-      }
-      const query = new URLSearchParams({
-        formula: request.formula,
-        topUnit: request.topUnit ?? databaseHostTopUnit ?? '',
+      const request = payload as { formula?: string; unitCode?: string };
+      return previewFormulaUsers({
+        formula: request.formula ?? '',
+        unitCode: request.unitCode,
+        topUnit: databaseHostTopUnit,
+        apiPrefix: resolveLocodeApiPrefix(),
       });
-      if (request.unitCode) {
-        query.set('unitCode', request.unitCode);
-      }
-      const token = getAccessToken();
-      return fetch(`${resolveLocodeApiPrefix()}/res/roleFormula/calcUsers?${query.toString()}`, {
-        headers: {
-          Accept: 'application/json',
-          ...(token ? { 'x-auth-token': token } : {}),
-        },
-      })
-        .then((response) => response.json())
-        .then((responsePayload) => responsePayload?.data ?? responsePayload ?? []);
     },
 
     [LOCODE_PROJECT_FILE_COMMAND_IDS.loadLibrary]: async () => {
       const result = await getProjectFileClient().request(
-        `/file/info/library/${encodeURIComponent(databaseHostApplicationId)}`,
+        `/file/library/${encodeURIComponent(databaseHostApplicationId)}`,
+        { query: { applicationId: databaseHostApplicationId } },
       );
+      const libraryInfo = isPlainRecord(result) ? result.libraryInfo : undefined;
       if (
-        !isPlainRecord(result) ||
-        typeof result.libraryId !== 'string' ||
-        !result.libraryId.trim()
+        !isPlainRecord(libraryInfo) ||
+        typeof libraryInfo.libraryId !== 'string' ||
+        !libraryInfo.libraryId.trim()
       ) {
         throw shellError(() => shellText('messages.theFileLibraryResponseIsMissingItsId'));
       }
-      if (result.libraryId !== projectFileLibraryId) {
+      const rootFolder = isPlainRecord(result) ? result.rootFolder : undefined;
+      if (
+        libraryInfo.libraryId !== projectFileLibraryId ||
+        !isPlainRecord(rootFolder) ||
+        rootFolder.libraryId !== projectFileLibraryId ||
+        rootFolder.folderId !== projectFileLibraryId
+      ) {
         throw shellError(() =>
           shellText('messages.theReturnedFileLibraryDoesNotBelongToThisProject'),
         );
       }
-      const library = { ...result, libraryId: result.libraryId, folderId: result.libraryId };
+      const library = {
+        ...libraryInfo,
+        libraryId: libraryInfo.libraryId,
+        folderId: rootFolder.folderId,
+      };
       projectFileFolders.add(library.folderId);
       return library;
     },
@@ -2046,12 +1982,12 @@ export function createLocodeAdminCommandBindings({
       return locodeDatabaseApiClient!.request(modelSettingsPath(payload as ModelSettingsTarget));
     },
     [LOCODE_ADMIN_TENANT_COMMAND_IDS_FROM_HOST.saveModel]: (payload: unknown) => {
-      const { topUnit, scope, provider, ...body } = payload as Record<string, unknown> &
+      const { topUnit, provider, ...body } = payload as Record<string, unknown> &
         ModelSettingsTarget & {
           provider: string;
         };
       return locodeDatabaseApiClient!.request(
-        `${modelSettingsPath({ topUnit, scope })}/${encodeURIComponent(provider)}`,
+        `${modelSettingsPath({ topUnit })}/${encodeURIComponent(provider)}`,
         { method: 'PUT', body },
       );
     },
@@ -2469,12 +2405,9 @@ export function createLocodeAdminCommandBindings({
       const p = payload as Record<string, unknown>;
       const applicationId = String(p.applicationId ?? '');
       const token = getAccessToken();
-      const topUnit =
-        typeof p.topUnit === 'string' && p.topUnit.trim() ? p.topUnit.trim() : databaseHostTopUnit;
       return {
         url: buildApplicationRuntimeEntryUrl(applicationId, {
           ...(token ? { token } : {}),
-          ...(topUnit ? { unit: topUnit } : {}),
         }),
       };
     },
@@ -2482,14 +2415,6 @@ export function createLocodeAdminCommandBindings({
       const p = payload as Record<string, unknown>;
       const applicationId = String(p.applicationId ?? '');
       return { url: buildOpenIdeUrl(applicationId) };
-    },
-    [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.openDocuments]: (payload: unknown) => {
-      const p = payload as Record<string, unknown>;
-      const applicationId = String(p.applicationId ?? '');
-      const topUnit = typeof p.topUnit === 'string' ? p.topUnit : undefined;
-      return {
-        url: buildApplicationDocumentsEntryUrl(applicationId, { topUnit }),
-      };
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.changeManager]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
@@ -2885,7 +2810,7 @@ export function createLocodeAdminCommandBindings({
     },
 
     // Project members
-    [MEMBER_COMMAND_IDS.list]: (payload: unknown) => {
+    [PROJECT_MEMBER_COMMAND_IDS.listMembers]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
       const applicationId =
@@ -2902,7 +2827,7 @@ export function createLocodeAdminCommandBindings({
         },
       });
     },
-    [MEMBER_COMMAND_IDS.add]: (payload: unknown) => {
+    [PROJECT_MEMBER_COMMAND_IDS.addMember]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
       const applicationId =
@@ -2923,11 +2848,11 @@ export function createLocodeAdminCommandBindings({
           topUnit: databaseHostTopUnit || pickCommandString(p, 'topUnit'),
           groupId: applicationId,
           userCode,
-          roleCode: pickCommandString(p, 'roleCode') || 'developer',
+          roleCode: pickCommandString(p, 'roleCode') || 'member',
         },
       });
     },
-    [MEMBER_COMMAND_IDS.remove]: (payload: unknown) => {
+    [PROJECT_MEMBER_COMMAND_IDS.removeMember]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
       const applicationId =
@@ -2945,26 +2870,6 @@ export function createLocodeAdminCommandBindings({
           query: {
             topUnit: databaseHostTopUnit || pickCommandString(p, 'topUnit'),
             groupId: applicationId,
-            userCode,
-          },
-        },
-      );
-    },
-    [MEMBER_COMMAND_IDS.removeGroupMember]: (payload: unknown) => {
-      if (!locodeDatabaseApiClient) return {};
-      const p = payload as Record<string, unknown>;
-      const groupId = pickCommandString(p, 'groupId');
-      const userCode = pickCommandString(p, 'userCode');
-      if (!groupId || !userCode) {
-        throw shellError(() => shellText('messages.missingGroupIdOrMemberAccount'));
-      }
-      return locodeDatabaseApiClient.request(
-        `/im/group/${encodeURIComponent(groupId)}/members/${encodeURIComponent(userCode)}`,
-        {
-          method: 'DELETE',
-          query: {
-            topUnit: databaseHostTopUnit || pickCommandString(p, 'topUnit'),
-            groupId,
             userCode,
           },
         },

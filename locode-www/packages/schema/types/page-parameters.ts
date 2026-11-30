@@ -20,6 +20,7 @@ export function pageParameterJsonSchema(
   if (
     !record(value) ||
     depth > 6 ||
+    Object.hasOwn(value, 'enumFromState') ||
     value.typeRef ||
     value.oneOf ||
     value.customType ||

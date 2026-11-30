@@ -1,5 +1,7 @@
 # 济拓 Ubuntu 26.04 离线安装手册（已有 Docker 版）
 
+适用环境为 2026-10-19 验证的 26.04 测试机。后续 22.04 客户包的主机要求和验证记录见[交付归档](../deliveries/README.md)。
+
 本包用于 Ubuntu 26.04、amd64/x86_64 单机的首次安装，前提是服务器已经安装并启动 Docker Engine 和 Docker Compose。本次实际测试主机为 Ubuntu 26.04.1，Docker 29.7.2、Compose 5.5.0。包内包含后台、Web、Node Agent、MySQL 8.4、Redis 7.4 的五个固定镜像和完整安装工具，宿主机无需 JDK、Maven、Node.js 或 pnpm。
 
 这是独立的 `ubuntu26.04-existing-docker` 交付版本，不是原 Ubuntu 24.04 包的强制安装。**本包不提供主机 Docker 离线安装软件包，不包含 Ubuntu 24.04 deb，不能用于尚未安装 Docker/Compose 的空白主机。** 此类主机须另备适用于 Ubuntu 26.04 的主机依赖包并独立验证。原 24.04 版继续用于其原定环境。

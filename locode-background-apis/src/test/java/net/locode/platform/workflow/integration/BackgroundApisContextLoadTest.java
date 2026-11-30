@@ -2,11 +2,13 @@ package net.locode.platform.workflow.integration;
 
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.config.IdePlatformApplication;
+import net.locode.platform.config.LlmPlatformProperties;
 import net.locode.platform.dde.engine.BizOptFlowExecutor;
 import net.locode.platform.dde.engine.RunOptApi;
 import net.locode.platform.resource.transaction.MetadataJdbcTransactionAspect;
 import net.locode.platform.resource.transaction.ResourcePoolLifecycle;
 import net.locode.platform.system.controller.McpAccessTokenController;
+import net.locode.platform.system.service.LlmServiceConfigManager;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @SpringBootTest(classes = IdePlatformApplication.class)
 @ActiveProfiles("test")
 @TestPropertySource(properties = {
+    "locode.specialty.enabled=false",
     "spring.sql.init.mode=always",
     "spring.sql.init.schema-locations=classpath:context-startup-schema.sql",
     "framework.jdbc.url=jdbc:h2:mem:locode-context-load;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
@@ -57,6 +60,11 @@ class BackgroundApisContextLoadTest {
             "主应用应注册 DDE 流程执行 Bean");
         assertNotNull(context.getBean(McpAccessTokenController.class),
             "Locode 后台默认应注册 MCP PAT 接口");
+        Assertions.assertFalse(context.containsBean("specialtyController"));
+        Assertions.assertFalse(context.containsBean("specialtyIndexWorker"));
+        Assertions.assertFalse(context.containsBean("specialtyCatalogStartup"));
+        assertNotNull(context.getBean(LlmPlatformProperties.class));
+        assertNotNull(context.getBean(LlmServiceConfigManager.class));
         assertTrue(applicationProperties.getCors().getAllowedOrigins().contains("https://cloud.centit.com"),
             "Locode 后台默认应允许云端前台发起 CORS/CSRF 写请求");
         assertTrue(applicationProperties.getWebsocket().getAllowedOrigins().contains("https://cloud.centit.com"),

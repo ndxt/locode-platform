@@ -1,0 +1,81 @@
+.portal-account-actions,
+.portal-user {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+
+.portal-avatar {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--portal-account-tint, #eaf3ed);
+  color: var(--portal-account-accent, #08634f);
+  object-fit: cover;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.portal-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.portal-user-name {
+  max-width: 12ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portal-logout {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--portal-account-text, #405a52);
+  cursor: pointer;
+}
+
+.portal-logout::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask-position: center;
+  mask-size: contain;
+  mask-repeat: no-repeat;
+}
+
+.portal-logout::before {
+  mask-image: url('./log-out.svg');
+}
+
+.portal-logout:hover {
+  background: var(--portal-account-tint, #eaf3ed);
+  color: var(--portal-account-accent, #08634f);
+}
+
+.portal-logout:focus-visible {
+  outline: 2px solid var(--portal-account-accent, #08634f);
+  outline-offset: 2px;
+}
+
+.portal-logout:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}

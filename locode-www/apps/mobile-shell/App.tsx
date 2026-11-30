@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { StatusBar, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import * as SplashScreen from 'expo-splash-screen';
+import { isRunningInExpoGo } from 'expo';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useCurrentLocale } from '@shenbi/i18n/core';
@@ -30,7 +31,7 @@ import type { RootStackParamList } from './src/types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-SplashScreen.setOptions({ duration: 320, fade: true });
+if (!isRunningInExpoGo()) SplashScreen.setOptions({ duration: 320, fade: true });
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 export default function App() {
@@ -89,11 +90,8 @@ export default function App() {
   const initialRouteName = !settings ? 'Settings' : !token ? 'Login' : 'Shell';
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#0B0B0B' }} onLayout={hideSplash}>
-      <StatusBar
-        barStyle={introDone ? 'dark-content' : 'light-content'}
-        backgroundColor={introDone ? colors.bg : '#0B0B0B'}
-      />
+    <View style={{ flex: 1, backgroundColor: '#F5F7FF' }} onLayout={hideSplash}>
+      <StatusBar barStyle="dark-content" backgroundColor={introDone ? colors.bg : '#F5F7FF'} />
       {ready ? (
         <SafeAreaProvider>
           <ShellSessionProvider value={{ settings, token, setSettings, setToken }}>

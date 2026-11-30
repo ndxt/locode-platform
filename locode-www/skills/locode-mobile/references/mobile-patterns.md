@@ -22,8 +22,8 @@ chevron/disclosure indicator.
 ## Form Page
 
 Use `Form`, `Form.Header`, `Form.Item`, and mobile input controls. Keep fields single-column. Use
-`Picker`, `DatePicker`, `Cascader`, `Selector`, `Switch`, `Stepper`, and `ImageUploader` instead of
-desktop select/upload controls.
+`Picker`, `DatePicker`, `Cascader`, `Selector`, `Switch`, and `Stepper` for mobile input. Use
+[`FileUpload`](components/data-entry/file-upload.md) for Locode attachments. `ImageUploader` supports custom image upload callbacks.
 
 Submit actions should be obvious and reachable. Prefer a fixed bottom action bar with a full-width
 primary `Button` and `SafeArea(bottom)`; use `NavBar.right` only for short forms, and still keep

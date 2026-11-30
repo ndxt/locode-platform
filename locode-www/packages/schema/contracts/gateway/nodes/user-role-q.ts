@@ -6,7 +6,7 @@ export const userRoleQProps: ContractProps = [
   propEntry(
     'queryType',
     enumProp(
-      '查询范围',
+      '查询范围。application 仅返回应用所属租户有效成员在当前执行应用中获授的专属业务角色。',
       [ enumOption('topUnit', '当前租户下的角色'),
         enumOption('application', '当前应用下的角色')],
       { default: 'topUnit', setter: 'enum' },

@@ -129,14 +129,12 @@ final class ProjectObjectCommitArchive {
         for (JSONObject value : committed.values()) included.add(value.getJSONObject("objectKey"));
         for (JSONObject value : currentObjects.values()) if (!committed.containsKey(token(value.getJSONObject("objectKey"))))
             excluded.add(JSONObject.of("objectKey", value.getJSONObject("objectKey"), "reason", "NOT_COMMITTED"));
-        JSONArray fileIndex = new JSONArray();
-        for (String filePath : new TreeSet<>(files.keySet())) fileIndex.add(JSONObject.of("path", filePath, "bytes", files.get(filePath).length,
-                "sha256", ProjectArchiveSupport.sha256(files.get(filePath)), "mediaType", "JSON"));
         manifest.put("snapshotType", "DRAFT"); manifest.put("packageScope", "PARTIAL");
         manifest.put("selection", JSONObject.of("mode", "SELECTED", "requestedNodeIds", fileNode == null ? List.of() : List.of(fileNode.getString("id")),
                 "requestedObjectKeys", JSONArray.of(source.getJSONObject("objectKey")), "requiredObjectKeys", new JSONArray(),
                 "contextNodeIds", addedNodes.stream().filter(id -> fileNode == null || !id.equals(fileNode.getString("id"))).toList()));
-        manifest.put("objects", new JSONArray(new ArrayList<>(committed.values()))); manifest.put("files", fileIndex);
+        manifest.put("objects", new JSONArray(new ArrayList<>(committed.values())));
+        manifest.put("files", ProjectArchiveSupport.fileInventory(files));
         manifest.put("dependencies", dependencies); manifest.put("coverage", JSONObject.of("included", included, "excluded", excluded, "diagnostics", diagnostics));
         return ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
     }
@@ -147,7 +145,7 @@ final class ProjectObjectCommitArchive {
         if (old == null || !Objects.equals(primary(old, kind), selected)) return false;
         for (Object value : selected.getJSONArray("locations")) {
             String path = ((JSONObject) value).getString("path");
-            if (!java.util.Arrays.equals(previous.files().get(path), current.files().get(path))) return false;
+            if (!java.util.Arrays.equals(previous.file(path), current.file(path))) return false;
         }
         Map<String, JSONObject> oldNodes = nodes(previous), currentNodes = nodes(current);
         JSONObject oldNode = targetNode(oldNodes, kind, sourceId), currentNode = targetNode(currentNodes, kind, sourceId);

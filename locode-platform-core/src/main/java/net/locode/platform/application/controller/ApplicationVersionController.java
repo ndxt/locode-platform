@@ -3,24 +3,26 @@ package net.locode.platform.application.controller;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.application.po.ApplicationVersionOperation;
 import net.locode.platform.application.service.*;
 import net.locode.platform.application.utils.GitConfigValidator;
 import net.locode.platform.application.utils.ProjectArchiveIO;
-import net.locode.platform.application.utils.ProjectArchiveSupport;
+import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.*;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-
-import java.nio.charset.StandardCharsets;
 
 @Tag(name = "项目版本与交换", description = "版本发布、开发交换与持久操作核对")
 @Controller
@@ -68,9 +70,20 @@ public class ApplicationVersionController extends BaseController {
     @Operation(summary = "预览全量发布计划", description = "冻结已发布页面、接口、流程与元数据表结构，不创建提交或标签")
     @PostMapping("/{applicationId}/release-plans")
     @WrapUpResponseBody
-    public JSONObject releasePlan(@PathVariable String applicationId, @RequestBody JSONObject body,
+    public JSONObject releasePlan(@PathVariable String applicationId, @RequestBody(required = false) JSONObject unexpectedBody,
                                   HttpServletRequest request) throws Exception {
-        return releaseManager.plan(applicationId, body, SessionDataUtils.assertGetSessionUser(request));
+        if (unexpectedBody != null) throw GitConfigValidator.error("invalid_request");
+        return releaseManager.plan(applicationId, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "下载发布预览包", description = "计划创建者可在有效期内下载预览时冻结的正式快照")
+    @GetMapping("/{applicationId}/release-plans/{planId}/archive")
+    @ApiResponse(responseCode = "200", content = @Content(mediaType = "application/zip",
+            schema = @Schema(type = "string", format = "binary")))
+    public void releasePlanArchive(@PathVariable String applicationId, @PathVariable String planId,
+                                   HttpServletRequest request, HttpServletResponse response) throws Exception {
+        byte[] bytes = releaseManager.downloadPlan(applicationId, planId, SessionDataUtils.assertGetSessionUser(request));
+        UploadDownloadUtils.downloadZip(bytes, "project-release-preview.zip", response);
     }
 
     @Operation(summary = "执行冻结发布计划")
@@ -99,10 +112,14 @@ public class ApplicationVersionController extends BaseController {
 
     @Operation(summary = "下载固定发布版本完整归档")
     @GetMapping("/{applicationId}/releases/{versionId}/archive")
-    public ResponseEntity<byte[]> releaseArchive(@PathVariable String applicationId, @PathVariable String versionId,
-                                                HttpServletRequest request) throws Exception {
-        return zip(ProjectArchiveIO.writeZip(releaseManager.getReleasedArchive(applicationId, versionId,
-                SessionDataUtils.assertGetSessionUser(request))), "project-release.zip");
+    @ApiResponse(responseCode = "200", content = @Content(mediaType = "application/zip",
+            schema = @Schema(type = "string", format = "binary")))
+    public void releaseArchive(@PathVariable String applicationId, @PathVariable String versionId,
+                               HttpServletRequest request, HttpServletResponse response) throws Exception {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        String label = releaseManager.get(applicationId, versionId, user).getString("versionLabel");
+        byte[] bytes = ProjectArchiveIO.writeZip(releaseManager.getReleasedArchive(applicationId, versionId, user));
+        UploadDownloadUtils.downloadZip(bytes, applicationId + "-" + label + ".zip", response);
     }
 
     @Operation(summary = "查询开发交换可选择的源内容")
@@ -123,9 +140,12 @@ public class ApplicationVersionController extends BaseController {
 
     @Operation(summary = "下载冻结的开发交换包")
     @GetMapping("/{applicationId}/exports/{planId}/archive")
-    public ResponseEntity<byte[]> exportArchive(@PathVariable String applicationId, @PathVariable String planId,
-                                               HttpServletRequest request) throws Exception {
-        return zip(exchangeManager.download(applicationId, planId, SessionDataUtils.assertGetSessionUser(request)), "project-package.zip");
+    @ApiResponse(responseCode = "200", content = @Content(mediaType = "application/zip",
+            schema = @Schema(type = "string", format = "binary")))
+    public void exportArchive(@PathVariable String applicationId, @PathVariable String planId,
+                              HttpServletRequest request, HttpServletResponse response) throws Exception {
+        byte[] bytes = exchangeManager.download(applicationId, planId, SessionDataUtils.assertGetSessionUser(request));
+        UploadDownloadUtils.downloadZip(bytes, "project-package.zip", response);
     }
 
     @Operation(summary = "上传开发交换包并查看可选内容", description = "只校验与预览，不写入目标项目")
@@ -316,10 +336,4 @@ public class ApplicationVersionController extends BaseController {
         throw GitConfigValidator.error("invalid_request");
     }
 
-    private static ResponseEntity<byte[]> zip(byte[] bytes, String filename) {
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/zip"))
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename, StandardCharsets.UTF_8).build().toString())
-                .header("X-Archive-SHA256", ProjectArchiveSupport.sha256(bytes))
-                .cacheControl(CacheControl.noStore()).contentLength(bytes.length).body(bytes);
-    }
 }

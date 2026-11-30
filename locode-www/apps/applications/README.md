@@ -1,6 +1,27 @@
 # Applications
 
+## 首屏加载
+
+运行态项目文档入口为 `/applications/<应用ID>/helpdoc`。默认框架的问号在新标签页打开当前应用的文档，部署时沿用应用运行端的路径前缀。项目文档仅在打开时加载，并提供加载提示。普通业务页和移动壳首页不提前加载文档编辑器及其编辑器宿主依赖。
+
+运行端页面使用以下路径。每个应用都以 `/applications/<应用ID>/` 开头，便于 Nginx 按应用分流。默认部署共享静态资源和 API。
+
+| 页面 | 运行端路径 |
+| --- | --- |
+| 应用首页 | `/applications/<应用ID>/app` |
+| 业务页 | `/applications/<应用ID>/page/<页面ID>` |
+| 项目文档 | `/applications/<应用ID>/helpdoc` |
+| Swagger 文档 | `/applications/<应用ID>/swagger` |
+
+业务页默认在应用框架中显示。`view=standalone` 让同一页面独立显示，`__locodePreview=draft` 读取草稿。手机壳和 IDE 的移动页草稿预览都使用 `/applications/<应用ID>/page/<页面ID>?view=standalone&__locodePreview=draft`。IDE 跨端打开页面时通过 URL 片段交接登录令牌（`token`）。运行端根据路径中的应用 ID 获取所属租户。
+
+运行端未识别的地址显示 404。地址明确指向某个应用时，可点击“返回应用首页”，或等待 5 秒自动返回。地址不含应用 ID 或应用已不存在时，页面停留在 404。
+
+业务页面可在 `onMount` 中用 `setQuery` 将默认筛选条件写入 URL。参数相同时跳过导航，参数变化时原地更新页面的 `params`，保留表单状态。`onMount` 每个页面实例只执行一次。显式导航到同一页面的另一条业务记录时，新实例按目标记录的参数初始化。
+
 ## Gateway 文件引用
+
+业务页 URL 带 `__locodePreview=draft` 时加载页面草稿，页面发起的普通 Gateway 调用统一走 `/dde/runDraft/{接口ID}`。默认加载发布版页面，普通 Gateway 调用走 `/dde/run/{接口ID}`。文件下载在两种模式下都走 `/dde/run/{接口ID}`。
 
 运行页和平台登录页的 Gateway 调用、下载始终携带当前应用范围。原生生成页可保存接口资源 ID，导入页可保存工作区文件节点 ID，两种当前引用均由后台在该应用内解析，再执行接口原有授权。
 
@@ -35,7 +56,7 @@
 
 内置模板固定存放在 `src/builtin_pages/login/<template>/index.tsx` 和
 `src/builtin_pages/framework/<template>/index.tsx`，各自包含 `styles.css` 和页面测试。
-当前模板为 `login/default`（`login-default`）与 `framework/default`（`framework-default`）。
+当前模板为 `login/default`（`login-default`）、`framework/default`（`framework-default`）和 `framework/assistant`（`framework-assistant`）。
 共用展示组件和样式位于 `src/builtin_pages/shared`；路由、认证、菜单、页面装配、
 IM 和反馈等宿主能力位于 `src/runtime/application_pages`。已移除原 `src/login` 和
 `src/admin` 实现路径，无旧路径转发、别名或页面副本。
@@ -44,12 +65,16 @@ IM 和反馈等宿主能力位于 `src/runtime/application_pages`。已移除原
 在 `src/builtin_pages/registry.tsx` 将稳定 ID 绑定到组件，然后完善测试和此说明。
 同步后台 `ApplicationConfigurationFields.validatePageRef` 的内置 ID／角色校验；完整规范见
 [内置页面目录说明](./src/builtin_pages/README.md)。
-稳定 ID 不随文件或目录重命名改变；页面样式限定模板根节点。默认框架不会被其他模板引用。
+设置中保存 schema 注册的稳定 ID。模板目录由运行注册表映射，页面样式限定模板根节点。默认框架不会被其他模板引用。
 
 `appSetUp.loginPage` 与 `appSetUp.frameworkPage` 都采用 `{ source, id }`：
 `builtin` 选择注册的稳定 ID；`platform` 选择当前应用真实平台页面 ID，正式运行读取已发布定义。
 未设置、null 或空字符串采用默认模板；非法对象和非空旧字符串会显示配置错误。
 业务入口仍由 `pageCode` 控制，未指定时使用当前可访问菜单第一页，无可用页时显示空状态。
+
+`framework-assistant` 在 Web 运行端提供业务助手会话、对话和业务页签。应用宿主提供目标应用作用域以及一个
+`ApplicationWorkspace`，API 补参使用可同步的临时页签，正式页面使用现有路由与页签规则。
+正式应用中的框架助手与页内 `default` Profile 共用会话，设置 `appSetUp.optAgent` 仍控制助手策略。
 
 运行端允许访客访问公开页面，仅后台明确未登录响应或用户主动登录时展示登录页面。
 会话恢复探测采用静默认证失败；业务未登录信号按请求合并，每次失败过程至多恢复一次，
@@ -98,8 +123,8 @@ React 页面从 `@shenbi/locode-runtime-components` 导入同一组组件及 `us
 宿主不以这两个参数强制认证或重建心跳逻辑。后台 API 权限始终由后台独立判定。
 
 应用运行时使用 `ApplicationRuntimeLayout` 提供应用菜单、页面和用户菜单。
-应用路由始终挂载配置的应用框架，`surface` 为 `mobile` 的页面在框架内容区渲染，
-保留移动组件、页面缓存和返回状态。直接 `/page/:pageId` 入口（包括手机壳）不挂应用框架。
+业务页默认挂载配置的应用框架。`surface` 为 `mobile` 的页面在框架内容区渲染，
+保留移动组件、页面缓存和返回状态。手机壳和 IDE 可通过同一业务页地址的 `view=standalone` 独立预览页面。
 用户菜单中的
 “问题反馈”位于主题设置下方，打开当前应用中本人创建的问题列表。默认仅显示未关闭的问题，
 “显示全部状态”开关包含已关闭问题，后台按创建时间倒序分页。
@@ -141,4 +166,4 @@ React 页面从 `@shenbi/locode-runtime-components` 导入同一组组件及 `us
 
 工作区区分数据刷新与页面重新加载。页面声明 `lifecycle.onRefresh`；保存成功后的 `refreshTabs` 精确通知来源实例或按 key/pageId 选择已开实例。隐藏页及有未保存内容的页等待激活且 clean 后合并刷新；未声明能力的旧页面不重挂。可选页面 workspace.title/dirty 支持动态标题及未保存保护，Model 子页的 dirty 汇总到所在页签。
 
-每实例独立路由、执行状态及浮层。页签布局在 sessionStorage 中按租户、用户、应用和预览来源隔离，浏览器刷新恢复布局而非表单草稿。浏览器历史语义保持不变，手机壳与独立页面入口沿用原行为。完整写法与生成规则见 [工作区使用说明](../../skills/locode-page/references/workspace-tabs.md)。
+每实例独立路由、执行状态及浮层。确认账号和应用租户后，页签布局在 sessionStorage 中按租户、用户、应用和预览来源隔离。匿名页签只在内存中使用。个人主题和布局按当前应用保存，语言和侧栏宽度在同源设备上共享。浏览器历史语义保持不变，手机壳与独立页面入口沿用原行为。完整写法与生成规则见 [工作区使用说明](../../skills/locode-page/references/workspace-tabs.md)。

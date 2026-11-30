@@ -27,6 +27,7 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.page.po.PageDefine;
 import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.page.service.PageDefineManager;
+import net.locode.platform.page.service.PagePublicationDigest;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -100,7 +101,7 @@ public class PageController extends ResourceBaseController {
     @PostMapping("/draft")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "pageDraft.topUnit", projectId = "pageDraft.applicationId",
-        groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
+        groupRole = ConstValueRepo.GROUP_ROLE_MEMBER)
     @RecordOperationLog(content = "创建页面：{pageDraft.pageName}", module = "page", method = "create", topUnit = "pageDraft.topUnit")
     @Transactional
     public PageDraft createPageDraft(
@@ -131,7 +132,7 @@ public class PageController extends ResourceBaseController {
     @PutMapping("/draft")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "pageDraft.topUnit", projectId = "pageDraft.applicationId",
-        groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
+        groupRole = ConstValueRepo.GROUP_ROLE_MEMBER)
     @Transactional
     public PageDraft updatePageDraft(
             @Parameter(description = "页面草稿信息", required = true) @RequestBody PageDraft pageDraft,
@@ -329,10 +330,20 @@ public class PageController extends ResourceBaseController {
         }
         ResourceIdentityManager.assertApplication(request, page.getApplicationId());
         if (Boolean.TRUE.equals(page.isDeleted())) throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "页面已在回收站，请先恢复");
-        JSONObject content = WebOptUtils.isMobileDevice(request)
-                ? pageDefineManager.getAppPageDefJson(remoteId) : pageDefineManager.getPcPageDefJson(remoteId);
+        boolean mobile = WebOptUtils.isMobileDevice(request);
+        JSONObject content;
+        if (!mobile && page.getPageDefinition() != null && page.getPageDefinition().containsKey("assistantActions")) {
+            // The digest binds the exact definition and structure returned to this mounted instance.
+            content = JSONObject.of("page", page.getPageDefinition(), "structure", page.getDataStructure(),
+                "definitionDigest", PagePublicationDigest.digest(page));
+        } else {
+            content = mobile ? pageDefineManager.getAppPageDefJson(remoteId) : pageDefineManager.getPcPageDefJson(remoteId);
+        }
         if (content == null) throw ResourceIdentityManager.missing();
         content.put("pageId", page.getPageId());
+        if (StringUtils.isNotBlank(page.getPageName())) {
+            content.put("pageName", page.getPageName());
+        }
         content.put("applicationId", page.getApplicationId());
         content.put("topUnit", page.getTopUnit());
         return content;

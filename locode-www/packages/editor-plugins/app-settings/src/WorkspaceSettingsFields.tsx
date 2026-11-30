@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Collapse, Empty, Form, Select, Spin, Switch, Typography } from 'antd';
 import { RefreshCw } from 'lucide-react';
 import { getPluginBackendAccess, type PluginContext } from '@shenbi/editor-plugin-api';
+import { isAssistantFramework } from '@shenbi/schema';
 import { i18n } from './i18n';
 
 interface Menu {
@@ -44,7 +45,9 @@ export function WorkspaceSettingsFields({
     failed: false,
   });
   const form = Form.useFormInstance();
-  const mode = Form.useWatch(['workspace', 'mode'], form);
+  const savedMode = Form.useWatch(['workspace', 'mode'], form);
+  const usesAssistantFramework = isAssistantFramework(Form.useWatch('frameworkPage', form));
+  const mode = usesAssistantFramework ? 'tabs' : savedMode;
   const t = (key: string) => i18n.t(`settings.${key}`, { ns: 'pluginAppSettings' });
   const menus = menuState.applicationId === applicationId ? menuState.menus : [];
   const loading = menuState.applicationId === applicationId && menuState.loading;
@@ -88,8 +91,14 @@ export function WorkspaceSettingsFields({
       <Form.Item name={['workspace', 'menuOverrides']} hidden>
         <MenuOverridesField />
       </Form.Item>
-      <Form.Item label={t('workspaceMode')} name={['workspace', 'mode']} extra={t('workspaceHelp')}>
+      <Form.Item
+        label={t('workspaceMode')}
+        name={['workspace', 'mode']}
+        extra={t(usesAssistantFramework ? 'workspaceAssistantHelp' : 'workspaceHelp')}
+        getValueProps={(value) => ({ value: usesAssistantFramework ? 'tabs' : value })}
+      >
         <Select
+          {...(usesAssistantFramework ? { disabled: true } : {})}
           options={[
             { value: 'single', label: t('workspaceSingle') },
             { value: 'tabs', label: t('workspaceTabs') },

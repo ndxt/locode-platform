@@ -26,8 +26,8 @@ LABEL org.opencontainers.image.created="${RELEASE_CREATED}"
 LABEL shenbi.cloud.tag="${RELEASE_TAG}"
 
 COPY docker/cloud/nginx.conf.template /etc/nginx/templates/default.conf.template
-COPY --from=build /workspace/apps/preview/dist/ /usr/share/nginx/html/locode2/
-COPY --from=build /workspace/apps/applications/dist/ /usr/share/nginx/html/locode2/applications/
+COPY --from=build /workspace/apps/preview/dist/ /usr/share/nginx/html/
+COPY --from=build /workspace/apps/applications/dist/ /usr/share/nginx/html/applications/
 COPY .cloud-release/release.json /usr/share/nginx/html/release.json
 
 EXPOSE 80

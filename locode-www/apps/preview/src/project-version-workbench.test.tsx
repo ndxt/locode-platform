@@ -7,6 +7,8 @@ import type { PluginContext, SidebarTabRenderContext } from '@shenbi/editor-plug
 import { changeLanguage } from '@shenbi/i18n';
 import { VersionWorkbenchView as VersionWorkbenchContent } from '../../../packages/editor-plugins/app-settings/src/VersionWorkbenchView';
 import { VersionSidebar } from '../../../packages/editor-plugins/app-settings/src/VersionSidebar';
+import { APPLICATION_TEMPLATE_COMMANDS as TEMPLATES } from '../../../packages/editor-plugins/app-settings/src/application-template';
+import { SUBMISSION_COMMANDS } from '../../../packages/editor-plugins/app-settings/src/specialty-submission';
 import { createProjectVersionPlugin } from '../../../packages/editor-plugins/app-settings/src/version-plugin';
 import { EditorTabs } from '../../../packages/editor-ui/src/ui/EditorTabs';
 import {
@@ -102,10 +104,139 @@ afterEach(async () => {
   await changeLanguage('zh-CN');
 });
 describe('project version workbench', () => {
+  it.each([
+    { status: 'A', viewer: 'developer', reviewer: undefined, canContact: false },
+    { status: 'A', viewer: 'developer', reviewer: 'reviewer-1', canContact: true },
+    { status: 'T', viewer: 'developer', reviewer: 'reviewer-1', canContact: true },
+    { status: 'T', viewer: 'developer', reviewer: 'developer', canContact: false },
+    { status: 'F', viewer: 'developer', reviewer: 'developer', canContact: false },
+    { status: 'F', viewer: 'developer', reviewer: 'reviewer-1', canContact: true },
+    { status: 'D', viewer: 'developer', reviewer: 'reviewer-2', canContact: true },
+    { status: 'T', viewer: undefined, reviewer: 'reviewer-1', canContact: false },
+  ])(
+    'sets reviewer contact to $canContact for $status with viewer $viewer and reviewer $reviewer',
+    async ({ status, viewer, reviewer, canContact }) => {
+      const reviewerName = reviewer && status !== 'D' ? '张明' : undefined;
+      const execute = vi.fn(async (command: string) => {
+        if (command === TEMPLATES.status) {
+          return {
+            eligible: true,
+            template: {
+              templateName: '工作台模板',
+              templateStatus: status,
+              lastUpdator: 'developer',
+              lastUpdatorName: '张明',
+              reviewer,
+              reviewerName,
+            },
+          };
+        }
+        if (command === TEMPLATES.contact) return { open: true };
+        if (command === IDS.pending) return null;
+        if (command === IDS.status) return { enabled: false };
+        if (command === IDS.releases) return [];
+        throw new Error(command);
+      });
+      render(
+        <VersionWorkbenchContent
+          section="releases"
+          pluginContext={
+            {
+              backend: { applicationId: 'release-app', userCode: viewer },
+              commands: { execute },
+            } as unknown as PluginContext
+          }
+        />,
+      );
+      fireEvent.click(await screen.findByRole('button', { name: '查看模板信息' }));
+      const details = await screen.findByRole('dialog');
+      const dialog = within(details);
+      await dialog.findByDisplayValue('工作台模板');
+      if (reviewer) expect(dialog.getByText(reviewerName ?? reviewer)).toBeInTheDocument();
+      if (!canContact) {
+        expect(dialog.queryByRole('button', { name: '联系审核人' })).toBeNull();
+        return;
+      }
+      const contact = dialog.getByRole('button', { name: '联系审核人' });
+      await waitFor(() => expect(contact).toBeEnabled());
+      fireEvent.click(contact);
+      await waitFor(() =>
+        expect(execute).toHaveBeenCalledWith(TEMPLATES.contact, {
+          userCode: reviewer,
+          userName: reviewerName,
+        }),
+      );
+      await waitFor(() => expect(contact).toBeEnabled());
+      expect(details).toBeVisible();
+      expect(execute.mock.calls.map(([command]) => command)).not.toContain(TEMPLATES.apply);
+    },
+  );
+
+  it.each([
+    { status: undefined, canSubmit: true },
+    { status: 'F', canSubmit: true },
+    { status: 'A', canSubmit: false },
+    { status: 'T', canSubmit: false },
+    { status: 'D', canSubmit: false },
+  ])(
+    'limits template applications on the release page for status $status',
+    async ({ status, canSubmit }) => {
+      const execute = vi.fn(async (command: string) => {
+        if (command === TEMPLATES.status)
+          return {
+            eligible: true,
+            applicationName: '工作台模板',
+            template: status ? { templateName: '工作台模板', templateStatus: status } : null,
+          };
+        if (command === TEMPLATES.apply || command === IDS.pending) return null;
+        if (command === IDS.status) return { enabled: false };
+        if (command === IDS.releases) return [];
+        throw new Error(command);
+      });
+      render(
+        <VersionWorkbenchContent
+          section="releases"
+          pluginContext={
+            {
+              backend: { applicationId: 'release-app' },
+              commands: { execute },
+            } as unknown as PluginContext
+          }
+        />,
+      );
+      const open = await screen.findByRole('button', {
+        name: status ? '查看模板信息' : '申请为应用模板',
+      });
+      await waitFor(() => expect(open).toBeEnabled());
+      fireEvent.click(open);
+      const dialog = within(await screen.findByRole('dialog'));
+      const nameField = await dialog.findByDisplayValue('工作台模板');
+      if (canSubmit) {
+        await waitFor(() => expect(nameField).toBeEnabled());
+        fireEvent.click(await dialog.findByRole('button', { name: '提交申请' }));
+        await waitFor(() =>
+          expect(execute).toHaveBeenCalledWith(
+            TEMPLATES.apply,
+            expect.objectContaining({ templateName: '工作台模板' }),
+          ),
+        );
+      } else {
+        expect(nameField).toBeDisabled();
+        expect(dialog.queryByRole('button', { name: '提交申请' })).toBeNull();
+        const form = (nameField as HTMLInputElement).form!;
+        await act(async () => {
+          fireEvent.submit(form);
+        });
+        expect(execute.mock.calls.map(([command]) => command)).not.toContain(TEMPLATES.apply);
+      }
+    },
+  );
+
   it('renders only the selected independent version page without writing on navigation', async () => {
     const execute = vi.fn(async (command: string) => {
       if (command === IDS.pending) return null;
       if (command === IDS.status) return { enabled: false };
+      if (command === TEMPLATES.status) return { eligible: false };
       if ([IDS.history, IDS.releases, IDS.importSessions].includes(command as typeof IDS.history))
         return [];
       throw new Error(command);
@@ -137,9 +268,15 @@ describe('project version workbench', () => {
     );
     expect(
       execute.mock.calls.every(([command]) =>
-        [IDS.pending, IDS.status, IDS.history, IDS.releases, IDS.importSessions].includes(
-          command as typeof IDS.pending,
-        ),
+        [
+          IDS.pending,
+          IDS.status,
+          IDS.history,
+          IDS.releases,
+          IDS.importSessions,
+          TEMPLATES.status,
+          SUBMISSION_COMMANDS.status,
+        ].includes(command as typeof IDS.pending),
       ),
     ).toBe(true);
   });
@@ -269,6 +406,8 @@ describe('project version workbench', () => {
           IDS.history,
           IDS.releases,
           IDS.importSessions,
+          TEMPLATES.status,
+          SUBMISSION_COMMANDS.status,
         ].includes(command),
       ),
     ).toBe(true);
@@ -507,6 +646,7 @@ describe('project version workbench', () => {
     };
     const plan = {
       planId: 'development-snapshot',
+      branch: 'development',
       fingerprint: 'f'.repeat(64),
       expectedRevision: '5',
       expectedGeneration: '0',
@@ -550,14 +690,15 @@ describe('project version workbench', () => {
     await waitFor(() => expect(preview).toBeEnabled());
     fireEvent.click(preview);
     const confirm = await screen.findByRole('button', { name: '确认保存' });
-    expect(confirm).toBeEnabled();
+    await waitFor(() => expect(confirm).toBeEnabled());
     expect(screen.queryByText('开发中的引用尚未闭合')).not.toBeInTheDocument();
-    expect(
-      screen.getByText(
-        '保存当前研发内容到开发分支。页面、接口和本体仅保存草稿，流程使用 0；保留表设计和研发文档。此操作不执行领域发布。',
-      ),
-    ).toBeInTheDocument();
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText(/保存当前研发内容到开发分支/)).toAppearBefore(
+      dialog.getByRole('textbox', { name: '本次保存说明' }),
+    );
+    expect(dialog.queryByText('development')).not.toBeInTheDocument();
     const download = screen.getByRole('button', { name: '下载预览包' });
+    expect(dialog.getByText('文件：4')).toAppearBefore(download);
     fireEvent.click(download);
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(IDS.download, {
@@ -575,12 +716,13 @@ describe('project version workbench', () => {
     expect(await screen.findByRole('row', { name: /本次快照/ })).toBeInTheDocument();
   });
 
-  it('keeps single-document commits viewable and explains why they cannot restore the entire project', async () => {
+  it('allows viewing and downloading a single-document commit while blocking full project restore', async () => {
     const execute = vi.fn(async (command: string) => {
       if (command === IDS.pending) return null;
       if (command === IDS.status) return { enabled: true };
       if (command === IDS.history)
         return [{ commitId: 'a'.repeat(40), packageScope: 'PARTIAL', message: '单文档提交' }];
+      if (command === IDS.download) return { downloaded: true };
       throw new Error(command);
     });
     render(
@@ -596,6 +738,10 @@ describe('project version workbench', () => {
     expect(await screen.findByText('单文档提交')).toBeInTheDocument();
     expect(screen.getByRole('row', { name: '提交 说明 提交时间 作者 操作' })).toBeVisible();
     expect(screen.getByRole('button', { name: '查看' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '下载' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(IDS.download, { kind: 'commit', id: 'a'.repeat(40) }),
+    );
     const restore = screen.getByRole('button', { name: '预览恢复' });
     expect(restore).toBeDisabled();
     expect(restore).toHaveAttribute(
@@ -643,9 +789,9 @@ describe('project version workbench', () => {
     expect(note).toBeEnabled();
     expect(note).toHaveAttribute('maxlength', '2000');
     fireEvent.change(note, { target: { value: '本次草稿修改' } });
-    await act(async () => resolveFirst({ planId: 'old', canExecute: true }));
-    expect(next.queryByRole('button', { name: '确认保存' })).not.toBeInTheDocument();
-    const currentPlan = { planId: 'new', canExecute: true };
+    await act(async () => resolveFirst({ ...releasePlan, planId: 'old' }));
+    expect(next.getByRole('button', { name: /确认保存$/ })).toBeDisabled();
+    const currentPlan = { ...releasePlan, planId: 'new' };
     await act(async () => resolveSecond(currentPlan));
     fireEvent.change(note, { target: { value: '最终的提交说明' } });
     fireEvent.click(next.getByRole('button', { name: '确认保存' }));
@@ -663,7 +809,7 @@ describe('project version workbench', () => {
     const preview = vi
       .fn()
       .mockRejectedValueOnce(new Error('快照预览失败'))
-      .mockResolvedValueOnce({ planId: 'ok', canExecute: true });
+      .mockResolvedValueOnce({ ...releasePlan, planId: 'ok' });
     const { context, execute } = releaseHost({ snapshotPreview: preview });
     render(<VersionWorkbenchView pluginContext={context} />);
     const open = screen.getByRole('button', { name: '预览并保存到 Git' });
@@ -671,11 +817,11 @@ describe('project version workbench', () => {
     fireEvent.click(open);
     const dialog = within(await screen.findByRole('dialog'));
     expect(await dialog.findByText('快照预览失败')).toBeInTheDocument();
-    expect(dialog.queryByRole('button', { name: '确认保存' })).not.toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: '确认保存' })).toBeDisabled();
     const note = dialog.getByRole('textbox', { name: '本次保存说明' });
     fireEvent.change(note, { target: { value: '预览重试时保留' } });
-    fireEvent.click(dialog.getByRole('button', { name: '预览内容' }));
-    expect(await dialog.findByRole('button', { name: '确认保存' })).toBeEnabled();
+    fireEvent.click(dialog.getByRole('button', { name: '重新读取预览' }));
+    await waitFor(() => expect(dialog.getByRole('button', { name: '确认保存' })).toBeEnabled());
     expect(note).toHaveValue('预览重试时保留');
     expect(execute.mock.calls.some(([id]) => id === IDS.snapshot)).toBe(false);
   });
@@ -686,6 +832,73 @@ describe('project version workbench', () => {
     nodes: [],
     objects: [{ objectKey: key, sourceKey: { pageId: 'source' } }],
   };
+  it('loads a selected template into the existing module import preview without creating a session', async () => {
+    const execute = vi.fn(async (command: string, _payload?: unknown) => {
+      if (command === IDS.pending) return null;
+      if (command === IDS.status) return { enabled: true };
+      if (command === IDS.importSessions) return [];
+      if (command === TEMPLATES.list)
+        return [{ templateId: 'template-1', templateName: '采购模板' }];
+      if (command === TEMPLATES.importSource) return source;
+      if (command === IDS.targetOptions) return { directories: [] };
+      throw new Error(command);
+    });
+    render(
+      <VersionWorkbenchContent
+        pluginContext={
+          {
+            backend: { applicationId: 'template-target' },
+            commands: { execute },
+          } as unknown as PluginContext
+        }
+        section="import"
+        initialTemplateId="template-1"
+      />,
+    );
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText('从模板导入')).toBeInTheDocument();
+    await dialog.findByText('采购模板');
+    expect(execute.mock.calls.some(([command]) => command === TEMPLATES.importSource)).toBe(false);
+    const load = await dialog.findByRole('button', { name: '载入模板' });
+    await waitFor(() => expect(load).toBeEnabled());
+    fireEvent.click(load);
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(TEMPLATES.importSource, { templateId: 'template-1' }),
+    );
+    expect(execute).toHaveBeenCalledWith(IDS.targetOptions, { stage: 'design' });
+    expect(execute.mock.calls.some(([command]) => command === IDS.createImportSession)).toBe(false);
+  });
+  it('loads pre-prepared template handoff directly without reopening the template picker', async () => {
+    const execute = vi.fn(async (command: string, _payload?: unknown) => {
+      if (command === IDS.pending) return null;
+      if (command === IDS.status) return { enabled: true };
+      if (command === IDS.importSessions) return [];
+      if (command === IDS.targetOptions) return { directories: [] };
+      throw new Error(command);
+    });
+    render(
+      <VersionWorkbenchContent
+        pluginContext={
+          {
+            backend: { applicationId: 'template-target' },
+            commands: { execute },
+          } as unknown as PluginContext
+        }
+        section="import"
+        initialTemplateId="template-1"
+        initialPreparedSource={source}
+      />,
+    );
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(IDS.targetOptions, { stage: 'design' }),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(execute.mock.calls.some(([command]) => command === TEMPLATES.list)).toBe(false);
+    expect(execute.mock.calls.some(([command]) => command === TEMPLATES.importSource)).toBe(false);
+    expect(
+      await screen.findByRole('button', { name: '冻结选择并创建导入会话' }),
+    ).toBeInTheDocument();
+  });
   const diagnostic = {
     severity: 'ERROR',
     code: 'update_confirmation_required',
@@ -695,12 +908,12 @@ describe('project version workbench', () => {
   const releasePlan = {
     planId: 'independent-release-plan',
     fingerprint: 'f'.repeat(64),
+    contentDigest: 'c'.repeat(64),
     expectedRevision: '5',
     expectedGeneration: '0',
     expectedHead: null,
     configRevision: '1',
     canExecute: true,
-    tagName: 'release/ui-independent',
     counts: { objects: 3, files: 4 },
     diagnostics: [],
   };
@@ -720,7 +933,8 @@ describe('project version workbench', () => {
       pending?: unknown;
       status?: () => Promise<unknown>;
       list?: (released: boolean) => Promise<unknown>;
-      preview?: (input: unknown) => Promise<unknown>;
+      download?: () => Promise<unknown>;
+      preview?: () => Promise<unknown>;
       snapshotPreview?: () => Promise<unknown>;
       release?: () => Promise<unknown>;
       reloadWorkspace?: () => Promise<unknown>;
@@ -737,7 +951,8 @@ describe('project version workbench', () => {
       if (command === IDS.serverOperations || command === IDS.importSessions) return [];
       if (command === IDS.releases)
         return options.list ? options.list(released) : released ? [releaseRow] : [];
-      if (command === IDS.releasePlan) return options.preview?.(payload) ?? releasePlan;
+      if (command === IDS.download) return options.download?.() ?? { downloaded: true };
+      if (command === IDS.releasePlan) return options.preview?.() ?? releasePlan;
       if (command === IDS.snapshotPlan) return options.snapshotPreview?.() ?? releasePlan;
       if (command === IDS.restorePlan)
         return { ...releasePlan, sourceCommitId: 'a'.repeat(40), changes: [] };
@@ -769,8 +984,9 @@ describe('project version workbench', () => {
     fireEvent.change(within(dialog).getByPlaceholderText('版本号（不含 Tag 前缀）'), {
       target: { value: releaseRow.versionLabel },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: '预览内容' }));
-    fireEvent.click(await within(dialog).findByRole('button', { name: '确认发布' }));
+    const confirm = within(dialog).getByRole('button', { name: '确认发布' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
     await waitFor(() =>
       expect(execute.mock.calls.filter(([command]) => command === IDS.release)).toHaveLength(1),
     );
@@ -910,7 +1126,7 @@ describe('project version workbench', () => {
     },
   );
 
-  it('keeps release drafts and the open preflight plan across a real locale change', async () => {
+  it('keeps release drafts and the open release preview across a real locale change', async () => {
     await changeLanguage('zh-CN');
     const { context, execute } = releaseHost();
     render(<VersionWorkbenchView pluginContext={context} />);
@@ -919,8 +1135,9 @@ describe('project version workbench', () => {
     const note = within(dialog).getByRole('textbox', { name: '发布说明' });
     fireEvent.change(name, { target: { value: '我的发布版本' } });
     fireEvent.change(note, { target: { value: '保留中文发布说明' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: '预览内容' }));
-    await within(dialog).findByRole('button', { name: '确认发布' });
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: '确认发布' })).toBeEnabled(),
+    );
     const commandsBeforeSwitch = execute.mock.calls.length;
 
     await act(async () => changeLanguage('en-US'));
@@ -941,7 +1158,7 @@ describe('project version workbench', () => {
     expect(execute).toHaveBeenCalledTimes(commandsBeforeSwitch);
   });
 
-  it('keeps release fields inside one dialog and retains their drafts after cancelling a preview', async () => {
+  it('shows release counts before a version is entered and keeps drafts after cancelling', async () => {
     const { context, execute } = releaseHost();
     render(<VersionWorkbenchView pluginContext={context} />);
     fireEvent.click(sectionButton('版本发布'));
@@ -954,16 +1171,25 @@ describe('project version workbench', () => {
     expect(name).toHaveAttribute('maxLength', '200');
     expect(note).toHaveAttribute('maxLength', '2000');
     expect(note).toHaveAttribute('placeholder', '填写本次发布的主要变更（可选）');
-    const preview = within(dialog).getByRole('button', { name: '预览内容' });
-    expect(preview).toBeDisabled();
+    await waitFor(() => expect(within(dialog).getByText('对象：3')).toBeVisible());
+    expect(within(dialog).getByText('文件：4')).toBeVisible();
+    expect(within(dialog).getByText(/将项目的正式内容保存到 release 分支/)).toAppearBefore(name);
+    const download = within(dialog).getByRole('button', { name: '下载预览包' });
+    expect(within(dialog).getByText('文件：4')).toAppearBefore(download);
+    fireEvent.click(download);
+    await waitFor(() => expect(download).toBeEnabled());
+    expect(execute).toHaveBeenCalledWith(IDS.download, {
+      kind: 'release-preview',
+      id: releasePlan.planId,
+    });
+    const confirm = within(dialog).getByRole('button', { name: '确认发布' });
+    expect(confirm).toBeDisabled();
     fireEvent.change(name, { target: { value: '   ' } });
-    expect(preview).toBeDisabled();
-    expect(execute.mock.calls.some(([command]) => command === IDS.releasePlan)).toBe(false);
+    expect(confirm).toBeDisabled();
 
     fireEvent.change(name, { target: { value: '继续编辑的版本' } });
     fireEvent.change(note, { target: { value: '尚未发布的说明' } });
-    fireEvent.click(preview);
-    await within(dialog).findByRole('button', { name: '确认发布' });
+    await waitFor(() => expect(confirm).toBeEnabled());
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     fireEvent.click(within(dialog).getByRole('button', { name: /^(Cancel|取消)$/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -974,69 +1200,65 @@ describe('project version workbench', () => {
     expect(within(reopened).getByRole('textbox', { name: '发布说明' })).toHaveValue(
       '尚未发布的说明',
     );
-    expect(within(reopened).getByRole('button', { name: '预览内容' })).toBeEnabled();
-    expect(within(reopened).queryByRole('button', { name: '确认发布' })).not.toBeInTheDocument();
-    expect(execute.mock.calls.filter(([command]) => command === IDS.releasePlan)).toHaveLength(1);
+    await waitFor(() => expect(within(reopened).getByText('对象：3')).toBeVisible());
+    expect(within(reopened).getByRole('button', { name: '确认发布' })).toBeEnabled();
+    expect(execute.mock.calls.filter(([command]) => command === IDS.releasePlan)).toHaveLength(2);
     expect(execute.mock.calls.some(([command]) => command === IDS.release)).toBe(false);
   });
 
-  it.each(['version', 'note'] as const)(
-    'invalidates the frozen release after changing its %s and executes only the newly previewed plan',
-    async (field) => {
-      const firstPlan = { ...releasePlan, planId: 'first-preview', fingerprint: '1'.repeat(64) };
-      const finalPlan = { ...releasePlan, planId: 'second-preview', fingerprint: '2'.repeat(64) };
-      let previewCount = 0;
-      let finalLabel = '1.2.0';
-      let finalNote = '  修复导入\n新增发布说明  ';
-      const { context, execute } = releaseHost({
-        preview: async () => (++previewCount === 1 ? firstPlan : finalPlan),
-        list: async (released) =>
-          released ? [{ ...releaseRow, versionLabel: finalLabel, note: finalNote }] : [],
-      });
-      render(<VersionWorkbenchView pluginContext={context} />);
-      const dialog = await openReleaseDialog(execute);
-      const name = within(dialog).getByPlaceholderText('版本号（不含 Tag 前缀）');
-      const note = within(dialog).getByRole('textbox', { name: '发布说明' });
-      fireEvent.change(name, { target: { value: '  1.2.0  ' } });
-      fireEvent.change(note, { target: { value: finalNote } });
-      fireEvent.click(within(dialog).getByRole('button', { name: '预览内容' }));
-      await within(dialog).findByRole('button', { name: '确认发布' });
-      expect(execute).toHaveBeenCalledWith(IDS.releasePlan, {
-        versionLabel: '1.2.0',
-        note: finalNote,
-      });
-      expect(name).toBeEnabled();
-      expect(note).toBeEnabled();
-      if (field === 'version') {
-        finalLabel = '1.2.1';
-        fireEvent.change(name, { target: { value: '  1.2.1  ' } });
-      } else {
-        finalNote = '修订后的发布说明';
-        fireEvent.change(note, { target: { value: finalNote } });
-      }
-      expect(within(dialog).queryByRole('button', { name: '确认发布' })).not.toBeInTheDocument();
-      expect(execute.mock.calls.some(([command]) => command === IDS.release)).toBe(false);
-      fireEvent.click(within(dialog).getByRole('button', { name: '预览内容' }));
-      fireEvent.click(await within(dialog).findByRole('button', { name: '确认发布' }));
-      await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.release, { plan: finalPlan }));
-      expect(execute.mock.calls.filter(([command]) => command === IDS.releasePlan)).toEqual([
-        [IDS.releasePlan, { versionLabel: '1.2.0', note: '  修复导入\n新增发布说明  ' }],
-        [IDS.releasePlan, { versionLabel: finalLabel, note: finalNote }],
-      ]);
-      expect(execute.mock.calls.filter(([command]) => command === IDS.release)).toHaveLength(1);
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-      const row = await screen.findByRole('row', {
-        name: new RegExp(finalLabel.replaceAll('.', '\\.')),
-      });
-      expect(row).toHaveTextContent(finalNote.trim().replaceAll('\n', ' '));
-    },
-  );
-
-  it('shows a failed preflight inside the release dialog and cancels without publishing', async () => {
+  it('confirms the last edited label and note with one frozen release plan', async () => {
+    const finalNote = '  修复导入\n新增发布说明  ';
     const { context, execute } = releaseHost({
-      preview: async () => {
-        throw new Error('目标 Tag 已存在，请修改版本号');
-      },
+      list: async (released) =>
+        released ? [{ ...releaseRow, versionLabel: '1.2.1', note: finalNote }] : [],
+    });
+    render(<VersionWorkbenchView pluginContext={context} />);
+    const dialog = within(await openReleaseDialog(execute));
+    await dialog.findByText('对象：3');
+    const name = dialog.getByPlaceholderText('版本号（不含 Tag 前缀）');
+    const note = dialog.getByRole('textbox', { name: '发布说明' });
+    fireEvent.change(name, { target: { value: '1.2.0' } });
+    fireEvent.change(note, { target: { value: '初稿' } });
+    fireEvent.change(name, { target: { value: '  1.2.1  ' } });
+    fireEvent.change(note, { target: { value: finalNote } });
+    await waitFor(() => expect(dialog.getByText('V1.2.1')).toBeVisible());
+    fireEvent.click(dialog.getByRole('button', { name: '确认发布' }));
+    const row = await screen.findByRole('row', { name: /1\.2\.1/ });
+    expect(row).toHaveTextContent(finalNote.trim().replaceAll('\n', ' '));
+    expect(execute.mock.calls.filter(([command]) => command === IDS.releasePlan)).toEqual([
+      [IDS.releasePlan, undefined],
+    ]);
+    expect(execute.mock.calls.filter(([command]) => command === IDS.release)).toEqual([
+      [IDS.release, { plan: releasePlan, versionLabel: '1.2.1', note: finalNote }],
+    ]);
+  });
+
+  it('keeps the frozen package available when remote checks block confirmation', async () => {
+    const { context, execute } = releaseHost({
+      preview: async () => ({ ...releasePlan, canExecute: false }),
+    });
+    render(<VersionWorkbenchView pluginContext={context} />);
+    const dialog = within(await openReleaseDialog(execute));
+    await dialog.findByText('文件：4');
+    fireEvent.change(dialog.getByPlaceholderText('版本号（不含 Tag 前缀）'), {
+      target: { value: '1.2.1' },
+    });
+    expect(dialog.getByRole('button', { name: '确认发布' })).toBeDisabled();
+    fireEvent.click(dialog.getByRole('button', { name: '下载预览包' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(IDS.download, {
+        kind: 'release-preview',
+        id: releasePlan.planId,
+      }),
+    );
+  });
+
+  it('allows correcting a rejected version label on the same plan', async () => {
+    const { context, execute } = releaseHost({
+      release: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('目标 Tag 已存在，请修改版本号'))
+        .mockResolvedValueOnce(releaseReceipt),
     });
     render(<VersionWorkbenchView pluginContext={context} />);
     const dialog = await openReleaseDialog(execute);
@@ -1046,71 +1268,155 @@ describe('project version workbench', () => {
     fireEvent.change(within(dialog).getByRole('textbox', { name: '发布说明' }), {
       target: { value: '保留失败后的输入' },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: '预览内容' }));
+    const confirm = within(dialog).getByRole('button', { name: '确认发布' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
     expect(await within(dialog).findByText('目标 Tag 已存在，请修改版本号')).toBeVisible();
-    expect(within(dialog).queryByRole('button', { name: '确认发布' })).not.toBeInTheDocument();
+    expect(within(dialog).getByPlaceholderText('版本号（不含 Tag 前缀）')).toBeEnabled();
     expect(within(dialog).getByRole('textbox', { name: '发布说明' })).toHaveValue(
       '保留失败后的输入',
     );
-    fireEvent.click(within(dialog).getByRole('button', { name: /^(Cancel|取消)$/ }));
+    fireEvent.change(within(dialog).getByPlaceholderText('版本号（不含 Tag 前缀）'), {
+      target: { value: '1.1' },
+    });
+    fireEvent.click(confirm);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(execute.mock.calls.filter(([command]) => command === IDS.releasePlan)).toHaveLength(1);
+    expect(execute).toHaveBeenCalledWith(IDS.release, {
+      plan: releasePlan,
+      versionLabel: '1.1',
+      note: '保留失败后的输入',
+    });
+  });
+
+  it('locks the release form during confirmation and ignores its receipt after a host change', async () => {
+    let complete!: (value: unknown) => void;
+    const delayed = new Promise((resolve) => {
+      complete = resolve;
+    });
+    const original = releaseHost({ release: () => delayed });
+    const view = render(<VersionWorkbenchView pluginContext={original.context} />);
+    const dialog = await openReleaseDialog(original.execute);
+    const name = within(dialog).getByPlaceholderText('版本号（不含 Tag 前缀）');
+    const note = within(dialog).getByRole('textbox', { name: '发布说明' });
+    fireEvent.change(name, { target: { value: '旧作用域的版本' } });
+    fireEvent.change(note, { target: { value: '旧作用域的说明' } });
+    const confirm = within(dialog).getByRole('button', { name: '确认发布' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(original.execute).toHaveBeenCalledWith(IDS.release, {
+        plan: releasePlan,
+        versionLabel: '旧作用域的版本',
+        note: '旧作用域的说明',
+      }),
+    );
+    expect(name).toBeDisabled();
+    expect(note).toBeDisabled();
+    const cancel = within(dialog).getByRole('button', { name: /^(Cancel|取消)$/ });
+    expect(cancel).toBeDisabled();
+    fireEvent.click(cancel);
+    const close = within(dialog).queryByRole('button', { name: 'Close' });
+    if (close) {
+      expect(close).toBeDisabled();
+      fireEvent.click(close);
+    }
+    await waitFor(() => expect(dialog).toBeVisible());
+    const next = releaseHost();
+    view.rerender(<VersionWorkbenchView pluginContext={next.context} />);
+    await waitFor(() => expect(next.execute).toHaveBeenCalledWith(IDS.releases, undefined));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const freshDialog = await openReleaseDialog(next.execute);
+    expect(within(freshDialog).getByPlaceholderText('版本号（不含 Tag 前缀）')).toHaveValue('');
+    expect(within(freshDialog).getByRole('textbox', { name: '发布说明' })).toHaveValue('');
+    await act(async () => complete(releaseReceipt));
+    expect(within(freshDialog).getByRole('button', { name: '确认发布' })).toBeDisabled();
+    expect(next.execute.mock.calls.some(([command]) => command === IDS.release)).toBe(false);
+  });
+
+  it('keeps release inputs editable while reading and ignores a cancelled preview result', async () => {
+    let resolveOld!: (value: unknown) => void;
+    const oldContent = new Promise((resolve) => {
+      resolveOld = resolve;
+    });
+    const preview = vi.fn().mockReturnValueOnce(oldContent).mockResolvedValueOnce(releasePlan);
+    const { context, execute } = releaseHost({ preview });
+    render(<VersionWorkbenchView pluginContext={context} />);
+    const first = within(await openReleaseDialog(execute));
+    const name = first.getByPlaceholderText('版本号（不含 Tag 前缀）');
+    expect(name).toBeEnabled();
+    fireEvent.change(name, { target: { value: '0.0.3' } });
+    expect(first.getByRole('button', { name: /确认发布$/ })).toBeDisabled();
+    expect(first.queryByRole('button', { name: '下载预览包' })).not.toBeInTheDocument();
+    fireEvent.click(first.getByRole('button', { name: /^(Cancel|取消)$/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const reopened = within(await openReleaseDialog(execute));
+    await waitFor(() => expect(reopened.getByText('对象：3')).toBeVisible());
+    await act(async () => resolveOld({ ...releasePlan, counts: { objects: 9, files: 8 } }));
+    expect(reopened.queryByText('对象：9')).not.toBeInTheDocument();
+    expect(reopened.getByText('对象：3')).toBeVisible();
     expect(execute.mock.calls.some(([command]) => command === IDS.release)).toBe(false);
   });
 
-  it.each(['project', 'host'] as const)(
-    'freezes the release form during preflight and ignores its result after a %s scope change',
-    async (changedScope) => {
-      let complete!: (value: unknown) => void;
-      const delayed = new Promise((resolve) => {
-        complete = resolve;
+  it('retries an unsuccessful release content read without discarding the entered version', async () => {
+    const preview = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('无法读取发布内容'))
+      .mockResolvedValueOnce(releasePlan);
+    const { context, execute } = releaseHost({ preview });
+    render(<VersionWorkbenchView pluginContext={context} />);
+    const dialog = within(await openReleaseDialog(execute));
+    await waitFor(() => expect(dialog.getByText('无法读取发布内容')).toBeVisible());
+    const name = dialog.getByPlaceholderText('版本号（不含 Tag 前缀）');
+    fireEvent.change(name, { target: { value: '0.0.3' } });
+    expect(dialog.getByRole('button', { name: '确认发布' })).toBeDisabled();
+    fireEvent.click(dialog.getByRole('button', { name: '重新读取预览' }));
+    expect(await dialog.findByText('对象：3')).toBeVisible();
+    expect(name).toHaveValue('0.0.3');
+    expect(dialog.getByRole('button', { name: '确认发布' })).toBeEnabled();
+    expect(execute.mock.calls.filter(([command]) => command === IDS.releasePlan)).toHaveLength(2);
+    expect(execute.mock.calls.some(([command]) => command === IDS.release)).toBe(false);
+  });
+
+  it.each(['download', 'release'] as const)(
+    'requires a fresh plan after %s reports a stale plan',
+    async (command) => {
+      const updated = { ...releasePlan, planId: 'fresh-plan', counts: { objects: 3, files: 5 } };
+      const stale = Object.assign(new Error('预览内容已过期'), {
+        payload: { data: { object: 'RELEASE_PLAN_STALE' } },
       });
-      const original = releaseHost({ preview: () => delayed });
-      const view = render(<VersionWorkbenchView pluginContext={original.context} />);
-      const dialog = await openReleaseDialog(original.execute);
-      const name = within(dialog).getByPlaceholderText('版本号（不含 Tag 前缀）');
-      const note = within(dialog).getByRole('textbox', { name: '发布说明' });
-      fireEvent.change(name, { target: { value: '旧作用域的版本' } });
-      fireEvent.change(note, { target: { value: '旧作用域的说明' } });
-      fireEvent.click(within(dialog).getByRole('button', { name: '预览内容' }));
+      const preview = vi.fn().mockResolvedValueOnce(releasePlan).mockResolvedValueOnce(updated);
+      const { context, execute } = releaseHost({
+        preview,
+        [command]: vi.fn().mockRejectedValueOnce(stale).mockResolvedValueOnce({}),
+      });
+      render(<VersionWorkbenchView pluginContext={context} />);
+      const dialog = within(await openReleaseDialog(execute));
+      fireEvent.change(dialog.getByRole('textbox', { name: '发布说明' }), {
+        target: { value: '本次发布说明' },
+      });
+      fireEvent.change(dialog.getByRole('textbox', { name: '版本' }), {
+        target: { value: '1.2.1' },
+      });
+      await dialog.findByText('文件：4');
+      fireEvent.click(
+        dialog.getByRole('button', { name: command === 'release' ? '确认发布' : '下载预览包' }),
+      );
+      expect(await dialog.findByText('预览内容已过期')).toBeVisible();
+      expect(dialog.getByRole('button', { name: '确认发布' })).toBeDisabled();
+      fireEvent.click(dialog.getByRole('button', { name: '重新读取预览' }));
+      expect(await dialog.findByText('文件：5')).toBeVisible();
+      expect(dialog.getByRole('textbox', { name: '发布说明' })).toHaveValue('本次发布说明');
+      fireEvent.click(dialog.getByRole('button', { name: '下载预览包' }));
       await waitFor(() =>
-        expect(original.execute).toHaveBeenCalledWith(IDS.releasePlan, {
-          versionLabel: '旧作用域的版本',
-          note: '旧作用域的说明',
+        expect(execute).toHaveBeenCalledWith(IDS.download, {
+          kind: 'release-preview',
+          id: updated.planId,
         }),
       );
-      expect(name).toBeDisabled();
-      expect(note).toBeDisabled();
-      const cancel = within(dialog).getByRole('button', { name: /^(Cancel|取消)$/ });
-      expect(cancel).toBeDisabled();
-      fireEvent.click(cancel);
-      const close = within(dialog).queryByRole('button', { name: 'Close' });
-      if (close) {
-        expect(close).toBeDisabled();
-        fireEvent.click(close);
-      }
-      await waitFor(() => expect(dialog).toBeVisible());
-      const next = releaseHost(
-        {},
-        changedScope === 'project' ? 'next-project' : 'independent-release-project',
+      expect(execute.mock.calls.filter(([id]) => id === IDS.release)).toHaveLength(
+        command === 'release' ? 1 : 0,
       );
-      view.rerender(<VersionWorkbenchView pluginContext={next.context} />);
-      await waitFor(() => expect(next.execute).toHaveBeenCalledWith(IDS.releases, undefined));
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-      const freshDialog = await openReleaseDialog(next.execute);
-      expect(within(freshDialog).getByPlaceholderText('版本号（不含 Tag 前缀）')).toHaveValue('');
-      expect(within(freshDialog).getByRole('textbox', { name: '发布说明' })).toHaveValue('');
-      await act(async () => complete(releasePlan));
-      expect(
-        within(freshDialog).queryByRole('button', { name: '确认发布' }),
-      ).not.toBeInTheDocument();
-      expect(within(freshDialog).getByRole('button', { name: '预览内容' })).toBeDisabled();
-      expect(original.execute.mock.calls.some(([command]) => command === IDS.release)).toBe(false);
-      expect(
-        next.execute.mock.calls.some(
-          ([command]) => command === IDS.releasePlan || command === IDS.release,
-        ),
-      ).toBe(false);
     },
   );
 
@@ -1187,7 +1493,7 @@ describe('project version workbench', () => {
     const save = screen.getByRole('button', { name: '预览并保存到 Git' });
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
-    expect(await screen.findByRole('button', { name: '确认保存' })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole('button', { name: '确认保存' })).toBeEnabled());
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
     const restore = screen.getByRole('button', { name: '预览恢复' });
     await waitFor(() => expect(restore).toBeEnabled());
@@ -1210,7 +1516,9 @@ describe('project version workbench', () => {
         const preview = screen.getByRole('button', { name: '预览并保存到 Git' });
         await waitFor(() => expect(preview).toBeEnabled());
         fireEvent.click(preview);
-        fireEvent.click(await screen.findByRole('button', { name: '确认保存' }));
+        const confirm = await screen.findByRole('button', { name: '确认保存' });
+        await waitFor(() => expect(confirm).toBeEnabled());
+        fireEvent.click(confirm);
         await waitFor(() =>
           expect(execute).toHaveBeenCalledWith(IDS.snapshot, { plan: releasePlan, note: '' }),
         );
@@ -1251,7 +1559,9 @@ describe('project version workbench', () => {
     const preview = screen.getByRole('button', { name: '预览并保存到 Git' });
     await waitFor(() => expect(preview).toBeEnabled());
     fireEvent.click(preview);
-    fireEvent.click(await screen.findByRole('button', { name: '确认保存' }));
+    const confirm = await screen.findByRole('button', { name: '确认保存' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
     await screen.findByText('原操作仍需核对');
     expect(screen.getByText('版本发布成功')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '核对原操作' })).toBeEnabled();
@@ -1269,7 +1579,9 @@ describe('project version workbench', () => {
     const preview = screen.getByRole('button', { name: '预览并保存到 Git' });
     await waitFor(() => expect(preview).toBeEnabled());
     fireEvent.click(preview);
-    fireEvent.click(await screen.findByRole('button', { name: '确认保存' }));
+    const confirm = await screen.findByRole('button', { name: '确认保存' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
     await waitFor(() => expect(original.execute).toHaveBeenCalledWith(IDS.dismiss, undefined));
     const next = releaseHost({}, 'next-project');
     view.rerender(<VersionWorkbenchView pluginContext={next.context} />);
@@ -1345,11 +1657,12 @@ describe('project version workbench', () => {
     await screen.findByText(releaseRow.versionLabel);
     expect(screen.getByText('版本发布成功')).toBeVisible();
     expect(screen.getByText(releaseReceipt.operationId)).not.toBeVisible();
-    expect(execute).toHaveBeenCalledWith(IDS.releasePlan, {
+    expect(execute).toHaveBeenCalledWith(IDS.releasePlan, undefined);
+    expect(execute).toHaveBeenCalledWith(IDS.release, {
+      plan: releasePlan,
       versionLabel: releaseRow.versionLabel,
       note: '',
     });
-    expect(execute).toHaveBeenCalledWith(IDS.release, { plan: releasePlan });
     const done = screen.getByRole('button', { name: /^完\s*成$/ });
     await waitFor(() => expect(done).toBeEnabled());
     fireEvent.click(done);

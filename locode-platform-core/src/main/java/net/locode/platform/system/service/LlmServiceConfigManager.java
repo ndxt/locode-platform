@@ -7,14 +7,8 @@ import net.locode.platform.system.dto.LlmAgentConnection;
 import java.util.List;
 
 public interface LlmServiceConfigManager {
-    /** 读取生效的平台默认服务。页面配置优先，部署配置兜底。 */
+    /** 读取部署配置中的平台全局服务。 */
     LlmServiceConfigView getPlatform();
-
-    List<LlmServiceConfigView> listPlatform();
-    LlmServiceConfigView savePlatform(String provider, LlmServiceConfigUpdateRequest request, String userCode);
-    void clearPlatform(String provider);
-    LlmServiceConfigView setPlatformDefault(String provider, boolean enabled, String userCode);
-    String platformDiscoveryKey(String provider, String baseUrl, String apiFormat);
 
     List<LlmServiceConfigView> listTenant(String topUnit);
 

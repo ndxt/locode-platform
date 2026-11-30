@@ -9,7 +9,14 @@ import java.util.Map;
 
 /** Storage paths only; native identities and definition states remain in the manifest and bodies. */
 public final class ProjectArchiveLayout {
+    public static final String STATIC_PREFIX = ".locode/static/";
+    public static final String STATIC_MEDIA_TYPE = "application/octet-stream";
+
     private ProjectArchiveLayout() { }
+
+    public static boolean isStaticFile(String path) {
+        return path != null && path.startsWith(STATIC_PREFIX) && path.length() > STATIC_PREFIX.length();
+    }
 
     public static String listPath(String kind, JSONObject sourceKey) {
         return switch (kind) {

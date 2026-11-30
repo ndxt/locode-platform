@@ -37,6 +37,7 @@ public class FlowWorkTeam {
     @DictionaryMap(value="userCode", fieldName="userName")
     private String userCode;
 
+    @Id
     @Column(name = "RUN_TOKEN")
     @Schema(title = "运行令牌")
     private String runToken;

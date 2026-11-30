@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { useState } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SocketEvent } from '@shenbi/im';
 import type { ApplicationImPlacement } from '@shenbi/im/config';
@@ -44,10 +44,10 @@ vi.mock('../../../../packages/im/src/core/stomp-client', () => ({
   },
 }));
 vi.mock('../../../../packages/im/src/pc/Panel', () => ({
-  Panel: (props: { activeTarget?: { id: string }; allowGroupManagement: boolean }) => {
+  Panel: (props: { activeTarget?: { id: string } }) => {
     const [draft, setDraft] = useState('');
     return (
-      <div data-testid="chat-panel" data-management={String(props.allowGroupManagement)}>
+      <div data-testid="chat-panel">
         {props.activeTarget?.id}
         <input
           aria-label="测试聊天草稿"
@@ -66,7 +66,20 @@ beforeEach(() => {
   mocks.sockets.length = 0;
   mocks.request
     .mockReset()
-    .mockImplementation(async (path: string, options?: { query?: { groupType?: string } }) => {
+    .mockImplementation(async (path: string, options?: { query?: Record<string, unknown> }) => {
+      if (path === '/sys/org/list/unit') {
+        const topUnit = options?.query?.topUnit;
+        return {
+          objList: [
+            {
+              unitCode: `${topUnit}-engineering`,
+              unitName: '研发部',
+              topUnit,
+              parentUnit: topUnit,
+            },
+          ],
+        };
+      }
       if (path === '/sys/user')
         return {
           objList: [
@@ -74,10 +87,6 @@ beforeEach(() => {
             { userCode: 'alice', userName: '小李' },
           ],
         };
-      if (path === '/im/group/my')
-        return options?.query?.groupType === 'G'
-          ? [{ groupId: 'group1', groupName: '业务协作群' }]
-          : [];
       if (path === '/im/message/unread/count') return { totalUnreadCount: 101 };
       if (path === '/im/message/conversations')
         return [
@@ -88,6 +97,7 @@ beforeEach(() => {
             unreadCount: 101,
             lastMsgContent: '已有消息',
           },
+          { conversationType: 'G', targetId: 'group1', targetName: '业务协作群' },
         ];
       return {};
     });
@@ -343,16 +353,14 @@ afterEach(() => {
 });
 
 describe('application IM entry', () => {
-  it('keeps the selected draft through a placement change and clears it when switching contacts', async () => {
+  it('keeps the selected draft through a placement change and clears it when switching conversations', async () => {
     const baseRequest = mocks.request.getMockImplementation()!;
     mocks.request.mockImplementation(async (path, options) =>
-      path === '/sys/user'
-        ? {
-            objList: [
-              { userCode: 'alice', userName: '小李' },
-              { userCode: 'bob', userName: '小王' },
-            ],
-          }
+      path === '/im/message/conversations'
+        ? [
+            ...(await baseRequest(path, options)),
+            { conversationType: 'C', targetId: 'bob', targetName: '小王' },
+          ]
         : baseRequest(path, options),
     );
     const view = render(
@@ -374,7 +382,6 @@ describe('application IM entry', () => {
     expect(screen.getByRole('textbox', { name: '测试聊天草稿' })).toHaveValue(
       '只准备发给小李的草稿',
     );
-    fireEvent.click(screen.getByRole('button', { name: '通讯录' }));
     fireEvent.click(await screen.findByRole('button', { name: '打开与小王的会话' }));
     expect(screen.getByTestId('chat-panel')).toHaveTextContent('bob');
     expect(screen.getByRole('textbox', { name: '测试聊天草稿' })).toHaveValue('');
@@ -491,7 +498,7 @@ describe('application IM entry', () => {
     );
   });
 
-  it('shows 99+, loads tenant contacts/joined groups on demand, and keeps the connection when closing', async () => {
+  it('shows 99+, opens account chats, and keeps the connection when closing', async () => {
     const view = render(
       <ApplicationIm applicationId="app" topUnit="tenant" currentUserCode="me" />,
     );
@@ -499,19 +506,13 @@ describe('application IM entry', () => {
     expect(screen.getByText('99+')).toBeInTheDocument();
     expect(mocks.request.mock.calls.some(([path]) => path === '/sys/user')).toBe(false);
     fireEvent.click(launcher);
-    await screen.findByRole('dialog');
-    await waitFor(() =>
-      expect(mocks.request).toHaveBeenCalledWith(
-        '/sys/user',
-        expect.objectContaining({ query: { topUnit: 'tenant', pageSize: -1 } }),
-      ),
-    );
-    fireEvent.click(screen.getByRole('button', { name: '通讯录' }));
-    fireEvent.click(await screen.findByRole('button', { name: '打开与小李的会话' }));
+    await screen.findByRole('dialog', { name: /IM 即时通讯/ });
+    expect(screen.getByRole('button', { name: '消息' })).toHaveAttribute('aria-pressed', 'true');
+    const privateChat = await screen.findByRole('button', { name: '打开与小李的会话' });
+    expect(privateChat).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(privateChat);
     expect(await screen.findByTestId('chat-panel')).toHaveTextContent('alice');
-    expect(screen.getByTestId('chat-panel')).toHaveAttribute('data-management', 'false');
     fireEvent.click(screen.getByRole('button', { name: '返回会话列表' }));
-    fireEvent.click(screen.getByRole('button', { name: '群聊' }));
     expect(await screen.findAllByRole('button', { name: '打开与业务协作群的会话' })).toHaveLength(
       1,
     );
@@ -528,14 +529,18 @@ describe('application IM entry', () => {
     expect(mocks.sockets[0]!.disconnect).toHaveBeenCalledTimes(1);
   });
 
-  it('notifies without opening the window, and clicking the notification selects the conversation', async () => {
+  it.each([
+    { msgType: 'C', groupId: undefined, targetId: 'alice' },
+    { msgType: 'G', groupId: 'project-work-group', targetId: 'project-work-group' },
+  ])('opens a $msgType notification target in Messages', async ({ msgType, groupId, targetId }) => {
     render(<ApplicationIm applicationId="app" topUnit="tenant" currentUserCode="me" />);
     await screen.findByRole('button', { name: '打开聊天，101 条未读' });
     act(() =>
       mocks.sockets[0]!.emit({
         type: 'message',
         payload: {
-          msgType: 'C',
+          msgType,
+          groupId,
           msgId: 'new',
           sender: 'alice',
           receiver: 'me',
@@ -547,8 +552,13 @@ describe('application IM entry', () => {
     const toast = await screen.findByText('点击此消息打开聊天');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.click(toast);
-    expect(await screen.findByTestId('chat-panel')).toHaveTextContent('alice');
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(await screen.findByTestId('chat-panel')).toHaveTextContent(targetId);
+    const rail = screen.getByRole('navigation', { name: '聊天目录' });
+    expect(within(rail).getByRole('button', { name: '消息' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(rail).queryByRole('button', { name: '工作组' })).not.toBeInTheDocument();
   });
 
   it('does not toast while the document is hidden', async () => {
@@ -571,84 +581,94 @@ describe('application IM entry', () => {
     expect(screen.getByRole('button', { name: '打开聊天，102 条未读' })).toBeInTheDocument();
   });
 
-  it('uses the shared five-directory workbench and limits group entries to joined groups of that kind', async () => {
-    const baseRequest = mocks.request.getMockImplementation()!;
-    mocks.request.mockImplementation(async (path, options) => {
-      if (path === '/im/group/my') {
-        const groupType = options.query.groupType as string;
-        return [{ groupId: groupType, groupName: `${groupType}已加入群`, groupType }];
-      }
-      return baseRequest(path, options);
-    });
-    render(<ApplicationIm applicationId="app" topUnit="tenant" currentUserCode="me" />);
-    fireEvent.click(await screen.findByRole('button', { name: /打开聊天/ }));
-    for (const [title, groupType] of [
-      ['群聊', 'G'],
-      ['工作组', 'W'],
-      ['机构/组织', 'U'],
-    ] as const) {
-      fireEvent.click(screen.getByRole('button', { name: title }));
-      expect(
-        await screen.findByRole('button', { name: `打开与${groupType}已加入群的会话` }),
-      ).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: '打开与小李的会话' })).not.toBeInTheDocument();
-      for (const otherType of ['G', 'W', 'U'].filter((type) => type !== groupType))
-        expect(
-          screen.queryByRole('button', { name: `打开与${otherType}已加入群的会话` }),
-        ).not.toBeInTheDocument();
-    }
-    fireEvent.click(screen.getByRole('button', { name: '通讯录' }));
-    expect(await screen.findByRole('button', { name: '打开与小李的会话' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '历史消息' })).toBeInTheDocument();
-    expect(mocks.request.mock.calls.filter(([path]) => path === '/im/group/my')).toHaveLength(3);
-  });
-
-  it('keeps the full account conversation directory and searches beyond the IDE history limit', async () => {
+  it('keeps cross-tenant work-group history available without loading or showing the work-group directory', async () => {
     const baseRequest = mocks.request.getMockImplementation()!;
     mocks.request.mockImplementation(async (path, options) =>
       path === '/im/message/conversations'
-        ? Array.from({ length: 17 }, (_, index) => ({
-            conversationType: 'C',
-            targetId: `contact-${index}`,
-            targetName: `历史联系人${index}`,
-            lastMsgContent: `历史消息${index}`,
-          }))
+        ? [
+            ...(await baseRequest(path, options)),
+            { conversationType: 'G', targetId: 'work-outside-app', targetName: '其他租户工作组' },
+          ]
+        : baseRequest(path, options),
+    );
+    render(<ApplicationIm applicationId="app" topUnit="tenant" currentUserCode="me" />);
+    fireEvent.click(await screen.findByRole('button', { name: /打开聊天/ }));
+    const rail = await screen.findByRole('navigation', { name: '聊天目录' });
+    expect(within(rail).getAllByRole('button')).toHaveLength(2);
+    expect(within(rail).queryByRole('button', { name: '工作组' })).not.toBeInTheDocument();
+    expect(within(rail).queryByRole('button', { name: '通讯录' })).not.toBeInTheDocument();
+    expect(within(rail).queryByRole('button', { name: '群聊' })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: '打开与其他租户工作组的会话' }));
+    expect(screen.getByTestId('chat-panel')).toHaveTextContent('work-outside-app');
+    const accountQuery = mocks.request.mock.calls.find(
+      ([path]) => path === '/im/message/conversations',
+    )?.[1]?.query;
+    expect(accountQuery).not.toHaveProperty('topUnit');
+    expect(accountQuery).not.toHaveProperty('applicationId');
+    fireEvent.click(within(rail).getByRole('button', { name: '组织/机构' }));
+    expect(await screen.findByText('研发部', { exact: true })).toBeInTheDocument();
+    expect(mocks.request.mock.calls.filter(([path]) => path === '/im/group/my')).toHaveLength(0);
+  });
+
+  it('loads older account conversations and includes them in message search', async () => {
+    const baseRequest = mocks.request.getMockImplementation()!;
+    const history = Array.from({ length: 51 }, (_, index) => ({
+      conversationType: 'C',
+      targetId: `contact-${index}`,
+      targetName: `历史联系人${index}`,
+      lastMsgContent: `历史消息${index}`,
+    }));
+    mocks.request.mockImplementation(async (path, options) =>
+      path === '/im/message/conversations'
+        ? history.slice((options.query.currentPage - 1) * 50, options.query.currentPage * 50)
         : baseRequest(path, options),
     );
     render(<ApplicationIm applicationId="app" topUnit="tenant" currentUserCode="me" />);
     fireEvent.click(await screen.findByRole('button', { name: /打开聊天/ }));
     expect(
-      await screen.findByRole('button', { name: '打开与历史联系人16的会话' }),
+      await screen.findByRole('button', { name: '打开与历史联系人49的会话' }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /^打开与历史联系人/ })).toHaveLength(17);
+    expect(screen.getAllByRole('button', { name: /^打开与历史联系人/ })).toHaveLength(50);
+    expect(
+      screen.queryByRole('button', { name: '打开与历史联系人50的会话' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '加载更多会话' }));
+    expect(
+      await screen.findByRole('button', { name: '打开与历史联系人50的会话' }),
+    ).toBeInTheDocument();
+    expect(mocks.request).toHaveBeenCalledWith(
+      '/im/message/conversations',
+      expect.objectContaining({ query: { currentPage: 2, pageSize: 50 } }),
+    );
     fireEvent.change(screen.getByRole('textbox', { name: '搜索联系人或群组' }), {
-      target: { value: 'contact-16' },
+      target: { value: 'contact-50' },
     });
     expect(screen.getAllByRole('button', { name: /^打开与历史联系人/ })).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: '打开与历史联系人16的会话' }));
-    expect(screen.getByTestId('chat-panel')).toHaveTextContent('contact-16');
+    fireEvent.click(screen.getByRole('button', { name: '打开与历史联系人50的会话' }));
+    expect(screen.getByTestId('chat-panel')).toHaveTextContent('contact-50');
   });
 
-  it('keeps available tenant contacts usable when the joined-group directory fails', async () => {
+  it('keeps tenant organization contacts usable when account conversations fail to load', async () => {
     const baseRequest = mocks.request.getMockImplementation()!;
     mocks.request.mockImplementation((path, options) =>
-      path === '/im/group/my'
-        ? Promise.reject(new Error('group query failed'))
+      path === '/im/message/conversations'
+        ? Promise.reject(new Error('账号会话加载失败'))
         : baseRequest(path, options),
     );
     render(<ApplicationIm applicationId="app" topUnit="tenant" currentUserCode="me" />);
     fireEvent.click(await screen.findByRole('button', { name: /打开聊天/ }));
-    fireEvent.click(screen.getByRole('button', { name: '通讯录' }));
-    expect(await screen.findByText('通讯录或群列表加载失败，请重试')).toBeInTheDocument();
+    expect(await screen.findByText('账号会话加载失败')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '组织/机构' }));
+    fireEvent.click(await screen.findByText('研发部', { exact: true }));
     fireEvent.click(await screen.findByRole('button', { name: '打开与小李的会话' }));
-    expect(screen.getByTestId('chat-panel')).toHaveTextContent('alice');
+    await waitFor(() => expect(screen.getByTestId('chat-panel')).toHaveTextContent('alice'));
   });
 
   it('aborts an old tenant directory and clears its target before showing the next identity', async () => {
     let finishOldDirectory!: (value: unknown) => void;
     const baseRequest = mocks.request.getMockImplementation()!;
     mocks.request.mockImplementation((path, options) =>
-      path === '/sys/user' && options.query.topUnit === 'tenant'
+      path === '/sys/org/list/unit' && options.query.topUnit === 'tenant'
         ? new Promise((resolve) => {
             finishOldDirectory = resolve;
           })
@@ -660,8 +680,9 @@ describe('application IM entry', () => {
     fireEvent.click(await screen.findByRole('button', { name: /打开聊天/ }));
     fireEvent.click(await screen.findByRole('button', { name: '打开与小李的会话' }));
     await screen.findByTestId('chat-panel');
+    fireEvent.click(screen.getByRole('button', { name: '组织/机构' }));
     await waitFor(() => expect(finishOldDirectory).toBeTypeOf('function'));
-    const oldSignal = mocks.request.mock.calls.find(([path]) => path === '/sys/user')![1]
+    const oldSignal = mocks.request.mock.calls.find(([path]) => path === '/sys/org/list/unit')![1]
       .signal as AbortSignal;
     view.rerender(
       <ApplicationIm applicationId="app" topUnit="new-tenant" currentUserCode="other" />,
@@ -669,14 +690,16 @@ describe('application IM entry', () => {
     expect(oldSignal.aborted).toBe(true);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: /打开聊天/ }));
-    fireEvent.click(screen.getByRole('button', { name: '通讯录' }));
-    await screen.findByRole('button', { name: '打开与小李的会话' });
+    fireEvent.click(screen.getByRole('button', { name: '组织/机构' }));
+    await screen.findByText('研发部', { exact: true });
     await act(async () =>
-      finishOldDirectory({ objList: [{ userCode: 'old', userName: '旧租户用户' }] }),
+      finishOldDirectory({
+        objList: [
+          { unitCode: 'old', unitName: '旧租户机构', topUnit: 'tenant', parentUnit: 'tenant' },
+        ],
+      }),
     );
-    expect(
-      screen.queryByRole('button', { name: '打开与旧租户用户的会话' }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('旧租户机构', { exact: true })).not.toBeInTheDocument();
     expect(screen.getByTestId('chat-panel')).not.toHaveTextContent('alice');
     expect(mocks.sockets[0]!.disconnect).toHaveBeenCalledTimes(1);
   });

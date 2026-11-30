@@ -190,6 +190,7 @@
     "displayNameKey": "继续循环"
   },
   "gateway/Gateway.Query": {
+    "displayNameKey": "元数据查询",
     "description": "根据元数据对象查询，支持单个对象查询和列表查询",
     "props/tableId/description": "元数据表ID, 必填",
     "props/queryType/description": "查询类别：get|list，默认get",
@@ -197,10 +198,10 @@
     "props/queryType/enum/string:\"list\"/label": "List",
     "props/withChildrenDeep/description": "级联查询深度，仅 queryType=get 时有效，默认1",
     "props/relations/description": "queryType=get 时按精确关系路径加载子表，例如 items、items.details；与 withChildrenDeep 互斥，空数组仅查询根对象",
-    "props/queryParams/description": "queryType=list 时是元数据过滤参数，过滤 key 使用元数据 propertyName 加后台过滤后缀/预处理，例如 `(like)userName_lk`、`status_eq`；列表查询需要显式配置 queryParams，不要开启追加请求参数。queryType=get 生成详情接口时通常不配置 queryParams，而是开启追加请求参数，前台直接传真实主键 propertyName，例如 `userCode`，不要为了通用而改成 `id`，也不要写 `userCode_eq`。排序使用独立 sort/order 配置，可信固定 SQL 片段可用 `orderBy`。分页使用独立 pageNo/pageSize 配置，不要放在 queryParams。value/template 使用后台变量模板语法，例如 `${__request_params.userName}`。不要使用 `_like` 或 `{{ ... }}`。",
+    "props/queryParams/description": "queryType=list 时是元数据过滤参数，过滤 key 使用元数据 propertyName 加后台过滤后缀/预处理，例如 `(like)userName_lk`、`status_eq`；列表查询需要显式配置 queryParams，不要开启追加请求参数。queryType=get 时是原始主键映射，允许显式模板读取 __request_body、前序节点数据集或 __request_params；前序数据集必须先执行产生。get 不限制 HTTP 方法。标准详情 GET 的 URL 参数与主键同名时可省略 queryParams 并追加请求参数；使用真实主键 propertyName，例如 `userCode`，不要改成 `id` 或写 `userCode_eq`。排序使用独立 sort/order 配置，可信固定 SQL 片段可用 `orderBy`。分页使用独立 pageNo/pageSize 配置，不要放在 queryParams。value/template 使用后台变量模板语法，例如 `${__request_params.userName}`。不要使用 `_like` 或 `{{ ... }}`。",
     "props/queryParams/setter/keyLabel": "字段名/过滤键",
     "props/queryParams/setter/valueLabel": "参数表达式",
-    "props/isAppendRequestParams/description": "是否将 HTTP 请求参数追加到查询条件。列表查询保持 false 并显式配置 queryParams；单条详情 get 推荐 true 并省略 queryParams",
+    "props/isAppendRequestParams/description": "是否将 __request_params 追加到查询参数映射，不包含请求体或前序数据集。列表查询保持 false 并显式配置 queryParams；标准详情 GET 的 URL 参数与主键同名时可开启并省略 queryParams。请求体或前序数据集主键查询可保持 false 并显式映射",
     "props/sort/description": "列表排序字段，使用元数据 propertyName，例如 addTime、userName；除非明确固定排序，建议模板 `=if(__request_params.sort == null || __request_params.sort == '', 'addTime', __request_params.sort)`",
     "props/order/description": "列表排序方向，使用 asc 或 desc；除非明确固定排序，建议模板 `=if(__request_params.order == null || __request_params.order == '', 'desc', __request_params.order)`",
     "props/pageNo/description": "列表分页页码，可绑定 `${__request_params.pageNo}`；为空时使用后台默认1",
@@ -224,8 +225,7 @@
     "props/retryInterval/description": "首次重试间隔(毫秒)，默认1000",
     "props/retryBackoff/description": "指数退避系数，重试间隔=retryInterval×系数^次数，默认2",
     "ports/inputs/params/label": "查询参数",
-    "ports/outputs/result/label": "查询结果",
-    "displayNameKey": "元数据查询"
+    "ports/outputs/result/label": "查询结果"
   },
   "gateway/Gateway.Update": {
     "description": "根据元数据表结构更新数据库，支持级联；输出数据集为输入数据（可回填生成值），不是影响行数或状态对象",
@@ -2465,7 +2465,7 @@
     "props/optType/description": "操作类型：create(创建用户角色关系) | delete(删除用户角色关系)",
     "props/optType/enum/string:\"create\"/label": "创建用户角色关系",
     "props/optType/enum/string:\"delete\"/label": "删除用户角色关系",
-    "props/userRole/description": "用户角色关系（userCode, roleCode）；create 保存已有关系时可更新 changeDesc 并保留原创建人、创建时间；delete 撤销不存在的关系时不报错",
+    "props/userRole/description": "用户角色关系（userCode, roleCode）。人员须为应用所属租户的有效成员，角色须为当前执行应用的专属业务角色。create 可更新已有关系的 changeDesc 并保留原创建人和时间；delete 可重复撤销。",
     "props/name/description": "节点名称，用于生成后台节点 name。",
     "props/description/description": "节点说明，用于生成后台节点 description。",
     "props/exceptionAsError/description": "执行节点异常时，是否将异常视为错误并中断流程。",
@@ -2503,7 +2503,7 @@
   },
   "gateway/Gateway.UserRoleQ": {
     "description": "查询用户角色",
-    "props/queryType/description": "查询范围",
+    "props/queryType/description": "查询范围。application 仅返回应用所属租户有效成员在当前执行应用中获授的专属业务角色。",
     "props/queryType/enum/string:\"topUnit\"/label": "当前租户下的角色",
     "props/queryType/enum/string:\"application\"/label": "当前应用下的角色",
     "props/userCode/description": "用户代码",
@@ -2728,7 +2728,7 @@
   },
   "gateway/Gateway.DictManager": {
     "displayNameKey": "DictManager",
-    "description": "按目录编码和条目编码维护单条字典数据或目录；新增、更新返回实际对象，删除返回数量；目录删除同时删除其全部条目",
+    "description": "维护字典条目或目录。条目写入要求执行接口所属应用与同租户字典存在 W 关联。新增和更新返回实际对象，删除返回数量，删除目录会同时删除其条目。",
     "props/optObject/description": "操作对象：item 字典条目，catalog 字典目录，默认 item",
     "props/optObject/enum/string:\"item\"/label": "字典条目",
     "props/optObject/enum/string:\"catalog\"/label": "字典目录",

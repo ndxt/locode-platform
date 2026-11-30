@@ -5,6 +5,7 @@ const readStyles = (path: string) =>
   readFileSync(new URL(`../../../packages/${path}`, import.meta.url), 'utf8');
 const styles = [
   readStyles('editor-ui/src/styles/editor-ui.css'),
+  readStyles('editor-ui/src/ui/resizable-split-pane.css'),
   readStyles('editor-plugins/admin/src/styles/admin-view.css'),
   readStyles('editor-plugins/app-settings/src/style.css'),
   readStyles('editor-plugins/issues/src/styles.css'),

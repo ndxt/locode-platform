@@ -6,7 +6,7 @@ Source: `packages/schema/contracts/gateway`
 - kind: `dict-manager`
 - nodeType: `dict-manager`
 - category: `gateway-system`
-- description: 按目录编码和条目编码维护单条字典数据或目录；新增、更新返回实际对象，删除返回数量；目录删除同时删除其全部条目
+- description: 维护字典条目或目录。条目写入要求执行接口所属应用与同租户字典存在 W 关联。新增和更新返回实际对象，删除返回数量，删除目录会同时删除其条目。
 
 ## Config Props
 

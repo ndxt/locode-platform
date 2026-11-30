@@ -82,11 +82,11 @@ public class RunSqlOperation implements BizOperation {
         }
         // 数据范围按语句类型分派：SELECT/UPDATE/DELETE/WITH 注入行级过滤（fail-close）；
         // INSERT/DDL/存储过程不做行权限；MERGE 语义复杂（无法用锚点可靠表达）直接拒绝
-        DataScopePowerUtil.ResolvedDataScope scope = DataScopePowerUtil.resolveDataScopeFilter(
+        DataScopePowerUtil.ResolvedDataScope scope = DataScopePowerUtil.resolveSqlDataScope(
                 dataScopePowerManager, null, dataOptContext);
         if (scope != null) {
             String statementType = SqlStatementAnalyzer.analyze(runSql).getStatementType();
-            if (SqlAnalysisResult.TYPE_MERGE.equals(statementType)) {
+            if (SqlAnalysisResult.TYPE_MERGE.equals(statementType) && !scope.grant().unrestricted()) {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_PRECONDITION_FAILED,
                         "sqlRun 不支持在启用数据范围的 API 上执行 MERGE 语句，请改用 insert/update 或关闭该 API 的数据范围");
             }

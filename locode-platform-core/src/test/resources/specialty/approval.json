@@ -1,0 +1,101 @@
+{
+  "expectedHash": "6c0a63bf60bdeae353115840a05ed0beab4477cda7a82b4769a7fb0415e587ed",
+  "sources": [
+    {
+      "schemaVersion": "1",
+      "sourceId": "case.approval-boundary",
+      "version": "1.0.0",
+      "sourceKind": "project-experience",
+      "title": "经授权整理的办公领用审批案例",
+      "anchors": [
+        {
+          "id": "boundary-tests",
+          "locator": "公开案例摘要，第1段",
+          "text": "一组审批规则变更样本验证了阈值下方、恰等阈值和阈值上方三种情形，并在超额单继续审批时核对中间状态。"
+        }
+      ]
+    }
+  ],
+  "entry": {
+    "schemaVersion": "1",
+    "entryId": "approval.amount-boundary",
+    "version": "1.0.0",
+    "kind": "acceptance-method",
+    "title": "按金额分级审批的验收方法",
+    "aliases": [
+      "金额审批边界"
+    ],
+    "summary": "在金额阈值两侧与等值处各验证一笔业务，并核对办理中的状态。",
+    "bodyMarkdown": "确认计价单位、阈值 T 和比较符。按系统支持的最小金额单位 δ，分别办理 T−δ、T、T+δ 三笔测试单。有后续审批时，再按同一单据标识核验中间状态与终态。",
+    "tags": {
+      "industry": [
+        "government",
+        "office"
+      ],
+      "business": [
+        "graded-approval",
+        "material-requisition",
+        "rule-change"
+      ]
+    },
+    "applicability": {
+      "conditions": [
+        "目标业务已确认按金额分级审批"
+      ],
+      "exceptions": [
+        "按数量分级的规则需另行核对"
+      ],
+      "validity": {
+        "mode": "reference"
+      }
+    },
+    "details": {
+      "cases": [
+        {
+          "given": "金额为 T−δ",
+          "expect": "核对是否进入约定审批路径"
+        },
+        {
+          "given": "金额为 T",
+          "expect": "按已确认比较符核对等值归属"
+        },
+        {
+          "given": "金额为 T+δ",
+          "expect": "核对超额路径，发生后续审批时分别核验中间状态与终态"
+        }
+      ]
+    },
+    "generationTargets": [
+      "ontology",
+      "requirement",
+      "table-design"
+    ],
+    "generationGuidance": {
+      "requirement": "记录比较符、金额单位与三笔边界用例。",
+      "ontology": "将已确认的金额口径及审批条件映射到目标模型的属性和规则。",
+      "table-design": "核对金额精度、币种与项目既有字段。表间主从关系需另有依据。"
+    },
+    "sourceRefs": [
+      {
+        "ref": "case.approval-boundary@1.0.0",
+        "contentHash": "e7acd3df4df66f695d3ec9f664a76c2fd71db399bd2899b802e7ec553ac72613",
+        "anchor": "boundary-tests",
+        "supports": [
+          "/details/cases"
+        ],
+        "claim": "按金额阈值验证下方、等值、上方三种情形，有后续审批时核对中间状态。",
+        "role": "primary",
+        "subjects": [
+          "金额分级审批"
+        ],
+        "validity": {
+          "mode": "reference"
+        }
+      }
+    ],
+    "relations": [],
+    "openQuestions": [
+      "本项目采用什么阈值和比较符，等于阈值时由谁办理？"
+    ]
+  }
+}

@@ -19,7 +19,7 @@
 | RELEASE 导出 | 当前项目 RELEASED 记录的固定 commit | ALL/FULL 或 SELECTED/PARTIAL | 不用当前 IDE 树或 DB 补正文；裁剪重算索引/摘要，不改原全量 tag |
 | 导入模块 | 当前目标上传的合法开发包/发布包 | ALL 或 SELECTED | 持久会话分阶段写设计、核验metadata，再导入内容；本体0写草稿、正版本同步根草稿并写正式及依赖，其他领域按原合同；不替换 ApplicationInfo、不删除未选内容、不自动操作 Git |
 
-完整包和部分包都保留页面、接口定义中的静态资源路径。项目文件库 `static` 中上传的模板、图片、视频等内容独立存放，未列入项目归档的 `manifest.files`。跨应用导入时通过文件资源面板分别迁移这些文件，见[跨应用迁移 static 文件资源](workspace-exchange.md#跨应用迁移-static-文件资源)。
+完整包和部分包都携带来源项目文件库 `static` 中各路径的最新文件。当前来源在采集时读取文件库，发布来源使用固定提交里的文件。模块导入按路径合并到目标项目 `static`。[跨应用迁移 static 文件资源](workspace-exchange.md#跨应用迁移-static-文件资源)
 
 同一个包支持分别导入多个目标项目。每个目标分别上传、分别规划；来源与目标同库时来源主键已占用，各目标项目又独立限定sourceId定位，因此项目主键独立，资源按各自授权绑定；不提供批量多目标调度。相同来源再导入同一目标复用可信映射，同内容复用，差异默认冲突，确认仅更新本次所选的已导入对象。不得凭名称认身份、自动创建副本或自动删除升级缺项；共享字典、规则、公式按明确目标绑定和真实写权限执行来源覆盖，其他共享资源遵循各自绑定合同。
 
@@ -44,6 +44,7 @@ CURRENT交换与Git开发采集的页面/API主体只取草稿，流程只取0�
 | 本体草稿与正式定义 | 草稿：`ontology/<docId>/info_0.json`，原生文档封套，根文档/分组各一份；正式：`ontology/<ontologyId>/info_<N>.json` 与 `dependency_<N>.json`（N>0）。无 state 目录，info 顶层不含 `dependencyEvidence` |
 | 无工作区节点的业务正文 | `orphans/<kind>/<id>.json`，不新增在线目录节点 |
 | 业务对象的备用定义 | `design/published/<kind>/<id>/<state>/<version>.json`；无版本时为 `design/published/<kind>/<id>/<state>.json` |
+| 项目静态文件 | `static/<相对路径>` 保存原始字节。每个路径只保存最新文件，子目录由文件路径形成 |
 
 业务工作区中的页面、API、流程及文档仍按原目录和名称保存。角色授权的对象类型仍为 `role`，主键仍为 `roleCode + optApiId`；聚合文件不增加对象类型，不改变原生正文、业务字段或引用。资源描述仍只包含原合同允许导出的字段，不因合并而导出数据库连接凭据。
 
@@ -58,6 +59,10 @@ Git 应用版本发布（RELEASE）仅采集已发布的 `F_ONTOLOGY_DEFINE` 及
 角色目录固定包含两个文件：没有权限时 `rolepower.json` 为 `[]`；只采到权限而未取得原生角色定义时，`roleinfo.json` 为 `null`，不伪造角色对象或补造基本信息。空权限列表必须由同目录的真实角色基本信息 BODY 证明；空基本信息标记必须由同目录真实权限 BODY 证明。其他配置/资源类型没有记录时不生成空列表文件；本体仅正版本要求依赖文件，版本 0 不生成依赖文件。
 
 每条原生记录仍在 `manifest.objects` 中拥有独立身份和 definition。配置/资源聚合数组用 `locations.path` 加 JSON Pointer（例如 `/0`、`/1`）定位该条完整对象，每行必须且只能由一条 BODY 声明；拒绝未声明行、重复行归属及指向行内字段的 BODY。本体 DEPENDENCIES 则由同一 definition 整体拥有，不为每行创建独立对象或 pointer。系统上下文仍有独立的当前契约，不把所有配置文件当作免归属侧文件。数组中的配置对象按完整原生 `sourceKey`、state/version 稳定排序；对象内部的业务数组保留原顺序。
+
+`.locode/static/` 下的文件由 `manifest.files` 登记，`mediaType` 固定为 `application/octet-stream`。文件名后缀不影响字节处理，`.json` 静态文件也按原始字节存取。每项都校验路径、字节数和 SHA-256，参与包的 `contentDigest`，且不可作为工件的 `locations`。原生工件继续使用 `mediaType=JSON`。静态文件适用项目归档的路径与配额限制，其中包括大小写折叠冲突、单文件 32 MiB、解包总计 256 MiB、ZIP 64 MiB 和 10,000 个条目。
+
+静态文件范围由项目文件库中的 `static` 路径确定，采集时逐级核对读取权限。归档保存文件相对路径和内容，文件身份、所有者、授权和历史由各文件库管理。发布记录或导入包没有静态条目时，以其清单为准。当前文档单文件提交保留此前提交中的静态文件，同项目 Git 恢复的后续提交记录恢复时目标文件库的静态文件。
 
 CURRENT 采集、选择性导出及 RELEASE 裁剪共用同一目录与组包规则：先按对象选择，再重新组合所选行和 JSON Pointer，不能直接复制共享列表而带入未选记录。导入、Git 历史读取与恢复使用同一 manifest 定位逻辑解码每条原生记录；不从文件名反推身份，不增加旧路径别名、旧结构转换或历史格式回退。
 
@@ -139,8 +144,8 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 | ObjectCommitCommand | kind、sourceId、idempotencyKey | kind 为 page/api/flow/document；sourceId 是原生主键；note 与 expectedGeneration 可选，传入代数必须匹配。提交正文来自服务器已保存状态，不接受客户端正文、路径、HEAD或配置 |
 | RestorePlan | sourceCommitId或versionId，严格二选一 | 前者完整40位SHA且同应用FULL DRAFT；后者UUID22已核验发布记录，先RELEASE→DRAFT投影。返回完整增改删、保护诊断及冻结来源证明 |
 | RestoreCommand | planId、fingerprint、expectedRevision、expectedGeneration、expectedHead、configRevision、idempotencyKey | 全部必需；expectedHead为40位SHA或明确null，配置/代数必须等原计划；不接收新正文、变更清单或部分选择 |
-| ReleasePlan | versionLabel | 版本号不含固定V前缀；note可选、最多2000字，由发布对话框一并提交并冻结。全量正式来源，版本及物理仓库标签唯一；不批量发布草稿 |
-| ReleaseCommand | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | expectedHead、configRevision 可选 echo，若给出必须等原事实；版本标签/说明来自原计划，执行不能换标签/说明/commit |
+| ReleasePlan | 无请求 body | 冻结当前应用的完整正式快照及 Git 基线，返回计划凭据、内容摘要、对象数和文件数 |
+| ReleaseCommand | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey、versionLabel | 版本号填写固定 V 前缀之后的部分。note 可选，最多 2000 字。可选的 expectedHead、configRevision 必须与计划一致。确认时校验版本号与标签唯一性，版本号和说明一并计入幂等请求指纹 |
 | ExportSourceQuery | sourceType，RELEASE 时 versionId | CURRENT 从服务器，RELEASE 从固定合法版本；返回可信树、补充对象、来源 revision/commit |
 | ExportPlanCommand | sourceType、selection；CURRENT 的 sourceRevision / RELEASE 的 versionId | 冻结来源、真实范围与摘要；不创建 ApplicationVersion |
 | Upload | multipart ZIP | user/tenant/current target/digest/TTL 绑定；仅暂存，返回树与基础诊断 |
@@ -170,8 +175,10 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 
 - `/app/git/{applicationId}/config` GET/PUT、`connection-tests` POST：仅 HTTP/HTTPS Token；读取只给 hasCredential/脱敏配置，秘密仅受保护写入。
 - Git 的 `snapshot-plans/snapshots` POST；`status/commits/commits/{commitId}/commits/{commitId}/files/diffs` GET：全量项目合同，读取固定 SHA 原始文本，不 checkout 共享分支。
+- `GET /app/git/{applicationId}/commits/{commitId}/archive` 按完整提交 SHA 下载该次开发归档，保留清单中的 FULL 或 PARTIAL 范围。文件名为 `{applicationId}-{提交号前10位}.zip`。
 - `/app/version/{applicationId}/restore-plans`、`restores` POST：固定同项目开发SHA或已核验发布versionId，研发投影/保护及适用的原RELEASE先持久；确切研发结果和DB_APPLIED同事务，随后向前开发Git。失败续原operation retries。
-- `/app/version/{applicationId}/release-plans`、`releases` POST；`releases`/`releases/{versionId}`/`releases/{versionId}/archive` GET：最后一项为固定版本整体 ZIP。
+- `POST /app/version/{applicationId}/release-plans` 返回计划以及 `counts.objects`、`counts.files`、`contentDigest`。在计划有效期内，以 `GET /app/version/{applicationId}/release-plans/{planId}/archive` 下载该计划冻结的正式快照。若暂时无法读取 Git 基线，仍可查看计数和下载。计划返回 `canExecute:false` 和诊断，恢复后重新预览即可取得可执行计划。
+- `POST /app/version/{applicationId}/releases` 确认发布。发布记录使用 `GET releases` 和 `GET releases/{versionId}` 查询。通过 `GET releases/{versionId}/archive` 下载已发布版本的完整 ZIP，文件名为 `{applicationId}-{versionLabel}.zip`，其中 `versionLabel` 是列表显示的版本号。
 - `export-sources` GET、`export-plans` POST、`exports/{planId}/archive` GET：CURRENT/RELEASE 共用，开发交换无 Git 配置门禁。
 - `uploads` POST只暂存并预览；`import-sessions` POST冻结持久来源，GET可按创建idempotencyKey核对，`import-sessions/{sessionId}` GET恢复会话。
 - `import-sessions/{sessionId}/design-plans`、`designs`、`verifications`、`import-plans`、`imports`、`abandon` POST：依次规划/写设计、核验真实metadata、规划/执行剩余内容及明确放弃。没有项目级直接`import-plans/imports`公开写入口。
@@ -207,7 +214,7 @@ Git payload 统一为原生 JSON BODY：设计、文档、工作区、配置和�
 }
 ```
 
-这五个字段是 POST `/app/version/{applicationId}/import-sessions/{sessionId}/designs`与`imports`的完整白名单。发布执行也必需这五项，可选原expectedHead/configRevision；研发快照执行额外必需expectedHead（40位SHA或null），可选note/configRevision。FULL RESTORE执行七字段全部必需：这五项加expectedHead/configRevision；预览严格为`{sourceCommitId}`或`{versionId}`，不得同时给出。说明在release-plans固定。`snapshot-plans`、`connection-tests`和`operations/{operationId}/retries`不接受body；按幂等键查询是GET operations的query参数，不另设写入命令。
+这五个字段是 POST `/app/version/{applicationId}/import-sessions/{sessionId}/designs` 与 `imports` 的完整白名单。发布和研发快照执行还需按上表提交各自的必填字段。FULL RESTORE 执行需要这五项及 expectedHead、configRevision，预览只接受 `{sourceCommitId}` 或 `{versionId}` 之一。`snapshot-plans`、`release-plans`、`connection-tests` 和 `operations/{operationId}/retries` 使用空请求体。按幂等键查询使用 GET operations 的查询参数。
 
 ## 当前文档提交
 

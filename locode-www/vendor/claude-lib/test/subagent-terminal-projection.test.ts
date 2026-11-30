@@ -116,7 +116,7 @@ describe('durable child terminal projection', () => {
         ).toEqual(completed);
       }
       expect(await store.upsertSnapshot(run({ state: 'running' }), context)).toEqual(completed);
-      expect(await store.recoverInterrupted({ sessionId: context.sessionId })).toBe(0);
+      expect(await store.recoverInterrupted(context)).toBe(0);
       db.close();
       await db.open();
       expect(await store.get('child-run')).toEqual(completed);
@@ -194,7 +194,7 @@ describe('durable child terminal projection', () => {
       run({ runId: 'done-run', agentId: 'done-agent', state: 'completed' }),
       context,
     );
-    expect(await store.recoverInterrupted({ sessionId: context.sessionId })).toBe(1);
+    expect(await store.recoverInterrupted(context)).toBe(1);
     expect((await store.upsertSnapshot(run(), context)).state).toBe('interrupted');
     expect((await store.get('done-run'))?.state).toBe('completed');
     expect(

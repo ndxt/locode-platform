@@ -6,11 +6,8 @@ import { CodeXml, FilePlus2, Plus, Trash2 } from 'lucide-react';
 import { getPluginStorageAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import { SelectField } from './FlowFields';
 import { pageParameterFields } from '@shenbi/schema';
-import {
-  FlowBusinessField,
-  FlowBusinessOptionsContext,
-  queryBusinessOptions,
-} from './FlowBusinessField';
+import { FlowBusinessField, queryBusinessOptions } from './FlowBusinessField';
+import { FlowBusinessOptionsContext } from './flow-business-options-context';
 import { ApproveRuleField } from './ApproveRuleField';
 import { parseApproveRuleValue } from '../approve-rule-value';
 import { createTaskPageTemplate } from '../flow-task-page-template';

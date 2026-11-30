@@ -1,5 +1,6 @@
 package net.locode.platform.page.service.impl;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
@@ -11,6 +12,9 @@ import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.application.service.impl.ApplicationRuntimePageValidator;
+import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.dde.utils.McpToolBuilder;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.page.dao.PageDefineDao;
 import net.locode.platform.page.dao.PageDraftDao;
@@ -40,6 +44,8 @@ public class PageDefineManagerImpl implements PageDefineManager {
      private ApplicationDocumentManager applicationDocumentManager;
      @Autowired
      private ApplicationInfoDao applicationInfoDao;
+     @Autowired
+     private OptApiInfoDao optApiInfoDao;
 
     @Override
     public PageDraft createPageDraft(PageDraft pageDraft) {
@@ -136,6 +142,7 @@ public class PageDefineManagerImpl implements PageDefineManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.tenant_info_required"));
         }
+        validateAssistantActions(pageDraft, application);
         if (!Objects.equals(application.getTopUnit(), pageDraft.getTopUnit())) {
             pageDraft.setTopUnit(application.getTopUnit());
             pageDraftDao.updateObject(new String[]{"topUnit"}, pageDraft);
@@ -174,6 +181,46 @@ public class PageDefineManagerImpl implements PageDefineManager {
         pageDraft.setPublishTime(pageDefine.getPublishTime());
         pageDraftDao.updateObject(new String[]{"publishTime"}, pageDraft);
         return pageDefine;
+    }
+
+    private void validateAssistantActions(PageDraft draft, ApplicationInfo app) {
+        if (draft.getAppPageDefinition() != null && draft.getAppPageDefinition().containsKey("assistantActions"))
+            throw PageAssistantActions.invalid("appPageDefinition.assistantActions");
+        JSONObject actions = PageAssistantActions.project(draft.getPageDefinition(), draft.getDataStructure());
+        if (actions == null) return;
+        Map<String, JSONObject> contracts = new HashMap<>();
+        for (String id : actions.keySet()) {
+            JSONObject action = actions.getJSONObject(id);
+            JSONArray gateways = action.getJSONArray("gateways");
+            for (int i = 0; i < gateways.size(); i++) {
+                JSONObject gateway = gateways.getJSONObject(i);
+                String apiId = gateway.getString("gatewayFileId");
+                String location = id + ".gateways[" + i + "]";
+                JSONObject contract = contracts.computeIfAbsent(apiId, key -> readQueryContract(key, app, location));
+                JSONObject bindings = contract.getJSONObject("_meta").getJSONObject("inputBindings");
+                JSONObject supplied = gateway.getJSONObject("bindings");
+                for (String key : supplied.keySet()) {
+                    if (!(bindings.get(key) instanceof JSONObject field) || !"query".equals(field.get("in")))
+                        throw PageAssistantActions.invalid(location + ".bindings");
+                }
+                JSONArray required = contract.getJSONObject("inputSchema").getJSONArray("required");
+                if (required != null && !supplied.keySet().containsAll(required))
+                    throw PageAssistantActions.invalid(location + ".bindings");
+                JSONObject result = action.getJSONObject("result");
+                if (result != null && apiId.equals(result.get("apiId"))) {
+                    PageAssistantActions.checkResultSchema(contract.getJSONObject("outputSchema"), result.getJSONArray("path"), id);
+                }
+            }
+        }
+    }
+
+    private JSONObject readQueryContract(String apiId, ApplicationInfo app, String location) {
+        OptApiInfo api = optApiInfoDao.getObjectById(apiId);
+        if (api == null || !Objects.equals(app.getApplicationId(), api.getApplicationId())
+            || !Objects.equals(app.getTopUnit(), api.getTopUnit()) || !api.canRunAsPublishedReadQuery())
+            throw PageAssistantActions.invalid(location);
+        return McpToolBuilder.buildFull(JSONObject.of("optApiId", apiId, "applicationId", api.getApplicationId(),
+            "taskType", api.getTaskType(), "extProps", api.getExtProps()));
     }
 
     @Override

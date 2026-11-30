@@ -1,5 +1,315 @@
 # CHANGELOG
 
+## cloud-v0.1.75 - 2026-11-25
+
+- Version: 0.1.75
+- Previous tag: cloud-v0.1.74
+- Source commit: 28a32ce14a1660071cad64a6e67cd9998cffd639
+
+### Notes
+
+- 模板中心使用独立入口，减少研发工作台加载开销。
+
+### Changes
+
+- 28a32ce14 perf(template): 独立启动模板中心
+- 13ebf172b docs(specialty): 收录行政审批领域知识的来源与条款索引
+- a2f31b0ed feat(specialty): 整合知识检索，支持维护记录筛选分页和回执恢复
+- a5ee145bb feat(portal): 统一公共中心页眉页脚并精简首页和工作台标题
+- 2864dfef8 feat(specialty): 按知识来源地区检索和批量维护，支持展开业务标签
+- 92c141096 归整领域知识功能文档与过程资料
+- ca9e77c9e 记录 NJBTDH 全目录领域知识复整与发行验收
+- 44495e57a Merge remote-tracking branch 'origin/master'
+- 8322596d7 feat(portal): 统一公共门户页头与主题切换
+- 33bc0564f Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 399d57d97 规范领域知识成条、覆盖核验与 Skill 整理流程
+- 43d90fe55 Merge remote-tracking branch 'origin/master'
+- aa77f8679 feat(specialty): 优化标签检索并支持详情页分类编辑
+- aaf72c6a4 Merge remote-tracking branch 'origin/master'
+- 4db802129 docs(mobile-shell): 添加 M3 移动端壳预览
+
+
+## cloud-v0.1.74 - 2026-11-24
+
+- Version: 0.1.74
+- Previous tag: cloud-v0.1.73
+- Source commit: 9a0c8d46cab5ce3b04c4ca4c451d80a7633c1a09
+
+### Notes
+
+- 应用全局模型从 Java 部署配置读取。乐扣平台租户 system 与其他租户使用同一套模型设置。
+
+### Changes
+
+- 9a0c8d46c fix(llm): 全局模型改由 Java 部署配置管理
+- 98734107d feat(specialty): 增加客户类型筛选与水务项目入库记录
+- 69983bd41 feat(specialty): 接入 Locode MCP 配置向导
+- 38e0280a1 feat(specialty): 统一维护权限并简化草稿发行
+- 32d7e0e69 feat(specialty): 接入全局领域知识中心、Git 发行与 MCP 维护
+- 6f84c77fa merge: 同步远端 master 并整合助手栏宽偏好与本机会话记录
+- d1c3e61c5 fix(applications): 修复整页业务助手的外层滚动
+- 55ae2282a feat(agent): 支持助手分栏拖动和逐条确认删除会话
+- 23059d54f refactor(editor-ui): 提供独立的分栏组件和样式入口
+- 60b5e2e16 docs: 明确领域知识维护 MCP 与正式知识仓库
+- 4d9d80431 feat(agent): 完善业务助手选路、会话续办和原页报表查询
+
+
+## cloud-v0.1.73 - 2026-11-23
+
+- Version: 0.1.73
+- Previous tag: cloud-v0.1.72
+- Source commit: db5fafdb730b498f206eac34d371176006224fca
+
+### Notes
+
+- 支持个人、租户与应用全局模型配置及 IDE 会话选择，支持业务助手栏宽记忆。
+
+### Changes
+
+- db5fafdb7 feat(applications): 支持调整并记住业务助手框架栏宽
+- 9ba1952d0 merge(llm): 合并租户与个人模型配置到 GitLab 主线
+- 2498bc783 feat(llm): 支持免口令个人模型配置与会话调用
+- 6a3fb2b66 Merge origin/master after publishing assistant workspace queries
+- e2165f45c feat(agent): 支持业务助手在工作区查询报表并回传结果
+- 3a74d34fb feat(llm): 支持应用全局配置与模型来源分组
+- fa550c493 docs: 评估全局领域知识库投入价值并对照同类产品
+- 83fa3d378 docs(agent): 记录业务助手页面交互分阶段估算与实施范围
+- 1085b51e6 docs: 重设计全局领域知识库并明确数据结构与存储方案
+- cedc59163 feat(llm): 完善租户模型配置与 Agent 会话路由
+- f33ff0dd6 docs(agent): 整理智能助手文档并完善业务助手能力与页面交互方案
+- 830b8d5dd docs(agent): 记录业务助手操作右侧当前页面的方案
+- 807234e5f feat(agent): 支持按页面入参契约打开业务页面
+- c2de22240 chore(skills): 同步打包校验依赖的文件保存节点契约
+- ca522020b fix(page): 在业务页签显示已发布页面名称
+- 5b681e41e chore: 删除已废弃的 .sdd 目录并整目录忽略
+- 341e432f1 fix(agent): 修复点击模型名称无法展开下拉列表
+- 6a791ea08 refactor(application): 将内置助手框架重命名为 framework-assistant
+- 7af13926b feat(agent): 支持业务助手在当前会话切换模型并记住个人选择
+- 3d2fcddb5 test(preview): 修正模板中心审核按钮查询的类型错误
+- 463dd3e44 docs: 明确 TestOnt01 领域知识库试点范围与实施前决策
+- b687f2250 docs: 细化领域知识库建设方案并补充详细设计
+- 61d6ccf52 test(applications): 按原始字节校验附件下载内容
+- 9a0752c71 feat(applications): 新增 optAgent 业务助手内置框架
+- 00e4ba86b docs: 添加 Locode 领域知识库建设方案
+- c8f9bd9a9 fix(admin): use the same tenant ordering for every account
+- 9a6440034 fix(admin): remember only manually selected tenants
+- db7487dc7 fix(admin): show all member tenants and open applications on the configured port
+- 19499b495 fix(auth): preserve captcha sessions over HTTP LAN access
+- 4c83c373e feat(template): 完善浏览详情与账号显示
+- 34bf2f347 fix(template): 显示维护入口并明确说明分支错误
+- 16977d1d3 fix(im): 从组织树打开私聊时保留消息列表
+- 594c1e84f feat(im): 重构共享消息与机构群聊交互
+- d14e92479 fix(files): 保留文件树手动折叠状态
+- 714d95ba6 fix(im): 统一即时通讯窗口并修复项目群发送
+- 6b1ee2378 fix(template): 简化来源应用关联并支持按账号打开私聊
+- d91539e48 fix(template): 对齐文档中心样式并统一文件更新字段
+- 3fc9164f7 feat(template): 实现应用模板中心、审核试导与项目导入
+- 553bb7128 添加 应用模版 基础类
+- c03c8b168 fix(file): 修正 DDE 文件保存目录和静态引用说明
+- e09e6c16d feat(application): 在项目版本与内容交换中包含静态文件
+- 70ae5107b 添加 应用模版 基础类
+- ac90c9a88 fix(file): 统一同名文件重传和最新版本规则
+- 1fa54fbb8 docs(operations): 记录 cloud 0.1.72 与 Skills 6.0.0 验收
+- 6617764ca fix(llm): key tenant LLM rows by tenant and provider
+- 51f824021 fix(llm): store only tenant LLM rows and read platform config from yaml
+- cf20cd1d7 fix(llm): add missing java.io.Serial import for LlmServiceConfig
+- 4a452410f feat(llm): resolve tenant then platform LLM config and route agents via 3100
+
+
+## cloud-v0.1.72 - 2026-11-17
+
+- Version: 0.1.72
+- Previous tag: cloud-v0.1.71
+- Source commit: c4d6ea4c812bb7c9ea1d063d2b67ea872e6a12b9
+
+### Notes
+
+- 更新 MCP / Skills 6.0.0 配置提示和精确安装版本，开放已发布配套版本的配置入口，同步 cloud Agent 的 11 个官方 Skills。
+
+### Changes
+
+- c4d6ea4c8 chore(release): 确认 MCP 与 Skills 6.0.0 正式发布
+- ec06e77db docs(mcp): 记录 6.0.0 成品验证及本机升级
+- 4d73ad2f4 chore(release): 准备 MCP 与 Skills 6.0.0 配套发行
+- b973f9fc7 docs(operations): 记录 cloud 0.1.71 与后台 57 发布
+
+## cloud-v0.1.71 - 2026-11-17
+
+- Version: 0.1.71
+- Previous tag: cloud-v0.1.70
+- Source commit: df995194acaac50720ebd8a8b80b0b3f56624204
+
+### Notes
+
+- 新增首页 AI 协作介绍，演示内置 Agent 与 MCP 流式输出及页面、接口、工作流同步构建；优化首页配色与动态效果。
+
+### Changes
+
+- df995194a feat(home): 新增 AI 协作介绍与流式生成演示
+- e7d0dd648 feat(home): 完善首页展示图并精简导航
+- 0b1f64729 refactor(file): 将项目 ZIP 下载统一到 UploadDownloadUtils
+- e46f8bff8 feat(version): 支持按历史提交下载并使用项目和版本命名归档
+- 6eab0811d docs(file): 明确项目业务附件需应用显式授权
+- 1daa3cf5e refactor(file): 统一文件库管理并拆分目录服务
+- 21fe4df36 refactor(auth): 统一工作组角色和成员维护权限
+- e047b5c26 feat(file): 支持个人机构库按需初始化和工作组成员管理
+- e75ae939d fix(admin): 修复授权管理角色名称和应用筛选
+- 6cc071ef7 给文件库添加类别说明，部分类别还没有使用，为了后面构建文件服务做准备
+- 8fe3835d4 docs(documents): 新增项目实战一级专栏及全流程实机截图与录屏
+- 05445d91c docs(documents): 重构文档中心大纲内容、更新实机配图并新增三大典型场景指南
+- 800aca94e feat(storage): 按账号和应用隔离 IDE 草稿、调试记录与运行端偏好
+- a5a47a9bb mcp 版本更新
+- f5eef2777 feat(ide): 隔离最近项目和 Gateway 调试历史
+- fee711b38 chore(mcp): 同步本地 5.0.6 连线校验候选包
+- bdfb3cc04 test(mcp): 按已支持的 React 页面发布范围验证预览
+- 2f403bda4 fix(gateway): 按依赖类型校验连线并保留原生参数依赖
+- b8db5828a refactor(versions): 清理旧预览方案并合并归档统计和合同校验
+- b059c2607 chore(mcp): 将两阶段发布协议打入本地 5.0.5 候选包
+- 1bb87406b refactor(versions): 预览时冻结发布内容，确认时绑定版本号
+- 6d0475c5f feat(versions): 统一发布与 Git 保存预览并提供正式内容预览包
+- 59651cba2 docs(platform): 记录多租户多应用浏览器存储隔离方案与个人设置约定
+- 2856ddcc3 fix(versions): 在同一窗口预览正式内容并确认发布
+- eb91b0b96 feat(system): 按当前应用维护人员角色和关联字典
+- ca6751028 给文件库添加类别说明，部分类别还没有使用，为了后面构建文件服务做准备
+- 12434953b docs(sdd): 记录独立新需求澄清的盲测结果
+- 3dd86a08e docs(sdd): 记录阈值清单复核结果并停止本题提示试验
+- db8ea8b84 docs(sdd): 按验收结果排序后续工作并估算投入
+- 29e6df8cd docs(sdd): 统一能力验证计划并归档 TestOnt01 两项验收
+- dcacd61e7 feat(agent): 提示办理卡适用范围、定位流程误改并复验查询选工具
+- 1993eca50 fix(ide): 将共享应用选择器标题改为打开应用
+- 21eba53d0 feat(ide): 为 /ide 提供独立应用选择页
+- a8ce6a6af docs(blueprint): 收束平台遗留项并记录本机技能与定点精度复核
+- 6f1f7cdef Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 46d184146 feat(documents): 升级产品首页为瑞士工程图纸浅色风格并接入滚动动效
+- 90240617a docs(blueprint): 按项登记助手办理结果、修复及后续验收条件
+- e07def909 test(dde): 明确 Gateway 参数包装读取数组标量的写法
+- a8aded829 docs(acceptance): 记录跨项目模块办单及高精度金额样本核查
+- b8c309813 fix(assistant): 按完整单号优先推荐本人的具体待办
+- ccb42ff39 fix(skills): 正确识别多客户端共用的官方技能
+- 4999d9d11 docs(blueprint): 登记六步验收结果并收敛后续行动
+- b016a98e2 fix(resource): 保留 ER 表数据定点字段的分位和尾零
+- 6b8176b66 test(assistant): 复用真实候选查询并核对业务助手两轮结果
+- cd9b8add5 fix(system): 扫码登录仅消费仍有效的确认状态
+- 449c25d5f docs(blueprint): 拆分三份改进方案并确定六步执行顺序
+- 19fa998ef feat(dde): 增加单接口 Postman 下载并更新首批计划
+- 73f07c765 fix(workflow): 在模块选择框下显示必填提示并记录 WF-07 验收
+- 7acc6d424 docs(blueprint): 复核竞品对比并按投入与效果调整行动计划
+- 61c0addd7 docs(blueprint): 新增 19 项能力框架，从智能低代码研发平台视角横向对比
+- e0e3b1e83 docs(blueprint): 评分表增补八维等权总分及读法说明
+- cb9c0b0d3 fix(runtime): 页内查询参数变化时保留当前页面实例
+- be6756d25 fix(tenant): 按目标应用确定租户并复用平台鉴权
+- 58abcbc11 fix(gateway): 草稿预览统一执行 runDraft
+- 2050010f5 feat(routing): 统一平台入口和应用运行页路径
+- 355655afc docs(blueprint): 补充八维薄弱环节分析与升级判据
+- 6fdb0bbae feat(documents): 固定版权栏并将主题开关等操作整合到单行导航
+- 0724e898c feat(documents): 统一首页账号操作，拆分文档导航链接并铺满版权栏
+- e46072935 fix(documents): 统一首页和文档中心的版权栏
+- a77cad81f fix(mobile): 按企业目录配置显示并默认选择企业登录
+- 2579dd3c2 style(documents): 让版权页脚沿用产品首页的淡绿色
+- ec531d668 feat(web): 上线乐扣产品首页并统一文档中心品牌与首页入口
+- 807c44b8e chore: 同步主干并保留移动壳优化
+- 3fe08ca41 fix(mobile): 优化底栏与切换性能并补齐聊天代理升级头
+- 2059805ac docs(blueprint): 新增八维示意分级评分表与三张雷达图，供汇报引用
+- 7173df932 test(documents): 等待文章登录回跳链接更新
+- ccf8125a2 docs(product): 删除过时的 ER 导出样例
+- a7056cb7e feat(web): 将文档中心设为首页并更新工具栏文档入口
+- b972eb0a2 feat(mobile-shell): 支持参数化线上 APK 打包与安装验证
+- 3a12fb486 docs(blueprint): 对齐战略取舍、遗留问题与首轮行动计划
+- 115683bed fix(editor): 统一状态圆点对齐并移除自适应画布固定高度
+- 9d2f9fe69 fix(mobile-shell): 调整底部导航顺序并保留首页默认入口
+- bbb370e03 feat(mobile): 接入原生聊天与即时通讯导航
+- 98d1a9567 fix(mobile): 对齐导航依赖并修复我的页面切换警告
+- f405dbc13 perf(mobile): 启用持久缓存并延迟加载文档中心
+- afdd11184 feat(mobile): 统一移动壳蓝银主题并完善登录与个人中心
+- e5be27fe9 feat(mobile): 支持移动端壳切换普通登录与内部目录登录
+- 315c16df1 docs(blueprint): 补回战略层取舍并明确各差距本轮预期终态
+- bacb40ba1 docs(blueprint): 复核 17 组低代码与 AI Agent 产品并更新 ShenBi 行动计划
+- f503018f2 docs: 重整 Locode AI 文档导航、能力边界与改进清单
+- 21b967df6 docs(blueprint): 新增 AI 低代码行业调研、ShenBi 对标与演进方向
+- e87d7f264 feat(mobile): 在录入面板复用文件上传组件并回填文件 ID
+- 42a4c0d89 docs(dde): 区分登录审计字段与接口授权上下文
+- 9033b9896 docs(sdd): 新增规格驱动开发(SDD)调研结论与实施路径文档
+- db3b927d8 fix(page): 渲染移动 Dropdown 选项面板的子控件
+- 66cbc0e6b fix(dde): 让显式全量授权满足 required 锚点并保护主体变量
+- 0b0cf19ec fix(workflow): 按实际岗位和有效委托校验 GW 待办提交
+- 1ba26214d fix(workflow): 按运行令牌区分工作组成员
+- 5db8e5524 fix(engine): 保留表达式和表单回调显式返回的 null
+- de5643513 fix(workflow): 读回已存节点时保留未设置的业务编码
+- 93b135a28 fix(mcp): 准许 PAT 访问专用工作流模块接口
+- 386ef6f9a docs: 记录 009 和 010 本地后台验收
+- eb54ba508 refactor(dde): adopt centit-database prepareObjectForSave
+- 263e6a5e0 refactor(dde): adopt centit-database isOracleLockQuery
+- ddc37db73 fix(mcp): 无损交付网关附件并升级本地 5.0.3
+- d6bd014de fix(resource): 缺主键错误只报告缺失属性
+- a4d6faa56 fix(dde): 接受单条只读查询的末尾分号
+- 315023d6d fix: 修复迁移问题并清理角色有效期界面
+- 71b133663 fix(mcp): 修复迁移问题并交付本地 5.0.1
+- 9dda7751a fix(resource): complete H2 provisioning on retry and sync design files
+- 27ac6427b docs(system): 明确测试调试入口固定免验证码登录
+- a3d506eff fix(dde): script 组件异常消息剥除 Error 双前缀
+- 2daca65ab docs(application): 说明跨应用导入时如何迁移 static 资源
+- 233f233a0 fix(version): 四个版本页面共用异常处理菜单
+- d88130d25 feat(import): 合并选包入口并自动读取导入会话
+- 7f5ba7211 fix(version): 将 Git 保存和版本发布的异常操作移入浮层菜单
+- 5bd3bedef feat(version): 精简 Git 历史与发布列表的列和操作
+- 28bdc24b7 feat(version): 统一 Git 提交备注预览和同步入口
+- 95dcfbdf8 feat(mcp): 接入项目 Git 保存、版本发布与单文件版本管理
+- 8c58f90b5 fix(version): 简化保存与发布成功提示
+- c4f838df2 fix(version): 在发布预览中填写版本号和说明
+- f4c0a8a85 docs(version): 记录 TestOnt02 远程 Git 推送验收
+- d37a3fe0c feat(version): 区分本体草稿归档与正式导入
+- 70f2e637f Split ontology archive definitions and dependencies
+- 4421b4791 refactor(ontology): 将新本体存储身份统一为 UUID22
+- 4ebf26f9d refactor(version): 简化归档布局并统一配置列表存储
+- 5725b7da5 refactor(version): 使用原生 ID 命名配置归档文件
+- 84bd6fb53 fix(version): 修正 Git 状态显示并记录保存恢复验收
+- 26935138b feat(workflow): 完善交互节点业务设置与页面参数传递
+- 3878d7b2c refactor(resource): adopt centit-database JdbcBaselineReader
+- 754947891 refactor(resource): adopt centit-database JdbcTableVerification
+- 48568abc3 docs(resource): 记录统一选项查询不复用管理接口的设计动机
+- 39c67ad1c refactor(resource): adopt centit-database TableDdlDefaults
+- 5568ced47 refactor(resource): adopt TableFieldEquivalence for physical column comparison
+- 06bffd93a refactor(resource): adopt FieldType.mapToFieldType for dialect type normalization
+- a3d0813ed docs(skills): align approval generation guides and examples with runtime
+- ecfdcdc24 fix(workflow): resolve return and runtime picker bugs found in UI acceptance
+- 9e9fa9b0a fix(workflow): complete approval macros and handling page scaffolds
+- 3a0957d59 fix(workflow): unblock approval macro acceptance and retain regression fixtures
+- b96d706be Merge remote-tracking branch 'origin/master'
+- 0b44e2d98 docs(operations): record native ER cleanup and metadata query patch
+- 505fc6256 fix(metadata): match table list filters independently of identifier case
+- 9a23e7983 fix(runtime): 应用运行打开正式发布版并调整文件状态标记
+- 6224f0ba3 merge: retain Vastbase metadata support with latest master
+- f5297c385 fix(database-er): separate file saves from schema refresh
+- 881fcd18f refactor(database-er): unify empty design creation and default groups
+- 5937110f8 fix(database-er): keep group changes local to design files
+- b11b36d82 fix(validation): normalize Windows manifest checks and record master integration
+- 0e6edca83 merge: integrate SWT native migration and Vastbase LoongArch validation
+- bc5ed056e docs(operations): record SWT migration business restore reboot and 30-minute validation
+- 5687a9544 test(operations): provide repeatable SWT readonly load and restore inventory checks
+- b15ad288f test(operations): record native Vastbase transaction precision and rollback probe
+- 336f62334 fix(operations): disable Quartz startup in isolated restore stack
+- 2e8580879 fix(operations): restore non-public Vastbase schemas and preserve resource URL parameters
+- b11f8fecb docs(migration): freeze final SWT artifact transformations and view semantics patch
+- f2832eb4f fix(runtime): resolve generated and imported gateway identities in application scope
+- f3d5011db refactor(database-er): limit schema reads to operation scope
+- e0aa3e108 fix(resource): evict cached database configuration after commit
+- c3f6d19b7 chore(deploy): record and verify native application runtime adaptations
+- 5b620a20c fix(dde): use supported PostgreSQL character stream overload
+- 8b5fc04ba fix(dde): bind PostgreSQL CLOB parameters as text streams
+- 221b9a58e fix: allow tenant business sessions to read runtime dictionary options
+- 4c5af03be fix: resolve runtime gateway file nodes within application scope
+- 4699b32da fix: sort large import sessions without copying fact payloads
+- 3ef54cb41 整理代码
+- 6dc9072cb fix: retain verified table request identity when resuming imports
+- 2d22e4e3a fix: verify native browser capabilities and isolate recovery listeners
+- 4f95e1fe5 fix: use shared Redis session configuration in native task service
+- 502b3abef fix: converge PostgreSQL type aliases and back up all native databases
+- 5ed73848b feat: adapt cloud 0.1.70 for native Vastbase deployment
+- 3544f8927 merge: 同步并发主线提交并保留本轮发布基线
+- 1ab7c87d2 docs(deploy): 记录 cloud 0.1.70 与后台 56 发布验收
+- 7e534a52b feat(system): enhance maintenance operations and add dictManager
+
+
 ## cloud-v0.1.70 - 2026-11-02
 
 - Version: 0.1.70

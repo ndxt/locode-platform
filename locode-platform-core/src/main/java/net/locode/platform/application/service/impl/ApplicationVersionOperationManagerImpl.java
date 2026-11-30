@@ -136,9 +136,11 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
             assertScope(old, app, user);
             boolean stopped = old.getState() == ApplicationVersionOperation.State.ABANDONED
                     && old.getCheckpointJson() != null && old.getCheckpointJson().getBooleanValue("notAccepted");
-            if (stopped && !Objects.equals(old.getFrozenInputJson().getJSONObject("tracking"), evidence)) throw invalid("idempotency_conflict");
+            if (old.getType() != trackingType(evidence.getString("kind")) || (stopped || old.getType() == ApplicationVersionOperation.Type.RELEASE)
+                    && !Objects.equals(old.getFrozenInputJson().getJSONObject("tracking"), evidence)) throw invalid("idempotency_conflict");
             return JSONObject.of("resolution", stopped ? "NOT_ACCEPTED" : "EXISTING", "operation", view(old));
         }
+        if ("release".equals(evidence.getString("kind"))) ProjectReleaseManagerImpl.releaseTag(command.get("versionLabel"));
         ApplicationVersionOperation operation = new ApplicationVersionOperation();
         operation.setOperationId(UuidOpt.getUuidAsString22()); operation.setTopUnit(app.getTopUnit()); operation.setApplicationId(app.getApplicationId());
         operation.setProjectIdentity(app.getProjectIdentity()); operation.setOperationType(trackingType(evidence.getString("kind")).name());
@@ -181,7 +183,7 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         validateReview(command, true);
         ApplicationInfo app = authorize(applicationInfoDao.getApplicationForUpdate(appId), user);
         String group = SecurityMetadata.getUserGroupRoleCode(app.getTopUnit(), user.getUserCode(), app.getApplicationId());
-        if (!SecurityMetadata.isTenantAdmin(app.getTopUnit(), user.getUserCode()) && !ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER.equals(group)) throw invalid("authorization");
+        if (!SecurityMetadata.isTenantAdmin(app.getTopUnit(), user.getUserCode()) && !ConstValueRepo.GROUP_ROLE_MANAGER.equals(group)) throw invalid("authorization");
         ApplicationVersionOperation operation = operationDao.findForUpdate(id); assertProjectScope(operation, app);
         assertReviewState(operation, command);
         if (operation.getType() != ApplicationVersionOperation.Type.IMPORT) throw invalid("phase_conflict");
@@ -210,7 +212,7 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         long revision = revision(command.getString("expectedRevision")), generation = revision(command.getString("expectedGeneration"));
         ApplicationInfo app = authorize(applicationInfoDao.getApplicationForUpdate(appId), user);
         String group = SecurityMetadata.getUserGroupRoleCode(app.getTopUnit(), user.getUserCode(), app.getApplicationId());
-        if (!SecurityMetadata.isTenantAdmin(app.getTopUnit(), user.getUserCode()) && !ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER.equals(group)) throw invalid("authorization");
+        if (!SecurityMetadata.isTenantAdmin(app.getTopUnit(), user.getUserCode()) && !ConstValueRepo.GROUP_ROLE_MANAGER.equals(group)) throw invalid("authorization");
         String fingerprint = ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(command));
         ApplicationVersionOperation original = operationDao.findByKey(app.getTopUnit(), app.getApplicationId(), command.getString("idempotencyKey"), true);
         if (original != null) {
@@ -257,8 +259,9 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
     private static JSONObject validateTracking(JSONObject tracking) {
         if (tracking == null || !Set.of("kind", "command", "sessionId").containsAll(tracking.keySet())
                 || !(tracking.get("command") instanceof JSONObject command)) throw invalid("input");
-        trackingType(tracking.getString("kind"));
-        if (!Set.of("planId", "fingerprint", "idempotencyKey", "expectedRevision", "expectedGeneration", "expectedHead", "configRevision", "note").containsAll(command.keySet())) throw invalid("input");
+        ApplicationVersionOperation.Type type = trackingType(tracking.getString("kind"));
+        if (!Set.of("planId", "fingerprint", "idempotencyKey", "expectedRevision", "expectedGeneration", "expectedHead", "configRevision", "note", "versionLabel").containsAll(command.keySet())
+                || type != ApplicationVersionOperation.Type.RELEASE && command.containsKey("versionLabel")) throw invalid("input");
         if (!(command.get("planId") instanceof String id) || !id.matches("[A-Za-z0-9_-]{22}")
                 || !(command.get("fingerprint") instanceof String fingerprint) || !(command.get("idempotencyKey") instanceof String key)
                 || !(command.get("expectedRevision") instanceof String expectedRevision) || !(command.get("expectedGeneration") instanceof String expectedGeneration)) throw invalid("input");

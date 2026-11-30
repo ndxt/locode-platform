@@ -99,6 +99,40 @@ For standard backend list/form/detail generation, an optional compact spec can u
 route/dialog mode; let the script own the canonical shell and common behavior. Extend it with
 only the recipes needed for the requested page. Complete examples are final comparison anchors.
 
+Use the compact spec's native `paramsSchema` field map to select entry inputs. Use a searchable
+field's runtime name for a list filter and an editable field's name for a create-form prefill.
+The input description and type should match the API value. For example, a list spec can include
+these fields alongside its page and API IDs:
+
+```json
+{
+  "fields": [
+    { "name": "enabled", "label": "Enabled", "type": "boolean", "searchable": true },
+    { "name": "mode", "label": "View", "type": "select", "searchable": true,
+      "options": [{ "value": "summary", "label": "Summary", "aliases": ["Brief"] }] }
+  ],
+  "paramsSchema": {
+    "enabled": { "kind": "boolean", "description": "Include items with this enabled flag" },
+    "mode": { "kind": "string", "description": "View mode code", "enumFromState": "modeOptions" }
+  }
+}
+```
+
+Only named inputs are exposed. The list displays the supplied filters and passes those same
+values to its first query. A combined form uses entry prefill on creation and loads the
+authoritative record on edit. An explicit parameter description takes precedence over the field's
+description. If both are missing, the generator describes the field using its label and its
+purpose on the list or create form. A detail page requires the real key; the key is optional on a
+combined form. The generator derives a numeric key from a `type: "number"` primary-key field;
+use the key's native declaration for a different representation. Supply `params` only for
+genuine defaults on declared filters or prefill fields. Supply a record key at opening.
+
+For `enumFromState`, give the chosen field static Select `options` and a distinct state name.
+The generator reuses this list in the control and the published entry contract. Keep dynamic
+lookups in the application. For date controls use the string (or range of strings) accepted by
+the API and verify the picker's output format. Controls requiring a custom value mapping need
+that mapping in the generated page. See [page input contracts](page-schema.md).
+
 In Web mode, the existing `mcp__locode_page__delegate` / `locode-page-writer` is an optional route. The parent supplies one typed work order from real requirements, APIs and the
 selected model if any. The writer consumes its bound context, submits its page; the parent checks the needed evidence and uses the actual save channel.
 Validation/diff are optional diagnostics, not success tokens. Ordinary non-delegated work does not

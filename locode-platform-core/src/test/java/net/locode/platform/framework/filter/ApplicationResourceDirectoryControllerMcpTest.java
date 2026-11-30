@@ -10,6 +10,7 @@ import net.locode.platform.application.controller.ApplicationController;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.framework.controller.WrapUpResponseBodyReturnValueHandler;
 import net.locode.platform.system.dto.McpAccessTokenPrincipal;
+import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.McpAccessTokenManager;
 import org.junit.jupiter.api.Assertions;
@@ -31,6 +32,7 @@ import java.util.ArrayList;
 /** Real MVC mapping and PAT filter; token authentication and application authorization are mocked. */
 class ApplicationResourceDirectoryControllerMcpTest {
     private static final String ROUTE = "/apis/app/info/resources/services/app-1";
+    private static final String DICTIONARY_ROUTE = "/apis/app/info/resources/dictionaries/app-1";
     private static final String FIXTURE_TOKEN = "loc_pat_test.resource_directory_contract";
 
     private MockMvc mvc;
@@ -88,6 +90,35 @@ class ApplicationResourceDirectoryControllerMcpTest {
         Assertions.assertEquals(1, page.getValue().getPageNo());
         Assertions.assertEquals(100, page.getValue().getPageSize());
         Assertions.assertNull(result.getRequest().getSession(false));
+    }
+
+    @Test
+    void dictionaryDirectoryDistinguishesLoginSessionFromDevelopmentToken() throws Exception {
+        Mockito.when(applications.listApplicationDataCatalogs(Mockito.eq("app-1"), Mockito.eq("user-1"),
+                Mockito.anyBoolean(), Mockito.any(PageDesc.class))).thenReturn(new JSONArray());
+        UserInfo user = new UserInfo();
+        user.setUserCode("user-1");
+        LoginInfo login = new LoginInfo();
+        login.setTopUnit("login-tenant");
+        mvc.perform(MockMvcRequestBuilders.get(DICTIONARY_ROUTE).contextPath("/apis")
+                .sessionAttr("userInfo", user).sessionAttr("loginInfo", login)
+                .param("topUnit", "client-tenant")).andReturn();
+        Mockito.verify(applications).listApplicationDataCatalogs(Mockito.eq("app-1"),
+                Mockito.eq("user-1"), Mockito.eq(true), Mockito.any(PageDesc.class));
+        MvcResult pat = mvc.perform(MockMvcRequestBuilders.get(DICTIONARY_ROUTE).contextPath("/apis")
+                .header("Authorization", "Bearer " + FIXTURE_TOKEN)).andReturn();
+        Mockito.verify(tokens).authenticate(Mockito.eq(FIXTURE_TOKEN), Mockito.any());
+        Mockito.verify(applications).listApplicationDataCatalogs(Mockito.eq("app-1"),
+                Mockito.eq("user-1"), Mockito.eq(false), Mockito.any(PageDesc.class));
+        Assertions.assertNull(pat.getRequest().getSession(false));
+    }
+
+    @Test
+    void dictionaryDirectoryRequiresAnAuthenticatedUser() throws Exception {
+        MvcResult result = mvc.perform(MockMvcRequestBuilders.get(DICTIONARY_ROUTE)
+                .contextPath("/apis").param("topUnit", "client-tenant")).andReturn();
+        Assertions.assertEquals(401, result.getResponse().getStatus());
+        Mockito.verifyNoInteractions(tokens, applications);
     }
 
     @Test

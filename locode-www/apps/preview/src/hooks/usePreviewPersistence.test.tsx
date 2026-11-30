@@ -27,6 +27,7 @@ describe('usePreviewPersistence', () => {
       usePreviewPersistence({
         appMode: 'shell',
         activeProjectId: 'local-1',
+        localPreview: true,
         activeScenario,
         setActiveScenario,
         renderMode,
@@ -85,80 +86,111 @@ describe('usePreviewPersistence', () => {
     });
   });
 
-  it('按 activeProjectId 隔离 shell session key，避免不同项目互相恢复', async () => {
-    const restoreSnapshot = vi.fn();
-    const execute = vi.fn(async () => undefined);
-    const workspacePersistence = {
-      getJSON: vi.fn(async <T,>(_: string, key: string) => {
-        if (key === 'shell-session:project-b') {
-          return {
-            tabs: {
-              tabs: [],
-              activeTabId: undefined,
-            },
-            expandedIds: [],
-          } as T;
-        }
-        return null;
-      }),
-      setJSON: vi.fn(async () => undefined),
-    } as const;
+  it.each([
+    { localPreview: true, userCode: undefined, key: 'shell-session:project-b' },
+    {
+      localPreview: false,
+      userCode: 'owner',
+      key: 'owned-shell-session:v1:["env","owner","tenant","project-b"]',
+    },
+    {
+      localPreview: false,
+      userCode: 'another',
+      key: 'owned-shell-session:v1:["env","another","tenant","project-b"]',
+    },
+    { localPreview: false, userCode: undefined, key: undefined },
+  ])(
+    'uses the correct snapshot for localPreview=$localPreview and account=$userCode',
+    async ({ localPreview, userCode, key: expectedKey }) => {
+      const restoreSnapshot = vi.fn();
+      const execute = vi.fn(async () => undefined);
+      const workspacePersistence = {
+        getJSON: vi.fn(async <T,>(_: string, key: string) => {
+          if (key === expectedKey) {
+            return {
+              ownerKey: expectedKey,
+              tabs: {
+                tabs: [],
+                activeTabId: undefined,
+              },
+              expandedIds: [],
+            } as T;
+          }
+          return null;
+        }),
+        setJSON: vi.fn(async () => undefined),
+      } as const;
 
-    Object.defineProperty(globalThis, 'indexedDB', {
-      configurable: true,
-      writable: true,
-      value: {},
-    });
-
-    renderHook(() => {
-      const [activeScenario, setActiveScenario] = useState<ScenarioKey>('user-management');
-      const [renderMode, setRenderMode] = useState<RenderMode>('iframe');
-
-      usePreviewPersistence({
-        appMode: 'shell',
-        activeProjectId: 'project-b',
-        activeScenario,
-        setActiveScenario,
-        renderMode,
-        setRenderMode,
-        fileEditor: {
-          commands: {
-            execute,
-          },
-        },
-        fileExplorerExpandedIds: [],
-        fileExplorerFocusedId: undefined,
-        setFileExplorerExpandedIds: vi.fn(),
-        setFileExplorerFocusedId: vi.fn(),
-        scenarioValues: ['user-management', 'tree-management'],
-        tabManager: {
-          restoreSnapshot,
-        },
-        tabSnapshot: {
-          tabs: [],
-          activeTabId: undefined,
-        },
-        vfs: {
-          listTree: vi.fn(async () => []),
-          readFile: vi.fn(async () => ({})),
-        },
-        vfsInitialized: true,
-        vfsInitializationFailed: false,
-        workspacePersistence: workspacePersistence as any,
-        sessions: {
-          ensureSession: vi.fn(),
-          getSession: vi.fn(),
-        } as any,
+      Object.defineProperty(globalThis, 'indexedDB', {
+        configurable: true,
+        writable: true,
+        value: {},
       });
-    });
 
-    await waitFor(() => {
-      expect(workspacePersistence.getJSON).toHaveBeenCalledWith(
-        'preview-debug',
-        'shell-session:project-b',
-      );
-    });
-  });
+      renderHook(() => {
+        const [activeScenario, setActiveScenario] = useState<ScenarioKey>('user-management');
+        const [renderMode, setRenderMode] = useState<RenderMode>('iframe');
+
+        usePreviewPersistence({
+          appMode: 'shell',
+          activeProjectId: 'project-b',
+          localPreview,
+          ideApplicationScope: userCode
+            ? {
+                userCode,
+                environment: 'env',
+                topUnit: 'tenant',
+                applicationId: 'project-b',
+                isCurrent: () => true,
+              }
+            : undefined,
+          activeScenario,
+          setActiveScenario,
+          renderMode,
+          setRenderMode,
+          fileEditor: {
+            commands: {
+              execute,
+            },
+          },
+          fileExplorerExpandedIds: [],
+          fileExplorerFocusedId: undefined,
+          setFileExplorerExpandedIds: vi.fn(),
+          setFileExplorerFocusedId: vi.fn(),
+          scenarioValues: ['user-management', 'tree-management'],
+          tabManager: {
+            restoreSnapshot,
+          },
+          tabSnapshot: {
+            tabs: [],
+            activeTabId: undefined,
+          },
+          vfs: {
+            listTree: vi.fn(async () => []),
+            readFile: vi.fn(async () => ({})),
+          },
+          vfsInitialized: true,
+          vfsInitializationFailed: false,
+          workspacePersistence: workspacePersistence as any,
+          sessions: {
+            ensureSession: vi.fn(),
+            getSession: vi.fn(),
+          } as any,
+        });
+      });
+
+      await waitFor(() => {
+        expect(workspacePersistence.getJSON).toHaveBeenCalledWith(
+          'preview-debug',
+          'active-scenario',
+        );
+        const snapshotKeys = workspacePersistence.getJSON.mock.calls
+          .map(([, key]) => key)
+          .filter((key) => key.includes('shell-session'));
+        expect(snapshotKeys).toEqual(expectedKey ? [expectedKey] : []);
+      });
+    },
+  );
 
   it.each([false, true])(
     '按调用方过滤规则丢弃不识别的工作台标签，保留测试标签：%s',
@@ -218,6 +250,7 @@ describe('usePreviewPersistence', () => {
         usePreviewPersistence({
           appMode: 'shell',
           activeProjectId: 'project-empty',
+          localPreview: true,
           activeScenario,
           setActiveScenario,
           renderMode,
@@ -284,6 +317,7 @@ describe('usePreviewPersistence', () => {
       usePreviewPersistence({
         appMode: 'shell',
         activeProjectId: 'locode-admin-workspace',
+        localPreview: false,
         shellSessionPersistenceEnabled: false,
         activeScenario,
         setActiveScenario,

@@ -214,6 +214,7 @@ export type {
   LocodeFlowListLogsResult,
   LocodeGatewayRunInput,
   LocodeGatewayRunResult,
+  LocodeGatewayFile,
   LocodeMenuCommitResult,
   LocodeMenuItem,
   LocodeMenuOperation,

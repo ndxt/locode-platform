@@ -1,6 +1,7 @@
 package net.locode.platform.application.utils;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
 
@@ -24,6 +25,14 @@ public final class ProjectArchiveSupport {
     public static String sha256(byte[] value) {
         try { return java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value)); }
         catch (NoSuchAlgorithmException error) { throw new IllegalStateException(error); }
+    }
+
+    public static JSONArray fileInventory(Map<String, byte[]> files) {
+        JSONArray inventory = new JSONArray();
+        new TreeMap<>(files).forEach((path, bytes) -> inventory.add(JSONObject.of(
+                "path", path, "bytes", bytes.length, "sha256", sha256(bytes),
+                "mediaType", ProjectArchiveLayout.isStaticFile(path) ? ProjectArchiveLayout.STATIC_MEDIA_TYPE : "JSON")));
+        return inventory;
     }
 
     public static String portableKey(String kind, JSONObject sourceKey) {

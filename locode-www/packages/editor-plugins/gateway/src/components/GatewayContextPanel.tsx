@@ -14,6 +14,7 @@ import {
   type GatewayContextGroup,
   type GatewayContextSchema,
 } from '../gateway-context';
+import { mapGatewayEdgeToDocument } from '../gateway-document';
 import { useGatewaySidebarState } from './gateway-sidebar-state';
 
 function schemaTypeLabel(kind: GatewayContextSchema['kind']): string {
@@ -380,13 +381,7 @@ export function GatewayContextPanel() {
       position: node.position,
       config: node.data.config,
     })),
-    edges: edges.map((edge) => ({
-      id: edge.id,
-      source: edge.source,
-      sourceHandle: edge.sourceHandle ?? '',
-      target: edge.target ?? '',
-      targetHandle: edge.targetHandle ?? '',
-    })),
+    edges: edges.map(mapGatewayEdgeToDocument),
     ...(documentMeta ? { meta: documentMeta } : {}),
     ...(documentParams ? { params: documentParams } : {}),
     ...(documentContextSchema ? { contextSchema: documentContextSchema } : {}),

@@ -1,6 +1,6 @@
 # ShenBi 验证与范围
 
-所属领域：shenbi。状态：当前验证方法与分轮历史验收记录；更新：2026-10-25。当前首批七项的实施、加载及真实模型/业务验收以[实施进度](../process/promote/progress.md)为准，冻结任务、分层判定和有限执行预算见[首批 R05 评测说明](../../../locode-www/vendor/claude-lib/test/agent-evaluation/first-batch.md)。源码检查、隔离原生测试、服务加载与真实模型结果分别记账。
+所属领域：shenbi。本文收录验证方法和分轮验收记录。2026-11-20 补充了 IDE 开发会话的隔离回归。当前首批七项的实施、加载及真实模型/业务验收以[实施进度](../process/promote/progress.md)为准，冻结任务、分层判定和有限执行预算见[首批 R05 评测说明](../../../locode-www/vendor/claude-lib/test/agent-evaluation/first-batch.md)。源码检查、隔离原生测试、服务加载与真实模型结果分别记账。
 
 以下历史小节保留各自日期、基线和范围；其中“本轮”仅指该小节记载的轮次。2026-10-14 文档清理基线为 `b9177d40d`，当时未启动模型或现场业务，不代表当前首批实施的执行范围。
 
@@ -20,6 +20,10 @@
 | 真实用户/业务 | 当前正式页/接口、普通身份、原生终态及业务反例                                                                                               | 其它应用、租户、全历史、生产容量        |
 
 默认不启用 `locode.quoteObservation` 或 `locode.quoteNumericObservation`。带这些属性的两个用例追加新的受限原生脚本观察，历史gold/静态失败/缺席不重评分；输出归core/target，不写document或测试输入。完整运行的前提另需当前授权。
+
+## IDE 开发会话回归（2026-11-20）
+
+使用 Node 24、模拟 IndexedDB 和 JSDOM 核对已选会话恢复、所有者、界面切换和运行锁。重新构建工作区 web 包后，默认 Vitest 配置通过 36/39 项。三项界面用例因共享 i18n 与 vendor 渲染器分别载入 React，挂载时在 `useSyncExternalStore` 失败。仅在临时测试配置中统一 React 实例后，原四个文件共 39/39 项通过。两次结果均属于本机的隔离测试。[当前会话](../../../locode-www/vendor/claude-lib/test/current-session-selection.test.ts) · [所有者](../../../locode-www/vendor/claude-lib/test/locode-session-owner.test.ts) · [界面切换](../../../locode-www/vendor/claude-lib/test/locode-session-owner-ui.test.ts) · [运行锁](../../../locode-www/vendor/claude-lib/test/runtime-session-ownership.test.ts)
 
 ## 第一轮：范围分别保留
 

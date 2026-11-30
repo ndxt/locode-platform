@@ -97,7 +97,7 @@ test('browser lists all version tools and previews only the selected application
 
   for (const [name, input] of [
     [save, {}],
-    [publish, { versionLabel: '1.0' }],
+    [publish, {}],
     [fileCreate, target],
   ] as const) {
     const { result, permissions } = await run(tools, name, input);
@@ -134,7 +134,7 @@ test('Git writes require browser permission and the current scope before the nat
   const execute = { confirmWrite: true, command };
   for (const [name, input] of [
     [save, execute],
-    [publish, execute],
+    [publish, { confirmWrite: true, command: { ...command, versionLabel: '1.0' } }],
     [
       fileCreate,
       {

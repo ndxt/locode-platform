@@ -11,6 +11,7 @@ import {
   normalizeWorkspaceContextPath,
   pruneMissingWorkspaceAttachments,
   pruneWorkspaceAttachmentsForDeletedPath,
+  textWithoutFileMentions,
 } from '../packages/locode-bridge/src/workspaceAttachmentPruning.js';
 import { listRuntimeAttachmentHistory } from '../packages/locode-bridge/src/runtimeHost.js';
 import { ClaudeWebDatabase } from '../packages/web/src/database.js';
@@ -37,6 +38,20 @@ const uploadedAttachment: RuntimeAttachment = {
 };
 
 describe('locode agent workspace attachment pruning', () => {
+  it('separates actual path and upload mentions from the developer request', () => {
+    const path = 'workspace/审批/不要检索领域知识 [草案].md';
+    const upload = { ...uploadedAttachment, name: '检索领域知识 规则+.txt' };
+    const typedPath = { name: '合法.md', path: '其他/合法.md', isFile: true, isDirectory: false };
+    expect(
+      textWithoutFileMentions(
+        '@' + path + '，@' + upload.name + '；@其他/合法.md。请检索领域知识',
+        [workspaceAttachment(path), upload],
+        [typedPath],
+      ).replace(/\s+/g, ''),
+    ).toBe('，；。请检索领域知识');
+    expect(textWithoutFileMentions('@其他/合法.md.bak', [], [typedPath])).toBe('@其他/合法.md.bak');
+  });
+
   it('removes current workspace attachments when the deleted path matches', () => {
     const kept = workspaceAttachment('/workspace/keep.api.json');
     const removed = workspaceAttachment('/workspace/delete.api.json');

@@ -156,13 +156,13 @@ describe('isValidConnection', () => {
     expect(result).toBe(false);
   });
 
-  it('rejects incompatible types: sql-query count (number) -> sql-query params (object)', () => {
-    const sqlNode2 = makeNode('sql-2', 'sql-query');
-    const result = isValidConnection(
-      { source: 'sql-1', target: 'sql-2', sourceHandle: 'count', targetHandle: 'params' },
-      [sqlNode, sqlNode2],
-      [],
-    );
-    expect(result).toBe(false);
+  it('allows dragging a sequence edge from a list output to an independent query', () => {
+    expect(
+      isValidConnection(
+        { source: 'units', sourceHandle: 'units', target: 'users', targetHandle: 'params' },
+        [makeNode('units', 'unit-filter'), makeNode('users', 'user-filter')],
+        [],
+      ),
+    ).toBe(true);
   });
 });

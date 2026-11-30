@@ -169,7 +169,7 @@ describe('documents maintenance access', () => {
   it.each([
     { tenantRole: 'tenantOwner' },
     { tenantRole: 'tenantAdmin' },
-    { projectRole: 'developer' },
+    { projectRole: 'member' },
     { projectRole: 'manager' },
   ])('allows the exact maintenance roles: %o', async ({ tenantRole, projectRole }) => {
     const request = requestForRole({
@@ -185,8 +185,8 @@ describe('documents maintenance access', () => {
   });
 
   it.each([
-    { 'tenant-actual': { roleCode: 'tenantMember' }, 'app-a': { roleCode: 'projectMember' } },
-    { 'tenant-other': { roleCode: 'tenantOwner' }, 'app-other': { roleCode: 'developer' } },
+    { 'tenant-actual': { roleCode: 'tenantMember' } },
+    { 'tenant-other': { roleCode: 'tenantOwner' }, 'app-other': { roleCode: 'member' } },
     { 'tenant-actual': 'tenantOwner' },
     { 'tenant-actual': ['tenantOwner'] },
     {},

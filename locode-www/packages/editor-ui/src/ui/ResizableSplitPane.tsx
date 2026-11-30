@@ -1,5 +1,12 @@
 import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
+import type {
+  CSSProperties,
+  HTMLAttributes,
+  KeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+  ReactNode,
+} from 'react';
+import './resizable-split-pane.css';
 
 export interface ResizableSplitPaneProps {
   children?: ReactNode;
@@ -11,7 +18,15 @@ export interface ResizableSplitPaneProps {
   minRightWidth?: number;
   className?: string;
   resizerLabel?: string;
+  resizerControls?: string;
   storageKey?: string;
+  /** The host owns the ratio and saves it when a resize finishes. */
+  leftShare?: {
+    value: number;
+    min: number;
+    max: number;
+    onCommit: (value: number) => void;
+  };
 }
 
 type SizedPane = 'left' | 'right';
@@ -56,6 +71,58 @@ function storePaneWidth(storageKey: string | undefined, sizedPane: SizedPane, wi
   }
 }
 
+function useLeftShareResizer(leftShare: ResizableSplitPaneProps['leftShare']) {
+  const [dragShare, setDragShare] = useState<number>();
+  const drag = useRef<{
+    pointerId: number;
+    startX: number;
+    share: number;
+    width: number;
+  } | null>(null);
+
+  if (!leftShare) return undefined;
+  const { value, min, max, onCommit } = leftShare;
+  const share = dragShare ?? value;
+  const clamp = (next: number) => Math.min(max, Math.max(min, next));
+  const endDrag = () => {
+    drag.current = null;
+    setDragShare(undefined);
+  };
+  const attributes: HTMLAttributes<HTMLDivElement> = {
+    'aria-valuemin': Math.round(min * 100),
+    'aria-valuemax': Math.round(max * 100),
+    'aria-valuenow': Math.round(share * 100),
+    onPointerDown(event) {
+      if (drag.current || event.button !== 0 || !event.isPrimary) return;
+      const divider = event.currentTarget;
+      const width = (divider.parentElement?.clientWidth ?? 0) - divider.offsetWidth;
+      if (width <= 0) return;
+      divider.setPointerCapture(event.pointerId);
+      drag.current = { pointerId: event.pointerId, startX: event.clientX, share, width };
+      setDragShare(share);
+    },
+    onPointerMove(event) {
+      const start = drag.current;
+      if (!start || start.pointerId !== event.pointerId) return;
+      setDragShare(clamp(start.share + (event.clientX - start.startX) / start.width));
+    },
+    onPointerUp(event) {
+      const start = drag.current;
+      if (!start || start.pointerId !== event.pointerId) return;
+      const finalShare = clamp(start.share + (event.clientX - start.startX) / start.width);
+      if (finalShare !== start.share) onCommit(finalShare);
+      endDrag();
+    },
+    onLostPointerCapture: endDrag,
+    onKeyDown(event) {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      onCommit(clamp(share + (event.key === 'ArrowLeft' ? -0.02 : 0.02)));
+    },
+  };
+  return { share, attributes, dragging: dragShare !== undefined };
+}
+
 export function ResizableSplitPane({
   children,
   left,
@@ -66,6 +133,8 @@ export function ResizableSplitPane({
   minRightWidth = 500,
   className,
   resizerLabel = '调整左右区域宽度',
+  resizerControls,
+  leftShare,
   storageKey,
 }: ResizableSplitPaneProps) {
   const workspaceRef = useRef<HTMLDivElement | null>(null);
@@ -78,6 +147,8 @@ export function ResizableSplitPane({
   );
   const paneWidthRef = useRef(paneWidth);
   const [isResizing, setIsResizing] = useState(false);
+  const shareResizer = useLeftShareResizer(leftShare);
+  const proportional = !!leftShare;
   const panes = Children.toArray(children ?? [left, right]);
 
   const clampPaneWidth = useCallback(
@@ -102,6 +173,7 @@ export function ResizableSplitPane({
   );
 
   useLayoutEffect(() => {
+    if (proportional) return;
     const storedPaneWidth = readStoredPaneWidth(storageKey, sizedPane);
     const initialPaneWidth = storedPaneWidth ?? defaultPaneWidth;
     if (initialPaneWidth !== undefined) {
@@ -113,7 +185,7 @@ export function ResizableSplitPane({
       return;
     }
     updatePaneWidth((workspaceWidth - 12) / 2);
-  }, [defaultPaneWidth, sizedPane, storageKey, updatePaneWidth]);
+  }, [defaultPaneWidth, proportional, sizedPane, storageKey, updatePaneWidth]);
 
   useEffect(() => {
     if (!isResizing) {
@@ -169,11 +241,18 @@ export function ResizableSplitPane({
   return (
     <div
       ref={workspaceRef}
-      className={`resizable-split-pane ${
-        sizedPane === 'right' ? 'resizable-split-pane--right-sized' : ''
-      } ${isResizing ? 'resizable-split-pane--resizing' : ''} ${className ?? ''}`}
+      className={[
+        'resizable-split-pane',
+        sizedPane === 'right' && 'resizable-split-pane--right-sized',
+        proportional && 'resizable-split-pane--proportional',
+        (isResizing || shareResizer?.dragging) && 'resizable-split-pane--resizing',
+        className,
+      ]
+        .filter(Boolean)
+        .join(' ')}
       style={
         {
+          '--resizable-split-left-share': shareResizer?.share,
           '--resizable-split-left-width': `${sizedPane === 'left' ? paneWidth : (defaultLeftWidth ?? minLeftWidth)}px`,
           '--resizable-split-right-width': `${sizedPane === 'right' ? paneWidth : (defaultRightWidth ?? minRightWidth)}px`,
           '--resizable-split-left-min': `${minLeftWidth}px`,
@@ -186,13 +265,16 @@ export function ResizableSplitPane({
         className="resizable-split-pane__resizer"
         role="separator"
         aria-label={resizerLabel}
+        aria-controls={resizerControls}
         aria-orientation="vertical"
         tabIndex={0}
-        onMouseDown={(event) => {
-          event.preventDefault();
-          setIsResizing(true);
-        }}
-        onKeyDown={handleKeyDown}
+        {...(shareResizer?.attributes ?? {
+          onMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
+            event.preventDefault();
+            setIsResizing(true);
+          },
+          onKeyDown: handleKeyDown,
+        })}
       />
       {panes[1]}
     </div>

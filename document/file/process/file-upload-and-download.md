@@ -1,5 +1,7 @@
 # 文件上传、引用、管理重构
 
+> 原始需求。实施后约定的路径、ZIP 行为与大小设置见[现行合同](../Description/contracts.md)，各阶段实测范围见[实施与验证记录](upload-reference-management-refactor.md)。
+
 ## 文件的上传
 
 1. 在 FileLibraryManager 这个接口中 添加一个 根据 FileFolderInfo 获取 文件夹 路径 path 的接口，path是  [parentFolder.path/]folderName

@@ -3,8 +3,19 @@ import type { DocType } from '@shenbi/editor-core';
 import type { LocodeApiClient } from './client';
 import type { ActiveFileVersionDocument, FileVersionCommandHost } from './file-version-bindings';
 import { createFileVersionCommitBinding } from './file-version-commit-bindings';
+import {
+  projectVersionTrackingKey,
+  type ProjectVersionTrackingScope,
+} from './project-version-receipt';
 
 const commitId = 'a'.repeat(40);
+const owner: ProjectVersionTrackingScope = {
+  environment: 'https://test.invalid/apis/locode',
+  userCode: 'user-u',
+  topUnit: 'east',
+  applicationId: 'app',
+  projectIdentity: '0123456789ABCDEFGHIJKL',
+};
 const succeeded = {
   operationType: 'SNAPSHOT',
   operationId: 'operation',
@@ -23,7 +34,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function harness(docType: DocType = 'flow') {
+function harness(docType: DocType = 'flow', scope = owner) {
+  let current = true;
   let active: ActiveFileVersionDocument = {
     fileId: 'file',
     docType,
@@ -66,7 +78,8 @@ function harness(docType: DocType = 'flow') {
     }),
   };
   const host = {
-    applicationId: 'app',
+    applicationId: scope.applicationId,
+    commitScope: { ...scope, isCurrent: () => current },
     client: { request } as unknown as LocodeApiClient,
     getActiveDocument: () => active,
     getActiveFile: () => active,
@@ -95,6 +108,9 @@ function harness(docType: DocType = 'flow') {
     saveFile,
     vfs,
     events,
+    retire: () => {
+      current = false;
+    },
     get active() {
       return active;
     },
@@ -240,6 +256,52 @@ describe('single document Git commits', () => {
     expect(await h.binding.execute('file')).toMatchObject({ state: 'SUCCEEDED' });
     expect(h.request).toHaveBeenCalledTimes(2);
     expect(h.binding.hasPending('file')).toBe(false);
+  });
+
+  it('only recovers a pending operation in its original account, tenant, application and project', async () => {
+    const oldKey = 'locode:file-version-commit:app:file';
+    localStorage.setItem(oldKey, 'unowned');
+    const first = harness();
+    expect(first.binding.hasPending('file')).toBe(false);
+    first.request.mockResolvedValueOnce({ ...succeeded, state: 'RUNNING' });
+    await first.binding.execute('file', 'first user note');
+    first.retire();
+    expect(first.binding.hasPending('file')).toBe(false);
+    for (const change of [
+      { userCode: 'user-v' },
+      { topUnit: 'west' },
+      { applicationId: 'app-b' },
+      { environment: 'other' },
+      { projectIdentity: 'abcdefghijklmnopqrstuv' },
+    ]) {
+      const other = harness('flow', { ...owner, ...change });
+      expect(other.binding.hasPending('file')).toBe(false);
+      await other.binding.execute('file', 'independent note');
+      expect(other.request).toHaveBeenCalledOnce();
+      expect(other.request.mock.calls[0]![1]).toMatchObject({ body: { note: 'independent note' } });
+    }
+    const original = harness();
+    expect(original.binding.hasPending('file')).toBe(true);
+    expect(original.binding.hasPending('another-file')).toBe(false);
+    await original.binding.execute('file');
+    expect(original.request.mock.calls[0]![0]).toBe('/app/version/app/operations');
+    expect(localStorage.getItem(oldKey)).toBe('unowned');
+  });
+
+  it('preserves an unknown result and stops a retry when accounts change during the receipt lookup', async () => {
+    const h = harness();
+    h.request.mockResolvedValueOnce({ ...succeeded, state: 'RUNNING' });
+    await h.binding.execute('file', 'original');
+    const key = projectVersionTrackingKey(owner, 'file');
+    const original = localStorage.getItem(key);
+    h.request.mockImplementationOnce(async () => {
+      h.retire();
+      return null;
+    });
+    await expect(h.binding.execute('file')).rejects.toThrow();
+    expect(h.request).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem(key)).toBe(original);
+    expect(harness().binding.hasPending('file')).toBe(true);
   });
 
   it('ends tracking only after rechecking a failed original operation with no local commit', async () => {

@@ -93,7 +93,7 @@ workspace 的 revision/baseRevision 仍由 workspaceSync 维护，可独立变�
 
 该表承载应用发布记录。当前开发 ZIP 导出、部分导出及追加导入不创建 ApplicationVersion；普通 Git 开发保存也不创建它。
 
-发布对话框将版本号和可选说明通过现有 ReleasePlan 一并冻结。编辑任一字段后对话框清除旧计划，需重新预览；ReleaseCommand 只使用冻结计划中的值，不在执行时补传或覆盖说明。成功发布后列表从版本记录的 note 展示说明，不取弹窗当前输入。
+打开发布对话框时，ReleasePlan 冻结正式内容和 Git 基线，并返回该快照的对象数、文件数。下载预览包读取同一计划的快照。点击“确认发布”时，ReleaseCommand 提交原计划凭据、版本号和可选说明。服务端复核项目修订、正式内容摘要和 Git 基线，校验版本号和标签，在创建发布操作的事务中保留版本号。版本号和说明计入请求指纹，后续按原操作核对或续办。发布列表展示成功版本记录的 `note`。
 
 | 列 | 类型 | 新发布记录约束 |
 | --- | --- | --- |
@@ -225,7 +225,7 @@ DB_APPLIED之后从该不可变树生成原operation的restore.zip，记录内�
 | POST designs | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | 原IMPORT操作stage=IMPORT_DESIGN；同事务保存共享草稿、tableDesign、workspace及阶段回执，不执行DDL/写正式metadata |
 | POST verifications | idempotencyKey | 从WAITING_PUBLICATION核验正常发布后的设计指纹、物理结构、metadata及关系；记录真实metadataId和摘要；通过为METADATA_VERIFIED，未通过继续等待 |
 | POST import-plans | moduleBindings、resourceBindings、confirmedUpdateKeys、可选skippedObjectKeys、expectedRevision、expectedGeneration | 从固定来源及真实已核验绑定规划剩余开发工件；不把draftId充作metadataId |
-| POST imports | 与designs相同五个冻结字段 | 原IMPORT操作stage=IMPORT_CONTENT；内容/映射/workspace、后续发布候选及DB_APPLIED同事务，提交后独立逐项发布；导入完成与发布结果分开记录 |
+| POST imports | 与designs相同五个冻结字段 | 原IMPORT操作stage=IMPORT_CONTENT；内容、静态文件元数据、映射、workspace、后续发布候选及DB_APPLIED同事务，提交后独立逐项发布；导入完成与发布结果分开记录 |
 | POST decisions | expectedSessionRevision、moduleBindings、resourceBindings、skippedObjectKeys、confirmedUpdateKeys | 保存绑定、跳过及覆盖确认，旧内容计划失效；不代替实际目标核验 |
 | POST publication-retries | expectedSessionRevision | 对本次导入未完成发布项调用原领域发布服务，使用当前修复后的草稿；成功项不重复发布 |
 | POST abandon | expectedSessionRevision | 可核对原操作后ABANDONED；不撤销已写设计/用户DDL，不允许未知操作换键绕过 |

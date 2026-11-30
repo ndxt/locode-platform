@@ -38,6 +38,7 @@ function WorkbenchViewSlot({
   const getPopupContainer = React.useCallback(() => container!, [container]);
   const tabContext = React.useMemo<WorkbenchViewRenderContext>(
     () => ({
+      active,
       fileId: tab.fileId,
       fileName: tab.fileName,
       viewId: tab.viewId,
@@ -51,7 +52,7 @@ function WorkbenchViewSlot({
         if (activeRef.current) requestInspectorTab(tabId, options);
       },
     }),
-    [tab, onContentChange, onCanvasRuntimeReady, requestInspectorTab],
+    [active, tab, onContentChange, onCanvasRuntimeReady, requestInspectorTab],
   );
   return (
     <div

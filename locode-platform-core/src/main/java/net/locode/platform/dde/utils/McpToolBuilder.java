@@ -132,7 +132,7 @@ public final class McpToolBuilder {
     }
 
     /** Preserve parameter schemas and the explicit body envelope; authentication headers are platform-owned. */
-    private static JSONObject buildInputSchema(JSONObject extProps) {
+    public static JSONObject buildInputSchema(JSONObject extProps) {
         JSONObject schema = new JSONObject(new LinkedHashMap<>());
         schema.put("type", "object");
         JSONObject properties = new JSONObject();

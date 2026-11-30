@@ -1,3 +1,4 @@
+import { buildShellPageUrl } from '../../mobile-shell/src/page-url';
 import {
   Children,
   cloneElement,
@@ -9,7 +10,15 @@ import {
   useRef,
 } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PageSchema } from '@shenbi/schema';
 import type {
@@ -19,12 +28,14 @@ import type {
   VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
 import {
+  App,
   PreviewShellApp,
   buildApplicationsRuntimePageUrl,
   canSchemaNodeAcceptCanvasChildren,
   resolveForcedOpenDialogId,
   resolveCanvasDropPosition,
   hasReachedWorkspaceRevision,
+  isProjectHelpRoute,
   readNavigationOutcome,
   resolveLocodeMcpActiveTarget,
   resolveShellEntryWorkbenchMode,
@@ -918,17 +929,20 @@ describe('buildApplicationsRuntimePageUrl', () => {
     vi.unstubAllEnvs();
   });
 
-  it('builds hash runtime page urls for applications deployment', () => {
-    const url = buildApplicationsRuntimePageUrl({
-      applicationId: 'app-1',
-      pageId: 'page-1',
-      token: 'token-1',
-      unit: 'unit-1',
-    });
+  it.each([true, false])('uses /applications/ by default (development: %s)', (isLocalDev) => {
+    const url = buildApplicationsRuntimePageUrl(
+      { applicationId: 'app-1', pageId: 'page-1', token: 'token-1' },
+      { isLocalDev },
+    );
 
-    expect(url).toContain(`${window.location.origin}/applications/#/app/app-1/page/page-1?`);
+    expect(url).toContain(`${window.location.origin}/applications/app-1/page/page-1#`);
     expect(url).toContain('token=token-1');
-    expect(url).toContain('unit=unit-1');
+  });
+
+  it('rejects a missing application ID', () => {
+    expect(() => buildApplicationsRuntimePageUrl({ applicationId: ' ', pageId: 'page' })).toThrow(
+      'application ID',
+    );
   });
 
   it('adds the explicit draft-preview marker for React Page editor previews', () => {
@@ -939,53 +953,65 @@ describe('buildApplicationsRuntimePageUrl', () => {
       query: { __locodePreview: 'definition' },
     });
 
-    expect(url).toContain(`${window.location.origin}/applications/#/app/app-1/page/react-page-1?`);
+    expect(url).toContain(`${window.location.origin}/applications/app-1/page/react-page-1?`);
     expect(url).toContain('__locodePreview=draft');
   });
 
-  it('builds hash direct-page urls for mobile runtime pages', () => {
-    const url = buildApplicationsRuntimePageUrl({
-      applicationId: 'app-1',
-      pageId: 'mobile-page',
-      token: 'token-1',
-      unit: 'unit-1',
-      direct: true,
-    });
-
-    expect(url).toContain(`${window.location.origin}/applications/#/page/mobile-page?`);
-    expect(url).not.toContain('/app/app-1/page/mobile-page');
-    expect(url).toContain('token=token-1');
-    expect(url).toContain('unit=unit-1');
-    expect(url).toContain('applicationId=app-1');
-    expect(new URL(url).search).toBe('');
+  it('uses the same standalone draft URL as the mobile WebView after login handoff', () => {
+    const url = new URL(
+      buildApplicationsRuntimePageUrl({
+        applicationId: 'app-1',
+        pageId: 'mobile-page',
+        token: 'token-1',
+        standalone: true,
+        draftPreview: true,
+      }),
+    );
+    expect(url.hash).toBe('#token=token-1');
+    url.hash = '';
+    const mobile = buildShellPageUrl(
+      `${window.location.origin}/applications/`,
+      'app-1',
+      'mobile-page',
+    );
+    expect(url.href).toBe(mobile);
+    expect(url.pathname + url.search).toBe(
+      '/applications/app-1/page/mobile-page?view=standalone&__locodePreview=draft',
+    );
   });
 
-  it('preserves mobile preview context inside the hash at the configured Cloud base', () => {
+  it('keeps authentication out of the query at the configured Cloud base', () => {
     const url = new URL(
       buildApplicationsRuntimePageUrl(
         {
           applicationId: 'app/1',
           pageId: 'mobile page',
-          direct: true,
+          standalone: true,
           draftPreview: true,
           token: 'token +/=',
-          unit: 'unit/1',
           issueNo: 42,
           issueTaskId: 'task-1',
           ideOrigin: 'https://ide.example.com',
-          query: { recordId: 'record/1', enabled: false, __locodePreview: 'definition' },
+          query: {
+            recordId: 'record/1',
+            enabled: false,
+            __locodePreview: 'definition',
+            token: 'query-token',
+            unit: 'wrong-unit',
+            applicationId: 'wrong-app',
+            view: 'other',
+          },
         },
         { isLocalDev: false, applicationsPublicBase: '/locode/v2/applications/' },
       ),
     );
 
-    expect(url.pathname).toBe('/locode/v2/applications/');
-    expect(url.search).toBe('');
-    expect(url.hash.split('?')[0]).toBe('#/page/mobile%20page');
-    expect(Object.fromEntries(new URLSearchParams(url.hash.split('?')[1]))).toEqual({
-      applicationId: 'app/1',
+    expect(url.pathname).toBe('/locode/v2/applications/app%2F1/page/mobile%20page');
+    expect(Object.fromEntries(new URLSearchParams(url.hash.slice(1)))).toEqual({
       token: 'token +/=',
-      unit: 'unit/1',
+    });
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      view: 'standalone',
       sourceIssueNo: '42',
       sourceIssueTaskId: 'task-1',
       sourceIdeOrigin: 'https://ide.example.com',
@@ -1001,7 +1027,6 @@ describe('buildApplicationsRuntimePageUrl', () => {
         applicationId: 'app-1',
         pageId: 'page-1',
         token: 'token-1',
-        unit: 'unit-1',
       },
       {
         isLocalDev: false,
@@ -1009,11 +1034,8 @@ describe('buildApplicationsRuntimePageUrl', () => {
       },
     );
 
-    expect(url).toContain(
-      `${window.location.origin}/locode/v2/applications/#/app/app-1/page/page-1?`,
-    );
+    expect(url).toContain(`${window.location.origin}/locode/v2/applications/app-1/page/page-1#`);
     expect(url).toContain('token=token-1');
-    expect(url).toContain('unit=unit-1');
   });
 });
 
@@ -1044,6 +1066,16 @@ describe('resolveForcedOpenDialogId', () => {
 });
 
 describe('项目入口工作台恢复策略', () => {
+  it('完整 URL 部署前缀下仍能区分项目文档和 IDE', () => {
+    vi.stubEnv('BASE_URL', 'https://portal.example/locode2/');
+    try {
+      expect(isProjectHelpRoute('/locode2/helpdoc')).toBe(true);
+      expect(isProjectHelpRoute('/locode2/ide')).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('已由宿主确认的项目入口固定从 IDE 模式启动', () => {
     expect(
       resolveShellEntryWorkbenchMode({
@@ -1167,6 +1199,14 @@ describe('preview/App integration', () => {
     clearShellModeFlag();
   });
 
+  it('裸 /ide 即使没有可选租户也直接呈现应用选择页', async () => {
+    window.history.replaceState(null, '', '/ide');
+    render(<App />);
+    expect(await screen.findByRole('main', { name: '打开应用' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(window.location.pathname + window.location.search).toBe('/ide');
+  });
+
   it('首屏渲染用户管理并自动拉取用户列表', async () => {
     await renderAppAndWaitFirstPage();
     expect(screen.getByText('用户管理', { selector: 'header' })).toBeInTheDocument();
@@ -1275,16 +1315,15 @@ describe('preview/App integration', () => {
     expect(screen.getAllByRole('button', { name: /清除本地数据库/i }).length).toBeGreaterThan(0);
   });
 
-  it('默认会按当前项目 id 打开文档', async () => {
+  it('按当前项目 id 打开项目文档', async () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
 
     renderPreviewShellApp();
 
-    await screen.findByRole('button', { name: /Open Documents|打开文档/ });
-    fireEvent.click(screen.getByRole('button', { name: /Open Documents|打开文档/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Project Documents|项目文档/ }));
 
     expect(openSpy).toHaveBeenCalledWith(
-      expect.stringContaining(`/documents?id=${TEST_PROJECT_ID}`),
+      expect.stringContaining(`/helpdoc?id=${TEST_PROJECT_ID}`),
       '_blank',
       'noopener,noreferrer',
     );
@@ -1299,8 +1338,8 @@ describe('preview/App integration', () => {
         urlProjectIdOverride={null}
         disableProjectChrome
         tenantName="当前租户"
-        topUnit="tenant-1"
-        locodeDatabaseHost={{ applicationId: 'backend-app', topUnit: 'previous-tenant' }}
+        topUnit="selected-tenant"
+        locodeDatabaseHost={{ applicationId: 'backend-app', topUnit: 'tenant-1' }}
         vfsAdapter={createPreviewTestVfs()}
       />,
     );
@@ -1308,10 +1347,10 @@ describe('preview/App integration', () => {
     fireEvent.click(await screen.findByRole('button', { name: '预览应用' }));
     const [url, target] = openSpy.mock.calls.at(-1)!;
     expect(target).toBe('_blank');
-    expect(String(url)).toContain('#/app/backend-app?');
+    expect(String(url)).toContain('/applications/backend-app/app?');
     expect(String(url)).toContain('__locodePreview=draft');
-    expect(String(url)).toContain('unit=tenant-1');
-    expect(String(url)).not.toContain('previous-tenant');
+    expect(String(url)).not.toContain('unit=');
+    expect(String(url)).not.toContain('selected-tenant');
     expect(String(url)).not.toContain('/page/');
     expect(screen.getByRole('button', { name: '返回租户工作台' })).toHaveTextContent('当前租户');
     expect(messageMock.warning).toHaveBeenCalledWith('浏览器阻止了新窗口，请允许弹出窗口后重试');
@@ -1324,7 +1363,7 @@ describe('preview/App integration', () => {
     expect(screen.queryByRole('button', { name: '返回租户工作台' })).toBeNull();
   });
 
-  it('打开文档时会带上当前租户 topUnit', async () => {
+  it('项目文档仅按应用 ID 定位所属租户', async () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
 
     render(
@@ -1338,11 +1377,10 @@ describe('preview/App integration', () => {
       />,
     );
 
-    await screen.findByRole('button', { name: /Open Documents|打开文档/ });
-    fireEvent.click(screen.getByRole('button', { name: /Open Documents|打开文档/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Project Documents|项目文档/ }));
 
     expect(openSpy).toHaveBeenCalledWith(
-      expect.stringContaining(`/documents?id=${TEST_PROJECT_ID}&topUnit=tenant-1`),
+      `${window.location.origin}/helpdoc?id=${TEST_PROJECT_ID}`,
       '_blank',
       'noopener,noreferrer',
     );
@@ -1350,10 +1388,19 @@ describe('preview/App integration', () => {
   });
 
   it('shell 工具栏的 Figma 弹窗可以打开导出包输入框', async () => {
+    localStorage.setItem('shenbi:preview:figma-token', 'obsolete-test-token');
     await renderAppAndWaitFirstPage();
     const clickSpy = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
 
     fireEvent.click(screen.getByRole('button', { name: /导入 Figma|Import Figma/i }));
+    const token = screen.getByPlaceholderText(/Figma Personal Access Token/i);
+    expect(localStorage.getItem('shenbi:preview:figma-token')).toBeNull();
+    expect(token).toHaveValue('');
+    fireEvent.change(token, { target: { value: 'cancelled-test-token' } });
+    const dialog = token.closest<HTMLElement>('[role="dialog"]')!;
+    fireEvent.click(within(dialog).getByRole('button', { name: /取消|Cancel/i }));
+    fireEvent.click(screen.getByRole('button', { name: /导入 Figma|Import Figma/i }));
+    expect(screen.getByPlaceholderText(/Figma Personal Access Token/i)).toHaveValue('');
     fireEvent.click(screen.getByRole('button', { name: /从导出包导入|Import export package/i }));
 
     expect(document.querySelector('input[accept=".figma-import.zip,.zip,.json"]')).not.toBeNull();
@@ -1446,6 +1493,9 @@ describe('preview/App integration', () => {
       }),
     );
     expect(messageMock.success).toHaveBeenCalledWith('已导入 Figma 页面');
+    fireEvent.click(screen.getByRole('button', { name: /导入 Figma|Import Figma/i }));
+    expect(screen.getByPlaceholderText(/Figma Personal Access Token/i)).toHaveValue('');
+    expect(localStorage.getItem('shenbi:preview:figma-token')).toBeNull();
   });
 
   it('shell 工具栏可以导入 Figma zip 包并使用导出的图片资产', async () => {

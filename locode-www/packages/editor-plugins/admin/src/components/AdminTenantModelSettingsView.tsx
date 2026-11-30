@@ -105,21 +105,19 @@ export interface ModelSettingsAdapter {
 export function AdminTenantModelSettingsView({
   pageModule,
   pluginContext,
-  platform,
-}: AdminCurrentTenantViewProps & { platform: boolean }) {
+}: AdminCurrentTenantViewProps) {
   useAdminLocale();
   const invoke = useCallback<ModelSettingsAdapter['invoke']>(
     (action, params) => invokeAdminHostAction(pluginContext, pageModule, action, params),
     [pageModule, pluginContext],
   );
-  return <ModelSettingsForm invoke={invoke} scope={platform ? 'platform' : 'tenant'} />;
+  return <ModelSettingsForm invoke={invoke} scope="tenant" />;
 }
 
 export function ModelSettingsForm({
   invoke,
   scope,
-}: ModelSettingsAdapter & { scope: 'tenant' | 'platform' | 'personal' }) {
-  const platform = scope === 'platform';
+}: ModelSettingsAdapter & { scope: 'tenant' | 'personal' }) {
   const personal = scope === 'personal';
   const modelPageSize = personal ? 4 : 8;
   useAdminLocale();
@@ -447,16 +445,9 @@ export function ModelSettingsForm({
 
   function remove(model: TenantModel) {
     modal.confirm({
-      title: adminText(
-        personal
-          ? 'personalModelDeleteConfirm'
-          : platform
-            ? 'platformModelDeleteConfirm'
-            : 'tenantModelDeleteConfirm',
-        {
-          provider: model.provider,
-        },
-      ),
+      title: adminText(personal ? 'personalModelDeleteConfirm' : 'tenantModelDeleteConfirm', {
+        provider: model.provider,
+      }),
       okButtonProps: { danger: true },
       async onOk() {
         const result = await invoke('deleteTenantModel', {
@@ -487,14 +478,7 @@ export function ModelSettingsForm({
         >
           {!personal && (
             <div className="admin-section-title">
-              <Space wrap size={12}>
-                <span>{adminText(platform ? 'platformModelSettings' : 'tenantModelSettings')}</span>
-                {platform && (
-                  <span className="text-sm font-normal text-text-muted">
-                    {adminText('platformModelSettingsHint')}
-                  </span>
-                )}
-              </Space>
+              <span>{adminText('tenantModelSettings')}</span>
             </div>
           )}
           {error && <Alert type="error" showIcon message={error} />}
@@ -512,7 +496,7 @@ export function ModelSettingsForm({
                 </Button>
               ))}
               <Button disabled={loading || saving || Boolean(error)} onClick={() => edit()}>
-                {adminText(platform ? 'platformModelAdd' : 'tenantModelAdd')}
+                {adminText('tenantModelAdd')}
               </Button>
               {editing && (
                 <Button disabled={saving} onClick={() => void updateDefault(editing)}>
@@ -526,13 +510,7 @@ export function ModelSettingsForm({
           {!loading && !error && editing === undefined && models.length === 0 && (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={adminText(
-                personal
-                  ? 'personalModelEmpty'
-                  : platform
-                    ? 'platformModelEmpty'
-                    : 'tenantModelEmpty',
-              )}
+              description={adminText(personal ? 'personalModelEmpty' : 'tenantModelEmpty')}
             />
           )}
           <Card size="small" style={{ display: editing === undefined ? 'none' : undefined }}>
@@ -734,11 +712,7 @@ export function ModelSettingsForm({
                     <Form.Item name="defaultConfig" valuePropName="checked">
                       <Checkbox>
                         {adminText(
-                          personal
-                            ? 'personalModelUseAsDefault'
-                            : platform
-                              ? 'platformModelUseAsDefault'
-                              : 'tenantModelUseAsDefault',
+                          personal ? 'personalModelUseAsDefault' : 'tenantModelUseAsDefault',
                         )}
                       </Checkbox>
                     </Form.Item>

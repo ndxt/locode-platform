@@ -26,6 +26,7 @@ public interface GitRepoManager {
     JSONObject getObjectHistory(ApplicationInfo applicationInfo, String branch, String kind, String sourceId,
             int count) throws Exception;
     Map<String, byte[]> readCommit(ApplicationInfo applicationInfo, String commitId) throws Exception;
+    Map<String, byte[]> readDevelopmentCommit(ApplicationInfo applicationInfo, String commitId) throws Exception;
     JSONArray getDiff(ApplicationInfo applicationInfo, String commitOldId, String commitNewId) throws Exception;
     JSONObject pushBranch(ApplicationInfo applicationInfo, String branch, String commitId,
             String expectedRemoteHead) throws Exception;

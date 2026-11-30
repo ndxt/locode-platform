@@ -21,6 +21,13 @@ import java.util.Map;
 @Repository("userInfoDao")
 public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
 
+    /** Serialize a user's first personal-library initialization across requests. */
+    public UserInfo getUserForUpdate(String userCode) {
+        List<UserInfo> users = listObjectsBySql("select * from F_USER_INFO where USER_CODE=? for update",
+                new Object[]{userCode});
+        return users == null || users.isEmpty() ? null : users.get(0);
+    }
+
     public Map<String, String> getFilterField() {
         Map<String, String> filterField = new HashMap<>();
         filterField.put("topUnit", (" USER_CODE IN (select DISTINCT UN.USER_CODE FROM f_user_unit UN WHERE UN.TOP_UNIT = :topUnit) "));

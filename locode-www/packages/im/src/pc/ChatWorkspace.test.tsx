@@ -66,7 +66,7 @@ const items: ChatDirectoryItem[] = [
   },
 ];
 const directoryProps = (): ChatDirectoryProps => ({
-  title: '历史消息',
+  title: '消息',
   items,
   search: '',
   onSearchChange: vi.fn(),
@@ -79,13 +79,12 @@ describe('shared chat workspace', () => {
   it('preserves a conversation draft for the same host key and clears it for another target', () => {
     const workspace = (panelKey: string, title = 'Alice') => (
       <ChatWorkspace
-        view="recent-chats"
+        view="messages"
         onViewChange={vi.fn()}
         directory={<span>目录</span>}
         panelKey={panelKey}
         panelProps={{
           members: [],
-          groups: [],
           activeTarget: { type: 'private', id: panelKey, title },
         }}
       />
@@ -111,49 +110,51 @@ describe('shared chat workspace', () => {
       topUnit: 'tenant',
       currentUserCode: 'me',
       members: [],
-      groups: [],
-      autoSelectProjectGroup: false,
-      allowGroupManagement: false,
     };
-    render(
+    const view = render(
       <ChatWorkspace
-        view="members"
+        view="messages"
+        showWorkGroups
         onViewChange={onViewChange}
-        memberLabel="项目组员"
         directory={<span>当前目录</span>}
         panelProps={panelProps}
       />,
     );
     expect(screen.getByRole('navigation', { name: '聊天目录' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '项目组员' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
+    expect(screen.getByRole('button', { name: '消息' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: '工作组' }));
     expect(onViewChange).toHaveBeenCalledWith('work-groups');
-    expect(screen.getByRole('button', { name: '项目组员' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
-    expect(screen.getByRole('button', { name: '机构/组织' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '群聊' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '历史消息' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '消息' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: '组织/机构' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '通讯录' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '群聊' })).toBeNull();
     expect(mocks.panel).toHaveBeenCalledWith(panelProps);
+    view.rerender(
+      <ChatWorkspace
+        view="messages"
+        onViewChange={onViewChange}
+        directory={<span>当前目录</span>}
+        panelProps={panelProps}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: '工作组' })).toBeNull();
   });
 
   it('updates navigation labels without changing the active directory or requesting a selection', async () => {
     const onViewChange = vi.fn();
     render(
       <ChatWorkspace
-        view="recent-chats"
+        view="messages"
         onViewChange={onViewChange}
         directory={<span>目录数据</span>}
-        panelProps={{ members: [], groups: [] }}
+        panelProps={{ topUnit: 'tenant', members: [] }}
       />,
     );
     await changeLanguage('en-US');
     expect(
-      (await screen.findByRole('button', { name: 'History' })).getAttribute('aria-pressed'),
+      (await screen.findByRole('button', { name: 'Messages' })).getAttribute('aria-pressed'),
     ).toBe('true');
-    expect(screen.getByRole('button', { name: 'Contacts' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Organization/ })).toBeTruthy();
     expect(onViewChange).not.toHaveBeenCalled();
   });
 });
@@ -192,12 +193,11 @@ describe('shared chat directory', () => {
   it('delegates search and refresh while leaving directory actions separate from conversation selection', () => {
     const props = directoryProps();
     const onAction = vi.fn();
-    const withAction = { ...items[0]!, trailing: <button onClick={onAction}>独立操作</button> };
     render(
       <ChatDirectory
         {...props}
-        items={[withAction]}
-        actions={<button onClick={onAction}>添加成员</button>}
+        actions={<button onClick={onAction}>新建会话</button>}
+        footer={<button onClick={onAction}>加载更多会话</button>}
       />,
     );
     fireEvent.change(screen.getByRole('textbox', { name: '搜索联系人或群组' }), {
@@ -206,10 +206,8 @@ describe('shared chat directory', () => {
     expect(props.onSearchChange).toHaveBeenCalledWith('Alice');
     fireEvent.click(screen.getByRole('button', { name: '刷新会话' }));
     expect(props.onRefresh).toHaveBeenCalledOnce();
-    const trailing = screen.getByRole('button', { name: '独立操作' });
-    expect(trailing.parentElement?.closest('button')).toBeNull();
-    fireEvent.click(trailing);
-    fireEvent.click(screen.getByRole('button', { name: '添加成员' }));
+    fireEvent.click(screen.getByRole('button', { name: '新建会话' }));
+    fireEvent.click(screen.getByRole('button', { name: '加载更多会话' }));
     expect(onAction).toHaveBeenCalledTimes(2);
     expect(props.onSelect).not.toHaveBeenCalled();
   });

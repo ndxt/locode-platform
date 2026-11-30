@@ -10,6 +10,9 @@ server authorization. An operation rejection stops that operation and retains th
 input and state. Schema pages derive their root-load scope through the engine; React code
 declares the intention of a primary page read explicitly.
 
+In the applications runtime, `locode.gateway` executes the draft Gateway when the page is
+opened in draft preview. Published pages and `locode.downloadGateway` use the published Gateway.
+
 ```tsx
 await locode.gateway('primary-query-api', { method: 'GET', accessScope: 'page' });
 await locode.gateway('save-api', { method: 'POST', body: values });

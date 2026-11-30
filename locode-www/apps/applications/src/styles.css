@@ -522,6 +522,11 @@ body {
   background: #fff;
 }
 
+.runtime-page-shell .locode-agent-chat__split {
+  --resizable-split-divider-color: var(--ant-color-border-secondary, #e5e7eb);
+  --resizable-split-active-color: var(--applications-primary-color, #1677ff);
+}
+
 .runtime-issue-actions {
   position: fixed;
   z-index: 1100;
@@ -559,6 +564,18 @@ body {
 .runtime-page-shell [data-shenbi-page-root] {
   box-sizing: border-box;
   min-height: 100%;
+}
+
+/* Use the available page height below the application chrome and optional workspace tabs. */
+.runtime-page-shell
+  > .ant-app
+  > [data-shenbi-page-root]:has([data-runtime-assistant-layout][data-agent-bubble-fill]) {
+  &,
+  & [data-runtime-assistant-layout] {
+    box-sizing: border-box;
+    height: 100% !important;
+    min-height: 0 !important;
+  }
 }
 
 .runtime-mobile-route-cache {

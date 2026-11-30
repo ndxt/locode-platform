@@ -72,13 +72,13 @@ class DataScopeIntegrationTest extends DdeMysqlIntegrationTestBase {
         AtomicInteger filterCalls = new AtomicInteger();
         DataScopePowerManager stub = new DataScopePowerManager() {
             @Override
-            public List<String> listUserDataFiltersByApiId(String topUnit, String sUserCode, String apiId) {
+            public ApiScope listUserDataFiltersByApiId(String topUnit, String sUserCode, String apiId) {
                 filterCalls.incrementAndGet();
-                return List.of("scope-filter");
+                return new ApiScope(false, List.of("scope-filter"));
             }
 
             @Override
-            public List<String> listRoleDataFiltersByApiId(String topUnit, List<String> roleCodes, String apiId) {
+            public ApiScope listRoleDataFiltersByApiId(String topUnit, List<String> roleCodes, String apiId) {
                 return null;
             }
 

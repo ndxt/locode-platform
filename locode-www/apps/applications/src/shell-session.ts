@@ -1,15 +1,13 @@
 import type { PropValue, SchemaNode } from '@shenbi/schema';
+import { LOCODE_MOBILE_SHELL_USER_AGENT } from '../../application-runtime-path';
 
-const SHELL_QUERY = '__locodeShell';
 const CACHE_KEY = 'locode2_store';
 
 export function isNativeShellRuntime(): boolean {
-  if (typeof window === 'undefined') return false;
-  if ((window as { __LOCODE_NATIVE_SHELL__?: unknown }).__LOCODE_NATIVE_SHELL__ === true) {
-    return true;
-  }
-  const params = new URLSearchParams(window.location.search);
-  return params.get(SHELL_QUERY) === '1';
+  return (
+    typeof navigator !== 'undefined' &&
+    navigator.userAgent.split(/\s+/).includes(LOCODE_MOBILE_SHELL_USER_AGENT)
+  );
 }
 
 function isTopSafeAreaNode(node: SchemaNode): boolean {
@@ -202,8 +200,7 @@ export function applyNativeShellSession(): boolean {
 
 /** The shell cookie can land after the document starts. Wait only for shell-opened pages. */
 export async function waitForNativeShellSession(): Promise<void> {
-  const params = new URLSearchParams(window.location.search);
-  if (params.get(SHELL_QUERY) !== '1') return;
+  if (!isNativeShellRuntime()) return;
   if (applyNativeShellSession()) return;
   const deadline = Date.now() + 1500;
   while (Date.now() < deadline) {

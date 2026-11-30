@@ -4,12 +4,12 @@
 
 | 服务 | 代码与入口 | 职责 |
 | --- | --- | --- |
-| 主API | locode-background-apis，Spring Boot主JAR | /apis身份、应用、资源、页面、DDE、流程、文件/IM/日志 |
-| 定时任务代理 | locode-timed-task-agent | Quartz和DDE JobRun轮询/CAS执行；与主API共享平台库，不是LLM Agent |
-| 开发IDE | locode-www/apps/locode-shell | 正式编辑器宿主、后端同步workspace、插件 |
-| 应用门户 | locode-www/apps/applications | 已发布业务页面、IM和业务AgentBubble |
-| Agent API | vendor/claude-lib/apps/web-api | Node模型/工具编排、技能与会话；Java保持业务执行和鉴权 |
-| 外部MCP | locode-mcp独立CLI | stdio开发工具；不借Shell代理模型工具流量 |
+| 主 API | [Spring Boot 入口](../../../locode-background-apis/src/main/java/net/locode/platform/config/IdePlatformApplication.java) | `/apis` 身份、应用、资源、页面、DDE、流程、文件、IM 与日志 |
+| 定时任务代理 | [AgentApplication](../../../locode-timed-task-agent/src/main/java/net/locode/platform/agent/AgentApplication.java) | Quartz 和 DDE JobRun 轮询与执行，与主 API 共享平台库 |
+| 开发 IDE | [locode-shell](../../../locode-www/apps/locode-shell/README.md) | 编辑器宿主、workspace 同步和插件 |
+| 应用门户 | [applications](../../../locode-www/apps/applications/README.md) | 已发布业务页面、IM 和业务助手 |
+| Agent API | [Node web-api](../../../locode-www/vendor/claude-lib/apps/web-api/README.md) | 模型与工具编排、技能和会话；业务授权与执行由 Java 负责 |
+| 外部 MCP | [locode-mcp CLI](../../../locode-www/packages/locode-mcp/README.md) | 外部开发 Agent 使用的 stdio 工具 |
 
 当前本机常用8080/5173/8890/3100是启动配置，不是固定生产拓扑。旧apps/im和5180宿主已经退役，不能因遗留dist/node_modules恢复该服务。
 

@@ -6,12 +6,15 @@ const APPLICATION_ID = 'e2e-agent-trace';
 const TOP_UNIT = 'e2e-tenant';
 const PARTIAL_ANSWER = '这是模型断流前已经返回的部分回答。';
 
-test('模型流缺少终止事件时保留部分回答，并可从 Agent 调试导出 Trace', async ({ page }) => {
-  test.setTimeout(90_000);
-  await installLocodeApiMocks(page);
+test('模型断流后本人可以导出 Trace，换账号后只显示各自的记录', async ({ page }) => {
+  test.setTimeout(150_000);
+  let account = 'developer';
+  await installLocodeApiMocks(page, () => account);
   await installAgentApiMocks(page);
 
-  await page.goto(`/?locodeDevAuth=1&id=${APPLICATION_ID}&topUnit=${TOP_UNIT}`);
+  const openIde = () =>
+    page.goto(`/ide?id=${APPLICATION_ID}&topUnit=${TOP_UNIT}&token=fixture-${account}`);
+  await openIde();
 
   const agentPanel = page.locator('.locode-agent-panel');
   await expect(agentPanel).toBeVisible({ timeout: 30_000 });
@@ -31,10 +34,10 @@ test('模型流缺少终止事件时保留部分回答，并可从 Agent 调试�
   await expect(incompleteCard).toContainText('Trace:');
   await expect(agentPanel.getByText('MODEL_STREAM_INCOMPLETE', { exact: true })).toBeVisible();
 
-  await page
+  const openDebug = page
     .locator('[data-auxiliary-panel-header-actions]')
-    .getByRole('button', { name: '打开 Agent 调试', exact: true })
-    .click();
+    .getByRole('button', { name: '打开 Agent 调试', exact: true });
+  await openDebug.click();
   const debugDrawer = agentPanel.getByRole('dialog', { name: 'Agent 调试' });
   await expect(debugDrawer).toBeVisible();
   await expect(debugDrawer.getByText(/^追踪：/)).toContainText('trace_');
@@ -66,12 +69,144 @@ test('模型流缺少终止事件时保留部分回答，并可从 Agent 调试�
   expect(manifest.traceId).toMatch(/^trace_/);
   expect(clientEvents).toContain(manifest.traceId);
   expect(clientEvents).toContain('MODEL_STREAM_INCOMPLETE');
+
+  account = 'second-developer';
+  await openIde();
+  await expect(page.getByText(account, { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+  await expect(composer).toBeEnabled();
+  await openDebug.click();
+  await expect(debugDrawer.getByText(/^追踪：/)).toContainText('尚未开始');
+  await expect(debugDrawer.getByRole('button', { name: '导出 Trace' })).toBeDisabled();
+  await expect(debugDrawer).not.toContainText(manifest.traceId);
+
+  account = 'developer';
+  await openIde();
+  await expect(composer).toBeEnabled({ timeout: 30_000 });
+  await openDebug.click();
+  await expect(debugDrawer.getByText(/^追踪：/)).toContainText(manifest.traceId);
+  await expect(debugDrawer.getByRole('button', { name: '导出 Trace' })).toBeEnabled();
+  page.once('dialog', (dialog) => dialog.accept());
+  await debugDrawer.getByRole('button', { name: '清理', exact: true }).click();
+  await expect(debugDrawer.getByText(/^追踪：/)).toContainText('尚未开始');
+  await expect(debugDrawer.getByRole('button', { name: '导出 Trace' })).toBeDisabled();
 });
 
-async function installLocodeApiMocks(page: Page): Promise<void> {
+test('a second IDE tab recovers only the resumed session after its running tab closes', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(210_000);
+  const second = await context.newPage();
+  const ide = `/ide?id=${APPLICATION_ID}&topUnit=${TOP_UNIT}`;
+  const selectionKey =
+    'locode.agent.currentSession:' +
+    encodeURIComponent(JSON.stringify(['developer', APPLICATION_ID, 'claude']));
+  for (const tab of [page, second]) {
+    await installLocodeApiMocks(tab);
+    await installAgentApiMocks(tab);
+  }
+  // Hold a real send in the first tab while the second host starts. No live model is used.
+  let modelStarted!: () => void;
+  const running = new Promise<void>((resolve) => {
+    modelStarted = resolve;
+  });
+  await page.route('**/api/agent/model/stream', () => {
+    modelStarted();
+  });
+  await page.goto(ide + '&token=fixture-developer', { waitUntil: 'domcontentloaded' });
+  const composer = page.getByPlaceholder('消息 ShenBi Max...');
+  await expect(composer).toBeEnabled({ timeout: 60_000 });
+  await composer.fill('Hold this session open for another browser tab');
+  await page.getByRole('button', { name: '发送消息' }).click();
+  await running;
+  const sessionId = await page.evaluate((key) => sessionStorage.getItem(key), selectionKey);
+  expect(sessionId).toBeTruthy();
+  const runningSession = () =>
+    page.evaluate(
+      async (id) =>
+        (await navigator.locks.query()).held?.some((lock) => lock.name?.endsWith('-' + id)),
+      sessionId,
+    );
+  expect(await runningSession()).toBe(true);
+  const probe = { applicationId: APPLICATION_ID, sessionId: sessionId! };
+  await page.evaluate(probeSubagentRuns, { ...probe, seed: true });
+  await second.addInitScript(
+    ({ key, id }) => {
+      sessionStorage.setItem(key, id);
+    },
+    { key: selectionKey, id: sessionId! },
+  );
+  await second.goto(ide, { waitUntil: 'domcontentloaded' });
+  await expect(second.getByPlaceholder('消息 ShenBi Max...')).toBeEnabled({ timeout: 60_000 });
+  expect(await runningSession()).toBe(true);
+  const readStates = () => second.evaluate(probeSubagentRuns, { ...probe, seed: false });
+  expect(await readStates()).toEqual(['running', 'running']);
+  await page.close();
+  await second.reload({ waitUntil: 'domcontentloaded' });
+  await expect.poll(readStates, { timeout: 60_000 }).toEqual(['interrupted', 'running']);
+});
+
+async function probeSubagentRuns({
+  applicationId,
+  sessionId,
+  seed,
+}: {
+  applicationId: string;
+  sessionId: string;
+  seed: boolean;
+}) {
+  const result = <T>(request: IDBRequest<T>) =>
+    new Promise<T>((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  const db = await result(indexedDB.open('claude-code-agent-locode-' + applicationId));
+  try {
+    const tx = db.transaction('subagentRuns', seed ? 'readwrite' : 'readonly');
+    const store = tx.objectStore('subagentRuns');
+    const entries = [sessionId, 'separate-session'];
+    if (seed) {
+      for (const id of entries) {
+        store.put({
+          id: 'fixture-' + id,
+          runId: 'fixture-' + id,
+          rootRunId: 'root-' + id,
+          projectId: applicationId,
+          sessionId: id,
+          rootSessionId: id,
+          state: 'running',
+          engineId: 'claude',
+          agentType: 'verify',
+          displayName: 'Probe',
+          description: 'Session recovery probe',
+          createdAt: new Date(0).toISOString(),
+          updatedAt: new Date(0).toISOString(),
+        });
+      }
+    }
+    return await Promise.all(
+      entries.map(async (id) => (await result(store.get('fixture-' + id))).state),
+    );
+  } finally {
+    db.close();
+  }
+}
+
+async function installLocodeApiMocks(
+  page: Page,
+  currentAccount = () => 'developer',
+): Promise<void> {
   await page.route('**/apis/locode/**', async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace('/apis/locode', '');
+    if (path === '/sys/auth/currentUser') {
+      await json(route, { userCode: currentAccount(), userName: currentAccount() });
+      return;
+    }
+    if (path === '/sys/auth/loginInfo') {
+      await json(route, { accessToken: 'fixture-' + currentAccount() });
+      return;
+    }
     if (path === `/app/info/${APPLICATION_ID}`) {
       await json(route, {
         applicationId: APPLICATION_ID,

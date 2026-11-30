@@ -21,6 +21,7 @@ import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
@@ -37,6 +38,7 @@ import net.locode.platform.resource.dao.RoleFormulaDao;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.system.dao.RoleInfoDao;
 import net.locode.platform.system.dao.UserRoleDao;
+import net.locode.platform.system.dao.UserUnitDao;
 import net.locode.platform.system.dao.WorkGroupDao;
 import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -58,6 +60,9 @@ import java.util.*;
 @Service("applicationManager")
 @Transactional
 public class ApplicationManagerImpl implements ApplicationManager {
+    @Autowired
+    private FileFolderManager fileFolderManager;
+
 
     @Autowired
     private ApplicationInfoDao applicationInfoDao;
@@ -73,6 +78,9 @@ public class ApplicationManagerImpl implements ApplicationManager {
 
     @Autowired
     private WorkGroupDao workGroupDao;
+
+    @Autowired
+    private UserUnitDao userUnitDao;
 
     @Autowired
     private ImGroupDao imGroupDao;
@@ -187,12 +195,12 @@ public class ApplicationManagerImpl implements ApplicationManager {
         workGroup.setTopUnit(applicationInfo.getTopUnit());
         workGroup.setGroupId(applicationInfo.getApplicationId());
         workGroup.setUserCode(projectManager);
-        workGroup.setRoleCode(ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
+        workGroup.setRoleCode(ConstValueRepo.GROUP_ROLE_MANAGER);
         workGroup.setAuthDesc("管理员指定项目经理");
         workGroup.setCreator(currentUser.getUserCode());
         workGroup.setCreateTime(DatetimeOpt.currentUtilDate());
         workGroupDao.saveNewObject(workGroup);
-        SecurityMetadata.evictUserPowerInfo(projectManager);
+        SecurityMetadata.evictUserPowerInfoAfterCommit(projectManager);
     }
     private void createDefaultModules(String applicationId, UserInfo currentUser) {
         Date currentTime = DatetimeOpt.currentUtilDate();
@@ -217,7 +225,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
     private void createFileLibrary(ApplicationInfo applicationInfo, UserInfo currentUser) {
         FileLibraryInfo fileLibraryInfo = new FileLibraryInfo();
         fileLibraryInfo.setLibraryId(applicationInfo.getApplicationId());
-        fileLibraryInfo.setLibraryName(applicationInfo.getAppName() + "的文件库");
+        fileLibraryInfo.setLibraryName(I18nSupport.getMessage("file.application_library_name", applicationInfo.getAppName()));
         fileLibraryInfo.setLibraryType("I");
         fileLibraryInfo.setTopUnit(applicationInfo.getTopUnit());
         fileLibraryInfo.setCreator(currentUser.getUserCode());
@@ -225,6 +233,8 @@ public class ApplicationManagerImpl implements ApplicationManager {
         fileLibraryInfo.setLastUpdator(currentUser.getUserCode());
         fileLibraryInfo.setOwnUnit(applicationInfo.getTopUnit());
         fileLibraryManager.createFileLibraryInfo(fileLibraryInfo);
+        fileFolderManager.saveFileFolderInfo(
+                ProjectStaticAssets.newStaticFolder(fileLibraryInfo.getLibraryId(), currentUser.getUserCode()));
         // 创建 项目文件夹
         FileFolderInfo itemFolder = new FileFolderInfo();
         itemFolder.setLibraryId(fileLibraryInfo.getLibraryId());
@@ -232,24 +242,18 @@ public class ApplicationManagerImpl implements ApplicationManager {
         itemFolder.setLastUpdator(fileLibraryInfo.getCreator());
         // 创建 项目的默认目录
         itemFolder.setParentFolder(fileLibraryInfo.getLibraryId());
-        // 创建 项目静态资源文件夹
-        itemFolder.setFolderId(UuidOpt.getUuidAsString22());
-        itemFolder.setFolderName("static");
-        itemFolder.setReadPower("A"); // 静态资源可以匿名访问 R : A  W : W
-        itemFolder.setWritePower("W"); // 只有开发人员可以更新
-        fileLibraryManager.saveFileFolderInfo(itemFolder);
         // 创建 项目附件文件夹
         itemFolder.setFolderId(UuidOpt.getUuidAsString22());
         itemFolder.setFolderName("attachments");
         itemFolder.setReadPower("P"); // 附件库，下载需要应用程序控制，平台组件授权用户下载
         itemFolder.setWritePower("T"); // 附件库 租户（应用）用户都可以上传
-        fileLibraryManager.saveFileFolderInfo(itemFolder);
+        fileFolderManager.saveFileFolderInfo(itemFolder);
         // 创建 项目文档文件夹
         itemFolder.setFolderId(UuidOpt.getUuidAsString22());
         itemFolder.setFolderName("项目文档");
         itemFolder.setReadPower("W"); // 只有开发人员可以更新
         itemFolder.setWritePower("W"); // 只有开发人员可以更新
-        fileLibraryManager.saveFileFolderInfo(itemFolder);
+        fileFolderManager.saveFileFolderInfo(itemFolder);
     }
 
     @Override
@@ -307,6 +311,10 @@ public class ApplicationManagerImpl implements ApplicationManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.application_config.revision_conflict"));
         }
+        if (fields.contains("appName")) {
+            fileLibraryManager.synchronizeNativeLibrary(existing.getApplicationId(), "I",
+                    I18nSupport.getMessage("file.application_library_name", existing.getAppName()), false, currentUser.getUserCode());
+        }
         projectWriteGateManager.markChanged(existing.getApplicationId());
     }
 
@@ -342,6 +350,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         //暂未删除 页面、api、工作流、模块 和 应用
         rolePowerDao.deleteRolePowersByApp(applicationId);
         applicationInfoDao.updateObject(existingApp);
+        fileLibraryManager.synchronizeNativeLibrary(applicationId, "I", null, true, currentUser.getUserCode());
         //刷新缓存：删除应用连带清理大量 RolePower/UserRole，需逐个 evict 鉴权缓存，
         //否则被删角色的用户在 judgePower 中仍被放行（权限回收延迟）。
         affectedApiIds.forEach(SecurityMetadata::evictRolePowerCache);
@@ -381,30 +390,49 @@ public class ApplicationManagerImpl implements ApplicationManager {
 
     @Override
     public boolean changeApplicationManager(String applicationId, String newManagerId, UserInfo currentUser) {
-        ApplicationInfo existingApp = applicationInfoDao.getObjectById(applicationId);
+        ApplicationInfo existingApp = applicationInfoDao.getApplicationForUpdate(applicationId);
         if (existingApp == null) {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
         }
 
-        List<WorkGroup> pm = workGroupDao.listMemberByRole(applicationId, ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
+        SecurityMetadata.assertTenantAdmin(existingApp.getTopUnit(), currentUser.getUserCode());
+        if (StringUtils.isBlank(newManagerId) || !userUnitDao.hasActiveTenantMembership(existingApp.getTopUnit(), newManagerId)) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                    I18nSupport.getMessage("error.403.workgroup_tenant_member_required"));
+        }
+        List<WorkGroup> members = workGroupDao.listGroupMembersForUpdate(applicationId);
+        WorkGroup target = members.stream().filter(member -> Strings.CS.equals(member.getUserCode(), newManagerId))
+                .findFirst().orElse(null);
+        if (target != null && !Strings.CS.equals(target.getTopUnit(), existingApp.getTopUnit())) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                    I18nSupport.getMessage("error.403.workgroup_tenant_mismatch"));
+        }
+        if (target != null && !Strings.CS.equalsAny(target.getRoleCode(), ConstValueRepo.GROUP_ROLE_MANAGER, ConstValueRepo.GROUP_ROLE_MEMBER)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.workgroup_role_invalid"));
+        }
+        List<WorkGroup> pm = members.stream().filter(member -> Strings.CS.equals(member.getTopUnit(), existingApp.getTopUnit())
+                && ConstValueRepo.GROUP_ROLE_MANAGER.equals(member.getRoleCode())).toList();
         if(pm!=null && !pm.isEmpty()){
+            if (pm.stream().anyMatch(member -> Strings.CS.equals(member.getUserCode(), newManagerId))) {
+                return false;
+            }
             for(WorkGroup workGroup : pm){
-                if(Strings.CS.equals(workGroup.getUserCode(), newManagerId)){
-                    return false; // 无需更换
-                }
-                workGroup.setRoleCode(ConstValueRepo.GROUP_ROLE_PROJECT_MEMBER);
+                workGroup.setRoleCode(ConstValueRepo.GROUP_ROLE_MEMBER);
                 workGroup.setAuthDesc("管理员更换项目经理！");
                 workGroupDao.updateObject(workGroup);
+                SecurityMetadata.evictUserPowerInfoAfterCommit(workGroup.getUserCode());
             }
         }
         // 更新创建人为新的项目经理
-        WorkGroup workGroup = workGroupDao.getMember(applicationId, newManagerId);
+        WorkGroup workGroup = target;
         if(workGroup==null) {
             setApplicationManager(existingApp, newManagerId, currentUser);
         }else{
-            workGroup.setRoleCode(ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
+            workGroup.setRoleCode(ConstValueRepo.GROUP_ROLE_MANAGER);
             workGroup.setAuthDesc("管理员指定项目经理");
             workGroupDao.updateObject(workGroup);
+            SecurityMetadata.evictUserPowerInfoAfterCommit(newManagerId);
         }
         return true;
     }
@@ -452,15 +480,25 @@ public class ApplicationManagerImpl implements ApplicationManager {
     }
 
     @Override
-    public JSONArray listApplicationDataCatalogs(String applicationId, PageDesc pageDesc) {
+    public JSONArray listApplicationDataCatalogs(String applicationId, String userCode, boolean userSession, PageDesc pageDesc) {
+        ApplicationInfo application = applicationInfoDao.getObjectExcludeLazyById(applicationId);
+        if (application == null) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        String topUnit = application.getTopUnit();
+        if (!userSession || !ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(application.getAppStatus())
+                || !SecurityMetadata.isTenantUser(topUnit, userCode)) {
+            SecurityMetadata.assertAdminOrDeveloper(topUnit, applicationId, userCode);
+        }
         return DatabaseOptUtils.listObjectsBySqlAsJson(dataCatalogDao,
                 "select a.CATALOG_CODE, a.CATALOG_NAME, a.CATALOG_STYLE, a.CATALOG_TYPE, a.CATALOG_DESC," +
                         " a.FIELD_DESC, a.LAST_UPDATE_TIME, a.CREATE_TIME, a.OPT_TYPE, a.NEED_CACHE, " +
                         " a.CREATOR, a.last_updator, a.TOP_UNIT, b.ASSOCIATION_TYPE " +
                         " from f_data_catalog a join f_application_resources b " +
                             " on (a.CATALOG_CODE = b.resource_id and b.resource_type = '2') " +
-                        " where b.APPLICATION_ID= ? ",
-                new Object[]{applicationId}, pageDesc);
+                        " where b.APPLICATION_ID = ? and b.TOP_UNIT = ? and a.TOP_UNIT in (?, ?) ",
+                new Object[]{applicationId, topUnit, topUnit, ConstValueRepo.SYSTEM_TENANT_TOP_UNIT}, pageDesc);
     }
 
     @Override

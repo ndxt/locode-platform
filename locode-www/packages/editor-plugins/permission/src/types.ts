@@ -63,8 +63,6 @@ export interface PermissionRole {
 
 export interface PermissionRoleUserGrant {
   userId: string;
-  effectiveAt: string;
-  expireAt: string;
   description: string;
 }
 

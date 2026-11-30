@@ -2,9 +2,11 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LocodeShellContext } from './context';
 import { invokeLoginHostAction, useLocodeAuth, type LocodeAuthState } from './auth';
 import {
   LOCODE_USER_PROFILE_UPDATED_EVENT,
+  LOCODE_CACHE_KEY,
   getAccessToken,
   getLocodeAutoLoginCredential,
   getLocodeCache,
@@ -18,18 +20,24 @@ let latestAuth:
     })
   | undefined;
 
-function AuthHarness({ enabled = true }: { enabled?: boolean }) {
-  latestAuth = useLocodeAuth(null, { enabled });
+function AuthHarness({
+  enabled = true,
+  context,
+}: {
+  enabled?: boolean;
+  context: LocodeShellContext | null;
+}) {
+  latestAuth = useLocodeAuth(context, { enabled, listenForAccountChange: true });
   return null;
 }
 
-async function renderAuth(enabled = true) {
+async function renderAuth(enabled = true, context: LocodeShellContext | null = null) {
   latestAuth = undefined;
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root: Root = createRoot(container);
   await act(async () => {
-    root.render(<AuthHarness enabled={enabled} />);
+    root.render(<AuthHarness enabled={enabled} context={context} />);
   });
   return {
     get auth() {
@@ -140,6 +148,99 @@ describe('useLocodeAuth', () => {
     await waitForAssertion(() => expect(host.auth.state.status).toBe('authenticated'));
     expect(getAccessToken()).toBe('preserved-token');
     await host.unmount();
+  });
+
+  it('revalidates another tab changing account but keeps the workspace on same-user renewal', async () => {
+    let serverUser = 'U';
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const data = String(input).includes('/sys/auth/currentUser')
+        ? { userCode: serverUser, loginName: serverUser }
+        : {};
+      return Response.json({ code: 0, data });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    setLocodeCache({ user: { userCode: 'U' }, accessToken: 'first' });
+    const host = await renderAuth();
+    const changeInOtherTab = (userCode: string, accessToken: string) => {
+      const oldValue = localStorage.getItem(LOCODE_CACHE_KEY);
+      setLocodeCache({ user: { userCode }, accessToken });
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: LOCODE_CACHE_KEY,
+          oldValue,
+          newValue: localStorage.getItem(LOCODE_CACHE_KEY),
+        }),
+      );
+    };
+    try {
+      expect(host.auth.state.user?.userCode).toBe('U');
+      fetchMock.mockClear();
+      await act(async () => changeInOtherTab('U', 'renewed'));
+      expect(fetchMock).not.toHaveBeenCalled();
+      serverUser = 'V';
+      await act(async () => changeInOtherTab('V', 'next'));
+      expect(host.auth.state.user?.userCode).toBe('V');
+      expect(
+        fetchMock.mock.calls.some(([url]) => String(url).includes('/sys/auth/currentUser')),
+      ).toBe(true);
+    } finally {
+      await host.unmount();
+    }
+  });
+
+  it('keeps an anonymous captcha session when another tab stores its token', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/sys/auth/currentUser')) {
+        return Response.json({ code: 401 }, { status: 401 });
+      }
+      return Response.json({ code: 0, data: {} });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const host = await renderAuth();
+    try {
+      expect(host.auth.state.status).toBe('unauthenticated');
+      fetchMock.mockClear();
+      const oldValue = localStorage.getItem(LOCODE_CACHE_KEY);
+      setLocodeCache({ accessToken: 'captcha-session' });
+      await act(async () => {
+        window.dispatchEvent(
+          new StorageEvent('storage', {
+            key: LOCODE_CACHE_KEY,
+            oldValue,
+            newValue: localStorage.getItem(LOCODE_CACHE_KEY),
+          }),
+        );
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(getAccessToken()).toBe('captcha-session');
+      expect(host.auth.state.status).toBe('unauthenticated');
+    } finally {
+      await host.unmount();
+    }
+  });
+
+  it('preserves a captcha session when a new tab confirms the token is anonymous', async () => {
+    setLocodeCache({ accessToken: 'captcha-session' });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/sys/auth/currentUser')) {
+        return Response.json({ code: 401 }, { status: 401 });
+      }
+      return Response.json({ code: 0, data: {} });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const host = await renderAuth();
+    try {
+      expect(host.auth.state.status).toBe('unauthenticated');
+      expect(getAccessToken()).toBe('captcha-session');
+      expect(
+        fetchMock.mock.calls.filter(([url]) => String(url).includes('/sys/auth/currentUser')),
+      ).toHaveLength(1);
+      expect(
+        fetchMock.mock.calls.some(([url]) => String(url).includes('/sys/auth/autoLogin')),
+      ).toBe(false);
+    } finally {
+      await host.unmount();
+    }
   });
 
   it('does not request loginInfo when currentUser returns 401', async () => {
@@ -297,7 +398,11 @@ describe('useLocodeAuth', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const host = await renderAuth();
+    const host = await renderAuth(true, {
+      source: 'locode',
+      applicationId: 'opened-app',
+      bootstrapTopUnit: 'opened-tenant',
+    });
 
     await waitForAssertion(() => {
       expect(host.auth.state.status).toBe('authenticated');
@@ -306,6 +411,8 @@ describe('useLocodeAuth', () => {
       fetchMock.mock.calls.some(([input]) => String(input).includes('/sys/auth/currentUser')),
     ).toBe(true);
 
+    expect(host.auth.state.loginInfo?.topUnit).toBeUndefined();
+    expect(host.auth.state.loginInfo?.applicationId).toBeUndefined();
     await host.unmount();
   });
 
@@ -512,13 +619,9 @@ describe('useLocodeAuth', () => {
       }
       if (url.includes('/sys/auth/autoLogin')) {
         const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
-        expect(body).toMatchObject({
+        expect(body).toEqual({
           userCode: 'u1',
-          username: 'zhang',
           accessToken: 'token-old',
-          loginSource: 'Win_Chrome',
-          topUnit: 'Tudalei',
-          applicationId: 'app-1',
         });
         return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
       }
@@ -603,11 +706,7 @@ describe('useLocodeAuth', () => {
     // 自动登录必须使用独立保存的原始凭证，而不是这两个被污染的值。
     setLocodeAutoLoginCredential({
       userCode: 'u1',
-      username: 'zhang',
       accessToken: 'token-real',
-      loginSource: 'Win_Chrome',
-      topUnit: 'Tudalei',
-      applicationId: 'app-1',
     });
     setLocodeCache({ accessToken: 'anon-session-1' });
     let currentUserCalls = 0;
@@ -658,19 +757,14 @@ describe('useLocodeAuth', () => {
       expect(host.auth.state.status).toBe('authenticated');
     });
     expect(currentUserCalls).toBe(2);
-    expect(autoLoginBody).toMatchObject({
+    expect(autoLoginBody).toEqual({
       userCode: 'u1',
-      username: 'zhang',
       accessToken: 'token-real',
-      loginSource: 'Win_Chrome',
-      topUnit: 'Tudalei',
-      applicationId: 'app-1',
     });
     expect(getAccessToken()).toBe('token-new');
     // 凭证随恢复成功的会话轮换到新 token，保证下次自动登录仍可用
-    expect(getLocodeAutoLoginCredential()).toMatchObject({
+    expect(getLocodeAutoLoginCredential()).toEqual({
       userCode: 'u1',
-      username: 'zhang',
       accessToken: 'token-new',
     });
 
@@ -680,7 +774,6 @@ describe('useLocodeAuth', () => {
   it('clears the protected autoLogin credential after logout', async () => {
     setLocodeAutoLoginCredential({
       userCode: 'u1',
-      username: 'zhang',
       accessToken: 'token-real',
     });
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -796,7 +889,7 @@ describe('useLocodeAuth', () => {
     ];
     const body = JSON.parse(String(firstInit.body ?? '{}'));
     expect(String(firstUrl)).toContain('/sys/person/resetPassword');
-    expect(body).toMatchObject({
+    expect(body).toEqual({
       userCode: 'shenbi@example.com',
       verifyCode: '135790',
       newPassword: 'Locode@123',
@@ -860,13 +953,18 @@ describe('useLocodeAuth', () => {
     await host.unmount();
   });
 
-  it('releases the active captcha after login succeeds', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+  it('continues the captcha session through login without cookies and releases the image', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      const token = new Headers(init?.headers).get('x-auth-token');
       if (url.includes('/sys/auth/captcha')) {
-        return new Response(new Blob(['captcha']), { status: 200 });
+        return new Response(new Blob(['captcha']), {
+          status: 200,
+          headers: { 'x-auth-token': 'captcha-session' },
+        });
       }
       if (url.includes('/sys/auth/loginInfo')) {
+        expect(token).toBe('token-new');
         return new Response(
           JSON.stringify({
             code: 0,
@@ -876,6 +974,7 @@ describe('useLocodeAuth', () => {
         );
       }
       if (url.includes('/sys/auth/currentUser')) {
+        expect(token).toBe('token-new');
         return new Response(
           JSON.stringify({
             code: 0,
@@ -885,7 +984,11 @@ describe('useLocodeAuth', () => {
         );
       }
       if (url.includes('/sys/auth/login')) {
-        return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+        expect(token).toBe('captcha-session');
+        return new Response(JSON.stringify({ code: 0, data: {} }), {
+          status: 200,
+          headers: { 'x-auth-token': 'token-new' },
+        });
       }
       throw new Error(`Unexpected request: ${url}`);
     });
@@ -906,6 +1009,7 @@ describe('useLocodeAuth', () => {
 
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:captcha');
     expect(host.auth.state.status).toBe('authenticated');
+    expect(getAccessToken()).toBe('token-new');
 
     await host.unmount();
   });
@@ -948,11 +1052,16 @@ describe('useLocodeAuth', () => {
     });
     const secondRequest = host.auth.loadCaptcha();
 
-    resolveFirstCaptcha?.(new Response(new Blob(['captcha-1'])));
+    resolveFirstCaptcha?.(
+      new Response(new Blob(['captcha-1']), { headers: { 'x-auth-token': 'stale-session' } }),
+    );
     await waitForAssertion(() => {
       expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:captcha-1');
     });
-    resolveSecondCaptcha?.(new Response(new Blob(['captcha-2'])));
+    expect(getAccessToken()).toBeUndefined();
+    resolveSecondCaptcha?.(
+      new Response(new Blob(['captcha-2']), { headers: { 'x-auth-token': 'current-session' } }),
+    );
 
     await expect(firstRequest).resolves.toBe('blob:captcha-2');
     await expect(secondRequest).resolves.toBe('blob:captcha-2');
@@ -961,6 +1070,7 @@ describe('useLocodeAuth', () => {
     ).toHaveLength(2);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:captcha-1');
     expect(URL.revokeObjectURL).not.toHaveBeenCalledWith('blob:captcha-2');
+    expect(getAccessToken()).toBe('current-session');
 
     await host.unmount();
   });

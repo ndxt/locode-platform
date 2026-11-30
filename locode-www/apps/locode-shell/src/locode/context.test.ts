@@ -56,99 +56,66 @@ describe('resolveLocodeHostTopUnit', () => {
 });
 
 describe('parseLocodeShellContext', () => {
-  it('keeps projectId empty for the bare shell entry URL', () => {
-    const context = parseLocodeShellContext('');
-    expect(context.source).toBe('locode');
-    expect(context.resourceTypeLabel).toBe('后台资源');
-    expect(context).not.toHaveProperty('projectId');
-    expect(context).not.toHaveProperty('applicationId');
+  it('opens the IDE application picker in its workspace without selecting a project', () => {
+    const context = parseLocodeShellContext('', '/ide');
+    expect(context.applicationPicker).toBe(true);
+    expect(context.projectId).toBeUndefined();
+    expect(resolveLocodeShellWorkspaceId(context)).toBe(LOCODE_IDE_WORKSPACE_ID);
+    expect(parseLocodeShellContext('', '/admin').applicationPicker).toBeUndefined();
+    expect(parseLocodeShellContext('?id=app', '/ide').applicationPicker).toBeUndefined();
   });
 
-  it('uses id as the canonical project/application key', () => {
-    expect(
-      parseLocodeShellContext(
-        '?id=Pqh3662y&unit=unit-1&token=token-1&resourceType=page&moduleId=mod-1&fileId=file-1',
-      ),
-    ).toMatchObject({
-      projectId: 'Pqh3662y',
-      applicationId: 'Pqh3662y',
-      bootstrapTopUnit: 'unit-1',
-      bootstrapToken: 'token-1',
+  it('reads the project and file on the IDE route and ignores the tenant hint', () => {
+    const context = parseLocodeShellContext(
+      '?id=app&topUnit=tenant&token=t&resourceType=page&fileId=file',
+      '/ide',
+    );
+    expect(context).toMatchObject({
+      projectId: 'app',
+      applicationId: 'app',
+      bootstrapToken: 't',
       resourceType: 'page',
-      moduleId: 'mod-1',
-      fileId: 'file-1',
+      fileId: 'file',
     });
+    expect(context.bootstrapTopUnit).toBeUndefined();
+    expect(resolveLocodeShellWorkspaceId(context)).toBe(LOCODE_IDE_WORKSPACE_ID);
   });
 
-  it('accepts legacy applicationId-only links', () => {
-    expect(
-      parseLocodeShellContext('?applicationId=Pqh3662y&resourceType=api&optApiId=api-1'),
-    ).toMatchObject({
-      projectId: 'Pqh3662y',
-      applicationId: 'Pqh3662y',
-      resourceType: 'api',
-      fileId: 'api-1',
-    });
+  it('keeps the admin workspace independent of project IDs', () => {
+    const context = parseLocodeShellContext('?id=other&topUnit=tenant', '/admin');
+    expect(context).not.toHaveProperty('projectId');
+    expect(context.bootstrapTopUnit).toBe('tenant');
+    expect(resolveLocodeShellWorkspaceId(context)).toBe(LOCODE_ADMIN_WORKSPACE_ID);
   });
 
-  it('maps pageId to auto-open context and skips a blank fileId alias', () => {
-    expect(parseLocodeShellContext('?id=Pqh3662y&fileId=%20%20&pageId=page-1')).toMatchObject({
-      projectId: 'Pqh3662y',
-      fileId: 'page-1',
-    });
+  it('does not resolve the retired documentation or query-only project entry', () => {
+    expect(parseLocodeShellContext('?topUnit=tenant', '/locode2/documents/')).not.toHaveProperty(
+      'bootstrapTopUnit',
+    );
+    expect(parseLocodeShellContext('?id=app', '/')).not.toHaveProperty('applicationId');
+    expect(parseLocodeShellContext('?applicationId=app', '/ide')).not.toHaveProperty(
+      'applicationId',
+    );
+    expect(parseLocodeShellContext('?unit=tenant', '/admin')).not.toHaveProperty(
+      'bootstrapTopUnit',
+    );
   });
 
-  it('prefers id when id and applicationId both exist', () => {
-    expect(
-      parseLocodeShellContext(
-        '?id=canonical&applicationId=legacy&unit=unit-2&token=token-2&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90',
-      ),
-    ).toMatchObject({
-      projectId: 'canonical',
-      applicationId: 'canonical',
-      bootstrapTopUnit: 'unit-2',
-      bootstrapToken: 'token-2',
-      moduleName: '后台资源',
-    });
-  });
-
-  it('accepts canonical topUnit for admin entry', () => {
-    expect(parseLocodeShellContext('?topUnit=tenant-a')).toMatchObject({
-      bootstrapTopUnit: 'tenant-a',
-    });
-  });
-
-  it('resolves workspace id only from id/topUnit', () => {
-    expect(resolveLocodeShellWorkspaceId('?id=P0dqwjri')).toBe(LOCODE_IDE_WORKSPACE_ID);
-    expect(resolveLocodeShellWorkspaceId('?topUnit=tenant-a')).toBe(LOCODE_ADMIN_WORKSPACE_ID);
-    expect(resolveLocodeShellWorkspaceId('')).toBe(LOCODE_ADMIN_WORKSPACE_ID);
-  });
-
-  it('canonicalizes admin URLs to topUnit and strips transient params', () => {
-    expect(
-      buildCanonicalLocodeAdminUrl(
-        '/locode2/',
-        '?unit=tenant-a&token=token-1&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90',
-        'tenant-a',
-      ),
-    ).toBe('/locode2/?topUnit=tenant-a&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90');
-    expect(
-      buildCanonicalLocodeAdminUrl('/locode2/', '?id=P0dqwjri&moduleName=IDE', 'tenant-a'),
-    ).toBeNull();
+  it('records the selected tenant on the admin route only', () => {
+    expect(buildCanonicalLocodeAdminUrl('/admin', '?token=t', 'tenant-a')).toBe(
+      '/admin?topUnit=tenant-a',
+    );
+    expect(buildCanonicalLocodeAdminUrl('/ide', '?id=app', 'tenant-a')).toBeNull();
   });
 
   it('builds a tenant workbench entry independently of the active application and file', () => {
-    const current = new URL(
-      'https://cloud.centit.com/locode/shenbi/?id=app-1&fileId=page-1#editor',
-    );
-    const target = buildLocodeTenantWorkbenchUrl(current.pathname, ' tenant & 1 ');
-    expect(target).toBe('/locode/shenbi/?topUnit=tenant+%26+1');
-    expect(parseLocodeShellContext(new URL(target!, current).search)).toMatchObject({
-      bootstrapTopUnit: 'tenant & 1',
-    });
-    expect(resolveLocodeShellWorkspaceId(new URL(target!, current).search)).toBe(
-      LOCODE_ADMIN_WORKSPACE_ID,
-    );
-    expect(buildLocodeTenantWorkbenchUrl('/locode/shenbi/', ' ')).toBeNull();
+    const current = new URL('http://localhost:5173/ide?id=app-1&fileId=page-1#editor');
+    const target = buildLocodeTenantWorkbenchUrl(' tenant & 1 ');
+    expect(target).toBe('/admin?topUnit=tenant+%26+1');
+    const { search, pathname } = new URL(target!, current);
+    const context = parseLocodeShellContext(search, pathname);
+    expect(context.bootstrapTopUnit).toBe('tenant & 1');
+    expect(resolveLocodeShellWorkspaceId(context)).toBe(LOCODE_ADMIN_WORKSPACE_ID);
+    expect(buildLocodeTenantWorkbenchUrl(' ')).toBeNull();
   });
 });

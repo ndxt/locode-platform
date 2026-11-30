@@ -1,5 +1,6 @@
 package net.locode.platform.system.service.impl;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import jakarta.persistence.Column;
@@ -7,14 +8,21 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import net.locode.platform.dde.engine.bizopt.system.UnitManagerOperation;
 import net.locode.platform.dde.engine.bizopt.system.UserManagerOperation;
+import net.locode.platform.dde.engine.bizopt.system.UserRoleManagerOperation;
+import net.locode.platform.dde.engine.bizopt.system.UserRoleQueryOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
+import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.system.dao.RoleInfoDao;
 import net.locode.platform.system.dao.UnitInfoDao;
 import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.dao.UserRoleDao;
 import net.locode.platform.system.dao.UserUnitDao;
+import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserRole;
@@ -180,6 +188,54 @@ class SystemMaintenanceH2Test {
     }
 
     @Test
+    void applicationRoleNodesUseTheExecutingApplicationAndIsolateTheSelectedMembership() throws Exception {
+        Environment environment = new Environment();
+        environment.roleFixtures();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Assertions.assertEquals(ResponseData.RESULT_OK, environment.roleWrite("create", "person", "business").getCode());
+            JSONArray rows = environment.roleQuery("person", "application");
+            Assertions.assertEquals(1, rows.size());
+            Assertions.assertEquals("business", rows.getJSONObject(0).getString("roleCode"));
+            Assertions.assertEquals("app", rows.getJSONObject(0).getString("applicationId"));
+            Assertions.assertEquals("actor", rows.getJSONObject(0).getString("creator"));
+            Assertions.assertTrue(environment.roleQuery("person", "topUnit").size() > 1);
+            environment.roleWrite("delete", "person", "business");
+            environment.roleWrite("delete", "person", "business");
+            Assertions.assertTrue(environment.roleQuery("person", "application").isEmpty());
+            Assertions.assertEquals(3, environment.jdbc.queryForObject("select count(*) from F_USER_ROLE", Integer.class));
+        }
+    }
+
+    @Test
+    void roleWritesRejectOtherScopesAndInactiveOrForeignMembersAndPreserveTheirGrants() throws Exception {
+        Environment environment = new Environment();
+        environment.roleFixtures();
+        for (String role : List.of("otherApp", "tenantRole", "otherTenant", "public", "anonymous", "logged", "forbidden", "missing")) {
+            for (String action : List.of("create", "delete")) {
+                Assertions.assertThrows(ObjectException.class, () -> environment.roleWrite(action, "person", role));
+            }
+        }
+        for (String user : List.of("foreign", "disabled", "missing")) {
+            for (String action : List.of("create", "delete")) {
+                Assertions.assertThrows(ObjectException.class, () -> environment.roleWrite(action, user, "business"));
+            }
+            Assertions.assertTrue(environment.roleQuery(user, "application").isEmpty());
+        }
+        environment.jdbc.update("insert into F_USER_ROLE (USER_CODE,ROLE_CODE,TOP_UNIT) values ('person','business','otherTenant')");
+        for (String action : List.of("create", "delete")) {
+            Assertions.assertThrows(ObjectException.class, () -> environment.roleWrite(action, "person", "business"));
+        }
+        Assertions.assertTrue(environment.roleQuery("person", "application").isEmpty());
+        Assertions.assertEquals("otherTenant", environment.jdbc.queryForObject(
+                "select TOP_UNIT from F_USER_ROLE where USER_CODE='person' and ROLE_CODE='business'", String.class));
+        Mockito.when(environment.context.getOptApiInfo()).thenReturn(null);
+        Assertions.assertEquals(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, environment.roleWrite("create", "person", "business").getCode());
+        Assertions.assertEquals(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                environment.queryOperation.runOpt(new BizModel(), environment.roleQueryNode("person", "application"), environment.context).getCode());
+        Assertions.assertEquals(4, environment.jdbc.queryForObject("select count(*) from F_USER_ROLE", Integer.class));
+    }
+
+    @Test
     void existingUserUnitUpdatesAndLastRelationshipProtectionArePreserved() {
         Environment environment = new Environment();
         UserUnit first = membership("a"), second = membership("b");
@@ -205,30 +261,41 @@ class SystemMaintenanceH2Test {
         final RolePowerManager roles;
         final UserManagerOperation userOperation = new UserManagerOperation();
         final UnitManagerOperation unitOperation = new UnitManagerOperation();
+        final UserRoleManagerOperation roleOperation = new UserRoleManagerOperation();
+        final UserRoleQueryOperation queryOperation = new UserRoleQueryOperation();
         final DataOptContext context = Mockito.mock(DataOptContext.class);
 
         Environment() {
             var source = new DriverManagerDataSource("jdbc:h2:mem:system_maintenance_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
             jdbc = new JdbcTemplate(source);
-            for (Class<?> type : List.of(UserInfo.class, UnitInfo.class, UserRole.class, UserUnit.class)) { schema(jdbc, type); }
+            for (Class<?> type : List.of(UserInfo.class, UnitInfo.class, UserRole.class, UserUnit.class, RoleInfo.class)) { schema(jdbc, type); }
             var transactions = new DataSourceTransactionManager(source);
             UnitInfoDao units = new UnitInfoDao(); units.setDataSource(source);
             UserInfoDao users = new UserInfoDao(); users.setDataSource(source);
             UserRoleDao userRoles = new UserRoleDao(); userRoles.setDataSource(source);
             UserUnitDao userUnits = new UserUnitDao(); userUnits.setDataSource(source);
             OrganizeManagerImpl organizeManager = new OrganizeManagerImpl();
+            ReflectionTestUtils.setField(organizeManager, "fileLibraryManager", Mockito.mock(FileLibraryManager.class));
             ReflectionTestUtils.setField(organizeManager, "unitInfoDao", units);
             ReflectionTestUtils.setField(organizeManager, "userUnitDao", userUnits);
             organizations = proxy(organizeManager, OrganizeManager.class, transactions);
             RolePowerManagerImpl roleManager = new RolePowerManagerImpl(); ReflectionTestUtils.setField(roleManager, "userRoleDao", userRoles);
+            RoleInfoDao roleInfo = new RoleInfoDao();
+            roleInfo.setDataSource(source);
+            ReflectionTestUtils.setField(roleManager, "roleInfoDao", roleInfo);
             roles = proxy(roleManager, RolePowerManager.class, transactions);
+            ReflectionTestUtils.setField(roleOperation, "rolePowerManager", roles);
+            ReflectionTestUtils.setField(queryOperation, "rolePowerManager", roles);
             UserInfoManagerImpl userManager = new UserInfoManagerImpl();
+            ReflectionTestUtils.setField(userManager, "fileLibraryManager", Mockito.mock(FileLibraryManager.class));
             ReflectionTestUtils.setField(userManager, "userInfoDao", users); ReflectionTestUtils.setField(userManager, "userUnitDao", userUnits);
             ReflectionTestUtils.setField(userOperation, "userInfoManager", proxy(userManager, UserInfoManager.class, transactions));
             ReflectionTestUtils.setField(unitOperation, "organizeManager", organizations);
             ResourceBundleMessageSource messages = new ResourceBundleMessageSource();
             messages.setBasenames("i18n/messages", "i18n/dde"); messages.setDefaultEncoding("UTF-8");
             ReflectionTestUtils.setField(userOperation, "messageSource", messages); ReflectionTestUtils.setField(unitOperation, "messageSource", messages);
+            ReflectionTestUtils.setField(roleOperation, "messageSource", messages);
+            ReflectionTestUtils.setField(queryOperation, "messageSource", messages);
             Mockito.when(context.fetchTopUnit()).thenReturn("tenant"); Mockito.when(context.getCurrentUserCode()).thenReturn("actor");
             Mockito.when(context.getLocale()).thenReturn(Locale.CHINA);
             unit("a", "tenant", null, "/a"); unit("b", "tenant", null, "/b");
@@ -239,6 +306,41 @@ class SystemMaintenanceH2Test {
 
         void updateUser(JSONObject changes) throws Exception {
             userOperation.runOpt(new BizModel(), node("userManager", "userInfo", changes), context);
+        }
+
+        void roleFixtures() {
+            OptApiInfo api = new OptApiInfo();
+            api.setApplicationId("app");
+            Mockito.when(context.getOptApiInfo()).thenReturn(api);
+            jdbc.update("insert into F_USER_INFO (USER_CODE,USER_STATUS) values ('person','T'),('foreign','T'),('disabled','F')");
+            jdbc.update("insert into F_USER_UNIT (USER_UNIT_ID,USER_CODE,TOP_UNIT) values ('a','person','tenant'),"
+                    + "('b','foreign','otherTenant'),('c','disabled','tenant')");
+            jdbc.update("insert into F_ROLE_INFO (ROLE_CODE,ROLE_TYPE,APPLICATION_ID,TOP_UNIT) values "
+                    + "('business','S','app','tenant'),('otherApp','S','other','tenant'),('otherTenant','S','app','otherTenant'),"
+                    + "('tenantRole','D','app','tenant')");
+            for (String reserved : List.of("public", "anonymous", "logged", "forbidden")) {
+                jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_TYPE,APPLICATION_ID,TOP_UNIT) values (?,'S','app','tenant')", reserved);
+            }
+            jdbc.update("insert into F_USER_ROLE (USER_CODE,ROLE_CODE,TOP_UNIT) values "
+                    + "('person','otherApp','tenant'),('person','public','tenant'),('disabled','business','tenant')");
+        }
+
+        ResponseData roleWrite(String action, String user, String role) throws Exception {
+            JSONObject inputs = JSONObject.of("userCode", user, "roleCode", role, "applicationId", "other",
+                    "topUnit", "otherTenant", "creator", "otherActor");
+            return roleOperation.runOpt(new BizModel(), new OptNode(JSONObject.of("id", "role", "type", "userRoleM",
+                    "callParams", JSONObject.of("optType", action, "userRole", inputs))), context);
+        }
+
+        OptNode roleQueryNode(String user, String scope) {
+            return new OptNode(JSONObject.of("id", "roles", "type", "userRoleQ",
+                    "callParams", JSONObject.of("queryType", scope, "userCode", user)));
+        }
+
+        JSONArray roleQuery(String user, String scope) throws Exception {
+            BizModel model = new BizModel();
+            Assertions.assertEquals(ResponseData.RESULT_OK, queryOperation.runOpt(model, roleQueryNode(user, scope), context).getCode());
+            return (JSONArray) model.getDataSet("roles");
         }
 
         void updateUnit(JSONObject changes) throws Exception {

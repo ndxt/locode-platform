@@ -1,0 +1,3 @@
+# Preserve frozen prompt and answer bytes for SHA-256 verification.
+input.txt -text -whitespace
+*.md -text -whitespace

@@ -48,6 +48,13 @@ Distinguish mandatory rules, recommendations and internal policies. Conflicting 
 unavailable full text remains a developer decision/source gap, not a fabricated compliance claim.
 Retain precise clause/page references rather than copying an entire standard into the requirement.
 
+When using the domain knowledge center, start in discovery mode. Show relevant editions with
+their actual source number, business dates and subjects so the developer can choose which
+materials to adopt. An earlier edition can inform a design choice. To cite a requirement as
+applicable on a business date, use `sourceMatchMode: "strict"`, read the entry, and verify the
+claim and its source anchor. Carry the same scope into any ontology relationship or table
+constraint derived from that requirement.
+
 Compare products against the business tasks the developer needs, noting product/version or plan
 when relevant. Describe the observed capability, its source and the suggested benefit. Advertising
 claims and screenshots are not proof of behavior or a mandate to add that feature.

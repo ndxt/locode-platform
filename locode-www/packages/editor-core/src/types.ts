@@ -5,6 +5,13 @@ export interface Disposable {
   dispose(): void;
 }
 
+/** Verified IDE account for local history. Check again before applying asynchronous results. */
+export interface IdeHistoryOwner {
+  readonly environment: string;
+  readonly userCode: string;
+  isCurrent(): boolean;
+}
+
 export interface EditorStateSnapshot {
   schema: PageSchema;
   selectedNodeId?: string;

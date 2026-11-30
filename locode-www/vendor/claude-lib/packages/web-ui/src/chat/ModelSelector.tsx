@@ -12,7 +12,6 @@ import {
 const providerSourceOrder: ModelProviderOption['source'][] = [
   'PERSONAL',
   'TENANT',
-  'PLATFORM',
   'DEPLOYMENT',
   undefined,
 ];
@@ -52,10 +51,8 @@ export function ModelSelector({
         return t('model.personalProvider', values);
       case 'TENANT':
         return t('model.tenantProvider', values);
-      case 'PLATFORM':
-        return t('model.platformProvider', values);
       case 'DEPLOYMENT':
-        return t('model.deploymentProvider', values);
+        return t('model.platformProvider', values);
       default:
         return values.provider;
     }

@@ -77,7 +77,7 @@ public class DevelopTaskController extends BaseController {
         return result;
     }
 
-    @Operation(summary = "创建 Issue", description = "应用所属租户用户可创建标准模板 Issue；项目成员可设置本项目负责人；仅项目开发者、项目经理和租户管理员可使用空白模板或设置自由标签")
+    @Operation(summary = "创建 Issue", description = "应用所属租户用户可创建标准模板 Issue；项目成员、项目管理员和租户管理员可设置负责人、使用空白模板或设置自由标签")
     @PostMapping
     @WrapUpResponseBody
     public DevelopTaskInfo createIssue(@RequestBody DevelopTaskInfo issue, HttpServletRequest request) {
@@ -99,12 +99,12 @@ public class DevelopTaskController extends BaseController {
         }
         if (!canManage) {
             if (StringUtils.isNotBlank(issue.getTaskOfficer()) &&
-                    workGroupManager.getMember(application.getApplicationId(), currentUser.getUserCode()) == null) {
+                    !isProjectMember(workGroupManager.getMember(application.getApplicationId(), currentUser.getUserCode()))) {
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
                     I18nSupport.getMessage("error.403.issue_assignee_set_forbidden"));
             }
             assertOnlySystemLabel(issue.getIssueLabels(), templateId);
-            // 标准模板的系统标签由服务端统一添加，普通成员不能借此设置自由标签。
+            // 标准模板的系统标签由服务端统一添加，非项目成员不能借此设置自由标签。
             issue.setIssueLabels(null);
         }
         assertAssigneeIsProjectMember(application, issue.getTaskOfficer());
@@ -428,7 +428,7 @@ public class DevelopTaskController extends BaseController {
 
     private void assertProjectMember(ApplicationInfo application, UserInfo currentUser) {
         if (isTenantAdmin(application, currentUser) ||
-                workGroupManager.getMember(application.getApplicationId(), currentUser.getUserCode()) != null) {
+                isProjectMember(workGroupManager.getMember(application.getApplicationId(), currentUser.getUserCode()))) {
             return;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
@@ -440,7 +440,7 @@ public class DevelopTaskController extends BaseController {
             return;
         }
         WorkGroup member = workGroupManager.getMember(application.getApplicationId(), assignee);
-        if (member == null) {
+        if (!isProjectMember(member)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.611.issue_assignee_not_member"));
         }
@@ -471,8 +471,12 @@ public class DevelopTaskController extends BaseController {
             return true;
         }
         WorkGroup member = workGroupManager.getMember(application.getApplicationId(), currentUser.getUserCode());
+        return isProjectMember(member);
+    }
+
+    private boolean isProjectMember(WorkGroup member) {
         return member != null && Strings.CS.equalsAny(member.getRoleCode(),
-            ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER, ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP);
+            ConstValueRepo.GROUP_ROLE_MANAGER, ConstValueRepo.GROUP_ROLE_MEMBER);
     }
 
     private String normalizeTemplateId(String templateId) {

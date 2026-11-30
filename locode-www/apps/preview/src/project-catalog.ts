@@ -1,20 +1,16 @@
 import type { LocodeApplicationListItem } from '../../locode-shell/src/locode/application';
 import type { ActiveProjectConfig } from './constants';
 
-export type RuntimeProjectSyncStatus = 'normal' | 'cloud' | 'deleted';
+export type RuntimeProjectSyncStatus = 'normal' | 'cloud';
 
 export interface RuntimeProjectListItem extends ActiveProjectConfig {
   source: 'local' | 'backend' | 'merged';
-  syncStatus: RuntimeProjectSyncStatus;
+  syncStatus: RuntimeProjectSyncStatus | undefined;
   hasLocalRecord: boolean;
   hasBackendRecord: boolean;
   appStatus?: string | undefined;
   appType?: string | undefined;
   remoteLastUpdateAt?: number | undefined;
-}
-
-function projectKey(project: ActiveProjectConfig): string {
-  return project.applicationId || project.id || project.vfsProjectId;
 }
 
 function parseTimestamp(value?: string | undefined): number | undefined {
@@ -52,87 +48,44 @@ export function toRuntimeProjectListItem(
   return {
     ...project,
     source: 'local',
-    syncStatus: 'normal',
+    syncStatus: project.applicationId ? undefined : 'normal',
     hasLocalRecord: true,
     hasBackendRecord: false,
     ...overrides,
   };
 }
 
-export function mergeProjectCatalog(
-  localProjects: ActiveProjectConfig[],
-  backendApplications: LocodeApplicationListItem[],
+export function buildApplicationCatalog(
+  applications: LocodeApplicationListItem[],
+  selectedTopUnit: string | undefined,
+  lastOpenedAt: (topUnit: string, applicationId: string) => number,
 ): RuntimeProjectListItem[] {
-  const mergedProjects: RuntimeProjectListItem[] = [];
-  const matchedLocalKeys = new Set<string>();
-
-  for (const application of backendApplications) {
-    if (!application.applicationId) {
-      continue;
-    }
-    const localMatch = localProjects.find(
-      (project) =>
-        project.applicationId === application.applicationId ||
-        project.id === application.applicationId ||
-        project.vfsProjectId === application.applicationId,
-    );
-    if (localMatch) {
-      matchedLocalKeys.add(projectKey(localMatch));
-    }
-    mergedProjects.push(
-      toRuntimeProjectListItem(
-        localMatch ?? {
-          id: application.applicationId,
-          vfsProjectId: application.applicationId,
-          projectName: application.appName || application.applicationId,
-          ...(application.topUnit ? { topUnit: application.topUnit } : {}),
-          ...(application.tenantName ? { tenantName: application.tenantName } : {}),
-          lastOpenedAt: 0,
-        },
-        {
-          id: application.applicationId,
-          vfsProjectId: application.applicationId,
-          applicationId: application.applicationId,
-          ...((application.topUnit ?? localMatch?.topUnit)
-            ? { topUnit: application.topUnit ?? localMatch?.topUnit }
-            : {}),
-          ...((application.tenantName ?? localMatch?.tenantName)
-            ? { tenantName: application.tenantName ?? localMatch?.tenantName }
-            : {}),
-          projectName: application.appName || localMatch?.projectName || application.applicationId,
-          displayName: application.appName || localMatch?.displayName || localMatch?.projectName,
-          ...(localMatch?.createdAt
-            ? {}
-            : parseTimestamp(application.createTime)
-              ? { createdAt: parseTimestamp(application.createTime) }
-              : {}),
-          appStatus: application.appStatus,
-          appType: application.appType,
-          remoteLastUpdateAt: parseTimestamp(application.lastUpdateTime),
-          source: localMatch ? 'merged' : 'backend',
-          syncStatus: localMatch ? 'normal' : 'cloud',
-          hasLocalRecord: Boolean(localMatch),
-          hasBackendRecord: true,
-        },
-      ),
-    );
+  const projects: RuntimeProjectListItem[] = [];
+  for (const application of applications) {
+    const { applicationId, topUnit, tenantName } = application;
+    if (!applicationId || !topUnit || topUnit !== selectedTopUnit) continue;
+    const opened = lastOpenedAt(topUnit, applicationId);
+    const projectName = application.appName || applicationId;
+    projects.push({
+      id: applicationId,
+      vfsProjectId: applicationId,
+      projectName,
+      displayName: projectName,
+      applicationId,
+      topUnit,
+      tenantName,
+      lastOpenedAt: opened,
+      createdAt: parseTimestamp(application.createTime),
+      remoteLastUpdateAt: parseTimestamp(application.lastUpdateTime),
+      appStatus: application.appStatus,
+      appType: application.appType,
+      source: opened ? 'merged' : 'backend',
+      syncStatus: opened ? 'normal' : 'cloud',
+      hasLocalRecord: opened > 0,
+      hasBackendRecord: true,
+    });
   }
-
-  for (const project of localProjects) {
-    const key = projectKey(project);
-    if (matchedLocalKeys.has(key)) {
-      continue;
-    }
-    mergedProjects.push(
-      toRuntimeProjectListItem(project, {
-        syncStatus: project.applicationId ? 'deleted' : 'normal',
-        hasLocalRecord: true,
-        hasBackendRecord: false,
-      }),
-    );
-  }
-
-  return mergedProjects.sort(compareProjects);
+  return projects.sort(compareProjects);
 }
 
 export function selectRecentProjects(projects: RuntimeProjectListItem[]): RuntimeProjectListItem[] {

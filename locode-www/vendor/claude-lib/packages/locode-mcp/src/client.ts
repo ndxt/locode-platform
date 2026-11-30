@@ -1,5 +1,8 @@
 import { isRecord } from './utils.js';
 import { validateProjectGeneration, validateProjectGenerations } from './projectGeneration.js';
+import { isGatewayBinaryResponse, readGatewayBinaryResponse } from './gatewayBinaryResponse.js';
+import { ResponseByteLimitError } from './boundedResponse.js';
+import type { LocodeGatewayFile } from './types.js';
 import {
   createLocodeDebugLogger,
   summarizeForLog,
@@ -29,6 +32,8 @@ export interface LocodeAuthCredential {
 }
 
 export interface LocodeRequestOptions {
+  /** Native Gateway executions may deliver bounded file bytes; ordinary service calls use JSON/text. */
+  responseFormat?: 'gateway';
   /** Original reviewed project epoch; supplying it never performs a baseline read. */
   expectedGeneration?: string;
   /** Frozen epochs of every project affected by a shared resource write. */
@@ -70,6 +75,7 @@ export interface LocodeBackendResponse<T> {
   businessCode?: number;
   data: T;
   payload: unknown;
+  file?: LocodeGatewayFile;
 }
 
 export class LocodeBackendClient {
@@ -115,7 +121,9 @@ export class LocodeBackendClient {
     const url = new URL(this.resolvePath(path));
     appendQuery(url, options.query);
 
-    const headers = new Headers({ Accept: 'application/json' });
+    const headers = new Headers({
+      Accept: options.responseFormat === 'gateway' ? '*/*' : 'application/json',
+    });
     if (options.expectedGeneration !== undefined) {
       headers.set('X-Project-Generation', validateProjectGeneration(options.expectedGeneration));
     }
@@ -163,7 +171,39 @@ export class LocodeBackendClient {
           }),
         signal,
       );
-      const payload = await abortableRequest(() => readResponsePayload(response), signal);
+      let payload: unknown;
+      let file: LocodeGatewayFile | undefined;
+      try {
+        if (options.responseFormat === 'gateway' && isGatewayBinaryResponse(response)) {
+          ({ payload, file } = await abortableRequest(
+            () =>
+              readGatewayBinaryResponse(
+                response,
+                signal,
+                (value) =>
+                  isRecord(value) && hasOwnCode(value) && normalizeResponseCode(value.code) !== 0,
+              ),
+            signal,
+          ));
+        } else payload = await abortableRequest(() => readResponsePayload(response), signal);
+      } catch (error) {
+        if (error instanceof ResponseByteLimitError)
+          throw new LocodeBackendError(
+            'Gateway binary response exceeds 1048576 raw bytes. Execution may have completed; do not retry it.',
+            response.status,
+            {
+              code: 'GATEWAY_RESPONSE_TOO_LARGE',
+              maxBytes: error.maxBytes,
+              receivedBytesAtLeast: error.receivedBytesAtLeast,
+              ...(error.declaredByteLength !== undefined
+                ? { declaredByteLength: error.declaredByteLength }
+                : {}),
+            },
+            undefined,
+            response.ok ? 'protocol' : 'http',
+          );
+        throw error;
+      }
       signal.throwIfAborted();
       this.logger.log('request:done', {
         method,
@@ -171,6 +211,16 @@ export class LocodeBackendClient {
         status: response.status,
         durationMs: Date.now() - startedAt,
         payload: summarizeForLog(payload),
+        ...(file
+          ? {
+              file: {
+                fileName: file.fileName,
+                mimeType: file.mimeType,
+                byteLength: file.byteLength,
+                sha256: file.sha256,
+              },
+            }
+          : {}),
       });
       if (!response.ok) {
         throw new LocodeBackendError(
@@ -190,6 +240,7 @@ export class LocodeBackendClient {
         ...(businessCode !== undefined ? { businessCode } : {}),
         data,
         payload,
+        ...(file ? { file } : {}),
       };
     } catch (error) {
       this.logger.log('request:error', {

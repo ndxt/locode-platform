@@ -50,7 +50,12 @@ import {
   UsersRound,
   X,
 } from 'lucide-react';
-import { APP_SETTINGS_APPLICATION_COMMAND_IDS } from './settings-workbench-commands';
+import {
+  APP_SETTINGS_APPLICATION_COMMAND_IDS,
+  PROJECT_MEMBER_COMMAND_IDS,
+  applicationImSettingsChanges,
+  type ApplicationImSettingsSaved,
+} from './settings-workbench-commands';
 import { GitSettingsSection } from './GitSettingsSection';
 import { WorkspaceSettingsFields } from './WorkspaceSettingsFields';
 import './style.css';
@@ -60,6 +65,7 @@ type SettingsFormValues = {
   workspace: ApplicationWorkspaceConfiguration;
   imEnabled: boolean;
   imPlacement: ApplicationImPlacement;
+  unitAsImGroup: boolean;
   applicationId: string;
   logoFileId: string;
   appName: string;
@@ -97,6 +103,7 @@ const SETTINGS_SECTION_FIELDS: Record<SettingsSection, Array<keyof SettingsFormV
     'heartbeat',
     'imEnabled',
     'imPlacement',
+    'unitAsImGroup',
     'logLevel',
   ],
   scripts: ['useCss', 'cssCode', 'useJs', 'jsCode', 'useRoute', 'routeCode'],
@@ -119,16 +126,11 @@ type ProjectMemberUserOption = {
   value: string;
 };
 type PageSelectOption = { value: string; label: string; disabled?: boolean };
-const PROJECT_MEMBER_COMMAND_IDS = {
-  listMembers: 'locode.projectMembers.list',
-  addMember: 'locode.projectMembers.add',
-  removeMember: 'locode.projectMembers.remove',
-  listUsers: 'locode.admin.user.list',
-} as const;
 const DEFAULT_FORM_VALUES: SettingsFormValues = {
   workspace: readApplicationWorkspaceConfiguration(undefined),
   imEnabled: false,
   imPlacement: 'right-bottom',
+  unitAsImGroup: false,
   applicationId: '',
   logoFileId: '',
   appName: '',
@@ -350,6 +352,7 @@ function normalizeSettingsState(
   const record = isRecord(source) ? source : {};
   const baseData = parseObjectField(record.appSetUp);
   const setup = baseData;
+  const im = readApplicationImConfig(setup);
   const applicationId =
     pickString(record, 'applicationId') ||
     pickString(baseData, 'applicationId') ||
@@ -363,8 +366,9 @@ function normalizeSettingsState(
       pickString(record, 'applicationDesc') || pickString(baseData, 'applicationDesc'),
     topUnit: pickString(record, 'topUnit') || pickString(baseData, 'topUnit') || fallbackTopUnit,
     logoPreviewUrl: pickString(record, 'logoPreviewUrl') || buildLogoPreviewUrl(logoFileId),
-    imEnabled: readApplicationImConfig(baseData).enabled,
-    imPlacement: readApplicationImConfig(baseData).placement,
+    imEnabled: im.enabled,
+    imPlacement: im.placement,
+    unitAsImGroup: im.unitAsImGroup,
     configuration: { appSetUp: baseData },
     projectRevision: typeof record.projectRevision === 'string' ? record.projectRevision : '',
     generation: typeof record.generation === 'string' ? record.generation : '',
@@ -441,7 +445,11 @@ function buildSavePayload(
         powerLimit: values.powerLimit,
         heartbeat: values.heartbeat,
       },
-      { enabled: values.imEnabled, placement: values.imPlacement },
+      {
+        enabled: values.imEnabled,
+        placement: values.imPlacement,
+        unitAsImGroup: values.unitAsImGroup,
+      },
     ),
   };
 }
@@ -540,6 +548,8 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
   const [projectMembersLoading, setProjectMembersLoading] = React.useState(true);
   const [projectMembersSubmitting, setProjectMembersSubmitting] = React.useState(false);
   const [projectMembers, setProjectMembers] = React.useState<ProjectMember[]>([]);
+  const [projectMembersScope, setProjectMembersScope] = React.useState('');
+  const projectMembersLoadSequence = React.useRef(0);
   const [projectMemberUserOptions, setProjectMemberUserOptions] = React.useState<
     ProjectMemberUserOption[]
   >([]);
@@ -557,6 +567,15 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
   const fallbackTopUnit = pluginContext.backend?.topUnit?.trim() ?? '';
   const applicationId = fallbackApplicationId || settingsState?.applicationId || '';
   const topUnit = fallbackTopUnit || settingsState?.topUnit || '';
+  const currentUserCode = pluginContext.backend?.userCode?.trim() ?? '';
+  const memberScope = JSON.stringify([applicationId, currentUserCode]);
+  const currentProjectRole =
+    !projectMembersLoading && projectMembersScope === memberScope
+      ? projectMembers.find((member) => member.userCode === currentUserCode)?.roleCode
+      : undefined;
+  const canInviteProjectMember =
+    currentProjectRole === 'manager' || currentProjectRole === 'member';
+  const canManageProjectMembers = currentProjectRole === 'manager';
   const settingsLoadSequence = React.useRef(0);
   const activeApplicationId = React.useRef(applicationId);
   activeApplicationId.current = applicationId;
@@ -609,8 +628,11 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     [commandAccess],
   );
   const loadProjectMembers = React.useCallback(async () => {
+    const sequence = ++projectMembersLoadSequence.current;
+    setProjectMembersScope('');
     if (!applicationId) {
       setProjectMembers([]);
+      setProjectMembersLoading(false);
       return;
     }
     setProjectMembersLoading(true);
@@ -618,6 +640,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
       const result = await executeHostCommand<unknown>(PROJECT_MEMBER_COMMAND_IDS.listMembers, {
         applicationId,
       });
+      if (sequence !== projectMembersLoadSequence.current) return;
       setProjectMembers(
         extractRows(result).map((row) => ({
           userCode: pickString(row, 'userCode'),
@@ -626,22 +649,29 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
           authDesc: pickString(row, 'authDesc'),
         })),
       );
+      setProjectMembersScope(memberScope);
     } catch (error) {
+      if (sequence !== projectMembersLoadSequence.current) return;
+      setProjectMembers([]);
       notifyError(
         error instanceof Error
           ? error.message
           : i18n.t('settings.membersLoadFailed', { ns: 'pluginAppSettings' }),
       );
     } finally {
-      setProjectMembersLoading(false);
+      if (sequence === projectMembersLoadSequence.current) setProjectMembersLoading(false);
     }
-  }, [applicationId, executeHostCommand, notifyError]);
+  }, [applicationId, executeHostCommand, memberScope, notifyError]);
   React.useEffect(() => {
     void loadProjectMembers();
   }, [loadProjectMembers]);
   React.useEffect(() => {
     const currentTopUnit = pluginContext.backend?.topUnit;
-    if (!currentTopUnit) return;
+    if (!currentTopUnit || !canInviteProjectMember) {
+      setProjectMemberUserOptions([]);
+      setSelectedProjectMemberUserCode(undefined);
+      return;
+    }
     void executeHostCommand<unknown>(PROJECT_MEMBER_COMMAND_IDS.listUsers, {
       topUnit: currentTopUnit,
       pageSize: -1,
@@ -667,15 +697,27 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
             : i18n.t('settings.memberOptionsLoadFailed', { ns: 'pluginAppSettings' }),
         ),
       );
-  }, [executeHostCommand, notifyError, pluginContext.backend?.topUnit, projectMembers]);
+  }, [
+    canInviteProjectMember,
+    executeHostCommand,
+    notifyError,
+    pluginContext.backend?.topUnit,
+    projectMembers,
+  ]);
   const handleAddProjectMember = React.useCallback(async () => {
-    if (!applicationId || !selectedProjectMemberUserCode) return;
+    if (
+      !applicationId ||
+      !selectedProjectMemberUserCode ||
+      !canInviteProjectMember ||
+      projectMembersSubmitting
+    )
+      return;
     setProjectMembersSubmitting(true);
     try {
       await executeHostCommand(PROJECT_MEMBER_COMMAND_IDS.addMember, {
         applicationId,
         userCode: selectedProjectMemberUserCode,
-        roleCode: 'developer',
+        roleCode: 'member',
       });
       setSelectedProjectMemberUserCode(undefined);
       notifySuccess(i18n.t('feedback.added', { ns: 'pluginAppSettings' }));
@@ -691,15 +733,17 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     }
   }, [
     applicationId,
+    canInviteProjectMember,
     executeHostCommand,
     loadProjectMembers,
     notifyError,
     notifySuccess,
+    projectMembersSubmitting,
     selectedProjectMemberUserCode,
   ]);
   const handleRemoveProjectMember = React.useCallback(
     async (userCode: string) => {
-      if (!applicationId) return;
+      if (!applicationId || !canManageProjectMembers || projectMembersSubmitting) return;
       setProjectMembersSubmitting(true);
       try {
         await executeHostCommand(PROJECT_MEMBER_COMMAND_IDS.removeMember, {
@@ -718,7 +762,15 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
         setProjectMembersSubmitting(false);
       }
     },
-    [applicationId, executeHostCommand, loadProjectMembers, notifyError, notifySuccess],
+    [
+      applicationId,
+      canManageProjectMembers,
+      executeHostCommand,
+      loadProjectMembers,
+      notifyError,
+      notifySuccess,
+      projectMembersSubmitting,
+    ],
   );
   const loadSettings = React.useCallback(
     async (options?: { force?: boolean; savedSection?: SettingsSection }) => {
@@ -759,6 +811,18 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
             ),
           );
           if (options.savedSection === 'basic') setUploadedLogoPreview(undefined);
+          if (options.savedSection === 'runtime' && normalized.configuration) {
+            applicationImSettingsChanges.dispatchEvent(
+              new CustomEvent<ApplicationImSettingsSaved>('saved', {
+                detail: {
+                  applicationId,
+                  topUnit: normalized.topUnit,
+                  userCode: currentUserCode,
+                  appSetUp: normalized.configuration.appSetUp,
+                },
+              }),
+            );
+          }
         } else form.setFieldsValue(normalized);
       } catch (error) {
         if (sequence === settingsLoadSequence.current) {
@@ -774,7 +838,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
         if (sequence === settingsLoadSequence.current) setLoading(false);
       }
     },
-    [applicationId, executeHostCommand, fallbackTopUnit, form, notifyError],
+    [applicationId, currentUserCode, executeHostCommand, fallbackTopUnit, form, notifyError],
   );
   React.useEffect(() => {
     void loadSettings();
@@ -1043,12 +1107,13 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
             options={projectMemberUserOptions}
             optionFilterProp="label"
             popupMatchSelectWidth={false}
+            disabled={!canInviteProjectMember}
             onChange={setSelectedProjectMemberUserCode}
           />
           <Button
             type="primary"
             loading={projectMembersSubmitting}
-            disabled={!selectedProjectMemberUserCode}
+            disabled={!selectedProjectMemberUserCode || !canInviteProjectMember}
             onClick={() => void handleAddProjectMember()}
           >
             {i18n.t('settings.add', { ns: 'pluginAppSettings' })}
@@ -1091,7 +1156,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                     <Tag color="gold">
                       {i18n.t('settings.administrator', { ns: 'pluginAppSettings' })}
                     </Tag>
-                  ) : (
+                  ) : canManageProjectMembers ? (
                     <Tooltip title={i18n.t('settings.removeMember', { ns: 'pluginAppSettings' })}>
                       <Popconfirm
                         title={i18n.t('settings.confirmRemoveMember', {
@@ -1103,10 +1168,16 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                         okButtonProps={{ danger: true, loading: projectMembersSubmitting }}
                         onConfirm={() => handleRemoveProjectMember(member.userCode)}
                       >
-                        <Button type="text" size="small" danger icon={<X size={13} />} />
+                        <Button
+                          type="text"
+                          size="small"
+                          danger
+                          aria-label={i18n.t('settings.removeMember', { ns: 'pluginAppSettings' })}
+                          icon={<X size={13} />}
+                        />
                       </Popconfirm>
                     </Tooltip>
-                  )}
+                  ) : null}
                 </div>
               );
             })}
@@ -1353,12 +1424,22 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                   <Switch aria-label={i18n.t('settings.enableIm', { ns: 'pluginAppSettings' })} />
                 </Form.Item>
                 <Form.Item
+                  label={i18n.t('settings.unitAsImGroup', { ns: 'pluginAppSettings' })}
+                  name="unitAsImGroup"
+                  valuePropName="checked"
+                  hidden={!formValues.imEnabled}
+                >
+                  <Switch
+                    aria-label={i18n.t('settings.unitAsImGroup', { ns: 'pluginAppSettings' })}
+                  />
+                </Form.Item>
+                <Form.Item
                   label={i18n.t('settings.imPlacement', { ns: 'pluginAppSettings' })}
                   name="imPlacement"
                   hidden={!formValues.imEnabled}
                 >
                   <Select
-                    aria-label={i18n.t('settings.imPlacementInput', { ns: 'pluginAppSettings' })}
+                    aria-label={i18n.t('settings.imPlacement', { ns: 'pluginAppSettings' })}
                     options={[
                       {
                         value: 'right-bottom',

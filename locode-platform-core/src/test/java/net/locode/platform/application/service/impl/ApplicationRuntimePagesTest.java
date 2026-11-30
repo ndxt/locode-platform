@@ -60,6 +60,22 @@ class ApplicationRuntimePagesTest {
         ApplicationRuntimePageValidator.assertNotBound(ApplicationConfigurationFields.defaultRuntimePages(null), "login-default");
     }
 
+    @Test void businessAssistantFrameworkUsesTheFrameworkReferenceWithoutChangingAssistantPolicy() {
+        JSONObject policy = JSONObject.of("enabled", false);
+        JSONObject reference = JSONObject.of("source", "builtin", "id", "framework-assistant");
+        JSONObject patch = JSONObject.of("frameworkPage", reference);
+        ApplicationConfigurationFields.validateRuntimePatch(patch);
+        Assertions.assertThrows(ObjectException.class, () -> ApplicationConfigurationFields.validateRuntimePatch(
+                JSONObject.of("loginPage", reference)));
+        Assertions.assertThrows(ObjectException.class, () -> ApplicationConfigurationFields.validateRuntimePatch(
+                JSONObject.of("frameworkPage", JSONObject.of("source", "builtin", "id", "optAgent"))));
+
+        JSONObject merged = ApplicationConfigurationFields.merge(JSONObject.of("optAgent", policy), patch);
+        Assertions.assertEquals(reference, merged.getJSONObject("frameworkPage"));
+        Assertions.assertEquals(policy, merged.getJSONObject("optAgent"));
+        Assertions.assertTrue(ApplicationConfigurationFields.platformPageBindings(merged).isEmpty());
+    }
+
     @Test void snapshotAndWorkspaceMapOnlyPlatformIdsAtTheirDeclaredPaths() {
         JSONObject setup = JSONObject.of("loginPage", JSONObject.of("source", "builtin", "id", "login-default"),
                 "frameworkPage", JSONObject.of("source", "platform", "id", "framework"), "pageCode", "entry");

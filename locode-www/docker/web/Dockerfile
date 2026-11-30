@@ -23,6 +23,7 @@ ENV NODE_OPTIONS=--max-old-space-size=8192
 # 完整 workspace（preview 依赖 vendor 中的 locode-bridge，需要全量解析）
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
 COPY apps/preview/package.json ./apps/preview/
+COPY apps/documents/package.json ./apps/documents/
 COPY apps/applications/package.json ./apps/applications/
 COPY apps/locode-shell/package.json ./apps/locode-shell/
 COPY packages/ ./packages/
@@ -63,8 +64,8 @@ ENV LOCODE_BACKEND_ORIGIN=http://backend:8080
 ENV LOCODE_AGENT_ORIGIN=http://agent:3100
 
 COPY docker/web/nginx.conf.template /etc/nginx/templates/default.conf.template
-COPY --from=build /workspace/apps/preview/dist/ /usr/share/nginx/html/locode2/
-COPY --from=build /workspace/apps/applications/dist/ /usr/share/nginx/html/locode2/applications/
+COPY --from=build /workspace/apps/preview/dist/ /usr/share/nginx/html/
+COPY --from=build /workspace/apps/applications/dist/ /usr/share/nginx/html/applications/
 
 EXPOSE 80
 

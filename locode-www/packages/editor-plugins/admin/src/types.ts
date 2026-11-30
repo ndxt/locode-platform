@@ -115,7 +115,6 @@ export type AdminHostAction =
   | 'export'
   | 'preview'
   | 'openIde'
-  | 'openDocuments'
   | 'changeManager'
   | 'createLocalDatabase'
   | 'listServices'
@@ -873,8 +872,6 @@ export interface AdminAuthorizationRoleUserRow extends Record<string, unknown> {
   userCode: string;
   userName: string;
   loginName: string;
-  obtainDate?: string | undefined;
-  secedeDate?: string | undefined;
   changeDesc?: string | undefined;
 }
 
@@ -882,8 +879,6 @@ export interface AdminAuthorizationRoleUserDraftValues {
   userCode: string;
   userName: string;
   loginName: string;
-  obtainDate: string;
-  secedeDate: string;
   changeDesc: string;
 }
 
@@ -1499,8 +1494,6 @@ export interface AdminSystemUserRoleRow extends Record<string, unknown> {
   userRoleId?: string | undefined;
   roleCode: string;
   roleName: string;
-  obtainDate?: string | undefined;
-  secedeDate?: string | undefined;
   createTime?: string | undefined;
   changeDesc?: string | undefined;
   raw?: Record<string, unknown> | undefined;
@@ -1508,8 +1501,6 @@ export interface AdminSystemUserRoleRow extends Record<string, unknown> {
 
 export interface AdminSystemUserRoleFormValues {
   roleCode: string;
-  obtainDate?: string | undefined;
-  secedeDate?: string | undefined;
   changeDesc?: string | undefined;
 }
 
@@ -1670,8 +1661,6 @@ export interface AdminDeptUserRoleRow extends Record<string, unknown> {
   userRoleId?: string | undefined;
   roleCode: string;
   roleName: string;
-  obtainDate?: string | undefined;
-  secedeDate?: string | undefined;
   changeDesc?: string | undefined;
   raw?: Record<string, unknown> | undefined;
 }
@@ -1689,8 +1678,6 @@ export interface AdminDeptUserUnitFormValues {
 
 export interface AdminDeptUserRoleFormValues {
   roleCode: string;
-  obtainDate?: string | undefined;
-  secedeDate?: string | undefined;
   changeDesc?: string | undefined;
 }
 
@@ -1709,7 +1696,6 @@ export interface AdminPermissionExpressionRow {
   roleFormula: string;
   formulaDesc: string;
   lastUpdateTime?: string | undefined;
-  topUnit?: string | undefined;
   raw?: Record<string, unknown> | undefined;
 }
 

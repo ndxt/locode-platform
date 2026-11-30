@@ -34,7 +34,7 @@ public class ImGroupMember {
     private String groupMemo;
 
     @Column(name = "ROLE_CODE")
-    @Schema(title = "角色", description = "角色: O : owner , M : master, U : user")
+    @Schema(title = "角色", description = "角色: O : owner , M : manager, U : user")
     private String roleCode;
 
     @Column(name = "GROUP_ALIAS", length = 100)
@@ -60,7 +60,7 @@ public class ImGroupMember {
         if(Strings.CS.equalsAny(workGroup.getRoleCode(),
                 ConstValueRepo.GROUP_ROLE_TENANT_OWNER,
                 ConstValueRepo.GROUP_ROLE_TENANT_ADMIN,
-                ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER)){
+                ConstValueRepo.GROUP_ROLE_MANAGER)){
             member.setRoleCode("M");
         }else {
             member.setRoleCode("U");

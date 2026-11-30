@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="refresh" content="5;url={{HOME}}" />
+    <title>404 页面不存在</title>
+    <style>
+      body {
+        min-height: 100vh;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        background: #f4f8f5;
+        color: #132e28;
+        font-family: Inter, system-ui, 'Microsoft YaHei', sans-serif;
+      }
+      main {
+        padding: 24px;
+        text-align: center;
+      }
+      h1 {
+        margin: 0;
+        font-size: clamp(28px, 5vw, 44px);
+      }
+      p {
+        margin: 16px 0 24px;
+        color: #405a52;
+      }
+      a {
+        color: #08634f;
+        font-weight: 600;
+        text-underline-offset: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <main data-runtime-base="{{RUNTIME_BASE}}">
+      <h1>404 页面不存在</h1>
+      <template id="navigation">
+        <p><span id="seconds">5</span> 秒后自动{{HOME_LABEL}}</p>
+        <a id="return-home" href="{{HOME}}">{{HOME_LABEL}}</a>
+      </template>
+    </main>
+    <script>
+      const navigation = document.getElementById('navigation');
+      const runtimeBase = document.querySelector('main').dataset.runtimeBase;
+      if (navigation && runtimeBase) {
+        /* runtime-application-id */
+        const id = readRuntimeApplicationId(new URL(location.href), runtimeBase);
+        if (id) {
+          navigation.content.querySelector('a').href = runtimeBase + encodeURIComponent(id) + '/app';
+          navigation.replaceWith(navigation.content);
+        }
+      }
+      const link = document.getElementById('return-home');
+      if (link) {
+        const seconds = document.getElementById('seconds');
+        const deadline = Date.now() + 5000;
+        const timer = setInterval(() => {
+          const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+          seconds.textContent = String(remaining);
+          if (remaining === 0) {
+            clearInterval(timer);
+            location.replace(link.href);
+          }
+        }, 250);
+      }
+    </script>
+  </body>
+</html>

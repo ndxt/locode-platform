@@ -1,5 +1,20 @@
+import type { ExpressionContext } from '@shenbi/schema';
+
 export function isObject(value: unknown): value is Record<string, any> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function createMethodContext(
+  ctx: ExpressionContext,
+  resolvedParams: unknown,
+): ExpressionContext {
+  if (!isObject(resolvedParams)) return ctx;
+  return {
+    ...ctx,
+    ...resolvedParams,
+    params: { ...ctx.params, ...resolvedParams },
+    ...(ctx.app ? { app: ctx.app } : {}),
+  };
 }
 
 export function toExpressionDataSources<T extends { data: any }>(

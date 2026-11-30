@@ -103,23 +103,21 @@ describe('Issue editor integration', () => {
     taskOfficerName: '原负责人',
   };
   const assignmentMembers = [
-    { userCode: 'dev', userName: '开发成员', roleCode: 'developer' },
+    { userCode: 'dev', userName: '开发成员', roleCode: 'member' },
     { userCode: 'pm', userName: '项目经理', roleCode: 'manager' },
-    { userCode: 'reader', userName: '普通成员', roleCode: 'projectMember' },
-    { userCode: 'collaborator', userName: '另一参与成员', roleCode: 'projectMember' },
-    { userCode: 'tenant-admin', userName: '租户管理', roleCode: 'admin' },
-    { userCode: 'unknown', userName: '未设角色' },
+    { userCode: 'reader', userName: '普通成员', roleCode: 'member' },
+    { userCode: 'collaborator', userName: '另一参与成员', roleCode: 'member' },
   ];
   const assignmentCapabilities = {
     userCode: 'reader',
-    projectRole: 'projectMember',
+    projectRole: 'member',
     canCreate: true,
-    canComment: false,
-    canEditAny: false,
+    canComment: true,
+    canEditAny: true,
     canAssign: true,
-    canManageLabels: false,
-    canChangeState: false,
-    canCreateBlank: false,
+    canManageLabels: true,
+    canChangeState: true,
+    canCreateBlank: true,
   };
 
   it.each(['create', 'edit'])(
@@ -158,7 +156,7 @@ describe('Issue editor integration', () => {
           [...document.querySelectorAll('.ant-select-item-option-content')].map(
             (node) => node.textContent,
           ),
-        ).toEqual(['开发成员', '项目经理', '普通成员', '另一参与成员', '租户管理', '未设角色']);
+        ).toEqual(['开发成员', '项目经理', '普通成员', '另一参与成员']);
       });
       fireEvent.click(
         screen.getByText('另一参与成员', { selector: '.ant-select-item-option-content' }),
@@ -209,7 +207,7 @@ describe('Issue editor integration', () => {
     expect(request.mock.calls.some(([path]) => path.endsWith('/assignee'))).toBe(false);
   });
 
-  it('lets an ordinary project participant assign and clear from detail without full-edit permission', async () => {
+  it('lets a project member assign and clear from detail without saving a full edit', async () => {
     let issue = assignmentIssue;
     const request = vi.fn(async (path: string, options?: { method?: string; body?: unknown }) => {
       if (path.endsWith('/assignee')) {
@@ -245,14 +243,14 @@ describe('Issue editor integration', () => {
     );
     const control = await screen.findByRole('combobox', { name: '负责人' });
     expect(screen.getByText('原负责人')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /编\s*辑/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /编\s*辑/ })).toBeTruthy();
     fireEvent.mouseDown(control);
     await waitFor(() =>
       expect(
         [...document.querySelectorAll('.ant-select-item-option-content')].map(
           (node) => node.textContent,
         ),
-      ).toEqual(['开发成员', '项目经理', '普通成员', '另一参与成员', '租户管理', '未设角色']),
+      ).toEqual(['开发成员', '项目经理', '普通成员', '另一参与成员']),
     );
     fireEvent.click(
       screen.getByText('另一参与成员', { selector: '.ant-select-item-option-content' }),

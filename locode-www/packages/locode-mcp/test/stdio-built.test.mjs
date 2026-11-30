@@ -34,8 +34,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     expectedGeneration: '7',
     expectedHead: null,
     configRevision: '1',
-    versionLabel: '2.4.0',
-    note: 'Reviewed release description',
+    counts: { objects: 7, files: 3 },
   };
   const receipt = {
     operationId: 'o'.repeat(22),
@@ -45,6 +44,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     syncStatus: 'LOCAL_ONLY',
     commitId: 'c'.repeat(40),
   };
+  const releaseReceipt = { ...receipt, operationId: 'r'.repeat(22), operationType: 'RELEASE' };
   const backend = createServer(async (request, response) => {
     response.setHeader('Content-Type', 'application/json');
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
@@ -84,6 +84,15 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
       data = releasePlan;
     } else if (url.pathname === `/api/app/version/${projectId}/operations`) {
       data = url.searchParams.get('idempotencyKey') === 'original+stdio-key' ? receipt : null;
+    } else if (url.pathname === `/api/app/version/${projectId}/releases`) {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      recorded.body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      data = releaseReceipt;
+    } else if (
+      url.pathname === `/api/app/version/${projectId}/operations/${releaseReceipt.operationId}`
+    ) {
+      data = releaseReceipt;
     } else if (url.pathname.endsWith('/app/workspace/app-built-stdio/snapshot')) {
       data = {
         mode: 'v2',
@@ -137,7 +146,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     clientInfo: { name: 'built-stdio-test', version: '1.0.0' },
   });
   assert.equal(initialized.serverInfo?.name, 'locode');
-  assert.equal(initialized.serverInfo?.version, '5.0.0');
+  assert.equal(initialized.serverInfo?.version, '6.0.0');
   rpc.notify('notifications/initialized', {});
 
   const listedTools = await rpc.request('tools/list', {});
@@ -488,8 +497,6 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
 
     const preview = await callTool(rpc, 'project_version_publish', {
       applicationId: projectId,
-      versionLabel: releasePlan.versionLabel,
-      note: releasePlan.note,
     });
     assert.equal(preview.isError, undefined, JSON.stringify(preview));
     assert.equal(preview.structuredContent.result.preview, true);
@@ -514,10 +521,49 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
         ['GET', `/api/app/version/${projectId}/operations`, '?idempotencyKey=original%2Bstdio-key'],
       ],
     );
-    assert.deepEqual(JSON.parse(versionRequests[1].body), {
-      versionLabel: releasePlan.versionLabel,
-      note: releasePlan.note,
+    assert.equal(versionRequests[1].body, '');
+
+    const plan = preview.structuredContent.result.plan;
+    const command = {
+      planId: plan.planId,
+      fingerprint: plan.fingerprint,
+      expectedGeneration: plan.expectedGeneration,
+      expectedRevision: plan.expectedRevision,
+      configRevision: plan.configRevision,
+      expectedHead: plan.expectedHead,
+      idempotencyKey: 'confirmed-release',
+    };
+    const missingLabel = await callTool(rpc, 'project_version_publish', {
+      applicationId: projectId,
+      confirmWrite: true,
+      command,
     });
+    assert.equal(missingLabel.structuredContent.error.code, 'LOCODE_TOOL_INPUT_INVALID');
+    assert.ok(
+      missingLabel.structuredContent.error.issues.some((issue) => issue.includes('versionLabel')),
+    );
+    const invalidPreview = await callTool(rpc, 'project_version_publish', {
+      applicationId: projectId,
+      versionLabel: '2.4.0',
+    });
+    assert.equal(invalidPreview.structuredContent.error.code, 'LOCODE_TOOL_INPUT_INVALID');
+    const confirmedCommand = { ...command, versionLabel: '2.4.0', note: 'Reviewed release' };
+    const confirmed = await callTool(rpc, 'project_version_publish', {
+      applicationId: projectId,
+      confirmWrite: true,
+      command: confirmedCommand,
+    });
+    assert.equal(confirmed.isError, undefined, JSON.stringify(confirmed));
+    assert.equal(
+      confirmed.structuredContent.result.operation.operationId,
+      releaseReceipt.operationId,
+    );
+    assert.deepEqual(
+      requests
+        .filter((request) => request.path === `/api/app/version/${projectId}/releases`)
+        .map((request) => request.body),
+      [confirmedCommand],
+    );
 
     const beforeInvalid = requests.length;
     const invalid = await callTool(rpc, 'project_version_save', {
@@ -531,9 +577,413 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
   });
 });
 
+test('built CLI reads native docType documents and mixed catalog pages over stdio', async (t) => {
+  const applicationId = 'app-document-protocol';
+  const revision = '12';
+  const documents = ['plan', 'requirement', 'tableDesign'].map((docType) => ({
+    docId: `${docType}-document`,
+    applicationId,
+    docType,
+    docName: `${docType} source`,
+    docContent:
+      docType === 'tableDesign'
+        ? JSON.stringify({ version: 2, tables: [] })
+        : `# ${docType}\nOriginal source, including its trailing newline.\n`,
+  }));
+  const files = [
+    ...documents.map((document) => ({
+      id: `node-${document.docId}`,
+      type: 'file',
+      docType: document.docType,
+      remoteId: document.docId,
+      name: document.docName,
+      parentId: null,
+      createdAt: 1,
+      updatedAt: 1,
+    })),
+    ...['page', 'api'].map((docType) => ({
+      id: `node-${docType}`,
+      type: 'file',
+      docType,
+      remoteId: `${docType}-document`,
+      name: `${docType} source`,
+      parentId: null,
+      createdAt: 1,
+      updatedAt: 1,
+    })),
+  ];
+  const requests = [];
+  let readbackPatch = {};
+  const backend = createServer(async (request, response) => {
+    response.setHeader('Content-Type', 'application/json');
+    const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : undefined;
+    requests.push({ method: request.method, path: url.pathname, body });
+    const application = { applicationId, appName: 'Document protocol test', generation: '7' };
+    let data;
+    if (url.pathname.endsWith('/app/info')) {
+      data = { list: [application], pageDesc: { totalRows: 1 } };
+    } else if (url.pathname.endsWith(`/app/info/${applicationId}`)) {
+      data = application;
+    } else if (url.pathname.endsWith('/sys/auth/userTenants')) {
+      data = [{ topUnit: 'tenant-document-protocol', tenantName: 'Document protocol tenant' }];
+    } else if (url.pathname.endsWith(`/app/module/list/${applicationId}`)) {
+      data = [];
+    } else if (url.pathname.endsWith(`/app/workspace/${applicationId}/snapshot`)) {
+      data = {
+        mode: 'v2',
+        generation: '7',
+        revision,
+        fileTree: { version: 1, applicationId, updatedAt: '', nodes: files, tombstones: [] },
+      };
+    } else if (url.pathname.endsWith(`/app/document/list/${applicationId}`)) {
+      data = documents.map(({ docContent, ...document }) => document);
+    } else if (url.pathname.endsWith('/page/info/draft/query')) {
+      data = [{ pageId: 'page-document', applicationId, pageName: 'page source' }];
+    } else if (url.pathname.endsWith('/dde/info/draft/query')) {
+      data = [{ optApiId: 'api-document', applicationId, optName: 'api source' }];
+    } else if (url.pathname.endsWith('/flow/define/draft/query')) {
+      data = [];
+    } else if (url.pathname.endsWith(`/app/workspace/${applicationId}/contents:batch`)) {
+      if (
+        !Array.isArray(body) ||
+        body.some(
+          (item) =>
+            !item ||
+            typeof item.remoteId !== 'string' ||
+            typeof item.docType !== 'string' ||
+            Object.keys(item).sort().join(',') !== 'docType,remoteId',
+        )
+      ) {
+        response.statusCode = 400;
+        response.end(JSON.stringify({ code: 400, message: 'Expected remoteId and docType only.' }));
+        return;
+      }
+      data = {
+        items: body.map((item) => {
+          const document = documents.find(
+            (candidate) => candidate.docId === item.remoteId && candidate.docType === item.docType,
+          );
+          return document
+            ? { status: 'ok', draft: { ...document, ...readbackPatch } }
+            : { status: 'not_found' };
+        }),
+      };
+    } else {
+      response.statusCode = 403;
+      response.end(JSON.stringify({ code: 403, message: 'Outside the protocol fixture scope.' }));
+      return;
+    }
+    response.end(JSON.stringify({ code: 0, data }));
+  });
+  await new Promise((resolveListen) => backend.listen(0, '127.0.0.1', resolveListen));
+  t.after(() => backend.close());
+  const address = backend.address();
+  assert.ok(address && typeof address === 'object');
+  const stateDir = await mkdtemp(join(tmpdir(), 'locode-mcp-document-protocol-'));
+  t.after(() => rm(stateDir, { recursive: true, force: true }));
+  const child = spawn(process.execPath, [cliPath], {
+    cwd: packageRoot,
+    env: {
+      ...process.env,
+      LOCODE_BASE_URL: `http://127.0.0.1:${address.port}`,
+      LOCODE_API_PREFIX: '/api',
+      LOCODE_AUTH_MODE: 'bearer',
+      LOCODE_AUTH_TOKEN: 'loc_pat_test.document-protocol',
+      LOCODE_APPLICATION_ID: applicationId,
+      LOCODE_MCP_STATE_DIR: stateDir,
+      LOCODE_MCP_STATUS_URL: '',
+      LOCODE_MCP_STATUS_SCOPE: '',
+      LOCODE_MCP_SERVER_VERSION: '',
+    },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  t.after(() => {
+    if (!child.killed) child.kill();
+  });
+  const rpc = createLineRpcClient(child);
+  const initialized = await rpc.request('initialize', {
+    protocolVersion: '2025-06-18',
+    capabilities: {},
+    clientInfo: { name: 'document-protocol-test', version: '1.0.0' },
+  });
+  assert.equal(initialized.serverInfo?.name, 'locode');
+  rpc.notify('notifications/initialized', {});
+  const tools = (await rpc.request('tools/list', {})).tools;
+  for (const name of ['file_read', 'file_search']) {
+    const schema = tools.find((tool) => tool.name === name).inputSchema;
+    assert.equal('fileType' in schema.properties, false);
+    assert.equal(schema.additionalProperties, false);
+    for (const docType of ['plan', 'requirement', 'tableDesign'])
+      assert.ok(schema.properties.docType.enum.includes(docType));
+  }
+  const expectedIds = files.map((file) => file.remoteId).sort();
+  const treeIds = [];
+  let offset = 0;
+  do {
+    const read = await callTool(rpc, 'file_tree_list', {
+      applicationId,
+      offset,
+      limit: 2,
+      expectedRevision: revision,
+    });
+    assert.equal(read.isError, undefined, JSON.stringify(read));
+    const page = read.structuredContent.result;
+    assert.equal(page.nodePage.total, expectedIds.length);
+    assert.equal(page.workspaceSync.revision, revision);
+    treeIds.push(...page.nodes.map((file) => file.remoteId));
+    offset = page.nodePage.nextOffset;
+    assert.ok(treeIds.length <= expectedIds.length);
+  } while (offset !== null);
+  assert.deepEqual(treeIds.sort(), expectedIds);
+  const found = [];
+  offset = 0;
+  do {
+    const read = await callTool(rpc, 'file_search', { applicationId, offset, limit: 2 });
+    assert.equal(read.isError, undefined, JSON.stringify(read));
+    const page = read.structuredContent.result;
+    assert.equal(page.total, expectedIds.length);
+    found.push(...page.results);
+    offset = page.nextOffset;
+    assert.ok(found.length <= expectedIds.length);
+  } while (offset !== null);
+  assert.deepEqual(found.map((file) => file.fileId).sort(), expectedIds);
+  for (const document of documents) {
+    const reference = found.find((file) => file.fileId === document.docId);
+    assert.equal(reference.docType, document.docType);
+    for (const selector of [
+      { fileId: document.docId },
+      { fileId: document.docId, docType: document.docType },
+      { path: reference.path },
+    ]) {
+      const read = await callTool(rpc, 'file_read', { applicationId, ...selector });
+      assert.equal(read.isError, undefined, JSON.stringify(read));
+      const result = read.structuredContent.result;
+      assert.equal(result.ref.fileId, document.docId);
+      assert.equal(result.ref.docType, document.docType);
+      assert.equal(result.ref.raw.applicationId, applicationId);
+      if (document.docType === 'tableDesign')
+        assert.deepEqual(result.content, JSON.parse(document.docContent));
+      else assert.equal(result.source, document.docContent);
+      assert.deepEqual(requests.at(-1).body, [
+        { remoteId: document.docId, docType: document.docType },
+      ]);
+    }
+  }
+  const beforeLegacyInput = requests.length;
+  const legacy = await callTool(rpc, 'file_read', {
+    applicationId,
+    fileId: 'plan-document',
+    fileType: 'md',
+  });
+  assert.equal(legacy.isError, true);
+  assert.equal(requests.length, beforeLegacyInput, 'Obsolete input must fail before backend IO.');
+  for (const selector of [
+    { fileId: 'plan-document', docType: 'requirement' },
+    { fileId: 'missing-document', docType: 'plan' },
+    { applicationId: 'another-application', fileId: 'plan-document', docType: 'plan' },
+  ]) {
+    const read = await callTool(rpc, 'file_read', { applicationId, ...selector });
+    assert.equal(read.isError, true, JSON.stringify(read));
+  }
+  for (const [field, value] of [
+    ['docId', 'another-document'],
+    ['applicationId', 'another-application'],
+    ['docType', 'requirement'],
+  ]) {
+    readbackPatch = { [field]: value };
+    const read = await callTool(rpc, 'file_read', {
+      applicationId,
+      fileId: 'plan-document',
+      docType: 'plan',
+    });
+    assert.equal(read.isError, true, JSON.stringify(read));
+    assert.match(JSON.stringify(read), /identity, application scope or type differs/);
+  }
+  readbackPatch = {};
+  const recovered = await callTool(rpc, 'file_read', {
+    applicationId,
+    fileId: 'plan-document',
+    docType: 'plan',
+  });
+  assert.equal(recovered.isError, undefined, JSON.stringify(recovered));
+  assert.equal(recovered.structuredContent.result.source, documents[0].docContent);
+  assert.ok(
+    requests.every(
+      (request) => request.method === 'GET' || request.path.endsWith('/contents:batch'),
+    ),
+    'Readback failures and recovery must never create or commit another artifact.',
+  );
+});
+
 async function callTool(rpc, name, args) {
   return await rpc.request('tools/call', { name, arguments: args });
 }
+
+test('specialty stdio exposes only delegated knowledge tools and contacts only the knowledge API', async (t) => {
+  const seen = [];
+  const capabilities = '/api/specialty/capabilities';
+  const search = '/api/specialty/search';
+  const read = '/api/specialty/read';
+  const publishBatch = '/api/specialty/release_publish_batch';
+  const entryId = 'approval.amount-boundary';
+  const current = { entry: { entryId, version: '1.0.1' }, ref: entryId + '@1.0.1' };
+  const actions = ['search', 'read', 'candidate_create', 'release_publish_batch'];
+  const batch = {
+    operationId: 'fixture-import',
+    items: Array.from({ length: 125 }, (_, i) => ({
+      candidateId: 'rule-' + i,
+      expectedRevision: i + 1,
+      contentHash: 'a'.repeat(64),
+    })),
+  };
+  const searchBodies = [];
+  const backend = createServer(async (request, response) => {
+    seen.push(`${request.method} ${request.url}`);
+    response.setHeader('Content-Type', 'application/json');
+    if (request.url === capabilities) {
+      response.end(JSON.stringify({ code: 0, data: { channel: 'mcp', actions } }));
+    } else if (request.url === publishBatch) {
+      const chunks = [];
+      for await (const part of request) chunks.push(part);
+      assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString()), batch);
+      response.end(JSON.stringify({ code: 0, data: { releaseId: 'fixture-release' } }));
+    } else if (request.url === read) {
+      const chunks = [];
+      for await (const part of request) chunks.push(part);
+      assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString()), { entryId });
+      response.end(JSON.stringify({ code: 0, data: current }));
+    } else if (request.url === search) {
+      const chunks = [];
+      for await (const part of request) chunks.push(part);
+      const body = JSON.parse(Buffer.concat(chunks).toString());
+      searchBodies.push(body);
+      response.end(
+        JSON.stringify({
+          code: 0,
+          data: {
+            items: [],
+            total: 2,
+            watermark: 17,
+            confirmedSeq: 18,
+            ...(body.cursor ? {} : { nextCursor: 'opaque-token' }),
+          },
+        }),
+      );
+    } else {
+      response.writeHead(403).end();
+    }
+  });
+  await new Promise((listen) => backend.listen(0, '127.0.0.1', listen));
+  t.after(() => backend.close());
+  const origin = `http://127.0.0.1:${backend.address().port}`;
+  const child = spawn(process.execPath, [cliPath, 'serve'], {
+    cwd: packageRoot,
+    env: {
+      ...process.env,
+      LOCODE_MCP_USAGE: 'specialty',
+      LOCODE_BASE_URL: origin,
+      LOCODE_API_PREFIX: '/api',
+      LOCODE_AUTH_MODE: 'bearer',
+      LOCODE_AUTH_TOKEN: 'loc_pat_test.specialty-fixture',
+      LOCODE_APPLICATION_ID: 'unavailable-project',
+      LOCODE_MCP_STATUS_URL: origin + '/status',
+      LOCODE_MCP_STATUS_SCOPE: 'irrelevant',
+    },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  t.after(() => child.kill());
+  const rpc = createLineRpcClient(child);
+  const init = await rpc.request('initialize', {
+    protocolVersion: '2025-06-18',
+    capabilities: {},
+    clientInfo: { name: 'specialty-stdio-test', version: '1' },
+  });
+  assert.equal(init.serverInfo.name, 'locode-specialty');
+  assert.deepEqual(Object.keys(init.capabilities), ['tools']);
+  for (const instruction of [
+    'search',
+    'read',
+    'entryId',
+    'ref',
+    'contentHash',
+    'candidate_read',
+    'merge_preview',
+  ]) {
+    assert.ok(init.instructions.includes(instruction), instruction);
+  }
+  rpc.notify('notifications/initialized', {});
+  const pref = 'mcp__locode_domain_knowledge__';
+  const list = await rpc.request('tools/list', {});
+  assert.deepEqual(
+    list.tools.map(({ name }) => name),
+    actions.map((action) => pref + action),
+  );
+  const searchSchema = list.tools.find(({ name }) => name === pref + 'search').inputSchema;
+  for (const field of [
+    'documentNumber',
+    'clause',
+    'sourceRegion',
+    'cursor',
+    'sourceSubject',
+    'sourceRef',
+  ]) {
+    assert.equal(searchSchema.properties[field].type, 'string');
+  }
+  assert.ok(!('history' in searchSchema.properties));
+  const readSchema = list.tools.find(({ name }) => name === pref + 'read').inputSchema;
+  assert.deepEqual(Object.keys(readSchema.properties), ['entryId']);
+  assert.deepEqual(readSchema.required, ['entryId']);
+  const candidateTool = list.tools.find(({ name }) => name === pref + 'candidate_create');
+  assert.deepEqual(searchSchema.properties.sourceRole.enum, ['primary', 'transition', 'context']);
+  assert.deepEqual(searchSchema.properties.sourceMatchMode.enum, ['discovery', 'strict']);
+  assert.deepEqual(
+    candidateTool.inputSchema.properties.entry.properties.sourceRefs.items.required,
+    ['ref', 'anchor', 'supports', 'claim', 'role', 'subjects', 'validity'],
+  );
+  assert.match(candidateTool.description, /复用/);
+  assert.match(candidateTool.inputSchema.properties.rationale.description, /检索/);
+  for (const method of ['resources/list', 'prompts/list']) {
+    await assert.rejects(rpc.request(method, {}), /-32601/);
+  }
+  const project = await callTool(rpc, 'application_list', {});
+  assert.equal(project.isError, true);
+  const filters = {
+    query: '审批',
+    sourceRegion: '江苏省/南京市',
+    documentNumber: 'GB/T 44890-2024',
+    clause: '8.2.2',
+    sourceRole: 'transition',
+    sourceMatchMode: 'discovery',
+    sourceSubject: '在办申请',
+  };
+  const first = (await callTool(rpc, pref + 'search', filters)).structuredContent.result;
+  assert.equal(first.watermark, 17);
+  assert.equal(first.confirmedSeq, 18);
+  const second = await callTool(rpc, pref + 'search', { ...filters, cursor: first.nextCursor });
+  assert.equal(second.structuredContent.result.nextCursor, undefined);
+  assert.deepEqual(searchBodies, [filters, { ...filters, cursor: 'opaque-token' }]);
+  const detail = await callTool(rpc, pref + 'read', { entryId });
+  assert.deepEqual(detail.structuredContent.result, current);
+  const receipt = await callTool(rpc, pref + 'release_publish_batch', batch);
+  assert.equal(receipt.structuredContent.result.releaseId, 'fixture-release');
+  actions.length = 0;
+  assert.equal((await callTool(rpc, pref + 'search', {})).isError, true);
+  assert.deepEqual(seen, [
+    `GET ${capabilities}`,
+    `GET ${capabilities}`,
+    `POST ${search}`,
+    `GET ${capabilities}`,
+    `POST ${search}`,
+    `GET ${capabilities}`,
+    `POST ${read}`,
+    `GET ${capabilities}`,
+    `POST ${publishBatch}`,
+    `GET ${capabilities}`,
+  ]);
+});
 
 test('built CLI does not expose Agent Bubble as an external MCP persona', () => {
   const result = spawnSync(process.execPath, [cliPath, 'business'], {

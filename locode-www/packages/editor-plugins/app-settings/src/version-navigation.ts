@@ -1,6 +1,8 @@
 import { Download, GitCommitHorizontal, Tag, Upload } from 'lucide-react';
 import { i18n } from './i18n';
 
+export const PROJECT_KNOWLEDGE_VIEW_ID = 'project-version.knowledge';
+
 export type VersionSection = 'git' | 'releases' | 'export' | 'import';
 
 export const VERSION_NAVIGATION_ITEMS = [

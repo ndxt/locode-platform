@@ -83,6 +83,45 @@ const valid = {
 };
 
 describe('finite assistant form contract', () => {
+  it.each(['^[0-9]{4}$', '^\\d{4}$'])('enforces fixed ASCII digits with %s', (pattern) => {
+    const compiled = compileAgentForm({
+      type: 'object',
+      properties: { code: { type: 'string', pattern } },
+      required: ['code'],
+    });
+    if (!compiled.supported) throw Error(compiled.reason);
+    expect(validateAgentFormValues(compiled.form, { code: '0026' })).toEqual([]);
+    expect(validateAgentFormValues(compiled.form, { code: '02' }, 'draft')).toEqual([]);
+    for (const code of ['', '026', '00260', '1e03', '１２３４', '123\n']) {
+      expect(validateAgentFormValues(compiled.form, { code })).toEqual([
+        { path: ['code'], code: 'fixed-digits' },
+      ]);
+    }
+    expect(validateAgentFormValues(compiled.form, { code: 2026 })).toEqual([
+      { path: ['code'], code: 'string' },
+    ]);
+  });
+  it('rejects unbounded or contradictory digit patterns', () => {
+    for (const field of [
+      { pattern: '[0-9]{4}' },
+      { pattern: '^\\d{1,4}$' },
+      { pattern: '^\\d{4}$|.*' },
+      { pattern: '^[0-9]{4001}$' },
+      { pattern: '^[0-9]{4}$', maxLength: 3 },
+      { pattern: '^[0-9]{4}$', minLength: 5 },
+    ]) {
+      expect(
+        compileAgentForm({ type: 'object', properties: { code: { type: 'string', ...field } } })
+          .supported,
+      ).toBe(false);
+    }
+    const compiled = compileAgentForm({
+      type: 'object',
+      properties: { code: { type: 'string', pattern: '^[0-9]{4000}$' } },
+    });
+    if (!compiled.supported) throw Error(compiled.reason);
+    expect(validateAgentFormValues(compiled.form, { code: '0'.repeat(4000) })).toEqual([]);
+  });
   it('uses published labels, accepts zero-parameter calls and keeps canonical date validation', () => {
     const empty = compileAgentForm({ type: 'object', properties: {} });
     expect(empty.supported).toBe(true);

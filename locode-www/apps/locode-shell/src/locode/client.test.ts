@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LocodeApiClient,
   LocodeApiError,
@@ -7,7 +7,6 @@ import {
   getLocodeErrorDetails,
   clearLocodeAuthCache,
   clearLocodeAutoLoginCredential,
-  clearLocodeBootstrapAuth,
   createLocodeMcpAccessToken,
   getAccessToken,
   getLocodeAutoLoginCredential,
@@ -15,7 +14,8 @@ import {
   resolveLocodeApiPrefix,
   resolveLocodeRequestTimeoutMs,
   setLocodeAutoLoginCredential,
-  setLocodeBootstrapAuth,
+  setAccessToken,
+  setLocodeCache,
 } from './client';
 
 describe('resolveLocodeApiPrefix', () => {
@@ -25,6 +25,23 @@ describe('resolveLocodeApiPrefix', () => {
 
   it('uses the deployed locode gateway prefix in production', () => {
     expect(resolveLocodeApiPrefix(true)).toBe('/locode2/api');
+  });
+
+  it('lets VITE_LOCODE_API_PREFIX override the built-in defaults', () => {
+    vi.stubEnv('VITE_LOCODE_API_PREFIX', '/api');
+    expect(resolveLocodeApiPrefix(true)).toBe('/api');
+    expect(resolveLocodeApiPrefix(false)).toBe('/api');
+  });
+
+  it('strips trailing slashes from the configured prefix', () => {
+    vi.stubEnv('VITE_LOCODE_API_PREFIX', '/api/');
+    expect(resolveLocodeApiPrefix(true)).toBe('/api');
+  });
+
+  it('ignores a blank configured prefix', () => {
+    vi.stubEnv('VITE_LOCODE_API_PREFIX', '   ');
+    expect(resolveLocodeApiPrefix(true)).toBe('/locode2/api');
+    expect(resolveLocodeApiPrefix(false)).toBe('/apis/locode');
   });
 });
 
@@ -158,6 +175,21 @@ describe('LocodeApiClient', () => {
     expect(client['resolvePath']('https://example.com/apis/locode/sys/auth/currentUser')).toBe(
       'https://example.com/apis/locode/sys/auth/currentUser',
     );
+  });
+
+  it('does not double-prefix paths that already carry a custom prefix', () => {
+    const client = new LocodeApiClient('/api');
+
+    expect(client['resolvePath']('/api/sys/auth/currentUser')).toBe('/api/sys/auth/currentUser');
+    expect(client['resolvePath']('/api')).toBe('/api');
+    expect(client['resolvePath']('/sys/auth/currentUser')).toBe('/api/sys/auth/currentUser');
+  });
+
+  it('still prefixes paths that only share a textual prefix boundary', () => {
+    // /apiary 不是 /api 的子路径，必须继续拼接，避免误判为已带前缀。
+    const client = new LocodeApiClient('/api');
+
+    expect(client['resolvePath']('/apiary/x')).toBe('/api/apiary/x');
   });
 
   it('unwraps successful backend envelope responses to data payloads', async () => {
@@ -318,6 +350,45 @@ describe('LocodeApiClient', () => {
 
     expect(getAccessToken()).toBe('token-rotated');
   });
+
+  it.each([200, 401])(
+    'keeps the new account when an old request returns HTTP %i',
+    async (status) => {
+      const storage = new Map<string, string>();
+      vi.stubGlobal('localStorage', {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+      });
+      const storeAccount = (code: string) =>
+        localStorage.setItem(
+          'locode2_store',
+          JSON.stringify({ accessToken: code, user: { userCode: code } }),
+        );
+      storeAccount('first');
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          storeAccount('second');
+          return Response.json(
+            { code: status === 200 ? 0 : 401 },
+            {
+              status,
+              headers: { 'x-auth-token': 'stale' },
+            },
+          );
+        }),
+      );
+      try {
+        const request = new LocodeApiClient().request('/sys/auth/currentUser');
+        if (status === 401) await expect(request).rejects.toMatchObject({ status });
+        else await request;
+        expect(getAccessToken()).toBe('second');
+        expect(getLocodeCache().user).toEqual({ userCode: 'second' });
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   it('sends JSON body for DELETE requests when provided', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
@@ -491,57 +562,11 @@ describe('locode bootstrap auth cache', () => {
     localStorage.clear();
   });
 
-  it('persists bootstrap token and metadata into locode2_store', () => {
-    setLocodeBootstrapAuth({
-      accessToken: 'token-1',
-      topUnit: 'unit-1',
-      applicationId: 'app-1',
-    });
-
+  it('clears the transferred token on logout', () => {
+    setAccessToken('token-1');
     expect(getAccessToken()).toBe('token-1');
-    expect(getLocodeCache().bootstrapAuth).toEqual({
-      topUnit: 'unit-1',
-      applicationId: 'app-1',
-    });
-  });
-
-  it('clears bootstrap metadata without dropping the validated access token by default', () => {
-    setLocodeBootstrapAuth({
-      accessToken: 'token-1',
-      topUnit: 'unit-1',
-      applicationId: 'app-1',
-    });
-
-    clearLocodeBootstrapAuth();
-
-    expect(getAccessToken()).toBe('token-1');
-    expect(getLocodeCache().bootstrapAuth).toBeUndefined();
-  });
-
-  it('clears token and bootstrap metadata together when requested', () => {
-    setLocodeBootstrapAuth({
-      accessToken: 'token-1',
-      topUnit: 'unit-1',
-      applicationId: 'app-1',
-    });
-
-    clearLocodeBootstrapAuth({ clearAccessToken: true });
-
-    expect(getAccessToken()).toBeUndefined();
-    expect(getLocodeCache().bootstrapAuth).toBeUndefined();
-  });
-
-  it('removes bootstrap auth from the global locode auth cache reset', () => {
-    setLocodeBootstrapAuth({
-      accessToken: 'token-1',
-      topUnit: 'unit-1',
-      applicationId: 'app-1',
-    });
-
     clearLocodeAuthCache();
-
     expect(getAccessToken()).toBeUndefined();
-    expect(getLocodeCache().bootstrapAuth).toBeUndefined();
   });
 
   it('compacts stale oversized cache when bootstrap auth would exceed storage quota', () => {
@@ -575,23 +600,11 @@ describe('locode bootstrap auth cache', () => {
     });
 
     expect(() => {
-      setLocodeBootstrapAuth({
-        accessToken: 'token-1',
-        topUnit: 'unit-1',
-        applicationId: 'app-1',
-      });
+      setAccessToken('token-1');
     }).not.toThrow();
 
     expect(getAccessToken()).toBe('token-1');
-    expect(getLocodeCache().bootstrapAuth).toEqual({
-      topUnit: 'unit-1',
-      applicationId: 'app-1',
-    });
-    expect(getLocodeCache().currentApplication).toEqual({
-      applicationId: 'app-1',
-      appName: '应用一',
-      topUnit: 'unit-1',
-    });
+    expect(getLocodeCache().currentApplication).toBeUndefined();
   });
 });
 
@@ -613,44 +626,224 @@ describe('locode auto login credential', () => {
     localStorage.clear();
   });
 
-  it('persists and reads back the credential with optional fields', () => {
+  it('stores only the credential fields required by autoLogin', () => {
     setLocodeAutoLoginCredential({
       userCode: 'u1',
-      username: 'zhang',
       accessToken: 'token-1',
-      loginSource: 'Win_Chrome',
-      topUnit: 'unit-1',
     });
 
     expect(getLocodeAutoLoginCredential()).toEqual({
       userCode: 'u1',
-      username: 'zhang',
       accessToken: 'token-1',
-      loginSource: 'Win_Chrome',
-      topUnit: 'unit-1',
     });
   });
 
   it('keeps the credential when the global locode auth cache is reset', () => {
-    setLocodeAutoLoginCredential({ userCode: 'u1', username: 'zhang', accessToken: 'token-1' });
+    setLocodeAutoLoginCredential({ userCode: 'u1', accessToken: 'token-1' });
 
     clearLocodeAuthCache();
 
     expect(getLocodeAutoLoginCredential()).toEqual({
       userCode: 'u1',
-      username: 'zhang',
       accessToken: 'token-1',
     });
   });
 
   it('drops incomplete credentials and clears them explicitly', () => {
-    setLocodeAutoLoginCredential({ userCode: 'u1', username: '', accessToken: 'token-1' });
+    setLocodeAutoLoginCredential({ userCode: '', accessToken: 'token-1' });
     expect(getLocodeAutoLoginCredential()).toBeUndefined();
 
-    setLocodeAutoLoginCredential({ userCode: 'u1', username: 'zhang', accessToken: 'token-1' });
-    expect(getLocodeAutoLoginCredential()).toMatchObject({ userCode: 'u1', username: 'zhang' });
+    setLocodeAutoLoginCredential({ userCode: 'u1', accessToken: 'token-1' });
+    expect(getLocodeAutoLoginCredential()).toMatchObject({ userCode: 'u1' });
 
     clearLocodeAutoLoginCredential();
     expect(getLocodeAutoLoginCredential()).toBeUndefined();
+  });
+});
+
+describe('LocodeApiClient image session tokens', () => {
+  const fetchMock = vi.fn<typeof fetch>();
+  const authRequired = vi.fn();
+
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+      clear: () => storage.clear(),
+    });
+    class ImageTestUrl extends URL {
+      static createObjectURL = vi.fn(() => 'blob:captcha');
+      static revokeObjectURL = vi.fn();
+    }
+    vi.stubGlobal('URL', ImageTestUrl);
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    authRequired.mockClear();
+    window.addEventListener('locode-auth-required', authRequired);
+  });
+
+  afterEach(() => {
+    window.removeEventListener('locode-auth-required', authRequired);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function delayResponse(): (response: Response) => void {
+    let resolveResponse!: (response: Response) => void;
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        resolveResponse = resolve;
+      }),
+    );
+    return resolveResponse;
+  }
+
+  it('uses the captcha response session for the following login without changing autoLogin credentials', async () => {
+    setLocodeAutoLoginCredential({ userCode: 'u1', accessToken: 'saved-login-token' });
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response('captcha', {
+          headers: { 'Content-Type': 'image/jpeg', 'x-auth-token': 'captcha-session' },
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ code: 0, data: {} }));
+    const client = new LocodeApiClient('/apis/locode');
+
+    await expect(client.createObjectUrl('/sys/auth/captcha?rand=1')).resolves.toBe('blob:captcha');
+    expect(getAccessToken()).toBe('captcha-session');
+    await client.request('/sys/auth/login', {
+      method: 'POST',
+      body: { username: 'tester', checkCode: '1234' },
+    });
+
+    const [captchaUrl, captchaInit] = fetchMock.mock.calls[0]!;
+    const [loginUrl, loginInit] = fetchMock.mock.calls[1]!;
+    expect(new URL(String(captchaUrl)).pathname).toBe('/apis/locode/sys/auth/captcha');
+    expect(new URL(String(loginUrl)).pathname).toBe('/apis/locode/sys/auth/login');
+    expect(captchaInit?.credentials).toBe('include');
+    expect(loginInit?.credentials).toBe('include');
+    expect((loginInit?.headers as Headers).get('x-auth-token')).toBe('captcha-session');
+    expect(getLocodeAutoLoginCredential()).toEqual({
+      userCode: 'u1',
+      accessToken: 'saved-login-token',
+    });
+  });
+
+  it('keeps the existing session when an image response has no token', async () => {
+    setAccessToken('current-session');
+    fetchMock.mockResolvedValueOnce(new Response('captcha'));
+
+    await new LocodeApiClient().createObjectUrl('/sys/auth/captcha');
+
+    expect(getAccessToken()).toBe('current-session');
+    expect((fetchMock.mock.calls[0]![1]?.headers as Headers).get('x-auth-token')).toBe(
+      'current-session',
+    );
+  });
+
+  it.each([400, 401])('does not adopt an image token from HTTP %i', async (status) => {
+    setAccessToken('current-session');
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        { code: status, message: 'Image request failed' },
+        { status, headers: { 'x-auth-token': 'failed-session' } },
+      ),
+    );
+
+    await expect(
+      new LocodeApiClient().createObjectUrl('/sys/auth/captcha', { unauthorizedMode: 'throw' }),
+    ).rejects.toMatchObject({ status });
+
+    expect(getAccessToken()).toBe('current-session');
+    expect(authRequired).not.toHaveBeenCalled();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['account', 200],
+    ['account', 401],
+    ['token', 200],
+    ['token', 401],
+  ] as const)('preserves a newer %s when an old image returns HTTP %i', async (change, status) => {
+    setLocodeCache({ user: { userCode: 'u1' }, accessToken: 'first-session' });
+    const resolveResponse = delayResponse();
+    const request = new LocodeApiClient().createObjectUrl('/sys/auth/captcha');
+    const nextUser = { userCode: change === 'account' ? 'u2' : 'u1' };
+    setLocodeCache({ user: nextUser, accessToken: 'next-session' });
+    resolveResponse(
+      new Response(status === 200 ? 'captcha' : 'Unauthorized', {
+        status,
+        headers: { 'x-auth-token': 'stale-session' },
+      }),
+    );
+
+    if (status === 401) await expect(request).rejects.toMatchObject({ status });
+    else await expect(request).resolves.toBe('blob:captcha');
+
+    expect(getAccessToken()).toBe('next-session');
+    expect(getLocodeCache().user).toEqual(nextUser);
+    expect(authRequired).not.toHaveBeenCalled();
+  });
+
+  it.each([200, 401])(
+    'ignores an anonymous image after auth is cleared, HTTP %i',
+    async (status) => {
+      const resolveResponse = delayResponse();
+      const request = new LocodeApiClient().createObjectUrl('/sys/auth/captcha');
+      clearLocodeAuthCache();
+      resolveResponse(
+        new Response(status === 200 ? 'captcha' : 'Unauthorized', {
+          status,
+          headers: { 'x-auth-token': 'discarded-session' },
+        }),
+      );
+
+      if (status === 401) await expect(request).rejects.toMatchObject({ status });
+      else await expect(request).resolves.toBe('blob:captcha');
+
+      expect(getAccessToken()).toBeUndefined();
+      expect(authRequired).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not adopt an image session when the body cannot be read', async () => {
+    setAccessToken('current-session');
+    const response = new Response('captcha', { headers: { 'x-auth-token': 'unread-session' } });
+    vi.spyOn(response, 'blob').mockRejectedValue(new Error('Body stream failed'));
+    fetchMock.mockResolvedValueOnce(response);
+
+    await expect(new LocodeApiClient().createObjectUrl('/sys/auth/captcha')).rejects.toThrow(
+      'Body stream failed',
+    );
+
+    expect(getAccessToken()).toBe('current-session');
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('does not adopt an image session if aborted while reading its body', async () => {
+    setAccessToken('current-session');
+    const controller = new AbortController();
+    const response = new Response('captcha', { headers: { 'x-auth-token': 'aborted-session' } });
+    let resolveBlob!: (blob: Blob) => void;
+    const readBlob = vi.spyOn(response, 'blob').mockImplementation(
+      () =>
+        new Promise<Blob>((resolve) => {
+          resolveBlob = resolve;
+        }),
+    );
+    fetchMock.mockResolvedValueOnce(response);
+    const request = new LocodeApiClient().createObjectUrl('/sys/auth/captcha', {
+      signal: controller.signal,
+    });
+    await vi.waitFor(() => expect(readBlob).toHaveBeenCalled());
+    controller.abort();
+    resolveBlob(new Blob(['captcha']));
+    await expect(request).rejects.toMatchObject({ name: 'AbortError' });
+
+    expect(getAccessToken()).toBe('current-session');
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
   });
 });

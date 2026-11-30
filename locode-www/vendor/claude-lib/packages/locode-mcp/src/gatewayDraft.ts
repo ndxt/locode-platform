@@ -1,5 +1,9 @@
 import { firstString, isRecord } from './utils.js';
-import { gatewayContractByKind, normalizeGatewayApiDescription } from '@shenbi/schema';
+import {
+  gatewayContractByKind,
+  normalizeGatewayApiDescription,
+  restoreGatewayParameterEdges,
+} from '@shenbi/schema';
 import type { GatewayContractInferenceResult } from './gatewayContractInference.js';
 
 export interface LocodeGatewayDocument {
@@ -32,6 +36,8 @@ export function backendDraftToGatewayDocument(
   fallback: { id: string; name: string },
 ): LocodeGatewayDocument {
   const raw = isRecord(draft) ? draft : {};
+  const flow = parseJsonLike(raw.dataOptDescJson);
+  const flowRecord = isRecord(flow) ? flow : {};
   const schemaProps = parseJsonLike(raw.schemaProps);
   const extProps = parseJsonLike(raw.extProps);
   const transactionMeta = isRecord(extProps)
@@ -49,6 +55,7 @@ export function backendDraftToGatewayDocument(
   ) {
     return normalizeGatewayApiDescription({
       ...storedDocument,
+      edges: restoreGatewayParameterEdges(storedDocument.edges, flowRecord.edges),
       id: firstString(raw, ['optApiId']) ?? firstString(storedDocument, ['id']) ?? fallback.id,
       name: firstString(raw, ['optName']) ?? firstString(storedDocument, ['name']) ?? fallback.name,
       type: 'api-gateway',
@@ -71,8 +78,6 @@ export function backendDraftToGatewayDocument(
     } as LocodeGatewayDocument);
   }
 
-  const flow = parseJsonLike(raw.dataOptDescJson);
-  const flowRecord = isRecord(flow) ? flow : {};
   const fullDocument = flowRecord.type === 'api-gateway' ? flowRecord : {};
 
   return normalizeGatewayApiDescription({
@@ -155,7 +160,7 @@ export function gatewayDocumentToBackendFlow(
         ...(Object.hasOwn(edge, 'source') ? { sourceNodeId: source } : {}),
         ...(Object.hasOwn(edge, 'target') ? { targetNodeId: target } : {}),
         stepOrder: branchInfo.stepOrder,
-        edgeType: 'T',
+        edgeType: edge.edgeType ?? 'T',
         ...(branchInfo.label ? { label: branchInfo.label } : {}),
         ...(branchInfo.expression ? { expression: branchInfo.expression } : {}),
         layout: buildEdgeLayout(sourceNode, targetNode),

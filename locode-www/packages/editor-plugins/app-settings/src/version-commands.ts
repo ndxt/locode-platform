@@ -52,6 +52,12 @@ export const PROJECT_VERSION_COMMANDS = {
   endLocalTracking: 'locode.projectVersion.endLocalTracking',
   reloadWorkspace: 'locode.projectVersion.reloadWorkspace',
 } as const;
+/** A release rejected before the server accepted the command. */
+export function releaseRejection(error: unknown) {
+  const reason = (error as { payload?: { data?: { object?: unknown } } } | null)?.payload?.data
+    ?.object;
+  if (reason === 'RELEASE_PLAN_STALE' || reason === 'RELEASE_VERSION_REJECTED') return reason;
+}
 export type VersionRecord = Record<string, unknown>;
 export type VersionSelection = {
   mode: 'ALL' | 'SELECTED';

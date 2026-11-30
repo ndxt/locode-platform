@@ -32,6 +32,8 @@ export function createBusinessRuntimeFixture() {
     redirect: RequestRedirect | undefined;
   }> = [];
   const records = new Map<string, { state: RuntimeConversationState; revision: string }>();
+  const submittedRecords = new Map<string, { owner: string; values: unknown }>();
+  const accounts = new Map([['token-A', 'A'], ['token-A-second', 'A'], ['token-B', 'B']]);
   const metadataOverrides = new Map<string, BusinessMetadataOverride>();
   let denied = false;
   let changed = false;
@@ -78,6 +80,9 @@ export function createBusinessRuntimeFixture() {
       definitionDigest: changed ? 'b'.repeat(64) : businessDigest,
       httpMethod:
         id === 'query' ? 'GET' : id === 'put' ? 'PUT' : id === 'delete' ? 'DELETE' : 'POST',
+      inputBindings: id === 'query'
+        ? { month: { in: 'query' } }
+        : { purpose: { in: id === 'delete' ? 'query' : 'body' }, amount: { in: id === 'delete' ? 'query' : 'body' } },
       execution: { effect: id === 'query' ? 'read' : 'write' },
       ...metadataOverrides.get(id),
     },
@@ -87,17 +92,19 @@ export function createBusinessRuntimeFixture() {
     const path = parsed.pathname;
     const headers = new Headers(options?.headers);
     const person = headers.get('x-auth-token');
+    const account = accounts.get(person ?? '');
+    const body = typeof options?.body === 'string' ? JSON.parse(options.body) : options?.body;
     requests.push({
       path: `${path}${parsed.search}`,
       method: options?.method ?? 'GET',
       person,
-      body: typeof options?.body === 'string' ? JSON.parse(options.body) : options?.body,
+      body,
       contentType: headers.get('content-type'),
       redirect: options?.redirect,
     });
     if (path === '/sys/auth/currentUser')
-      return ['token-A', 'token-B'].includes(person || '')
-        ? Response.json({ code: 0, data: { userCode: person === 'token-B' ? 'B' : 'A' } })
+      return account
+        ? Response.json({ code: 0, data: { userCode: account } })
         : Response.json({ error: 'unauthenticated' }, { status: 401 });
     if (path.startsWith('/app/info/')) {
       if (denied) return Response.json({ error: 'denied' }, { status: 403 });
@@ -127,11 +134,21 @@ export function createBusinessRuntimeFixture() {
         data: { rows: [{ month: parsed.searchParams.get('month'), amount: 20 }], unit: 'CNY' },
       });
     }
+    if (path === '/dde/run/read-submitted') {
+      assert.equal(options?.method, 'GET');
+      const record = submittedRecords.get(parsed.searchParams.get('id') ?? '');
+      return Response.json({ code: 0, data: record && record.owner === account ? [record.values] : [] });
+    }
     if (/^\/dde\/run\/(post|put|delete)$/.test(path)) {
       assert.equal(options?.method, path.split('/').at(-1)!.toUpperCase());
       writes++;
+      const id = `record-${writes}`;
+      if (path === '/dde/run/post') {
+        assert.ok(account);
+        submittedRecords.set(id, { owner: account, values: body });
+      }
       if (lostReceipt) throw Error('Disconnected after dispatch');
-      return Response.json({ code: 0, message: 'accepted', data: { id: 'real-receipt' } });
+      return Response.json({ code: 0, message: 'accepted', data: { id } });
     }
     if (path === '/sys/auth/modules/app')
       return Response.json({
@@ -299,10 +316,22 @@ export function createBusinessRuntimeFixture() {
         },
       ],
       conversationStore: (headers) => ({
-        list: async () => [],
+        list: async (applicationId, page) =>
+          [...records.values()]
+            .filter(({ state }) =>
+              state.session.applicationId === applicationId &&
+              state.session.userId === accounts.get(headers.get('x-auth-token') ?? ''))
+            .map(({ state: { session }, revision }) => ({
+              sessionId: session.id, title: session.title, profileId: session.profileId,
+              cursorTime: Date.parse(session.updatedAt), revision,
+            }))
+            .sort((a, b) => b.cursorTime - a.cursorTime || b.sessionId.localeCompare(a.sessionId))
+            .filter((item) => page?.beforeTime === undefined || item.cursorTime < page.beforeTime ||
+              (item.cursorTime === page.beforeTime && item.sessionId < page.beforeId!))
+            .slice(0, page?.limit ?? 20),
         load: async (id) => {
           const value = records.get(id);
-          const person = headers.get('x-auth-token') === 'token-B' ? 'B' : 'A';
+          const person = accounts.get(headers.get('x-auth-token') ?? '');
           if (!value || value.state.session.userId !== person) throw new RuntimeScopeError(404);
           return structuredClone(value);
         },
@@ -322,19 +351,29 @@ export function createBusinessRuntimeFixture() {
       },
     });
   let router = buildRouter();
-  const request = async (path: string, method = 'GET', body?: unknown, token = 'token-A') =>
-    router.request(path, {
-      method,
-      headers: { 'x-auth-token': token, 'content-type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+  const client = (current: () => typeof router, defaultToken: string) =>
+    (path: string, method = 'GET', body?: unknown, token = defaultToken) =>
+      current().request(path, {
+        method,
+        headers: { 'x-auth-token': token, 'content-type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
   return {
     get router() {
       return router;
     },
     requests,
     records,
-    request,
+    request: client(() => router, 'token-A'),
+    connect(token: string) {
+      const independent = buildRouter();
+      return client(() => independent, token);
+    },
+    readSubmitted(id: string, token: string) {
+      return backendFetch(`http://backend/dde/run/read-submitted?id=${encodeURIComponent(id)}`, {
+        method: 'GET', headers: { 'x-auth-token': token },
+      });
+    },
     get writes() {
       return writes;
     },

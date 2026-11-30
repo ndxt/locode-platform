@@ -1,4 +1,5 @@
 import dayjs from 'dayjs';
+import { createAssistantPageInstance } from './assistant-page';
 import type { ActionChain, ExpressionContext, MethodDef, PageSchema } from '@shenbi/schema';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { PageRuntime } from '../types/contracts';
@@ -11,7 +12,7 @@ import {
 } from './action-executor';
 import { useComputed } from './computed';
 import { useDataSources } from './datasource';
-import { isObject, toExpressionDataSources } from './shared';
+import { createMethodContext, isObject, toExpressionDataSources } from './shared';
 import { usePageState } from './state';
 import { useSyncToUrl } from './sync-url';
 import { useWatchers } from './watcher';
@@ -31,12 +32,15 @@ type RuntimeAdapters = Omit<
   Partial<ExecutorOptions>,
   'methods' | 'dataSources' | 'refs' | 'consoleLogs'
 >;
-type RuntimeContextExtras = Pick<ExpressionContext, 'params' | 'computed' | 'refs'>;
+type RuntimeContextExtras = Pick<ExpressionContext, 'app' | 'params' | 'computed' | 'refs'>;
 
 export interface UsePageRuntimeOptions extends RuntimeAdapters {
+  applicationId?: string | undefined;
   /** Only the root page supplies the workspace title and refresh entry point. */
   workspaceRoot?: boolean;
   workspaceActive?: boolean;
+  /** Fresh assistant-owned navigation executes its authorized action in place of normal entry callbacks. */
+  assistantEntry?: boolean;
   params?: Record<string, any>;
   onEmit?: (event: string, data?: any) => void | Promise<void>;
   /**
@@ -72,21 +76,6 @@ function mergeRuntimeParams(page: PageSchema, options: UsePageRuntimeOptions): R
   };
 }
 
-function createMethodContext(ctx: ExpressionContext, resolvedParams: unknown): ExpressionContext {
-  if (!isObject(resolvedParams)) {
-    return ctx;
-  }
-
-  return {
-    ...ctx,
-    ...resolvedParams,
-    params: {
-      ...(ctx.params ?? {}),
-      ...resolvedParams,
-    },
-  };
-}
-
 function normalizeMethodInvokeParams(
   method: MethodDef | undefined,
   args: any[],
@@ -113,7 +102,14 @@ function normalizeMethodInvokeParams(
 
 export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions = {}): PageRuntime {
   const { state, dispatch } = usePageState(page);
-  const computed = useComputed(page.computed, state);
+  const app = useMemo(
+    () =>
+      options.applicationId ? Object.freeze({ applicationId: options.applicationId }) : undefined,
+    [options.applicationId],
+  );
+  const appRef = useRef(app);
+  appRef.current = app;
+  const computed = useComputed(page.computed, state, app);
 
   const pageRef = useRef(page);
   const mountedPageRef = useRef(page);
@@ -124,6 +120,15 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
   const stateRef = useRef<Record<string, any>>(state);
   const computedRef = useRef<Record<string, any>>(computed);
   const refsRef = useRef<Record<string, any>>({});
+  const assistant = useMemo(
+    () => createAssistantPageInstance(page, (id) => refsRef.current[id], dispatch),
+    [page, dispatch],
+  );
+  const controlledEntry = useRef(Boolean(options.assistantEntry));
+  useEffect(() => {
+    assistant?.activate();
+    return () => assistant?.dispose();
+  }, [assistant]);
   const dsStateRef = useRef<Record<string, DataSourceRuntimeState>>({});
   useEffect(() => {
     activateActionTimers(refsRef.current);
@@ -170,12 +175,14 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
       refs: refsRef.current,
       utils: { dayjs, exportTableExcel, buildMonthlyMatrix, normalizeQueryFilters },
       ...extra,
+      ...(appRef.current ? { app: appRef.current } : {}),
     }),
     [getMethodExpressionContext],
   );
 
   const getDataSourceRuntimeContext = useCallback(
     (): RuntimeContextExtras => ({
+      ...(appRef.current ? { app: appRef.current } : {}),
       params: paramsRef.current,
       computed: computedRef.current,
       refs: refsRef.current,
@@ -193,6 +200,7 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
     ) => {
       const contextExtra = eventData === undefined ? extra : { ...(extra ?? {}), event: eventData };
 
+      const done = assistant?.beginManualOperation();
       return executeActions(
         actions,
         getContext(contextExtra, {
@@ -226,9 +234,9 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
             : {}),
           ...(executionOptions?.depth !== undefined ? { depth: executionOptions.depth } : {}),
         },
-      );
+      ).finally(done);
     },
-    [dispatch, getContext],
+    [assistant, dispatch, getContext],
   );
 
   const invokeMethod = useCallback(
@@ -244,6 +252,7 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
         resolvedParams,
       );
 
+      const done = assistant?.beginManualOperation();
       await executeActions(
         method.body,
         methodCtx,
@@ -268,9 +277,9 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
             label: name,
           },
         },
-      );
+      ).finally(done);
     },
-    [dispatch, getContext],
+    [assistant, dispatch, getContext],
   );
 
   invokeMethodRef.current = invokeMethod;
@@ -393,8 +402,9 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
       actions: ActionChain,
       id: RuntimeLifecycleName,
       extra?: Partial<ExpressionContext>,
-    ) =>
-      executeActions(
+    ) => {
+      const done = assistant?.beginManualOperation();
+      return executeActions(
         actions,
         getContext(extra, {
           accessScope:
@@ -420,16 +430,19 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
             label: id,
           },
         },
-      ).catch((error: unknown) => {
-        // Lifecycle callbacks are launched without an awaiting caller. Keep failures observable.
-        console.error(`[shenbi] ${id} lifecycle failed`, error);
-        try {
-          lifecycleErrorRef.current?.(error, id);
-        } catch (observerError) {
-          console.error('[shenbi] lifecycle error observer failed', observerError);
-        }
-      }),
-    [dispatch, getContext],
+      )
+        .catch((error: unknown) => {
+          // Lifecycle callbacks are launched without an awaiting caller. Keep failures observable.
+          console.error(`[shenbi] ${id} lifecycle failed`, error);
+          try {
+            lifecycleErrorRef.current?.(error, id);
+          } catch (observerError) {
+            console.error('[shenbi] lifecycle error observer failed', observerError);
+          }
+        })
+        .finally(done);
+    },
+    [assistant, dispatch, getContext],
   );
 
   useEffect(() => {
@@ -440,14 +453,26 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
     const mountedPage = mountedPageRef.current;
 
     // 业务约束：生命周期 onLoad/onMount 只在首次挂载触发一次。
-    if (isLifecycleEnabled(mountedPage, 'onLoad') && mountedPage.lifecycle?.onLoad) {
+    if (
+      !controlledEntry.current &&
+      isLifecycleEnabled(mountedPage, 'onLoad') &&
+      mountedPage.lifecycle?.onLoad
+    ) {
       void executeLifecycle(mountedPage, mountedPage.lifecycle.onLoad, 'onLoad');
     }
-    if (isLifecycleEnabled(mountedPage, 'onMount') && mountedPage.lifecycle?.onMount) {
+    if (
+      !controlledEntry.current &&
+      isLifecycleEnabled(mountedPage, 'onMount') &&
+      mountedPage.lifecycle?.onMount
+    ) {
       void executeLifecycle(mountedPage, mountedPage.lifecycle.onMount, 'onMount');
     }
     return () => {
-      if (isLifecycleEnabled(mountedPage, 'onUnmount') && mountedPage.lifecycle?.onUnmount) {
+      if (
+        !controlledEntry.current &&
+        isLifecycleEnabled(mountedPage, 'onUnmount') &&
+        mountedPage.lifecycle?.onUnmount
+      ) {
         void executeLifecycle(mountedPage, mountedPage.lifecycle.onUnmount, 'onUnmount');
       }
     };
@@ -476,7 +501,11 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
       result: routeResult,
     };
 
-    if (isLifecycleEnabled(currentPage, 'onShow') && currentPage.lifecycle?.onShow) {
+    if (
+      !controlledEntry.current &&
+      isLifecycleEnabled(currentPage, 'onShow') &&
+      currentPage.lifecycle?.onShow
+    ) {
       void executeLifecycle(currentPage, currentPage.lifecycle.onShow, 'onShow', {
         event,
         routeResult,
@@ -499,6 +528,10 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
 
   return useMemo(
     () => ({
+      ...(assistant
+        ? { assistantPage: assistant.instance, onAssistantFormEdit: assistant.formEdited }
+        : {}),
+      applicationId: options.applicationId,
       ...(options.fetcher ? { fetcher: options.fetcher } : {}),
       ...(options.workspace ? { workspace: options.workspace } : {}),
       ...(options.workspaceActive !== undefined
@@ -523,10 +556,12 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
     [
       computed,
       dialogPayloads,
+      assistant,
       dispatch,
       dsState,
       getContext,
       options.fetcher,
+      options.applicationId,
       options.workspace,
       options.workspaceActive,
       runActionChain,

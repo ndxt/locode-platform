@@ -90,12 +90,15 @@ function fixture() {
       });
     if (path.endsWith('/dde/info/draft/api-list'))
       return json({
-        optApiId: 'api-list',
-        applicationId: 'app',
-        optName: 'List',
-        moduleId: 'business',
-        taskType: 'G',
-        schemaProps: { gatewayEditorDocument: document },
+        agentInputSchema: { type: 'object', properties: {} },
+        draft: {
+          optApiId: 'api-list',
+          applicationId: 'app',
+          optName: 'List',
+          moduleId: 'business',
+          taskType: 'G',
+          schemaProps: { gatewayEditorDocument: document },
+        },
       });
     throw new Error(`Unexpected fixture request: ${path}`);
   };

@@ -1,0 +1,172 @@
+# =============================================================================
+# LoCode 平台编排（web + agent + backend + redis + elasticsearch）
+#
+# 使用：
+#   1. cp env.example .env，填写 MySQL 与 AI 配置（其余均有默认值）
+#   2. docker compose up -d
+#   3. 访问 http://<宿主机>:8080/locode2/
+#
+# 说明：
+#   - web(nginx) 是唯一对外入口：/locode2/api/* -> backend，/locode2/agents/* -> agent
+#   - MySQL 为外部依赖（库需已初始化），必须在 .env 中配置
+#   - ES 宿主机前置要求：sysctl -w vm.max_map_count=262144
+#   - 用外部 Redis/ES 时：.env 配 REDIS_HOST/ES_HOST，
+#     并以 docker compose up -d --no-deps backend agent web 方式启动（跳过内置实例）
+#   - hub.centit.com 走 HTTP，部署机 docker 需配置 insecure-registries
+# =============================================================================
+
+name: locode
+
+services:
+  redis:
+    image: hub.centit.com/library/redis:6.2.7
+    container_name: locode-redis
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in the deployment environment}
+    command:
+      - sh
+      - -c
+      - redis-server --appendonly yes --requirepass "$${REDIS_PASSWORD}"
+    volumes:
+      - redis-data:/data
+      - /etc/localtime:/etc/localtime:ro
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$${REDIS_PASSWORD}\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - locode
+
+  elasticsearch:
+    image: hub.centit.com/library/elasticsearch:7.17.27
+    container_name: locode-elasticsearch
+    restart: unless-stopped
+    environment:
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+      - /etc/localtime:/etc/localtime:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9200/_cluster/health >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 10
+    networks:
+      - locode
+
+  backend:
+    image: hub.centit.com/locode/locode-background-apis:33
+    container_name: locode-backend
+    restart: unless-stopped
+    environment:
+      # 该镜像 ENTRYPOINT 为 java -jar，JVM 参数只能通过 JAVA_TOOL_OPTIONS 注入
+      JAVA_TOOL_OPTIONS: -Xms512m -Xmx2g
+      LOCODE_APP_HOME: /data/locode
+      # 外挂配置目录（./backend-config/application.yaml 可覆盖任意配置，见目录 README）
+      SPRING_CONFIG_ADDITIONAL_LOCATION: optional:file:/config/
+      # HTTP 部署必须为 false，否则浏览器不携带登录 Cookie
+      LOCODE_COOKIE_SECURE: "false"
+      LOCODE_PUBLIC_ORIGIN: ${LOCODE_PUBLIC_ORIGIN:-http://localhost:8080}
+      # ---- MySQL（外部，必填，在 .env 配置）----
+      FRAMEWORK_JDBC_DRIVER: com.mysql.cj.jdbc.Driver
+      FRAMEWORK_JDBC_URL: ${MYSQL_JDBC_URL}
+      FRAMEWORK_JDBC_USERNAME: ${MYSQL_USERNAME}
+      FRAMEWORK_JDBC_PASSWORD: ${MYSQL_PASSWORD}
+      # ---- Redis（cache=db3 / session=db4；默认内置，可指向外部实例）----
+      # 注意：Spring 宽松绑定要求去连字符形式 CACHEREDIS，FRAMEWORK_CACHE_REDIS_* 不生效
+      FRAMEWORK_CACHEREDIS_HOST: ${REDIS_HOST:-redis}
+      FRAMEWORK_CACHEREDIS_PORT: ${REDIS_PORT:-6379}
+      FRAMEWORK_CACHEREDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in the deployment environment}
+      FRAMEWORK_CACHEREDIS_DATABASE: "3"
+      FRAMEWORK_SESSIONREDIS_HOST: ${REDIS_HOST:-redis}
+      FRAMEWORK_SESSIONREDIS_PORT: ${REDIS_PORT:-6379}
+      FRAMEWORK_SESSIONREDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in the deployment environment}
+      FRAMEWORK_SESSIONREDIS_DATABASE: "4"
+      # ---- Elasticsearch ----
+      FRAMEWORK_ELASTICSEARCH_SERVERHOSTIP: ${ES_HOST:-elasticsearch}
+      FRAMEWORK_ELASTICSEARCH_SERVERHOSTPORT: ${ES_PORT:-9200}
+      # 多实例/调试环境设 false，避免与其他实例重复触发定时任务
+      PLATFORM_FLOW_TIMED_TASKS_ENABLED: ${FLOW_TIMED_TASKS_ENABLED:-true}
+    volumes:
+      - locode-data:/data/locode
+      - ./backend-config:/config:ro
+      - /etc/localtime:/etc/localtime:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      # 未登录访问 currentUser 返回 200/401/403 即视为就绪
+      test: ["CMD-SHELL", "code=$$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/apis/sys/auth/currentUser); [ $$code = 200 ] || [ $$code = 401 ] || [ $$code = 403 ]"]
+      interval: 15s
+      timeout: 5s
+      start_period: 150s
+      retries: 10
+    networks:
+      - locode
+
+  agent:
+    image: hub.centit.com/locode/locode-agent:0.1.20
+    container_name: locode-agent
+    restart: unless-stopped
+    environment:
+      WEB_API_PORT: "3100"
+      LOCODE_API_BASE_URL: http://backend:8080/apis/locode
+      # ---- LLM 供应商（.env 填一组即可；其他供应商按需自加 ANTHROPIC/QWEN/DEEPSEEK 同名变量）----
+      AI_PROVIDER: ${AI_PROVIDER:-openai}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      CENTIT_BASE_URL: ${CENTIT_BASE_URL:-https://cloud.centit.com/locode/api/llvm}
+      CENTIT_API_KEY: ${CENTIT_API_KEY:-}
+      CENTIT_MODEL: ${CENTIT_MODEL:-}
+    depends_on:
+      backend:
+        condition: service_started
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      - locode
+    # 镜像内置 HEALTHCHECK: wget http://127.0.0.1:3100/health
+
+  web:
+    image: hub.centit.com/locode/locode-web:0.1.20
+    container_name: locode-web
+    restart: unless-stopped
+    ports:
+      - "${WEB_HTTP_PORT:-8080}:80"
+    environment:
+      LOCODE_BACKEND_ORIGIN: http://backend:8080
+      LOCODE_AGENT_ORIGIN: http://agent:3100
+    depends_on:
+      backend:
+        condition: service_healthy
+      agent:
+        condition: service_healthy
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      - locode
+    # 镜像内置 HEALTHCHECK: wget http://127.0.0.1/locode2/
+
+networks:
+  locode:
+    name: locode-net
+
+volumes:
+  redis-data:
+  es-data:
+  locode-data:

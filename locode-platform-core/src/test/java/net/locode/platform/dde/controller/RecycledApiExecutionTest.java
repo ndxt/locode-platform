@@ -1,15 +1,18 @@
 package net.locode.platform.dde.controller;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.service.ResourceIdentityManager;
 import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.engine.RunOptApi;
 import net.locode.platform.dde.model.DataOptContext;
+import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.dde.service.impl.OptApiInfoCache;
+import net.locode.platform.dde.utils.ApiDefinitionDigest;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.Assertions;
@@ -22,6 +25,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Date;
 
 class RecycledApiExecutionTest {
     @ParameterizedTest
@@ -54,6 +58,58 @@ class RecycledApiExecutionTest {
         Assertions.assertThrows(expected, () -> controller.returnObject("api",
             ConstantValue.RUN_TYPE_NORMAL, ConstantValue.TASK_TYPE_GET, List.of(), request, new MockHttpServletResponse()));
         Mockito.verify(controller.runOptApi, Mockito.times(allowed ? 1 : 0)).callOptApi(Mockito.same(published), Mockito.any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"authorized", "denied", "changedGraph", "changedEffect", "async", "post", "disabled", "unpublished", "foreignOwner"})
+    void pageQueryChecksTheActualAuthorizedExecutionSnapshot(String scenario) {
+        OptApiInfo api = new OptApiInfo();
+        api.setOptApiId("api");
+        api.setApplicationId("app");
+        api.setTopUnit("tenant");
+        api.setPublishTime(new Date());
+        api.setTaskType("G");
+        api.setDataOptDescJson(JSONObject.of("nodes", List.of("read")));
+        api.setExtProps(JSONObject.of("x-agent", JSONObject.of("execution", JSONObject.of("effect", "read"))));
+        String expectedDigest = ApiDefinitionDigest.compute(api);
+        switch (scenario) {
+            case "changedGraph" -> api.setDataOptDescJson(JSONObject.of("nodes", List.of("new graph")));
+            case "changedEffect" -> api.getExtProps().getJSONObject("x-agent").getJSONObject("execution").put("effect", "write");
+            case "async" -> api.setAsyncRun(true);
+            case "post" -> api.setTaskType("P");
+            case "disabled" -> api.setOptStatus("F");
+            case "unpublished" -> api.setPublishTime(null);
+            case "foreignOwner" -> api.setTopUnit("other");
+        }
+        RunApiController controller = new RunApiController() {
+            @Override protected void judgePower(String unit, IOptApiInfo snapshot, UserInfo user, HttpServletRequest request) {
+                Assertions.assertSame(api, snapshot);
+                if ("denied".equals(scenario)) throw new ObjectException(403, "forbidden");
+            }
+            @Override protected DataOptContext makeDataOptContext(UserInfo user, IOptApiInfo snapshot, String mode,
+                    String method, List<String> params, HttpServletRequest request) {
+                Assertions.assertSame(api, snapshot);
+                return new DataOptContext(Locale.ROOT);
+            }
+        };
+        controller.optApiInfoCache = Mockito.mock(OptApiInfoCache.class);
+        controller.runOptApi = Mockito.mock(RunOptApi.class);
+        Mockito.when(controller.optApiInfoCache.get("api")).thenReturn(api);
+        Mockito.when(controller.runOptApi.callOptApi(Mockito.same(api), Mockito.any())).thenReturn(new DataOptResult());
+        ReflectionTestUtils.setField(controller, "resourceIdentityManager", new ResourceIdentityManager());
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/dde/run/api");
+        request.addHeader(ResourceIdentityManager.APPLICATION_HEADER, "app");
+        request.addHeader(ResourceIdentityManager.KIND_HEADER, "resource");
+        request.addHeader(DoApiController.EXPECTED_API_DIGEST_HEADER, expectedDigest);
+        if ("authorized".equals(scenario)) {
+            Assertions.assertDoesNotThrow(() -> controller.runGetTaskExchange("api", request, new MockHttpServletResponse()));
+            Mockito.verify(controller.runOptApi).callOptApi(Mockito.same(api), Mockito.any());
+        } else {
+            ObjectException error = Assertions.assertThrows(ObjectException.class,
+                () -> controller.runGetTaskExchange("api", request, new MockHttpServletResponse()));
+            Assertions.assertEquals("denied".equals(scenario) ? 403 : 409, error.getExceptionCode());
+            Mockito.verifyNoInteractions(controller.runOptApi);
+        }
     }
 
     @ParameterizedTest

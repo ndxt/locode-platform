@@ -6483,6 +6483,8 @@ describe('SetterPanel/AgentBubble configuration', () => {
       );
     }
     render(<Host />);
+    expandSetterGroup('基础');
+    expect(screen.getByText('默认模型')).toBeInTheDocument();
     expandSetterGroup('布局');
     expect(screen.getByText('撑满容器')).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: 'width' })).toHaveValue(760);

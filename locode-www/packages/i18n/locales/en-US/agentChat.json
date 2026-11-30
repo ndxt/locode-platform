@@ -58,9 +58,15 @@
     "unavailable": "Source access cannot currently be verified. Analysis data is hidden; retry later."
   },
   "businessAssistant": {
+    "model": {
+      "switch": "Switch model",
+      "applicationDefault": "Application default",
+      "followDefault": "Use default model",
+      "retry": "Retry"
+    },
     "cleanup": {
       "title": "Manage conversations",
-      "explanation": "Manage only your own conversations in this application. Cleanup deletes the conversation, messages and parameter cards. It never reverses or repeats a business operation.",
+      "explanation": "Clear this device’s chat text and keep the work records, or delete one of your server conversations in this application.",
       "empty": "No conversations to manage.",
       "loadFailed": "Cleanup information is unavailable. Refresh and try again.",
       "changed": "The conversation changed or is running. Reload and confirm again; nothing was deleted by this request.",
@@ -70,12 +76,17 @@
       "hasForm": "This conversation includes a parameter card or received receipt, which will also be deleted.",
       "noForm": "This conversation and its messages will be deleted.",
       "confirmTitle": "Delete this conversation?",
-      "confirmDescription": "Messages and parameter cards cannot be recovered. Existing business operations will not be reversed.",
+      "confirmDescription": "This deletes the server conversation, its cards and receipts, and the chat text on this device. Completed business operations remain in effect.",
       "delete": "Delete conversation records",
       "confirmDelete": "Confirm deletion",
       "keep": "Keep"
     },
     "form": {
+      "openWorkspace": "Open parameter form",
+      "changed": "This draft has changed. Reload the conversation to continue.",
+      "syncConflict": "The saved draft has changed. Your local edits are still in this form.",
+      "syncDenied": "The draft could not be saved with your current access. Your local edits are still in this form.",
+      "discardLocalChanges": "Discard local edits and reload",
       "restoreFailed": "Parameters or the receipt could not be loaded. Retry, or check permissions and the API version if this persists. Reloading does not submit the operation.",
       "retryRestore": "Reload parameters or receipt"
     },
@@ -112,8 +123,7 @@
       "receipts": "Call receipts",
       "refresh": "Refresh items",
       "refreshFailed": "Refresh failed. This list may be outdated; please retry.",
-      "loadMore": "Load more conversations",
-      "loadedOnly": "Filter loaded conversations"
+      "loadMore": "Load more conversations"
     }
   },
   "header": {
@@ -286,7 +296,6 @@
       "summaryCounts": "{{active}} in progress / {{completed}} completed / {{failed}} errors",
       "closeDetails": "Close subagent details",
       "closeThread": "Close subagent thread",
-      "historicalRuntime": "legacy runtime",
       "stopAll": "Stop all",
       "roleModels": "Role models (same provider)",
       "inheritModel": "Inherit primary · {{model}}",
@@ -348,6 +357,7 @@
     "inputApplied": "Included in this model request; this does not mean it has been acted on or completed.",
     "supplementaryMessage": "Supplementary message",
     "pendingInputs": "{{count}} supplementary messages are waiting for the next model request. If stopped, continue manually to process them.",
+    "workspaceFilesUnavailable": "Some workspace files are unavailable",
     "inputQueueSaveFailed": "Saving this message is unconfirmed; the draft and attachments are retained: {{reason}}",
     "inputQueueReadFailed": "Unable to read the message queue; original records are retained: {{reason}}",
     "runningPlaceholder": "{{agent}} is running; /context is available",
@@ -473,7 +483,6 @@
     "personalProvider": "Personal · {{provider}}",
     "tenantProvider": "Tenant · {{provider}}",
     "platformProvider": "Shared across apps · {{provider}}",
-    "deploymentProvider": "Deployment fallback · {{provider}}",
     "retry": "Retry model configuration"
   },
   "status": {
@@ -573,7 +582,9 @@
     "copyEvent": "Copy event",
     "export": "Export trace",
     "clearCurrentConfirm": "Clear the current trace?",
-    "clearAllConfirm": "Clear all local traces?",
+    "clearAllConfirm": "Clear all your traces in this project?",
+    "traceUnavailable": "This trace is unavailable for the current account.",
+    "clearRunningTrace": "This trace is still running. Clear it after the run finishes.",
     "clear": "Clear",
     "cause": {
       "delegationUnused": "Delegation is available in this turn, but the model did not start a page subagent or submit a page. Past failures do not describe the current runtime.",
@@ -607,7 +618,7 @@
       "export": "Export agent trace",
       "exportDescription": "Export the local debug bundle for the current trace.",
       "clear": "Clear local agent traces",
-      "clearDescription": "Clear agent traces saved for the current project.",
+      "clearDescription": "Clear your saved agent traces in this project.",
       "console": "Toggle agent trace console mirror",
       "consoleDescription": "Mirror structured traces to the browser console."
     },

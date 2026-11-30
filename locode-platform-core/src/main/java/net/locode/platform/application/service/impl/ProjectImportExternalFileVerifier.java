@@ -14,6 +14,7 @@ import net.locode.platform.file.dao.FileLibraryInfoDao;
 import net.locode.platform.file.po.FileDownloadAuth;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
+import net.locode.platform.file.utils.FileLibraryGroupRoles;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.system.po.UserInfo;
@@ -77,6 +78,7 @@ class ProjectImportExternalFileVerifier {
 
     private static boolean readable(UserInfo user, JSONObject file, FileFolderInfo folder, FileLibraryInfo library, Set<String> auth, Map<String, List<UserUnit>> units, Map<String, Boolean> groups) {
         String power = folder.getReadPower(); if ("A".equals(power)) return true; if (user == null || user.getUserCode() == null) return false; String code = user.getUserCode();
+        if ("W".equals(power) && !SecurityMetadata.isTenantUser(library.getTopUnit(), code)) return false;
         if ("G".equals(power) || code.equals(file.getString("fileOwner")) || auth.contains(file.getString("fileId")) || code.equals(library.getOwnUser())) return true;
         if (Set.of("T", "U").contains(String.valueOf(power))) {
             List<UserUnit> membership = units.computeIfAbsent(library.getTopUnit(), tenant -> ProjectImportNativeKeys.safe(CodeRepositoryUtil.listUserUnits(tenant, code)));
@@ -84,8 +86,9 @@ class ProjectImportExternalFileVerifier {
             for (UserUnit member : membership) if (library.getOwnUnit() != null && CodeRepositoryUtil.unitABelongToUnitB(library.getTopUnit(), member.getUnitCode(), library.getOwnUnit())
                     || file.getString("fileUnit") != null && CodeRepositoryUtil.unitABelongToUnitB(library.getTopUnit(), member.getUnitCode(), file.getString("fileUnit"))) return true;
         }
-        if ("W".equals(power) && file.getString("applicationId") != null) return groups.computeIfAbsent(library.getTopUnit() + ":" + file.getString("applicationId"), ignored -> {
-            String role = SecurityMetadata.getUserGroupRoleCode(library.getTopUnit(), code, file.getString("applicationId")); return role != null && !role.isBlank(); });
+        if ("W".equals(power)) return groups.computeIfAbsent(library.getTopUnit() + ":" + library.getLibraryId(), ignored -> {
+            String role = SecurityMetadata.getUserGroupRoleCode(library.getTopUnit(), code, library.getLibraryId());
+            return FileLibraryGroupRoles.allowsAccess(library, role); });
         return false;
     }
     private static String placeholders(int count) { return String.join(",", Collections.nCopies(count, "?")); }

@@ -41,8 +41,8 @@ RUN apt-get update \
 
 COPY locode-www/docker/allinone/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY locode-www/docker/allinone/entrypoint.sh /usr/local/bin/locode-cloud-allinone-entrypoint
-COPY --from=frontend-build /workspace/locode-www/apps/preview/dist/ /usr/share/nginx/html/locode2/
-COPY --from=frontend-build /workspace/locode-www/apps/applications/dist/ /usr/share/nginx/html/locode2/applications/
+COPY --from=frontend-build /workspace/locode-www/apps/preview/dist/ /usr/share/nginx/html/
+COPY --from=frontend-build /workspace/locode-www/apps/applications/dist/ /usr/share/nginx/html/applications/
 COPY --from=frontend-build /workspace/locode-www/vendor/claude-lib/apps/web-api/dist/server.cjs /app/agent/server.cjs
 COPY --from=frontend-build /workspace/locode-www/vendor/claude-lib/apps/web-api/dist/server.mjs /app/agent/server.mjs
 COPY --from=frontend-build /workspace/locode-www/vendor/claude-lib/apps/web-api/dist/skills /app/agent/skills

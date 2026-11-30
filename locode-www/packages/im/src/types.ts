@@ -21,6 +21,8 @@ export interface Message {
   failed?: boolean | undefined;
 }
 
+export type GroupKind = 'W' | 'U' | 'G';
+
 export interface Group {
   groupId?: string | undefined;
   topUnit?: string | undefined;
@@ -65,6 +67,8 @@ export interface ChatTarget {
   title: string;
 }
 
+export type ChatFocusTarget = ChatTarget & { groupType?: GroupKind | undefined };
+
 export interface Member {
   userCode: string;
   userName?: string | undefined;
@@ -108,6 +112,11 @@ export interface SockJsFactory {
 export interface StompClientOptions {
   tokenProvider?: (() => string | undefined) | undefined;
   endpoint?: string | undefined;
+  /** Native hosts provide an authenticated raw socket; browser hosts use SockJS. */
+  webSocketFactory?: ((token?: string) => WebSocket) | undefined;
+  /** Android native sockets need binary frames to preserve STOMP's trailing NULL byte. */
+  forceBinaryWSFrames?: boolean | undefined;
+  appendMissingNULLonIncoming?: boolean | undefined;
 }
 
 export interface ConnectionContextValue {
@@ -142,20 +151,16 @@ export interface ConnectionProviderProps {
 
 export interface PanelProps {
   visible?: boolean | undefined;
-  autoSelectProjectGroup?: boolean | undefined;
-  allowGroupManagement?: boolean | undefined;
   applicationId?: string | undefined;
   topUnit?: string | undefined;
   currentUserCode?: string | undefined;
-  projectName?: string | undefined;
   members: Member[];
-  groups: Group[];
   groupsLoaded?: boolean | undefined;
   activeTarget?: ChatTarget | undefined;
-  skipAutoLoadGroupId?: string | undefined;
   onGroupMemberSelect?: ((member: Member) => void) | undefined;
-  onGroupMemberRemove?: ((groupId: string, userCode: string) => Promise<void>) | undefined;
   onGroupUpdated?: ((group: Group) => void) | undefined;
+  onGroupRemoved?: ((id: string) => void) | undefined;
+  onStartGroupFromPrivate?: ((target: ChatTarget) => void) | undefined;
 }
 
 export interface UploadButtonProps {
@@ -177,12 +182,7 @@ export interface ImFilePayload {
   mime?: string | undefined;
 }
 
-export type DirectoryView =
-  | 'recent-chats'
-  | 'members'
-  | 'work-groups'
-  | 'organization-groups'
-  | 'group-chats';
+export type DirectoryView = 'messages' | 'work-groups' | 'organization';
 
 export interface AddMemberFormValues {
   userCodes?: string[] | undefined;
@@ -195,8 +195,8 @@ export interface PropagationEvent {
 
 export interface ChatWorkspaceProps {
   view: DirectoryView;
+  showWorkGroups?: boolean | undefined;
   onViewChange: (view: DirectoryView) => void;
-  memberLabel?: string | undefined;
   directory: React.ReactNode;
   panelProps: PanelProps;
   panelKey?: string | undefined;
@@ -210,7 +210,6 @@ export interface ChatDirectoryItem {
   description?: string | undefined;
   avatar?: React.ReactNode;
   unreadCount?: number | undefined;
-  trailing?: React.ReactNode;
 }
 
 export interface ChatDirectoryProps {
@@ -226,4 +225,5 @@ export interface ChatDirectoryProps {
   activeTarget?: ChatTarget | undefined;
   onSelect: (target: ChatTarget) => void;
   actions?: React.ReactNode;
+  footer?: React.ReactNode;
 }

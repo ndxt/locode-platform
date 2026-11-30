@@ -5,7 +5,7 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileStoreInfo;
-import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.framework.common.I18nSupport;
@@ -26,10 +26,6 @@ import java.util.zip.ZipOutputStream;
 /** An authorized, immutable selection of directory contents used for both cache identity and ZIP output. */
 public final class DirectoryZipArchive {
     private static final Object[] CACHE_LOCKS = new Object[64];
-    private static final Comparator<FileInfo> UPLOAD_ORDER = Comparator
-            .comparing(FileInfo::getCreateTime, Comparator.nullsLast(Comparator.<Date>reverseOrder()))
-            .thenComparing(FileInfo::getFileId, Comparator.nullsLast(Comparator.naturalOrder()));
-
     static {
         for (int i = 0; i < CACHE_LOCKS.length; i++) CACHE_LOCKS[i] = new Object();
     }
@@ -39,23 +35,30 @@ public final class DirectoryZipArchive {
 
     private final List<Entry> entries = new ArrayList<>();
     private final Set<String> paths = new HashSet<>();
-    private final FileLibraryManager libraries;
+    private final FileFolderManager fileFolderManager;
     private final FileManager files;
     private final FileStore storage;
     private final UserInfo user;
     private final boolean latestOnly;
     private final String libraryId;
+    private final String topUnit;
     private final Set<String> visitedFolders = new HashSet<>();
     private final String entityTag;
 
-    public DirectoryZipArchive(FileFolderInfo root, FileLibraryManager libraries, FileManager files,
+    public DirectoryZipArchive(FileFolderInfo root, FileFolderManager fileFolderManager, FileManager files,
                                FileStore storage, UserInfo user, boolean latestOnly) {
-        this.libraries = libraries;
+        this(root, fileFolderManager, files, storage, user, latestOnly, null);
+    }
+
+    public DirectoryZipArchive(FileFolderInfo root, FileFolderManager fileFolderManager, FileManager files,
+                               FileStore storage, UserInfo user, boolean latestOnly, String topUnit) {
+        this.fileFolderManager = fileFolderManager;
         this.files = files;
         this.storage = storage;
         this.user = user;
         this.latestOnly = latestOnly;
         this.libraryId = root.getLibraryId();
+        this.topUnit = topUnit;
         collect(root, "");
         JSONArray manifest = new JSONArray();
         manifest.add(latestOnly);
@@ -79,11 +82,11 @@ public final class DirectoryZipArchive {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.file_path_invalid", base));
         }
-        if (!libraries.checkWebAccessFolderPower(user, folder, "R")) {
+        if (!fileFolderManager.checkWebAccessFolderPower(user, folder, "R")) {
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
                     I18nSupport.getMessage("error.403.file_download_folder_denied"));
         }
-        List<FileFolderInfo> children = libraries.listSubFoldersByFolderId(folder.getFolderId());
+        List<FileFolderInfo> children = fileFolderManager.listSubFoldersByFolderId(folder.getFolderId());
         children = children == null ? new ArrayList<>() : new ArrayList<>(children);
         children.sort(Comparator.comparing(FileFolderInfo::getFolderName)
                 .thenComparing(FileFolderInfo::getFolderId));
@@ -93,13 +96,17 @@ public final class DirectoryZipArchive {
             reserve(base + child.getFolderName());
         }
         if (!base.isEmpty()) addEntry(new Entry(base, null, null));
-        List<FileInfo> members = libraries.listFilesByFolderId(folder.getFolderId());
+        List<FileInfo> members = fileFolderManager.listFilesByFolderId(folder.getFolderId());
         members = members == null ? new ArrayList<>() : new ArrayList<>(members);
-        members.sort(UPLOAD_ORDER);
+        members.sort(FileVersionOrder.LATEST_FIRST);
         Set<String> seenNames = new HashSet<>();
         // Original names are also reserved, preventing a generated historical suffix stealing a real filename.
         Set<String> originalNames = new HashSet<>();
         for (FileInfo member : members) {
+            if (topUnit != null && (!topUnit.equals(member.getTopUnit()) || !libraryId.equals(member.getLibraryId()))) {
+                throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                        I18nSupport.getMessage("error.403.file_access_denied"));
+            }
             FileLibraryPaths.validateSegment(member.getFileName());
             originalNames.add(member.getFileName());
         }
@@ -108,7 +115,7 @@ public final class DirectoryZipArchive {
             if (latestOnly && duplicate) continue;
             // A false return means authorized access without a download log (e.g. public static files).
             // Authorization failures are exceptions, unlike the directory permission predicate.
-            libraries.checkWebAccessFilePower(user, member);
+            fileFolderManager.checkWebAccessFilePower(user, member);
             FileStoreInfo store = files.getFileStoreInfoById(member.getFileMd5());
             if (store == null || store.getFileSize() == null || store.getFileSize() < 0
                     || !storage.checkFile(store)) {
@@ -158,6 +165,31 @@ public final class DirectoryZipArchive {
                 I18nSupport.getMessage("error.611.file_zip_invalid", path));
     }
 
+    /** Read the same authorized files as raw bytes for a bounded project snapshot. */
+    public Map<String, byte[]> readFiles(long maxFileBytes, long maxTotalBytes) throws IOException {
+        long total = 0;
+        for (Entry entry : entries) {
+            if (entry.store() == null) continue;
+            long size = entry.store().getFileSize();
+            if (size > Math.min(maxFileBytes, Integer.MAX_VALUE) || size > maxTotalBytes - total) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("error.project_archive.limits", entry.path()));
+            }
+            total += size;
+        }
+        Map<String, byte[]> contents = new TreeMap<>();
+        for (Entry entry : entries) {
+            if (entry.store() == null) continue;
+            int size = entry.store().getFileSize().intValue();
+            try (InputStream input = storage.loadFileStream(entry.store())) {
+                byte[] bytes = input.readNBytes(size);
+                if (bytes.length != size || input.read() != -1) throw contentReadFailure();
+                contents.put(entry.path(), bytes);
+            }
+        }
+        return contents;
+    }
+
     public Path materialize() throws IOException {
         Path directory = Path.of(SystemTempFileUtils.getTempDirectory(), "directory-zip");
         Files.createDirectories(directory);
@@ -179,7 +211,7 @@ public final class DirectoryZipArchive {
                             try (InputStream content = storage.loadFileStream(entry.store())) {
                                 long copied = content.transferTo(zip);
                                 if (copied != entry.store().getFileSize()) {
-                                    throw new IOException(I18nSupport.getMessage("error.500.file_compress_error"));
+                                    throw contentReadFailure();
                                 }
                             }
                         }
@@ -194,4 +226,7 @@ public final class DirectoryZipArchive {
         }
     }
 
+    private static IOException contentReadFailure() {
+        return new IOException(I18nSupport.getMessage("error.500.file_compress_error"));
+    }
 }

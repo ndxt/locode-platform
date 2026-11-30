@@ -3,13 +3,21 @@ package net.locode.platform.im.service;
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.im.po.ImMessage;
+import net.locode.platform.im.po.ImGroup;
 import net.locode.platform.im.po.MsgPushDevice;
 
 import java.util.List;
 
 public interface ImMessageManager {
+    record GroupCreation(ImGroup group, List<ImMessage> messages) {
+    }
+
+    GroupCreation createGroup(ImGroup group, List<String> initialUserCodes);
 
     void registerUserDevice(MsgPushDevice device);
+
+    void openPrivateConversation(String currentUser, String otherUser);
+
     /**
      * 发送单聊消息
      * @param message 消息类型（text/image/file等）
@@ -126,7 +134,7 @@ public interface ImMessageManager {
      * @param groupId 群组ID
      * @return 最后一条消息
      */
-    ImMessage getLastGroupMessage(String groupId);
+    ImMessage getLastGroupMessage(String groupId, String receiver);
 
     /**
      * 根据ID获取消息

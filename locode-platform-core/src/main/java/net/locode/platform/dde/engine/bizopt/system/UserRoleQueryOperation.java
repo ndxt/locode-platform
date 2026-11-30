@@ -66,8 +66,13 @@ public class UserRoleQueryOperation implements BizOperation {
                 yield BizOptUtil.createResponseSuccessData(DataSetOptUtil.fetchDataSize(userRoles));
             }
             case "application" -> {
+                String applicationId = dataOptContext.getOptApiInfo() == null ? null : dataOptContext.getOptApiInfo().getApplicationId();
+                if (StringUtils.isBlank(applicationId)) {
+                    yield ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"applicationId"}, dataOptContext.getLocale()));
+                }
                 JSONArray userRoles = rolePowerManager.listUserRoleInfoByUser(topUnit,
-                        dataOptContext.getOptApiInfo().getApplicationId(), userCode);
+                        applicationId, userCode);
                 bizModel.putDataSet(bizOptNode.getId(), userRoles);
                 yield BizOptUtil.createResponseSuccessData(DataSetOptUtil.fetchDataSize(userRoles));
             }

@@ -100,7 +100,6 @@ export interface AgentSubagentRunView {
   hostInstanceId?: string;
   pageWorkflowProtocolVersion?: string;
   toolRegistryFingerprint?: string;
-  historicalRuntime?: boolean;
   terminalSource?: string;
   activeMs?: number;
   permissionWaitMs?: number;

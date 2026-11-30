@@ -2,12 +2,14 @@ server:
   port: 8080
   #  ssl:
   #    key-store: classpath:training.jks
-  #    key-store-password: centit.1
-  #    key-password: centit.1
+  #    key-store-password: ${LOCODE_SSL_KEYSTORE_PASSWORD}
+  #    key-password: ${LOCODE_SSL_KEY_PASSWORD}
   #    key-alias: training
   servlet:
     context-path: /apis
 spring:
+  config:
+    import: "optional:file:${LOCODE_APP_HOME:${user.home}/.locode}/config/specialty-git.properties"
   application:
     name: locode-apis
   servlet:
@@ -40,7 +42,7 @@ platform:
     flow-data-cleanup-cron: "${PLATFORM_FLOW_DATA_CLEANUP_CRON:0 40 2 * * *}"
     # 流程终态实例归档（标记式，保留期常量 180 天），夜间低峰
     flow-archive-cron: "${PLATFORM_FLOW_ARCHIVE_CRON:0 50 2 * * *}"
-  # 平台部署级大模型兜底。优先使用租户默认，再使用页面配置的平台全局默认。
+  # 平台全局大模型。应用所属租户未设置可用的默认供应商时使用此配置。
   # 都没有时读取本配置，仍未配置则返回 712 LLM_SERVICE_UNCONFIGURED。
   # 密钥放 PLATFORM_LLM_API_KEY。接口只返回是否已配置，不回显密钥。
   # models 为逗号分隔的模型名。api-format 留空时按 openai。
@@ -52,6 +54,17 @@ platform:
     default-model: ${PLATFORM_LLM_DEFAULT_MODEL:}
     models: ${PLATFORM_LLM_MODELS:}
     agent-bridge-token: ${LOCODE_LLM_BRIDGE_TOKEN:}
+
+locode:
+  specialty:
+    maintenance-read-only: ${LOCODE_SPECIALTY_MAINTENANCE_READ_ONLY:false}
+    archive-dir: ${LOCODE_SPECIALTY_ARCHIVE_DIR:${framework.app.home:${user.home}/.locode}/specialty/catalog/private}
+    catalog-repo-dir: ${LOCODE_SPECIALTY_CATALOG_REPO_DIR:${framework.app.home:${user.home}/.locode}/specialty/catalog/content.git}
+    git-mode: remote
+    git-url: http://gitlab.centit.com/gitlab/ctm/centit/specialty.git
+    git-branch: main
+    git-username: ${SPECIALTY_GITLAB_USER:oauth2}
+    git-token: ${SPECIALTY_GITLAB_TOKEN:}
 
 # swagger文档分组展示
 springdoc:
@@ -90,6 +103,7 @@ framework:
     file-db-dir: ${framework.app.home}/dbs
     repo-dir: ${framework.app.home}/repo
     log-dir: ${framework.app.home}/logs
+    template-dir: ${framework.app.home}/templates
     psw-encrypt-type: Sha1_SALT # Sha1_SALT / BCrypt (默认) / SM3_SALT / SM3
     psw-validity-period: 180
   jdbc:
@@ -320,3 +334,13 @@ auth:
       redirect-uri-whitelist:
         - https://your-domain.com/
         - https://cloud.centit.com/
+
+---
+# 公司默认环境启用领域中心。其他部署通过 LOCODE_SPECIALTY_ENABLED 显式选择。
+spring:
+  config:
+    activate:
+      on-profile: default
+locode:
+  specialty:
+    enabled: true

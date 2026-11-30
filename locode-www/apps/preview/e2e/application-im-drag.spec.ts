@@ -16,14 +16,12 @@ async function mockImBackend(page: Page) {
     let data: unknown = {};
     if (path === '/ws/info')
       data = { websocket: true, cookie_needed: false, origins: ['*:*'], entropy: 1 };
-    else if (path.startsWith('/sys/auth/modules/')) data = [];
+    else if (/^\/app\/runtime\/[^/]+\/menus$/.test(path)) data = [];
     else if (path === '/sys/user')
       data = [
         { userCode: 'alice', userName: '小李' },
         { userCode: 'me', userName: '我' },
       ];
-    else if (path === '/im/group/my')
-      data = url.searchParams.get('groupType') === 'G' ? [group] : [];
     else if (path === '/im/group/group1') data = group;
     else if (path === '/im/group/group1/members')
       data = [
@@ -288,7 +286,6 @@ test('dragged window supports private/group messages, file drop, controls and no
   await input.fill('拖动后的单聊');
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await expect.poll(() => backend.sent.some((body) => body.content === '拖动后的单聊')).toBe(true);
-  await page.getByRole('button', { name: '群聊', exact: true }).click();
   await page.getByRole('button', { name: '打开与业务协作群的会话' }).click();
   await expect(
     page.locator('.chat-panel').getByText('之前的群聊消息', { exact: true }),
@@ -326,13 +323,14 @@ test('application/identity changes and remount reset positions', async ({ page }
   const backend = await mockImBackend(page);
   await page.goto('/e2e/fixtures/application-im.html');
   await expect(launcher(page)).toBeVisible();
+  await expect.poll(() => backend.connections).toBe(1);
   const original = await bounds(launcher(page));
-  for (const label of ['切换应用', '切换账号', '切换租户']) {
+  for (const [index, label] of ['切换应用', '切换账号', '切换租户'].entries()) {
     await drag(page, launcher(page), -100, -80);
     await page.getByRole('button', { name: label, exact: true }).click();
     await expect.poll(() => bounds(launcher(page))).toEqual(original);
+    await expect.poll(() => backend.connections).toBe(index + 2);
   }
-  await expect.poll(() => backend.connections).toBe(3);
   await drag(page, launcher(page), -100, -80);
   await page.getByRole('button', { name: '切换 IM 挂载' }).click();
   await expect(launcher(page)).toHaveCount(0);
@@ -378,7 +376,8 @@ for (const [navigationMode, pageStyle] of [
     await page.addInitScript(
       ({ navigationMode, pageStyle }) => {
         localStorage.setItem(
-          'locode:applications:layout-settings',
+          'locode:applications:layout-settings:' +
+            JSON.stringify(['/apis/locode', 'tenant', 'me', 'app']),
           JSON.stringify({ navigationMode, pageStyle }),
         );
       },
@@ -497,4 +496,36 @@ test('header icon follows live theme/navigation changes including a light menu o
   expect(badge.x + badge.width).toBeLessThanOrEqual(320);
   expect(badge.y).toBeGreaterThanOrEqual(0);
   expect(backend.connections).toBe(1);
+});
+
+test('two applications retain independent appearances when their tabs reload', async ({
+  page,
+  context,
+}) => {
+  const second = await context.newPage();
+  const route = '/e2e/fixtures/application-im.html';
+  for (const tab of [page, second]) {
+    await mockImBackend(tab);
+    await tab.goto(route);
+  }
+  const switchApplication = async () => {
+    await second.getByRole('button', { name: '切换应用' }).click();
+    await second.getByRole('button', { name: '切换租户' }).click();
+  };
+  await switchApplication();
+  const shell = (tab: Page) => tab.locator('.admin-layout');
+  for (const [tab, style] of [
+    [page, '使用暗色页面风格'],
+    [second, '使用亮色页面风格'],
+  ] as const) {
+    await tab.getByText('测试用户', { exact: true }).click();
+    await tab.getByText('主题设置', { exact: true }).click();
+    await tab.getByRole('button', { name: style, exact: true }).click();
+  }
+  await Promise.all([page.reload(), second.reload()]);
+  // The fixture starts at its first application after reload.
+  await expect(shell(second)).toHaveClass(/admin-layout-style-dark/);
+  await switchApplication();
+  await expect(shell(page)).toHaveClass(/admin-layout-style-dark/);
+  await expect(shell(second)).toHaveClass(/admin-layout-style-light/);
 });

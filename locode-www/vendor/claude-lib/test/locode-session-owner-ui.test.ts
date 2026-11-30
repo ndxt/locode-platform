@@ -242,6 +242,27 @@ describe('Locode Panel native session owner', () => {
     expect(state.snapshot?.hostStatus).toBe('ready');
     expect(container.textContent).toContain('alice private history');
     expect(state.snapshot?.sessions.map((record) => record.title)).toEqual(['alice saved title']);
+    expect(state.snapshot?.agentDebug?.runs.map((run) => run.traceId)).toEqual(['alice-trace']);
+    expect(state.snapshot?.agentDebug?.selectedTraceId).toBe('alice-trace');
+    expect(first.traceRecorder.listEvents.mock.calls.map(([query]) => query.traceId)).toEqual([
+      'alice-trace',
+    ]);
+    for (const traceId of ['bob-trace', 'unknown-trace']) {
+      await act(async () => state.bus?.publish({ type: 'chat.debug.trace.select', traceId }));
+      await act(async () => state.bus?.publish({ type: 'chat.debug.export', traceId }));
+      await act(async () => state.bus?.publish({ type: 'chat.debug.clear', traceId }));
+    }
+    expect(
+      first.traceRecorder.listEvents.mock.calls.every(([query]) => query.traceId === 'alice-trace'),
+    ).toBe(true);
+    expect(first.traceRecorder.exportTrace).not.toHaveBeenCalled();
+    expect(first.traceRecorder.clear).not.toHaveBeenCalled();
+    await act(async () => state.bus?.publish({ type: 'chat.debug.clear' }));
+    expect(first.traceRecorder.clear.mock.calls).toEqual([
+      [{ projectId: 'same-app', traceId: 'alice-trace', includeAiRequests: true }],
+    ]);
+    const deletes = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'DELETE');
+    expect(deletes.map(([url]) => String(url))).toEqual(['/api/agent-traces/alice-trace']);
     expect(container.textContent).not.toContain('bob saved title');
     expect(container.textContent).not.toContain('unknown saved title');
 
@@ -253,11 +274,14 @@ describe('Locode Panel native session owner', () => {
     expect(state.createHost.mock.calls[1]?.[0].locodeContext.userCode).toBe('bob');
     expect(state.snapshot?.sessions).toEqual([]);
     expect(state.snapshot?.items).toEqual([]);
+    expect(state.snapshot?.agentDebug?.runs).toEqual([]);
+    expect(state.snapshot?.agentDebug?.selectedTraceId).toBeUndefined();
     expect(container.textContent).not.toContain('alice');
 
     await act(async () => releaseSecond(second));
     expect(state.snapshot?.hostStatus).toBe('ready');
     expect(state.snapshot?.sessions.map((record) => record.title)).toEqual(['bob saved title']);
+    expect(state.snapshot?.agentDebug?.runs.map((run) => run.traceId)).toEqual(['bob-trace']);
     expect(container.textContent).toContain('bob private history');
     expect(container.textContent).not.toContain('alice');
     expect(first.createSession).not.toHaveBeenCalled();
@@ -278,8 +302,24 @@ function fakeHost(userCode: string) {
       locodeAgentTitle: `${owner ?? 'unknown'} saved title`,
     },
   }));
+  const traces = [
+    ...Array.from({ length: 201 }, (_, index) => ({
+      traceId: `unowned-${index}`,
+      sessionId: 'missing-session',
+      runId: 'missing-root',
+      rootRunId: 'missing-root',
+    })),
+    ...records.map(({ sessionId }) => ({
+      traceId: sessionId.replace('-session', '-trace'),
+      sessionId,
+      runId: sessionId,
+      rootRunId: sessionId,
+    })),
+  ];
   const host = {
     projectId: 'same-app',
+    provider: 'openai',
+    model: 'fixture-model',
     userCode,
     engineId: 'claude',
     workspace: { cwd: () => '/workspace' },
@@ -299,13 +339,27 @@ function fakeHost(userCode: string) {
     dispose: vi.fn(async () => {}),
     createSession: vi.fn(),
     db: {
-      sessions: { toArray: async () => records },
-      aiRequestLogs: { where: () => ({ equals: () => ({ toArray: async () => [] }) }) },
+      sessions: {
+        toArray: async () => records,
+        get: async (id: string) => records.find((r) => r.sessionId === id),
+      },
+      aiRequestLogs: { where: () => ({ anyOf: () => ({ toArray: async () => [] }) }) },
+      subagentRuns: { where: () => ({ anyOf: () => ({ toArray: async () => [] }) }) },
+      agentTraceEvents: { where: () => ({ equals: () => ({ count: async () => 0 }) }) },
     },
     subagentStore: { list: async () => [] },
     traceRecorder: {
       flush: async () => {},
-      listRuns: async () => [],
+      listRuns: async (query: { traceId?: string; limit?: number }) =>
+        traces
+          .filter((r) => !query.traceId || query.traceId === r.traceId)
+          .slice(0, query.limit ?? traces.length),
+      listEvents: vi.fn(async (_query: { traceId: string }) => []),
+      exportTrace: vi.fn(),
+      clear: vi.fn(async ({ traceId }: { traceId: string }) => {
+        const index = traces.findIndex((trace) => trace.traceId === traceId);
+        if (index >= 0) traces.splice(index, 1);
+      }),
       getMirrorStatus: () => ({}),
       getServerBuildId: () => undefined,
     },

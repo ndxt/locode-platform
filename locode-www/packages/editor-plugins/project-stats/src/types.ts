@@ -19,7 +19,7 @@ export interface DraftCounts {
   flowDrafts: number | undefined;
 }
 
-/** GET /file/info/stat/application/{applicationId}。 */
+/** GET /file/library/application/{applicationId}/stat。 */
 export interface FileStat {
   fileCount?: number;
   totalSize?: number;

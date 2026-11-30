@@ -8,9 +8,8 @@ export function withSessionRunOwnership(session: AgentSession, ownerScope: strin
     get(target, key) {
       if (key === 'send')
         return async function* (input: Parameters<AgentSession['send']>[0]) {
-          const release = await acquireSessionLock(
-            `locode-session-run-${ownerScope}-${session.id}`,
-          );
+          const release = await trySessionRunLock(ownerScope, session.id);
+          if (!release) throw new Error('This session is already running in another editor tab.');
           try {
             yield* target.send(input);
           } finally {
@@ -23,11 +22,27 @@ export function withSessionRunOwnership(session: AgentSession, ownerScope: strin
   });
 }
 
-async function acquireSessionLock(name: string): Promise<() => void | Promise<void>> {
+/** Opening a second tab may read history but must not mark the live owner's work interrupted. */
+export async function recoverIdleSession(
+  ownerScope: string,
+  sessionId: string,
+  recover: () => Promise<void>,
+) {
+  const release = await trySessionRunLock(ownerScope, sessionId);
+  if (!release) return;
+  try {
+    await recover();
+  } finally {
+    await release();
+  }
+}
+
+async function trySessionRunLock(ownerScope: string, sessionId: string) {
+  const name = `locode-session-run-${ownerScope}-${sessionId}`;
   if (typeof navigator !== 'undefined' && navigator.locks) {
-    let grant!: (release: () => Promise<void>) => void;
+    let grant!: (release?: () => Promise<void>) => void;
     let reject!: (error: unknown) => void;
-    const acquired = new Promise<() => Promise<void>>((resolve, fail) => {
+    const acquired = new Promise<(() => Promise<void>) | undefined>((resolve, fail) => {
       grant = resolve;
       reject = fail;
     });
@@ -36,7 +51,7 @@ async function acquireSessionLock(name: string): Promise<() => void | Promise<vo
       { ifAvailable: true },
       async (lock) => {
         if (!lock) {
-          reject(new Error('This session is already running in another editor tab.'));
+          grant();
           return;
         }
         await new Promise<void>((release) =>
@@ -52,7 +67,7 @@ async function acquireSessionLock(name: string): Promise<() => void | Promise<vo
   }
   if (typeof window !== 'undefined')
     throw new Error('This browser cannot protect a session across tabs (Web Locks unavailable).');
-  if (localOwners.has(name)) throw new Error('This session is already running.');
+  if (localOwners.has(name)) return undefined;
   localOwners.add(name);
   return () => {
     localOwners.delete(name);

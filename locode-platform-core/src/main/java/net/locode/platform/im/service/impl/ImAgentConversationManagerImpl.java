@@ -80,6 +80,10 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
     @Override public JSONObject get(String id, String owner) {
         JSONObject row = metadata(id, owner);
         JSONObject meta = JSON.parseObject(row.getString("content"));
+        return JSONObject.of("revision", meta.getString("revision"), "state", readState(id, owner, meta));
+    }
+
+    private JSONObject readState(String id, String owner, JSONObject meta) {
         String revision = meta.getString("revision");
         List<JSONObject> parts = new ArrayList<>();
         for (Object item : conversationDao.parts(id, owner)) parts.add((JSONObject) item);
@@ -92,7 +96,7 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
                 throw error(409, "im.agent.changed");
             text.append(parts.get(index).getString("content"));
         }
-        return JSONObject.of("revision", revision, "state", JSON.parseObject(text.toString()));
+        return JSON.parseObject(text.toString());
     }
 
     @Override public JSONObject save(String id, String applicationId, String revision, JSONObject state, String owner) {
@@ -132,11 +136,13 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
                 throw error(400, "im.agent.invalid");
             // Conversation progress is never an authorization grant; DDE checks the actual caller.
         }
+        Set<String> pageRequestIds = new HashSet<>();
         for (Object item : messages) {
             if (!(item instanceof JSONObject message) || !Set.of("user", "assistant").contains(message.getString("role"))
                 || !(message.get("content") instanceof String)
-                || !Set.of("id", "role", "content", "createdAt", "navigation", "capabilityReferences", "analyses").containsAll(message.keySet()))
+                || !Set.of("id", "role", "content", "createdAt", "navigation", "capabilityReferences", "analyses", "formReceipt").containsAll(message.keySet()))
                 throw error(400, "im.agent.invalid");
+            ImPageActionRecord.validate(message, applicationId, pageRequestIds);
             if (message.containsKey("analyses")) {
                 if (!"assistant".equals(message.getString("role"))
                     || !(message.get("analyses") instanceof JSONArray analyses) || analyses.size() > 4)
@@ -163,16 +169,25 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
         JSONObject old = conversationDao.metadata(id, owner);
         if ((old == null && revision != null) || (old != null && !JSON.parseObject(old.getString("content")).getString("revision").equals(revision)))
             throw error(409, "im.agent.changed");
+        JSONObject previousState = null;
         if (old != null) {
-            JSONObject meta = JSON.parseObject(metadata(id, owner).getString("content"));
-            if (!applicationId.equals(meta.getString("applicationId"))) throw error(403, "im.agent.denied");
+            JSONObject previousMeta = JSON.parseObject(metadata(id, owner).getString("content"));
+            if (!applicationId.equals(previousMeta.getString("applicationId"))) throw error(403, "im.agent.denied");
+            // Older snapshots and those containing private history/receipts require comparison.
+            boolean hasReceipts = messages.stream().anyMatch(item -> ((JSONObject) item).containsKey("formReceipt"));
+            if (hasReceipts || !Boolean.FALSE.equals(previousMeta.getBoolean("protectedMessages")))
+                previousState = readState(id, owner, previousMeta);
         }
+        boolean protectedMessages = verifyMessageHistory(messages, session, previousState);
         List<String> chunks = split(text);
         String next = UuidOpt.getUuidAsString32();
         String title = session.getString("title");
         JSONObject meta = JSONObject.of("revision", next, "applicationId", applicationId, "topUnit", app.getTopUnit(),
             "profileId", session.getString("profileId"), "title", title == null ? "" : title.substring(0,
                 title.offsetByCodePoints(0, Math.min(title.codePointCount(0, title.length()), 100))), "parts", chunks.size(), "work", workSummary(session));
+        // Omission is safe and merely requires reading the prior parts on the next write.
+        if (!protectedMessages && meta.toJSONString().length() + 26 <= 900)
+            meta.put("protectedMessages", false);
         if (meta.toJSONString().length() > 900) throw error(400, "im.agent.invalid");
         if (old == null) conversationDao.insert(id, scopeKey(applicationId, app.getTopUnit(), owner), owner, "agent-session", meta.toJSONString(), null);
         else if (conversationDao.replaceMetadata(id, owner, old.getString("content"), meta.toJSONString()) != 1)
@@ -180,6 +195,81 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
         conversationDao.clearParts(id, owner);
         for (int index = 0; index < chunks.size(); index++) conversationDao.insertPart(id, owner, next, index, chunks.get(index));
         return JSONObject.of("revision", next);
+    }
+
+    private static boolean hasPrivateHistory(JSONObject message) {
+        if (!message.getString("content").isEmpty() || message.containsKey("analyses")) return true;
+        if (message.containsKey("formReceipt") || message.get("navigation") instanceof JSONArray nav && !nav.isEmpty())
+            return false;
+        if (message.get("capabilityReferences") instanceof JSONObject refs) {
+            for (String key : List.of("apis", "forms", "navigation"))
+                if (refs.get(key) instanceof JSONArray values && !values.isEmpty()) return false;
+        }
+        return true;
+    }
+
+    /** Content already held for this owner is immutable. Fresh replies may contain only
+     * issued controls or a typed receipt matching the formal form execution. */
+    private boolean verifyMessageHistory(JSONArray messages, JSONObject session, JSONObject previousState) {
+        List<JSONObject> previousPrivate = new ArrayList<>();
+        Map<String, JSONObject> previousReceipts = new HashMap<>();
+        if (previousState != null) {
+            for (Object item : previousState.getJSONArray("messages")) {
+                JSONObject message = (JSONObject) item;
+                if (hasPrivateHistory(message)) previousPrivate.add(message);
+                if (message.containsKey("formReceipt"))
+                    previousReceipts.put(message.getString("id"), message);
+            }
+        }
+        JSONObject previousForm = previousState == null ? null : previousState.getJSONObject("session").getJSONObject("formDraft");
+        int index = 0;
+        boolean protectedMessages = false;
+        Set<String> receiptIds = new HashSet<>();
+        for (Object item : messages) {
+            JSONObject message = (JSONObject) item;
+            if (hasPrivateHistory(message)) {
+                if (index >= previousPrivate.size()) throw error(400, "im.agent.invalid");
+                JSONObject previous = previousPrivate.get(index++);
+                for (String key : List.of("id", "role", "createdAt", "content", "analyses"))
+                    if (!Objects.equals(message.get(key), previous.get(key))) throw error(400, "im.agent.invalid");
+                protectedMessages = true;
+            }
+            if (!message.containsKey("formReceipt")) continue;
+            protectedMessages = true;
+            String messageId = message.getString("id");
+            if (!"assistant".equals(message.getString("role")) || hasPrivateHistory(message)
+                || messageId == null || !receiptIds.add(messageId)
+                || !(message.get("formReceipt") instanceof JSONObject receipt)) throw error(400, "im.agent.invalid");
+            JSONObject old = previousReceipts.remove(messageId);
+            if (old != null) {
+                if (!old.equals(message)) throw error(400, "im.agent.invalid");
+                continue;
+            }
+            verifyFormReceipt(receipt, message.getJSONObject("capabilityReferences"), session.getJSONObject("formDraft"), previousForm);
+        }
+        if (index != previousPrivate.size() || !previousReceipts.isEmpty()) throw error(400, "im.agent.invalid");
+        return protectedMessages;
+    }
+
+    private void verifyFormReceipt(JSONObject receipt, JSONObject references, JSONObject form, JSONObject previous) {
+        if (!(receipt.get("formId") instanceof String id) || !id.matches("[a-f0-9]{32}")
+            || previous == null || !id.equals(previous.get("formId"))
+            || !(previous.get("execution") instanceof JSONObject claim)
+            || references == null || !(references.get("forms") instanceof JSONArray forms) || forms.size() != 1
+            || !(forms.get(0) instanceof JSONObject ref)
+            || !Objects.equals(ref.get("optApiId"), previous.get("optApiId"))
+            || !Objects.equals(ref.get("definitionDigest"), previous.get("definitionDigest"))) throw error(400, "im.agent.invalid");
+        if ("unknown".equals(receipt.get("status")) && receipt.keySet().equals(Set.of("formId", "status"))
+            && form == null && Set.of("submitting", "unknown").contains(claim.getString("status"))) return;
+        if (!"submitting".equals(claim.get("status")) || !"received".equals(receipt.get("status"))
+            || form == null || !id.equals(form.get("formId"))
+            || !Objects.equals(form.get("revision"), previous.get("revision"))
+            || !Objects.equals(form.get("optApiId"), previous.get("optApiId"))
+            || !Objects.equals(form.get("definitionDigest"), previous.get("definitionDigest"))
+            || !(form.get("execution") instanceof JSONObject execution)) throw error(400, "im.agent.invalid");
+        JSONObject expected = new JSONObject(execution);
+        expected.put("formId", id);
+        if (!expected.equals(receipt)) throw error(400, "im.agent.invalid");
     }
 
     /** Bounded projection in the existing metadata row; no parameters, messages or receipt data. */

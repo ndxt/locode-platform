@@ -1,7 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { getFocusedRouteNameFromRoute, useNavigation, useRoute } from '@react-navigation/native';
 import {
   createNativeStackNavigator,
   type NativeStackNavigationProp,
@@ -11,7 +20,7 @@ import { useCurrentLocale } from '@shenbi/i18n/core';
 import { fetchCurrentUser, fetchRuntimeMenus, loginWithAutoCredential } from '../api';
 import { displayShellMessage, shellError, shellText, ShellUiError } from '../i18n';
 import { MobileLanguageSelector } from '../locale';
-import { buildShellMenu, type ShellMenuEntry, type ShellTabs } from '../menu';
+import { buildShellMenu, type ShellMenuEntry, type ShellTabs as ShellTabsData } from '../menu';
 import { resolveEntryPageId } from '../settings';
 import { restoreSession } from '../session-restore';
 import { useShellSession, useSignOut } from '../session';
@@ -25,6 +34,9 @@ import {
 import { colors, sharedStyles } from '../styles';
 import {
   MORE_TAB_ROUTE,
+  HOME_TAB_ROUTE,
+  PROFILE_TAB_ROUTE,
+  CHAT_TAB_ROUTE,
   menuTabRoute,
   type EntryListRouteParams,
   type MenuStackParamList,
@@ -34,7 +46,13 @@ import {
   type RootStackParamList,
   type ShellTabParamList,
 } from '../types';
+import { ProfileScreen } from './ProfileScreen';
+import { NavigationIcon } from './NavigationIcon';
 import { RuntimeWebView } from './RuntimeWebView';
+import { NativeImProvider, useNativeImContext, useNativeImSelector } from '../im/provider';
+import { ChatNavigator } from '../im/screens';
+import { chatText } from '../im/strings';
+import { messageSummary } from '../im/model';
 
 const Tab = createBottomTabNavigator<ShellTabParamList>();
 const Stack = createNativeStackNavigator<MenuStackParamList>();
@@ -42,11 +60,10 @@ const Stack = createNativeStackNavigator<MenuStackParamList>();
 export function ShellScreen() {
   useCurrentLocale();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const signOut = useSignOut();
   const { settings, token, setToken } = useShellSession();
   const tokenRef = useRef(token);
   tokenRef.current = token;
-  const [menu, setMenu] = useState<ShellTabs | null>(null);
+  const [menu, setMenu] = useState<ShellTabsData | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
@@ -114,40 +131,15 @@ export function ShellScreen() {
     );
   }
 
-  const entryPageId = settings ? resolveEntryPageId(settings) : '';
-  if (
-    !error &&
-    entryPageId &&
-    (!menu || (menu.tabs.length === 0 && menu.overflow.length === 0))
-  ) {
-    return <EntryPageStack pageId={entryPageId} />;
-  }
-
-  if (error || !menu || (menu.tabs.length === 0 && menu.overflow.length === 0)) {
-    return (
-      <View style={sharedStyles.center}>
-        <Text style={sharedStyles.centerText}>{error || shellText('noMenus')}</Text>
-        {error ? (
-          <TouchableOpacity
-            accessibilityRole="button"
-            style={sharedStyles.button}
-            onPress={() => setAttempt((current) => current + 1)}
-          >
-            <Text style={sharedStyles.buttonText}>{shellText('retry')}</Text>
-          </TouchableOpacity>
-        ) : null}
-        <TouchableOpacity
-          accessibilityRole="button"
-          style={sharedStyles.secondaryButton}
-          onPress={signOut}
-        >
-          <Text style={sharedStyles.secondaryButtonText}>{shellText('signOut')}</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
-
-  return <ShellTabs menu={menu} />;
+  return (
+    <NativeImProvider>
+      <ShellTabs
+        menu={menu ?? { tabs: [], overflow: [] }}
+        error={error}
+        onRetry={() => setAttempt((current) => current + 1)}
+      />
+    </NativeImProvider>
+  );
 }
 
 function ShellHeaderActions() {
@@ -171,43 +163,198 @@ function stackScreenOptions() {
   };
 }
 
-function ShellTabs({ menu }: { menu: ShellTabs }) {
+function ShellTabs({
+  menu,
+  error,
+  onRetry,
+}: {
+  menu: ShellTabsData;
+  error: string;
+  onRetry: () => void;
+}) {
   useCurrentLocale();
+  const unread = useNativeImSelector((state) => state.totalUnread);
+  const insets = useSafeAreaInsets();
+  const [warm, setWarm] = useState(false);
+  useEffect(() => {
+    // Mount only the lightweight native tabs once the first screen has painted.
+    // Business WebViews remain lazy; opening chat doesn't create another WebView.
+    const task = requestIdleCallback(() => setWarm(true), { timeout: 1500 });
+    return () => cancelIdleCallback(task);
+  }, []);
+  const tabBarStyle = useMemo(
+    () => ({
+      backgroundColor: '#FFFFFF',
+      borderTopColor: '#EDF0F5',
+      borderTopWidth: StyleSheet.hairlineWidth,
+      elevation: 0,
+      height: 56 + Math.max(insets.bottom, 8),
+      paddingTop: 5,
+      paddingBottom: Math.max(insets.bottom, 8),
+      paddingHorizontal: 8,
+    }),
+    [insets.bottom],
+  );
   return (
-    <Tab.Navigator
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: { backgroundColor: colors.panel },
+    <View style={{ flex: 1 }}>
+      <Tab.Navigator
+        initialRouteName={
+          menu.tabs[0]
+            ? menuTabRoute(menu.tabs[0])
+            : menu.overflow.length > 0
+              ? MORE_TAB_ROUTE
+              : HOME_TAB_ROUTE
+        }
+        backBehavior="initialRoute"
+        screenOptions={{
+          headerShown: false,
+          animation: 'none',
+          freezeOnBlur: true,
+          tabBarActiveTintColor: '#3267F4',
+          tabBarInactiveTintColor: '#9299A7',
+          tabBarStyle,
+          tabBarLabelStyle: { fontSize: 11, lineHeight: 14, fontWeight: '500', marginTop: 3 },
+          tabBarIconStyle: { height: 27 },
+          tabBarIcon: ({ color, focused }) => (
+            <NavigationIcon kind="menu" color={color} focused={focused} />
+          ),
+        }}
+      >
+        <Tab.Screen
+          name={CHAT_TAB_ROUTE}
+          component={ChatNavigator}
+          options={({ route }) => ({
+            lazy: !warm,
+            tabBarLabel: chatText('chat'),
+            tabBarBadge: unread > 0 ? (unread > 99 ? '99+' : unread) : undefined,
+            tabBarBadgeStyle: { backgroundColor: '#F25F72', fontSize: 10 },
+            tabBarIcon: ({ color, focused }) => (
+              <NavigationIcon kind="chat" color={color} focused={focused} />
+            ),
+            tabBarStyle:
+              getFocusedRouteNameFromRoute(route) && getFocusedRouteNameFromRoute(route) !== 'Chats'
+                ? { display: 'none' }
+                : tabBarStyle,
+          })}
+        />
+        {menu.tabs.length === 0 && menu.overflow.length === 0 ? (
+          <Tab.Screen
+            name={HOME_TAB_ROUTE}
+            options={{
+              tabBarLabel: shellText('homeTab'),
+              tabBarIcon: ({ color, focused }) => (
+                <NavigationIcon kind="home" color={color} focused={focused} />
+              ),
+            }}
+          >
+            {() => <EntryHome error={error} onRetry={onRetry} />}
+          </Tab.Screen>
+        ) : null}
+        {menu.tabs.map((entry) => (
+          <Tab.Screen
+            key={entry.key}
+            name={menuTabRoute(entry)}
+            component={MenuTabScreen}
+            initialParams={{ entry }}
+            options={{ tabBarLabel: entry.title || shellText('unnamedMenu') }}
+          />
+        ))}
+        {menu.overflow.length > 0 ? (
+          <Tab.Screen
+            name={MORE_TAB_ROUTE}
+            component={MoreTabScreen}
+            initialParams={{ entries: menu.overflow }}
+            options={{
+              tabBarLabel: shellText('more'),
+              tabBarIcon: ({ color, focused }) => (
+                <NavigationIcon kind="more" color={color} focused={focused} />
+              ),
+            }}
+          />
+        ) : null}
+        <Tab.Screen
+          name={PROFILE_TAB_ROUTE}
+          component={ProfileScreen}
+          options={{
+            lazy: !warm,
+            tabBarLabel: shellText('profileTab'),
+            tabBarIcon: ({ color, focused }) => (
+              <NavigationIcon kind="profile" color={color} focused={focused} />
+            ),
+          }}
+        />
+      </Tab.Navigator>
+      <IncomingNotification />
+    </View>
+  );
+}
+
+function IncomingNotification() {
+  const notification = useNativeImSelector((state) => state.notification);
+  const { session } = useNativeImContext();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const insets = useSafeAreaInsets();
+  return notification ? (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => {
+        const target = notification.target;
+        session.clearNotification();
+        navigation.navigate('Shell', {
+          screen: CHAT_TAB_ROUTE,
+          params: { screen: 'Conversation', params: { target }, initial: false },
+        });
+      }}
+      style={{
+        position: 'absolute',
+        top: insets.top + 10,
+        left: 16,
+        right: 16,
+        backgroundColor: '#FFFFFF',
+        borderWidth: 1,
+        borderColor: '#DBE3FF',
+        borderRadius: 18,
+        padding: 16,
+        elevation: 5,
       }}
     >
-      {menu.tabs.map((entry) => (
-        <Tab.Screen
-          key={entry.key}
-          name={menuTabRoute(entry)}
-          component={MenuTabScreen}
-          initialParams={{ entry }}
-          options={{ tabBarLabel: entry.title || shellText('unnamedMenu') }}
-        />
-      ))}
-      {menu.overflow.length > 0 ? (
-        <Tab.Screen
-          name={MORE_TAB_ROUTE}
-          component={MoreTabScreen}
-          initialParams={{ entries: menu.overflow }}
-          options={{ tabBarLabel: shellText('more') }}
-        />
-      ) : null}
-    </Tab.Navigator>
-  );
+      <Text style={{ fontWeight: '700', color: '#263654', marginBottom: 5 }}>
+        {notification.target.title}
+      </Text>
+      <Text numberOfLines={1} style={{ color: '#7C879C', fontSize: 13 }}>
+        {messageSummary(notification.message)}
+      </Text>
+    </Pressable>
+  ) : null;
+}
+
+function EntryHome({ error, onRetry }: { error: string; onRetry: () => void }) {
+  const { settings } = useShellSession();
+  const pageId = settings ? resolveEntryPageId(settings) : '';
+  if (error || !pageId) {
+    return (
+      <View style={sharedStyles.center}>
+        <Text style={sharedStyles.centerText}>{error || shellText('noMenus')}</Text>
+        {error ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={sharedStyles.button}
+            onPress={onRetry}
+          >
+            <Text style={sharedStyles.buttonText}>{shellText('retry')}</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+    );
+  }
+  return <EntryPageStack pageId={pageId} />;
 }
 
 function EntryPageStack({ pageId }: { pageId: string }) {
   useCurrentLocale();
   const title = shellText('shellTitle');
   return (
-    <Stack.Navigator screenOptions={stackScreenOptions}>
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
       <Stack.Screen
         name="Page"
         component={WebViewScreen}

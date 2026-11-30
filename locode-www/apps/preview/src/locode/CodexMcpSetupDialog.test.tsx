@@ -6,8 +6,8 @@ import { CodexMcpSetupDialog } from './CodexMcpSetupDialog';
 
 const release = vi.hoisted(() => ({
   status: 'published',
-  mcpVersion: '5.0.0',
-  skillsVersion: '5.0.0',
+  mcpVersion: '6.0.0',
+  skillsVersion: '6.0.0',
 }));
 vi.mock('../../../../packages/locode-mcp/release.json', () => ({ default: release }));
 
@@ -134,6 +134,26 @@ describe('CodexMcpSetupDialog', () => {
     release.status = 'published';
   });
 
+  it('shows project and historical unscoped tokens only in the IDE dialog', async () => {
+    const legacy = { ...createdToken, tokenId: 'legacy', tokenName: '早期令牌' };
+    const { scopes: _scopes, ...unscoped } = legacy;
+    renderDialog({
+      onListMcpTokens: vi.fn().mockResolvedValue([
+        createdToken,
+        unscoped,
+        {
+          ...createdToken,
+          tokenId: 'specialty',
+          scopes: ['locode:specialty'],
+          tokenName: '领域专用令牌',
+        },
+      ]),
+    });
+    await userEvent.click(await screen.findByText('历史令牌（2）'));
+    expect(screen.getByText('早期令牌')).toBeInTheDocument();
+    expect(screen.queryByText('领域专用令牌')).not.toBeInTheDocument();
+  });
+
   it('keeps candidate installation and all client configuration copies disabled without creating a PAT', async () => {
     release.status = 'candidate';
     const createToken = vi.fn().mockResolvedValue(createdToken);
@@ -174,9 +194,9 @@ describe('CodexMcpSetupDialog', () => {
     expect(screen.getByRole('tab', { name: /Codex/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('推荐安装版本')).toBeInTheDocument();
     expect(screen.queryByText('当前安装版本')).not.toBeInTheDocument();
-    expect(screen.getByText('MCP 5.0.0')).toBeInTheDocument();
-    expect(screen.getByText('Skills 5.0.0')).toBeInTheDocument();
-    expect(screen.getByText(/5.0.0 已移除旧测试中心工具及用例指引/)).toBeInTheDocument();
+    expect(screen.getByText('MCP 6.0.0')).toBeInTheDocument();
+    expect(screen.getByText('Skills 6.0.0')).toBeInTheDocument();
+    expect(screen.getByText(/6.0.0 统一使用 docType/)).toBeInTheDocument();
     expect(
       screen.getByText(
         '升级后请重启或重连客户端，并核验 MCP 与 Skills 版本；连接绿灯不代表升级完成。',
@@ -223,7 +243,7 @@ describe('CodexMcpSetupDialog', () => {
     expect(copiedText).toContain('"tenantBound": false');
     expect(copiedText).toContain('"applicationId": "Ppyd01tq"');
     expect(copiedText).toContain('"topUnit": "Trrpl7gb"');
-    expect(copiedText).toContain('@locode2/mcp@5.0.0');
+    expect(copiedText).toContain('@locode2/mcp@6.0.0');
     expect(copiedText).not.toContain('LOCODE_APPLICATION_ID');
     expect(screen.getByRole('dialog')).not.toHaveTextContent(createdToken.token);
     expect(messageMock.success).toHaveBeenCalledWith('令牌已创建，Codex 自动配置已复制');

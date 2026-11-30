@@ -1,3 +1,5 @@
+import { matchRuntimeEntryPath } from './entry-path';
+
 // Presentation-only navigation history. It never grants page or API access.
 const MENU_CONTEXT_KEY = '__locodeMenuNavigation';
 const MAX_SOURCE_PAGES = 16;
@@ -24,14 +26,8 @@ function pageId(value: unknown): value is string {
 }
 
 function routePageId(pathname: string, applicationId: string): string | undefined {
-  const match = /^\/app\/([^/]+)\/page\/([^/]+)\/?$/.exec(pathname);
-  if (!match) return undefined;
-  try {
-    const id = decodeURIComponent(match[2]!);
-    return decodeURIComponent(match[1]!) === applicationId && pageId(id) ? id : undefined;
-  } catch {
-    return undefined;
-  }
+  const route = matchRuntimeEntryPath(pathname);
+  return route?.applicationId === applicationId && pageId(route.pageId) ? route.pageId : undefined;
 }
 
 function readMenuContext(

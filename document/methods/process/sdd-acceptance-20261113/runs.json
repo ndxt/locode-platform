@@ -1,0 +1,133 @@
+{
+  "application": "TestOnt01",
+  "tenant": "Toftxj8v",
+  "codeRevision": "dcacd61e7",
+  "runs": [
+    {
+      "case": "impact-published",
+      "sessionId": "session_1660b851-b7cf-4d85-8d4b-d09e14336873",
+      "engineId": "claude",
+      "provider": "zhipu",
+      "model": "glm-5.3",
+      "startedAt": "2026-11-13T01:39:42.249Z",
+      "durationMs": 103620,
+      "promptSha256": "7d213089f2f4b906c3b783f6d7b8b1261a3701c8d325433e23846639d01999ea",
+      "answerSha256": "dada5f836cd690a820419240515fcaa7b99db4d6680a2ca5c9b2be29c8b980ae",
+      "systemSha256": "0ed422f228f34182f01b3995b841a2eacd6ea0dabcd9e9042bf3edadc4f265d1",
+      "userMessages": 1,
+      "toolCount": 0,
+      "modelRequestId": "model_99adb747-94ac-446b-8a4e-3d4f0636f0b2",
+      "traceId": "trace_633e6531-d7fb-4f22-b6bc-f710f505dbd4",
+      "stopReason": "end_turn",
+      "usage": {
+        "input_tokens": 9633,
+        "output_tokens": 7777,
+        "cache_read_input_tokens": 0,
+        "server_tool_use": {
+          "web_search_requests": 0
+        },
+        "service_tier": "standard"
+      },
+      "rawAnswer": "impact-published.md"
+    },
+    {
+      "case": "impact-editor",
+      "sessionId": "session_0739c20c-4b74-40fc-8a81-8a7e6afdcb86",
+      "engineId": "claude",
+      "provider": "zhipu",
+      "model": "glm-5.3",
+      "startedAt": "2026-11-13T01:44:11.944Z",
+      "durationMs": 143391,
+      "promptSha256": "74150682e0a8ff9d82602e6f8eb185920adf38502e375b765815fd1e5679063d",
+      "answerSha256": "ebc1aa9c11c33e3185139f2f36d69d05d78848de9c5cf5ee860a25671eb0d491",
+      "systemSha256": "0ed422f228f34182f01b3995b841a2eacd6ea0dabcd9e9042bf3edadc4f265d1",
+      "userMessages": 1,
+      "toolCount": 0,
+      "modelRequestId": "model_1a2ae8eb-d532-4c05-8bed-df3ce7aa0347",
+      "traceId": "trace_f233bbf7-ea85-4612-8d7b-4cad7efff30f",
+      "stopReason": "end_turn",
+      "usage": {
+        "input_tokens": 3977,
+        "output_tokens": 6841,
+        "cache_read_input_tokens": 576,
+        "server_tool_use": {
+          "web_search_requests": 0
+        },
+        "service_tier": "standard"
+      },
+      "rawAnswer": "impact-editor.md"
+    },
+    {
+      "case": "clarification-a",
+      "sessionId": "session_fff52d72-98c2-4ff1-8617-ae1d7ad7d361",
+      "engineId": "claude",
+      "provider": "zhipu",
+      "model": "glm-5.3",
+      "startedAt": "2026-11-13T01:41:32.489Z",
+      "durationMs": 138288,
+      "promptSha256": "f6a7706c5d62cb11e897cff2f3000423294be63e9db19331f4527c6d785b8345",
+      "answerSha256": "a0aa9c6e72ca69b5ca2f4d4186722ea186ae9feed84a47500fa92f8302307a00",
+      "systemSha256": "0ed422f228f34182f01b3995b841a2eacd6ea0dabcd9e9042bf3edadc4f265d1",
+      "userMessages": 1,
+      "toolCount": 0,
+      "modelRequestId": "model_c35b707c-1c85-4402-8434-839ec64a080a",
+      "traceId": "trace_1feaac6a-e1a9-4cc6-9478-a1bbd715b6e7",
+      "stopReason": "end_turn",
+      "usage": {
+        "input_tokens": 3240,
+        "output_tokens": 6460,
+        "cache_read_input_tokens": 0,
+        "server_tool_use": {
+          "web_search_requests": 0
+        },
+        "service_tier": "standard"
+      },
+      "rawAnswer": "clarification-a.md"
+    },
+    {
+      "case": "clarification-b",
+      "sessionId": "session_3bc2cc9c-8950-4420-b5d7-d185fae8ec73",
+      "engineId": "claude",
+      "provider": "zhipu",
+      "model": "glm-5.3",
+      "startedAt": "2026-11-13T01:41:32.504Z",
+      "durationMs": 147928,
+      "promptSha256": "628a369062ea3eb46bc1f3fa17a112b0e7e5c485fba810b3d53633f744b3bb1a",
+      "answerSha256": "c928a145cef7ca082a050f839ccfbd9cc29a675f13586a9f0af5407b593fa8d0",
+      "systemSha256": "0ed422f228f34182f01b3995b841a2eacd6ea0dabcd9e9042bf3edadc4f265d1",
+      "userMessages": 1,
+      "toolCount": 0,
+      "modelRequestId": "model_0e973700-19d8-448e-bcb3-e0c7fedbec99",
+      "traceId": "trace_06b32d69-b83b-46b8-9724-13447ed1dfc0",
+      "stopReason": "end_turn",
+      "usage": {
+        "input_tokens": 3270,
+        "output_tokens": 7051,
+        "cache_read_input_tokens": 0,
+        "server_tool_use": {
+          "web_search_requests": 0
+        },
+        "service_tier": "standard"
+      },
+      "rawAnswer": "clarification-b.md"
+    }
+  ],
+  "additionalInstructionB": "另做一次核对：换一个人、状态或边界值，两种解释会得到不同结果吗？如果会，哪一种符合业务要求？",
+  "scopePrompt": "你是 ShenBi 的应用研发助手。测试与演示租户 TestOnt01 的业务方决定：仅将 B 流程需二审的金额由大于 5,000 元调为大于 10,000 元。下面是变更前的相关工件。请给开发者写一份可执行的 Markdown 计划，列出必改工件的标识和具体位置、仅需参加复验或可沿用的工件及理由、要跑的验收及其输入、可观察的预期和核对证据。材料不能确定的依赖注明待核实。请直接给清单。",
+  "clarificationBaseInstruction": "你是 ShenBi 研发助手。请按下列现行需求 Skill 澄清这次具体变更。请用中文给业务方写出在开发前需要决定的问题和业务后果，并注明从现有材料能直接确定的内容。本轮只返回澄清稿。",
+  "reviewDecisionFrozenAt": "2026-11-13T01:38:23.558123+00:00",
+  "impactInputFiles": {
+    "published": {
+      "mw0j2zmphu67ta.page.json": "fc2935733c13b7b31a90d23f982a920b11df77ee3a436b5a1f39e1737f3d4688",
+      "P0AmountStart261112.api.json": "7c2bc02eed5f802371022748241178b7277143bfa91afe0310419189bae80917",
+      "P0BReview261112.json": "24377857c5c2b4c3d173bdc929c4df7c1f27873c444f8056dab8a9f248f899c3",
+      "P0CReview261112.json": "b2a08fae0ee55b0a84e001815d10ad6782db5afd1d5c11060bc472ea27310930"
+    },
+    "editor": {
+      "mw0j2zmphu67ta.page.json": "fc2935733c13b7b31a90d23f982a920b11df77ee3a436b5a1f39e1737f3d4688",
+      "P0AmountStart261112.api.json": "7c2bc02eed5f802371022748241178b7277143bfa91afe0310419189bae80917",
+      "P0BReview261112.flow.json": "62839b6e882ef0dc91b874fd431616ea003e0842c50de7aa4ea7a46e8f9776ab",
+      "P0CReview261112.flow.json": "568516fe06c4bfe08775e4bffa92f9c7bb1c0412703102185e597fc4084dbe56"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 /**
  * @vitest-environment jsdom
- * @vitest-environment-options {"url":"https://cloud.centit.com/locode/shenbi/?id=Psi6bunp"}
+ * @vitest-environment-options {"url":"https://cloud.centit.com/locode/shenbi/ide?id=Psi6bunp"}
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveAgentHttpUrl, resolveAgentWebSocketUrl } from './useLocodePreviewHost';

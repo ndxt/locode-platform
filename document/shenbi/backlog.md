@@ -1,6 +1,6 @@
 # ShenBi 唯一遗留工作
 
-更新日期：2026-10-26。历史基线：`b9177d40d`及原唯一`agent-improve/progress.md`；后续状态以本页各条日期和[改进进度](process/promote/progress.md)为准。当期B01–B15必要能力与I01–I06已收口；以下分别是分发、覆盖、历史样例或暂缓研究，不重新合并为当期功能blocker。新继续工作不得由此文自动取得业务重放授权。
+2026-11-20 核对 A01 的分发状态和 A04 现场验证的归属。历史基线：`b9177d40d`及原唯一`agent-improve/progress.md`；后续状态以本页各条日期和[改进进度](process/promote/progress.md)为准。当期B01–B15必要能力与I01–I06已收口；以下分别是分发、覆盖、历史样例或暂缓研究，不重新合并为当期功能blocker。新继续工作不得由此文自动取得业务重放授权。
 
 2026-10-20 TestOnt03发现的计划退出收尾：真实ExitPlanMode成功后，UI提前关闭流，使该轮被记为interrupted且工具结果未保存。修复限定于本轮专用计划模式，复用现有模式元信息、结果持久化及end_turn，删除UI提前break；界面“设计”仅更名为国际化“计划”，内部design值不改。隔离验证及合并窗口见[testing](Description/testing.md#计划模式退出收尾2026-10-20)；历史异常记录保留，不重放旧调用，不扩展试点业务。
 
@@ -8,7 +8,7 @@
 
 ## A01 正式外部分发
 
-类型/状态：待交付。已有本地源码、公开CLI构建与服务部署证据；历史记录同事曾发布npm4.1.0，不代表当前最新版本或本轮修改已发行。当前尚无指定外部发行包承载本轮修改的安装验证。下一步：有正式发布计划时，核公开包/Skills依赖和Changelog，按现行流程发版、doctor及目标外部客户端验证。验收：指定npm版本的真实安装、built stdio/Skills及实际reader/共用审批宏调用成立；本地源码不能代替。不再验已删除的公开空骨架工具。代码：`locode-www/packages/locode-mcp`、`packages/locode-skills`。
+原 10 月验证使用本地构建。2026-11-17，6.0.0 配套公开发行及本机安装完成。发布、安装完整性和复验范围统一在 [MCP 分发记录](../mcp/backlog.md#m01-新修复的npm分发) 中维护。
 
 ## A02 B07公司官方URL正向配对
 
@@ -22,7 +22,7 @@
 
 ## A04 F08应用业务覆盖
 
-类型/状态：条件型待验收。当前应用内Bubble知识/菜单/图表/参数基础已有代表性证据；多轮补参、撤权重发现、活动本人待办导航以及相应业务PUT/DELETE没有新增现场验证。runtime forms/selection/四方法transport回归与真实POST不关闭这些场景。重开条件：实际合法角色/发布动作/无副作用只读入口或用户明确授权的隔离业务范围。验收逐场景分别核普通身份、参数保留、版本/撤权、回执与业务终态；外部Bubble MCP不在范围。业务机制与长期限制归[业务助手遗留](../business-assistant/backlog.md)。源：原field-acceptance/progress F08。
+2026-10-14 的 F08 样本覆盖当时的知识、菜单、图表、参数和部分 POST 场景，按该轮保留原分母。后续业务助手已有普通身份的撤权恢复、活动待办导航、两轮补参和实际 PUT/DELETE 的独立记录，剩余覆盖按使用场景在业务助手领域维护。[F08 原验证范围](Description/testing.md) · [业务助手现场记录](../business-assistant/Description/testing.md) · [业务助手待办](../business-assistant/backlog.md)
 
 ## A05 ER Browser正文覆盖
 
@@ -58,7 +58,7 @@
 
 ### 普通 MD 计划的简化范围
 
-当前真源为 [SOP 合同](../sop/Description/contracts.md)、[维护](../sop/Description/development.md)和 [实施计划](../sop/process/01-sop-phase-one-plan.md)。保留普通 plan 类型/文件树、显式创建和普通文件读写、六因素指导及明确委托后的持续开发；研发、审核、测试和进度更新由开发者自己完成或委托 ShenBi。
+当前真源为 [SOP 合同](../app-development/sop/Description/contracts.md)、[维护](../app-development/sop/Description/development.md)和 [实施计划](../app-development/sop/process/01-sop-phase-one-plan.md)。保留普通 plan 类型/文件树、显式创建和普通文件读写、六因素指导及明确委托后的持续开发；研发、审核、测试和进度更新由开发者自己完成或委托 ShenBi。
 
 当前已删除并完成对应构建/验证：机器需求解析/分配及模型可调用的停止入口；不按固定目标数或诊断次数停轮，普通进度更新不停止。专用计划工具、绑定/按计划换会话、任务摘要/机器编号映射、自动进度投影及双保存协调已在上轮删除；不再以退役机制的多引擎恢复矩阵或两个迭代作为当前功能待办。原会话、通用内部执行记录、实际验证、权限/CAS及原生未知目标保护保留，不删除历史分母、未知请求或未消费输入，不重放业务。
 
@@ -76,7 +76,7 @@
 
 用户选定的1–6和8已实现：停止/请求取消、目录环防护、可选本体Skills路由与DB工具名、读取错误分类、取消发送前DB强制刷新、同次静态校验复用、无实质进展循环的诊断/退出。当前合同与维护入口见[开发契约](Description/contracts.md)、[上下文](Description/context.md)、[维护](Description/development.md)，实际验证见[测试](Description/testing.md)。不把这些机制测试升级为历史业务样例完成，也没有新增业务写入或模型评测。
 
-后续状态已替代10/20暂缓清单：R07按用户决定不设累计断网上限；重复正文请求投影与选定单表关系定向读取已实现，边界见[上下文](Description/context.md)。剩余发现开销先测量，不预设缓存工程；Skills入口/系统指令缓存、本体选定子集治理仍未安排。正式外部分发继续属于A01，不把已完成优化列回待办。
+后续状态已替代10/20暂缓清单：R07按用户决定不设累计断网上限；重复正文请求投影与选定单表关系定向读取已实现，边界见[上下文](Description/context.md)。剩余发现开销先测量，不预设缓存工程；Skills入口/系统指令缓存、本体选定子集治理仍未安排。正式外部分发的后续决定见 A01。
 
 ## A12 2026-10-24 能力复核与第一批实施
 

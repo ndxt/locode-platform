@@ -102,7 +102,7 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 
 ## gateway-system
 
-- `dict-manager` -> `gateway-system/dict-manager.md` - 按目录编码和条目编码维护单条字典数据或目录；新增、更新返回实际对象，删除返回数量；目录删除同时删除其全部条目; ports: params:in:object, result:out:any
+- `dict-manager` -> `gateway-system/dict-manager.md` - 维护字典条目或目录。条目写入要求执行接口所属应用与同租户字典存在 W 关联。新增和更新返回实际对象，删除返回数量，删除目录会同时删除其条目。; ports: params:in:object, result:out:any
 - `dictionary` -> `gateway-system/dictionary.md` - 数据字典操作; ports: params:in:object, data:out:array
 - `log-query` -> `gateway-system/log-query.md` - 查询日志; ports: params:in:object, logs:out:array
 - `log-write` -> `gateway-system/log-write.md` - 写入日志; ports: log:in:object, result:out:object

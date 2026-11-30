@@ -1,14 +1,23 @@
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { BrowserRouter, createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import type { PageSchema } from '@shenbi/schema';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RuntimePageView } from '../RuntimePageView';
-import { AgentBubble, getAgentMessageDisplayContent } from './AgentBubble';
+import {
+  AgentBubble,
+  getAgentMessageDisplayContent,
+  type AgentWorkspaceFormProps,
+} from './AgentBubble';
+import type { AgentNavigationTarget } from './agent-runtime-client';
+import { AssistantPageWorkspace } from './assistant-page-workspace';
 import { AgentRuntimeContext } from './agent-runtime-context';
 import { CapabilityStore } from './capability-store';
 import { changeLanguage } from '@shenbi/i18n';
 import { getConversationDraft } from './conversation-draft';
+import { createLocalChatHistory } from './local-chat-history';
+import { agentModelPreferenceKey } from './agent-model-preference';
 
 class ResizeObserverStub {
   observe() {}
@@ -27,6 +36,292 @@ afterEach(async () => {
 });
 
 describe('AgentBubble runtime component', () => {
+  it('shows one current query per reply and applies the first issued ID without sending the captured form in chat', async () => {
+    const workspace = new AssistantPageWorkspace();
+    const digest = 'a'.repeat(64);
+    workspace.register('tab', {
+      pageId: 'report',
+      definitionDigest: digest,
+      actions: ['filter'],
+      instance: {
+        revision: 0,
+        snapshot: () => ({ section: 'local', year: '2026' }),
+        execute: vi.fn(async () => ({ status: 'success' as const, calls: [] })),
+      },
+    });
+    workspace.select('tab');
+    let first: AgentNavigationTarget;
+    let turns = 0;
+    const resolved: string[] = [];
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url.includes('/model/options'))
+        return jsonResponse({
+          defaultProvider: 'v',
+          defaultModel: 'm',
+          providers: [{ provider: 'v', models: ['m'] }],
+        });
+      if (url.includes('/profiles/')) return jsonResponse({ model: 'm', modelProvider: 'v' });
+      if (url.includes('/sessions?')) return jsonResponse({ sessions: [{ sessionId: 's' }] });
+      if (url.endsWith('/sessions/s'))
+        return jsonResponse({
+          session: { sessionId: 's', capabilityMode: 'dynamic' },
+          busy: false,
+          messages: [{ id: 'prev', role: 'assistant', content: 'Ready', createdAt: '' }],
+        });
+      if (url.endsWith('/messages/stream')) {
+        const body = JSON.parse(String(init?.body));
+        expect(Object.keys(body.activePage).sort()).toEqual([
+          'bindingId',
+          'definitionDigest',
+          'pageId',
+        ]);
+        expect(JSON.stringify(body)).not.toContain('"local"');
+        const action = {
+          mode: 'current' as const,
+          actionId: 'filter',
+          bindingId: body.activePage.bindingId,
+          gateways: [
+            {
+              gatewayFileId: 'stats',
+              definitionDigest: 'b'.repeat(64),
+              bindings: { year: 'year', section: 'section' },
+            },
+          ],
+        };
+        turns++;
+        first = {
+          id: 'report',
+          pageId: 'report',
+          source: 'page',
+          applicationId: 'app',
+          title: 'Report',
+          definitionDigest: digest,
+          params: {},
+          navigationId: 'first-' + turns,
+          pageAction: { ...action, values: { year: '2025' } },
+        };
+        const proposals = [
+          first,
+          {
+            ...first,
+            navigationId: 'repeat-' + turns,
+            pageAction: { ...action, values: { year: '2025', section: 'local' } },
+          },
+        ];
+        return new Response(
+          proposals
+            .map(
+              (navigation) =>
+                'event: tool_result\ndata: ' +
+                JSON.stringify({ success: true, result: { navigation } }) +
+                '\n\n',
+            )
+            .join('') + 'event: message_done\ndata: {}\n\n',
+        );
+      }
+      if (url.endsWith('/resolve')) {
+        resolved.push(url.split('/').at(-2)!);
+        return jsonResponse(first);
+      }
+      if (url.endsWith('/complete')) return jsonResponse({ status: 'success', message: 'Applied' });
+      throw new Error('Unexpected request ' + url);
+    });
+    const scope = new CapabilityStore(
+      { userCode: 'u', topUnit: 't', applicationId: 'app', loginEpoch: 'l' },
+      fetcher,
+    );
+    vi.spyOn(scope, 'explicitLookup').mockResolvedValue({});
+    render(
+      <AgentRuntimeContext.Provider
+        value={{
+          fetcher,
+          applicationId: 'app',
+          capabilityStore: scope,
+          pageWorkspace: workspace,
+          openActionPage: vi.fn(),
+        }}
+      >
+        <AgentBubble
+          agentProfileId="default"
+          displayMode="inline"
+          showConversationList={false}
+          allowUpload={false}
+        />
+      </AgentRuntimeContext.Provider>,
+    );
+    await screen.findByText('Ready');
+    const queryButtons = () => screen.queryAllByRole('button', { name: /应用并查询/ });
+    for (let turn = 1; turn <= 2; turn++) {
+      const input = screen.getByRole('textbox');
+      fireEvent.change(input, { target: { value: 'Query ' + turn } });
+      fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+      await waitFor(() => {
+        expect(queryButtons()).toHaveLength(turn);
+        expect(queryButtons()[turn - 1]).toBeEnabled();
+      });
+    }
+    fireEvent.click(queryButtons()[1]!);
+    await screen.findByText('Applied');
+    expect(resolved).toEqual(['first-2']);
+  });
+  it('runs a new automatic report after its turn completes and never replays the restored card', async () => {
+    const digest = 'a'.repeat(64);
+    const proposal: AgentNavigationTarget = {
+      applicationId: 'app',
+      source: 'page',
+      id: 'report',
+      pageId: 'report',
+      title: 'Report',
+      definitionDigest: digest,
+      params: { term: 'value' },
+      navigationId: 'once',
+      parameterRevision: 'revision',
+      pageAction: {
+        mode: 'open',
+        autoOpen: true,
+        actionId: 'filter',
+        values: { term: 'value' },
+        gateways: [
+          {
+            gatewayFileId: 'stats',
+            bindings: { q: 'term' },
+            definitionDigest: 'b'.repeat(64),
+          },
+        ],
+      },
+    };
+    let history = false;
+    let bindingId = '';
+    const dispatches: string[] = [];
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url.includes('/model/options'))
+        return jsonResponse({
+          defaultProvider: 'v',
+          defaultModel: 'm',
+          providers: [{ provider: 'v', models: ['m'] }],
+        });
+      if (url.includes('/profiles/')) return jsonResponse({ model: 'm', modelProvider: 'v' });
+      if (url.includes('/sessions?')) return jsonResponse({ sessions: [{ sessionId: 's' }] });
+      if (url.endsWith('/sessions/s'))
+        return jsonResponse({
+          session: { sessionId: 's', capabilityMode: 'dynamic' },
+          busy: false,
+          messages: [
+            {
+              id: 'previous',
+              role: 'assistant',
+              content: 'Existing conversation',
+              createdAt: '',
+              ...(history ? { navigation: [proposal] } : {}),
+            },
+          ],
+        });
+      if (url.endsWith('/messages/stream')) {
+        expect(JSON.parse(String(init?.body))).toMatchObject({ supportsPageActions: true });
+        return new Response(
+          'event: tool_result\ndata: ' +
+            JSON.stringify({ success: true, result: { navigation: proposal } }) +
+            '\n\nevent: message_done\ndata: {}\n\n',
+        );
+      }
+      if (url.endsWith('/navigation')) {
+        dispatches.push('open');
+        return jsonResponse(proposal);
+      }
+      const op = url.split('/').at(-1)!;
+      dispatches.push(op);
+      if (op === 'resolve') {
+        bindingId = JSON.parse(String(init?.body)).bindingId;
+        return jsonResponse({ ...proposal, pageAction: { ...proposal.pageAction, bindingId } });
+      }
+      if (op === 'query') {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          bindingId,
+          gatewayFileId: 'stats',
+          values: { term: 'value' },
+        });
+        return jsonResponse({ data: { items: 0 }, answer: 'Verified zero' });
+      }
+      if (op === 'complete')
+        return jsonResponse({ status: 'success', displayAnswer: true, message: 'Done' });
+      throw new Error('Unexpected URL ' + url);
+    });
+    const scope = new CapabilityStore(
+      { userCode: 'user', topUnit: 'unit', applicationId: 'app', loginEpoch: 'login' },
+      fetcher,
+    );
+    vi.spyOn(scope, 'candidates').mockResolvedValue([]);
+    vi.spyOn(scope, 'navigationCandidates').mockResolvedValue([]);
+    const pageWorkspace = new AssistantPageWorkspace();
+    const openActionPage = vi.fn(async () => {
+      const fields: Record<string, string> = {};
+      pageWorkspace.register('tab', {
+        pageId: 'report',
+        definitionDigest: digest,
+        actions: ['filter'],
+        instance: {
+          revision: 0,
+          snapshot: () => ({ ...fields }),
+          execute: async (request, query) => {
+            Object.assign(fields, request.values);
+            await query('stats', {
+              method: 'GET',
+              path: '',
+              query: { q: 'value' },
+              params: {},
+              headers: {},
+              body: undefined,
+            });
+            return { status: 'success', calls: [{ gatewayFileId: 'stats', status: 'success' }] };
+          },
+        },
+      });
+      pageWorkspace.select('tab');
+      return { target: pageWorkspace.capture()!, created: true };
+    });
+    const view = (withWorkspace = true) =>
+      render(
+        <AgentRuntimeContext.Provider
+          value={{
+            fetcher,
+            applicationId: 'app',
+            capabilityStore: scope,
+            ...(withWorkspace ? { pageWorkspace, openActionPage } : {}),
+          }}
+        >
+          <AgentBubble
+            agentProfileId="default"
+            displayMode="inline"
+            showConversationList={false}
+            allowUpload={false}
+          />
+        </AgentRuntimeContext.Provider>,
+      );
+    const first = view();
+    await screen.findByText('Existing conversation');
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'Find the report and run its query' } });
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+    await screen.findByText('Verified zero Done');
+    expect(dispatches).toEqual(['open', 'resolve', 'query', 'complete']);
+    first.unmount();
+    history = true;
+    const restored = view();
+    await screen.findByText('Report');
+    expect(openActionPage).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Verified zero Done')).toBeNull();
+    expect(dispatches).toEqual(['open', 'resolve', 'query', 'complete']);
+    restored.unmount();
+    view(false);
+    expect(await screen.findByText(/此入口未连接业务工作区/)).toBeVisible();
+    const button = screen.getByRole('button', { name: /应用并查询/ });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(dispatches).toEqual(['open', 'resolve', 'query', 'complete']);
+  });
+
   it('translates platform interruption wrappers and the default welcome while preserving message bodies', async () => {
     const message = Object.freeze({
       id: 'reply',
@@ -52,6 +347,144 @@ describe('AgentBubble runtime component', () => {
     expect(message.content).toBe('原始 AI 输出');
     expect(message.interruptionReason).toBe('后台原始错误');
   });
+  it('uses the component default, switches models on the same session and restores the user choice', async () => {
+    const sent: unknown[] = [];
+    let models = ['starter', 'second'];
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/runtime/model/options?applicationId=app'))
+        return jsonResponse({
+          defaultProvider: 'vendor',
+          defaultModel: models[0],
+          providers: [{ provider: 'vendor', models }],
+        });
+      if (url.includes('/profiles/default/public?')) return jsonResponse({ model: 'starter' });
+      if (url.includes('/sessions?'))
+        return jsonResponse({ sessions: [{ sessionId: 'existing' }] });
+      if (url.endsWith('/sessions/existing'))
+        return jsonResponse({
+          session: { sessionId: 'existing', modelProvider: 'other', model: 'historic' },
+          messages: [{ id: 'old', role: 'assistant', content: '原有讨论', createdAt: '' }],
+          busy: false,
+        });
+      if (url.endsWith('/sessions/existing/messages/stream')) {
+        sent.push(JSON.parse(String(init?.body)));
+        return new Response('event: message_done\ndata: {"messageId":"done"}\n\n');
+      }
+      throw new Error('Unexpected request: ' + url);
+    });
+    const scope = (userCode: string) =>
+      new CapabilityStore(
+        {
+          userCode,
+          topUnit: 'unit',
+          applicationId: 'app',
+          loginEpoch: 'login',
+        },
+        fetcher,
+      );
+    const renderAgent = (store: CapabilityStore, configured?: string) => (
+      <AgentRuntimeContext.Provider
+        value={{ fetcher, applicationId: 'app', capabilityStore: store }}
+      >
+        <AgentBubble
+          agentProfileId="default"
+          {...(configured ? { modelSelection: configured } : {})}
+          displayMode="inline"
+          showConversationList={false}
+          allowUpload={false}
+        />
+      </AgentRuntimeContext.Provider>
+    );
+    const store = scope('first-user');
+    const view = render(renderAgent(store, 'vendor::second'));
+    const picker = () => screen.getByRole('combobox', { name: '切换模型' });
+    await waitFor(() => expect(picker()).toHaveValue('vendor::second'));
+    await screen.findByText('原有讨论');
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: '继续' } });
+    // Opening the native model list requires an uncancelled mousedown inside Sender.
+    expect(fireEvent.mouseDown(picker())).toBe(true);
+    fireEvent.change(picker(), { target: { value: 'vendor::starter' } });
+    expect(screen.getByRole('textbox')).toHaveValue('继续');
+    expect(sent).toEqual([]);
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+    await waitFor(() =>
+      expect(sent).toEqual([{ message: '继续', modelProvider: 'vendor', model: 'starter' }]),
+    );
+    expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/sessions'))).toBe(false);
+
+    view.unmount();
+    const restored = render(renderAgent(store, 'vendor::second'));
+    await waitFor(() => expect(picker()).toHaveValue('vendor::starter'));
+    restored.rerender(renderAgent(scope('another-user'), 'vendor::second'));
+    await waitFor(() => expect(picker()).toHaveValue('vendor::second'));
+
+    models = ['second'];
+    restored.rerender(renderAgent(scope('first-user'), 'removed::former'));
+    await waitFor(() => expect(picker()).toHaveValue('vendor::second'));
+    expect(screen.queryByRole('option', { name: 'starter' })).not.toBeInTheDocument();
+    const restoredInput = screen.getByRole('textbox');
+    await waitFor(() => expect(restoredInput).toBeEnabled());
+    fireEvent.change(restoredInput, { target: { value: '继续原事项' } });
+    fireEvent.keyDown(restoredInput, { key: 'Enter', code: 'Enter' });
+    await waitFor(() =>
+      expect(sent.at(-1)).toMatchObject({ modelProvider: 'vendor', model: 'second' }),
+    );
+  });
+
+  it('keeps a draft editable and retries a failed catalog before using a saved model', async () => {
+    const scope = new CapabilityStore(
+      { userCode: 'one', topUnit: 'tenant', applicationId: 'app', loginEpoch: 'e' },
+      fetch,
+    );
+    const preference = agentModelPreferenceKey(scope.scope, 'default')!;
+    localStorage.setItem(preference, 'acme::plus');
+    let allowCatalog = false;
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/runtime/model/options?applicationId=app'))
+        return allowCatalog
+          ? jsonResponse({
+              defaultProvider: 'acme',
+              defaultModel: 'base',
+              providers: [{ provider: 'acme', models: ['base', 'plus'] }],
+            })
+          : new Response('', { status: 503 });
+      if (url.includes('/profiles/default/public?')) return jsonResponse({ model: 'base' });
+      if (url.includes('/sessions?')) return jsonResponse({ sessions: [] });
+      throw new Error('Unexpected request: ' + url);
+    });
+    render(
+      <AgentRuntimeContext.Provider
+        value={{ fetcher, applicationId: 'app', capabilityStore: scope }}
+      >
+        <AgentBubble agentProfileId="default" displayMode="inline" showConversationList={false} />
+      </AgentRuntimeContext.Provider>,
+    );
+    const retry = await screen.findByRole('button', { name: '重试加载模型配置' });
+    expect(retry).toHaveTextContent('模型配置加载失败');
+    expect(retry).not.toHaveTextContent('plus');
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: '保留我的草稿' } });
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+    expect(screen.getByRole('button', { name: '上传文件' })).toBeDisabled();
+    expect(input).toHaveValue('保留我的草稿');
+    expect(localStorage.getItem(preference)).toBe('acme::plus');
+    expect(fetcher.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(
+      true,
+    );
+    allowCatalog = true;
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: '切换模型' })).toHaveValue('acme::plus'),
+    );
+    expect(input).toHaveValue('保留我的草稿');
+    fireEvent.change(screen.getByRole('combobox', { name: '切换模型' }), { target: { value: '' } });
+    expect(screen.getByRole('combobox', { name: '切换模型' })).toHaveValue('acme::base');
+    expect(localStorage.getItem(preference)).toBeNull();
+  });
+
   it('loads older metadata only on demand and keeps current messages and input', async () => {
     let olderReads = 0;
     const fetcher = vi.fn<typeof fetch>(async (input) => {
@@ -92,6 +525,20 @@ describe('AgentBubble runtime component', () => {
     );
     await screen.findByText('保留当前回复');
     expect(olderReads).toBe(0);
+    const sidebar = within(screen.getByRole('complementary', { name: '会话侧栏' }));
+    expect(sidebar.getByRole('combobox', { name: '筛选办理事项' })).toBeVisible();
+    expect(sidebar.queryByText('筛选当前已加载的会话')).not.toBeInTheDocument();
+    const actions = sidebar.getAllByRole('button', {
+      name: /^(刷新事项|新会话|管理会话|删除当前会话)$/,
+    });
+    expect(actions.map((button) => button.getAttribute('aria-label'))).toEqual([
+      '刷新事项',
+      '新会话',
+    ]);
+    for (const button of actions) {
+      expect(button.querySelector('svg')).toBeInTheDocument();
+      expect(button.textContent).toBe('');
+    }
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '未发送的问题' } });
     fireEvent.click(screen.getByRole('button', { name: '加载更多会话' }));
     await screen.findByText('较早事项');
@@ -109,6 +556,98 @@ describe('AgentBubble runtime component', () => {
     expect(screen.getByText('保留当前回复')).toBeInTheDocument();
     expect(screen.getByText('较早事项')).toBeInTheDocument();
   });
+
+  it('cleans up the chosen row using its confirmed revision and preserves a different active draft', async () => {
+    const sessions = [
+      { sessionId: 'active', title: '当前事项' },
+      { sessionId: 'other', title: '另一个事项' },
+    ];
+    const deleted: Array<[string, unknown]> = [];
+    let revision = 'first';
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url.includes('/sessions?')) return jsonResponse({ sessions });
+      if (url.endsWith('/summary')) {
+        const id = url.split('/').at(-2)!;
+        return jsonResponse({ sessionId: id, revision, formRevision: 'form', canDelete: true });
+      }
+      if (init?.method === 'DELETE') {
+        deleted.push([url.split('/').at(-1)!, JSON.parse(String(init.body))]);
+        if (deleted.length === 1) return new Response('', { status: 409 });
+        return jsonResponse({});
+      }
+      if (url.endsWith('/sessions/active')) {
+        return jsonResponse({
+          session: sessions[0],
+          busy: false,
+          messages: [{ id: 'm', role: 'assistant', content: '当前会话中的回复', createdAt: '' }],
+        });
+      }
+      throw new Error('Unexpected request: ' + url);
+    });
+    const scope = new CapabilityStore(
+      { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: 'delete-row' },
+      fetcher,
+    );
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    vi.stubGlobal('IDBKeyRange', IDBKeyRange);
+    const history = createLocalChatHistory(scope.scope, 'default')!;
+    await history.saveTurn(
+      'other',
+      { id: 'q', role: 'user', content: '另一个事项', createdAt: 1 },
+      { id: 'a', role: 'assistant', content: '本机保存的回复', createdAt: 2 },
+    );
+    render(
+      <AgentRuntimeContext.Provider
+        value={{ fetcher, applicationId: 'app', capabilityStore: scope }}
+      >
+        <AgentBubble agentProfileId="default" displayMode="inline" width={900} />
+      </AgentRuntimeContext.Provider>,
+    );
+    await screen.findByText('当前会话中的回复');
+    const composer = screen.getByRole('textbox');
+    fireEvent.change(composer, { target: { value: '未发送的草稿' } });
+    const clickErase = async (title: string) => {
+      const row = screen.getByText(title).closest('li')!;
+      const button = within(row).getByRole('button', { name: '删除会话' });
+      await waitFor(() => expect(button).toBeEnabled());
+      await act(async () => {
+        fireEvent.click(button);
+      });
+    };
+    const confirm = async () => {
+      const button = await screen.findByRole('button', { name: '确认删除' }, { timeout: 5000 });
+      await waitFor(() => expect(button).toBeEnabled());
+      fireEvent.click(button);
+    };
+    await clickErase('另一个事项');
+    await confirm();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '会话已变化或正在执行，请重新读取后确认；本次未删除。',
+    );
+    expect(deleted).toEqual([['other', { revision: 'first', discardFormRevision: 'form' }]]);
+    expect(await history.read('other')).toHaveLength(2);
+    expect(composer).toHaveValue('未发送的草稿');
+    expect(screen.getByText('另一个事项')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /保\s*留/ }));
+    revision = 'reread';
+    await clickErase('另一个事项');
+    await confirm();
+    await waitFor(() => expect(screen.queryByText('另一个事项')).toBeNull());
+    expect(deleted[1]).toEqual(['other', { revision: 'reread', discardFormRevision: 'form' }]);
+    expect(await history.read('other')).toEqual([]);
+    expect(await history.offlineSessions()).toEqual([]);
+    expect(composer).toHaveValue('未发送的草稿');
+    expect(screen.getByText('当前会话中的回复')).toBeInTheDocument();
+    expect(
+      fetcher.mock.calls.some(([url, init]) => String(url).endsWith('/other') && !init?.method),
+    ).toBe(false);
+    await clickErase('当前事项');
+    await confirm();
+    await waitFor(() => expect(screen.queryByText('当前会话中的回复')).toBeNull());
+    expect(deleted[2]?.[0]).toBe('active');
+    expect(composer).toHaveValue('');
+  }, 15000);
 
   it('keeps a failed initial restore attached to its saved item and retries without creating or submitting', async () => {
     let fail = true;
@@ -476,6 +1015,111 @@ describe('AgentBubble runtime component', () => {
     ).toHaveLength(0);
     expect(screen.queryByText('A-private-project')).not.toBeInTheDocument();
   });
+  it('keeps one workspace form, blocks close when saving fails, and clears it on conversation switch', async () => {
+    const initial = {
+      formId: 'a'.repeat(32),
+      revision: 'b'.repeat(32),
+      optApiId: 'save',
+      definitionDigest: 'c'.repeat(64),
+      title: '办理参数',
+      inputSchema: {
+        type: 'object',
+        properties: { purpose: { type: 'string', title: '用途' } },
+        required: ['purpose'],
+      },
+      values: {},
+      executionEnabled: true,
+      expiresAt: '2099-01-01',
+    };
+    let saved = initial;
+    let denySave = true;
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url.includes('/sessions?')) {
+        return jsonResponse({
+          sessions: [
+            { sessionId: 'a', title: '原会话' },
+            { sessionId: 'b', title: '其他会话' },
+          ],
+        });
+      }
+      if (url.endsWith('/form')) {
+        if (init?.method === 'PUT') {
+          if (denySave) return Response.json({ error: 'unavailable' }, { status: 503 });
+          const update = JSON.parse(String(init.body));
+          expect(update.revision).toBe(saved.revision);
+          saved = { ...saved, values: update.values, revision: 'd'.repeat(32) };
+        } else expect(init?.method ?? 'GET').toBe('GET');
+        return jsonResponse({ form: saved });
+      }
+      const isOriginal = url.endsWith('/sessions/a');
+      return jsonResponse({
+        session: {
+          sessionId: isOriginal ? 'a' : 'b',
+          ...(isOriginal
+            ? { formReference: { formId: saved.formId, revision: saved.revision } }
+            : {}),
+        },
+        busy: false,
+        messages: [
+          {
+            id: 'm',
+            role: 'assistant',
+            content: isOriginal ? '原消息' : '其他消息',
+            createdAt: '',
+          },
+        ],
+      });
+    });
+    function WorkspaceForm({ children, close, openRequest }: AgentWorkspaceFormProps) {
+      return (
+        <section aria-label="业务补参" data-open-request={openRequest}>
+          <button onClick={() => void close()}>关闭补参页签</button>
+          {children}
+        </section>
+      );
+    }
+    const capabilityStore = new CapabilityStore(
+      { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: 'workspace-form' },
+      fetcher,
+    );
+    render(
+      <AgentRuntimeContext.Provider value={{ fetcher, applicationId: 'app', capabilityStore }}>
+        <AgentBubble
+          agentProfileId="default"
+          displayMode="inline"
+          width={900}
+          workspaceForm={WorkspaceForm}
+        />
+      </AgentRuntimeContext.Provider>,
+    );
+
+    const open = await screen.findByRole('button', { name: '打开补参表单' });
+    expect(screen.queryByText('办理参数')).not.toBeInTheDocument();
+    fireEvent.click(open);
+    const pane = screen.getByRole('region', { name: '业务补参' });
+    const field = await screen.findByLabelText('purpose', { exact: true });
+    fireEvent.change(field, { target: { value: '保留的输入' } });
+    fireEvent.click(open);
+    expect(pane).toHaveAttribute('data-open-request', '2');
+    expect(screen.getAllByLabelText('purpose', { exact: true })).toEqual([field]);
+    const close = screen.getByRole('button', { name: '关闭补参页签' });
+    fireEvent.click(close);
+    await screen.findByText(/暂时无法同步/);
+    expect(field).toHaveValue('保留的输入');
+
+    denySave = false;
+    fireEvent.click(close);
+    await waitFor(() => expect(pane).not.toBeInTheDocument());
+    expect(saved.values).toEqual({ purpose: '保留的输入' });
+    fireEvent.click(open);
+    await screen.findByText('保留的输入');
+    fireEvent.click(screen.getByText('其他会话', { exact: true }));
+    await screen.findByText('其他消息');
+    expect(screen.queryByRole('region', { name: '业务补参' })).not.toBeInTheDocument();
+    expect(fetcher.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+  });
+
   it('lets the user distinguish equal-title entries and revalidates only the selected identity', async () => {
     const targets = ['create', 'list'].map((id, index) => ({
       source: 'menu',
@@ -487,7 +1131,7 @@ describe('AgentBubble runtime component', () => {
       params: {},
       definitionDigest: 'a'.repeat(64),
     }));
-    const navigate = vi.fn();
+    const navigate = vi.fn().mockRejectedValueOnce(new Error('页签暂时无法打开'));
     const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
       if (String(url).endsWith('/navigation')) {
         expect(JSON.parse(String(init?.body)).reference).toEqual({ source: 'menu', id: 'list' });
@@ -530,10 +1174,86 @@ describe('AgentBubble runtime component', () => {
     expect(navigate).not.toHaveBeenCalled();
     fireEvent.click(selected);
     await waitFor(() => expect(navigate).toHaveBeenCalledWith(targets[1]));
+    expect(await screen.findByText('页签暂时无法打开')).toBeInTheDocument();
     expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith('/navigation'))).toHaveLength(
       1,
     );
   });
+  it.each([false, true])(
+    'opens a published page with only the verified parameters from an embedded agent (standalone=%s)',
+    async (standalone) => {
+      const target = {
+        source: 'page',
+        id: 'detail',
+        applicationId: 'app',
+        pageId: 'detail',
+        title: '详情页',
+        definitionDigest: 'a'.repeat(64),
+        params: { filter: 'card value' },
+      };
+      const fetcher = vi.fn<typeof fetch>(async (input) => {
+        const url = String(input);
+        if (url.endsWith('/navigation'))
+          return jsonResponse({ ...target, params: { filter: 'verified & encoded' } });
+        if (url.includes('/sessions?')) return jsonResponse({ sessions: [{ sessionId: 's' }] });
+        if (url.endsWith('/sessions/s'))
+          return jsonResponse({
+            session: { sessionId: 's', capabilityMode: 'dynamic' },
+            busy: false,
+            messages: [
+              { id: 'm', role: 'assistant', content: '', createdAt: '', navigation: [target] },
+            ],
+          });
+        return jsonResponse({});
+      });
+      const capabilityStore = new CapabilityStore(
+        { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: 'navigation' },
+        fetcher,
+      );
+      const schema: PageSchema = {
+        id: 'source',
+        body: {
+          id: 'chat',
+          component: 'AgentBubble',
+          props: { agentProfileId: 'default', displayMode: 'inline', allowUpload: false },
+        },
+      };
+      const sourceSearch = new URLSearchParams({
+        sourceOnly: 'private',
+        filter: 'source',
+        __locodePreview: 'draft',
+        ...(standalone ? { view: 'standalone' } : {}),
+      });
+      const router = createMemoryRouter(
+        [
+          {
+            path: '/app/page/source',
+            element: (
+              <RuntimePageView
+                schema={schema}
+                applicationId="app"
+                capabilityStore={capabilityStore}
+                fetcher={fetcher}
+                agentRuntimeFetcher={fetcher}
+                gatewayExecutor={vi.fn()}
+              />
+            ),
+          },
+          { path: '/app/page/detail', element: null },
+        ],
+        { initialEntries: [`/app/page/source?${sourceSearch}#source-anchor`] },
+      );
+      render(<RouterProvider router={router} />);
+      fireEvent.click(await screen.findByRole('button', { name: /详情页/ }));
+      await waitFor(() => expect(router.state.location.pathname).toBe('/app/page/detail'));
+      expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toEqual({
+        filter: 'verified & encoded',
+        ...(standalone ? { view: 'standalone' } : {}),
+      });
+      expect(router.state.location.hash).toBe('');
+    },
+  );
+
   it('restores committed messages and unsent input after returning to the page', async () => {
     const capabilityStore = new CapabilityStore(
       { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: '1' },
@@ -582,49 +1302,98 @@ describe('AgentBubble runtime component', () => {
     expect(screen.getByPlaceholderText('输入问题，Shift + Enter 换行')).toHaveValue('');
   });
 
-  it('discovers dynamic candidates without a tool set and sends only IDs and digests', async () => {
+  it.each([
+    ['按已绑定的制度解释这段条款', ''],
+    ['查我的申请', ''],
+    ['继续这张卡，只把数量改成 9', ''],
+    ['查找接口“项目登记”', '/dde/meta/mcp-tools'],
+    ['请打开菜单“项目登记”', '/sys/auth/modules/demo-app'],
+    ['定位正式页面：项目登记', '/page/meta/entries'],
+    ['搜索本人待办入口“REQ-13”', '/flow/task/userTasks'],
+  ])('reuses only the named source when sending %s twice', async (question, path) => {
+    const owner = { applicationId: 'demo-app', topUnit: 'tenant' };
+    const digest = 'a'.repeat(64);
     const catalogFetch = vi.fn<typeof fetch>().mockImplementation(async (url) => {
-      if (String(url).includes('/sys/auth/modules/')) return jsonResponse({ code: 0, data: [] });
-      if (String(url).includes('/flow/task/userTasks'))
-        return jsonResponse({ code: 0, data: { objList: [] } });
-      if (String(url).includes('/page/meta/entries'))
-        return jsonResponse({
-          code: 0,
-          data: { applicationId: 'demo-app', topUnit: 'tenant', entries: [], hasMore: false },
-        });
-      return jsonResponse({
-        code: 0,
-        data: {
+      const endpoint = new URL(String(url), 'https://local.invalid').pathname;
+      expect(endpoint).toBe(path);
+      let data: unknown;
+      if (endpoint === '/sys/auth/modules/demo-app') {
+        data = [
+          {
+            moduleType: 'O',
+            isInToolbar: true,
+            moduleId: 'menu',
+            moduleName: '项目登记',
+            pageCode: 'page',
+          },
+        ];
+      } else if (endpoint === '/page/meta/entries') {
+        data = {
+          ...owner,
+          hasMore: false,
+          entries: [{ ...owner, pageId: 'page', title: '项目登记', definitionDigest: digest }],
+        };
+      } else if (endpoint === '/flow/task/userTasks') {
+        data = {
+          objList: [
+            {
+              ...owner,
+              userCode: 'A',
+              nodeInstId: 'task',
+              nodeType: 'C',
+              optApiId: 'page',
+              flowOptName: 'REQ-13',
+            },
+          ],
+        };
+      } else {
+        data = {
           tools: [
             {
-              title: '我的申请',
+              title: '项目登记',
               _meta: {
-                optApiId: 'my-applications',
-                topUnit: 'tenant',
-                applicationId: 'demo-app',
-                definitionDigest: 'a'.repeat(64),
+                ...owner,
+                optApiId: 'read',
+                definitionDigest: digest,
                 execution: { effect: 'read' },
               },
             },
           ],
-        },
-      });
+        };
+      }
+      return jsonResponse({ code: 0, data });
     });
     const capabilityStore = new CapabilityStore(
-      { userCode: 'A', topUnit: 'tenant', applicationId: 'demo-app', loginEpoch: '1' },
+      { ...owner, userCode: 'A', loginEpoch: '1' },
       catalogFetch,
     );
+    let sends = 0;
     const fetcher = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
       if (String(input).includes('/sessions?')) return jsonResponse({ sessions: [] });
-      if (String(input).endsWith('/sessions')) {
-        expect(JSON.parse(String(init?.body))).not.toHaveProperty('toolSetId');
+      if (String(input).endsWith('/sessions'))
         return jsonResponse({ sessionId: 'dynamic-session', capabilityMode: 'dynamic' });
+      const body = JSON.parse(String(init?.body));
+      expect(body.message).toBe(question);
+      if (!path) {
+        for (const key of ['candidates', 'formCandidates', 'navigationCandidates'])
+          expect(body).not.toHaveProperty(key);
+      } else if (path === '/dde/meta/mcp-tools') {
+        expect(body.candidates).toEqual([{ optApiId: 'read', definitionDigest: digest }]);
+        expect(body).not.toHaveProperty('navigationCandidates');
+      } else {
+        const source = path.includes('/modules/')
+          ? 'menu'
+          : path.includes('/task/')
+            ? 'task'
+            : 'page';
+        expect(body.navigationCandidates).toEqual([{ source, id: source }]);
+        expect(body).not.toHaveProperty('candidates');
       }
-      expect(JSON.parse(String(init?.body)).candidates).toEqual([
-        { optApiId: 'my-applications', definitionDigest: 'a'.repeat(64) },
-      ]);
+      sends++;
       return new Response(
-        'event: message_delta\ndata: {"text":"动态查询完成"}\n\nevent: message_done\ndata: {}\n\n',
+        'event: message_delta\ndata: {"text":"答复' +
+          sends +
+          '"}\n\nevent: message_done\ndata: {}\n\n',
       );
     });
     render(
@@ -633,11 +1402,13 @@ describe('AgentBubble runtime component', () => {
       </AgentRuntimeContext.Provider>,
     );
     const input = screen.getByPlaceholderText('输入问题，Shift + Enter 换行');
-    await waitFor(() => expect(input).not.toBeDisabled());
-    fireEvent.change(input, { target: { value: '查我的申请' } });
-    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
-    expect(await screen.findByText('动态查询完成')).toBeInTheDocument();
-    expect(catalogFetch).toHaveBeenCalledTimes(4);
+    for (const expectedSends of [1, 2]) {
+      await waitFor(() => expect(input).not.toBeDisabled());
+      fireEvent.change(input, { target: { value: question } });
+      fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+      expect(await screen.findByText('答复' + expectedSends)).toBeInTheDocument();
+      expect(catalogFetch).toHaveBeenCalledTimes(path ? 1 : 0);
+    }
   });
 
   it('passes editor DOM markers to a stable wrapper without creating a session eagerly', async () => {
@@ -655,6 +1426,7 @@ describe('AgentBubble runtime component', () => {
           agentProfileId: 'support-agent',
           title: '业务助手',
           displayMode: 'inline',
+          width: 900,
           allowUpload: false,
         },
       },
@@ -677,12 +1449,26 @@ describe('AgentBubble runtime component', () => {
     expect(wrapper).toHaveAttribute('data-shenbi-component-type', 'AgentBubble');
     expect(wrapper).toHaveClass('agent-bubble-shell');
     expect(wrapper).toHaveStyle({ marginTop: '12px' });
+    const divider = screen.getByRole('separator', { name: '调整会话列表宽度' });
+    const splitStyle = divider.parentElement!.style;
+    const originalWidth = parseFloat(splitStyle.getPropertyValue('--resizable-split-left-width'));
+    fireEvent.keyDown(divider, { key: 'ArrowRight' });
+    expect(parseFloat(splitStyle.getPropertyValue('--resizable-split-left-width'))).toBeGreaterThan(
+      originalWidth,
+    );
     expect(fetcher).not.toHaveBeenCalled();
   });
 
   it('opens a floating chat and streams an assistant answer', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (url.endsWith('/runtime/model/options?applicationId=demo-app'))
+        return jsonResponse({
+          defaultProvider: 'openai',
+          defaultModel: 'base',
+          providers: [{ provider: 'openai', models: ['base', 'gpt-4o'] }],
+        });
+      if (url.includes('/profiles/')) return jsonResponse({ model: 'base' });
       if (url.endsWith('/api/agent/runtime/sessions')) {
         expect(JSON.parse(String(init?.body))).toEqual({
           profileId: 'support-agent',

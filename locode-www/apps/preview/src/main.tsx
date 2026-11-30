@@ -6,7 +6,6 @@ import { createRoot } from 'react-dom/client';
 import { ConfigProvider } from 'antd';
 import 'antd/dist/reset.css';
 import '@shenbi/locode-runtime-components/dropdown-scrollbars.css';
-import './im/style.css';
 import { useAntdLocale, useCurrentLocale } from '@shenbi/i18n';
 import { useEffect } from 'react';
 import { applyLocodeFavicon } from '@shenbi/editor-ui';
@@ -46,7 +45,7 @@ function Root() {
 
 async function start() {
   try {
-    await bootstrapWorkspaceLocale(resolveLocodeShellWorkspaceId(window.location.search));
+    await bootstrapWorkspaceLocale(resolveLocodeShellWorkspaceId());
   } catch {
     // bootstrapWorkspaceLocale restores the default Chinese UI on read failure.
   }

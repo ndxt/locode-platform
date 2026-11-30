@@ -1,3 +1,4 @@
+import { buildRuntimePath } from '../../application-runtime-path';
 import { isNativeShellRuntime } from './shell-session';
 import {
   ApplicationPageHostProvider,
@@ -32,11 +33,13 @@ import {
   useLocation,
   useNavigate,
   useNavigationType,
-  type Location,
   type NavigateFunction,
 } from 'react-router-dom';
-import { decodePageParameterValues, type PageSchema } from '@shenbi/schema';
-import { DocumentsShell } from '@shenbi/editor-plugin-documents';
+import {
+  compileAssistantPageActions,
+  decodePageParameterValues,
+  type PageSchema,
+} from '@shenbi/schema';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import { LocodeAuthUnavailable } from '../../locode-shell/src/locode/LocodeAuthUnavailable';
 import {
@@ -45,7 +48,7 @@ import {
   resolveLocodeUserAvatarUrl,
   useLocodeAuth,
 } from '../../locode-shell/src/locode/auth';
-import { LocodeApiClient, setLocodeBootstrapAuth } from '../../locode-shell/src/locode/client';
+import { LocodeApiClient, setAccessToken } from '../../locode-shell/src/locode/client';
 import {
   createLocodeAuthorizedFetch,
   createLocodeGatewayDownloader,
@@ -66,30 +69,30 @@ import { type LoginDirectoryOption } from './builtin_pages/login/default';
 import { resolveCapabilityTenant, useCapabilityStore } from './runtime/agent/use-capability-store';
 import { RuntimePageView } from './runtime/RuntimePageView';
 import { WorkspaceReactPage } from './runtime/workspace/WorkspaceReactPage';
-import { changedWorkspaceAuthIdentity } from './runtime/workspace/auth-identity';
+import { changedWorkspaceAuthIdentity } from '../../locode-shell/src/locode/auth-identity';
 import { RuntimeAccessBoundary } from './runtime/access-feedback/RuntimeAccessBoundary';
 import { RuntimeAccessFeedback } from './runtime/access-feedback/RuntimeAccessFeedback';
 import { classifyRuntimeAccessError } from './runtime/access-feedback/access-error';
 import {
-  buildRuntimePagePath,
   buildRuntimePageSearch,
   isRuntimeDraftPreviewSearch,
-  RUNTIME_PREVIEW_QUERY_KEY,
   readRuntimePageQuery,
+  runtimePageEntryQuery,
 } from './runtime/runtime-router';
+import {
+  matchRuntimeEntryPath,
+  readRuntimeApplicationId,
+  relativeRuntimePath,
+  runtimePublicBase,
+  type RuntimeEntryPath,
+} from './runtime/entry-path';
 import { ApplicationSwaggerPage } from './swagger/ApplicationSwaggerPage';
 import { returnToIssue } from './issues/issue-integration';
 
-interface RuntimeRouteContext {
-  pageId?: string;
-  applicationId?: string;
-  unit?: string;
-  token?: string;
+interface RuntimeRouteContext extends RuntimeEntryPath {
   docId?: string;
   draftPreview?: boolean;
   directPageRoute?: boolean;
-  swaggerRoute?: boolean;
-  documentsRoute?: boolean;
 }
 
 interface PageLoadState {
@@ -109,6 +112,26 @@ interface PageLoadState {
   emptyEntry?: boolean;
   error?: string;
   errorKind?: 'definition' | 'draft' | 'permission' | 'login' | 'load';
+}
+
+function supportedAssistantDigest(state: PageLoadState) {
+  const { page, pageDetail } = state;
+  const digest = pageDetail?.raw?.definitionDigest;
+  if (
+    state.draftPreview ||
+    !page?.assistantActions ||
+    pageDetail?.surface === 'mobile' ||
+    pageDetail?.reactPageSource !== undefined ||
+    typeof digest !== 'string' ||
+    !/^[a-f0-9]{64}$/.test(digest)
+  )
+    return;
+  try {
+    compileAssistantPageActions(page);
+    return digest;
+  } catch {
+    return undefined;
+  }
 }
 
 interface ApplicationPreloadState {
@@ -152,8 +175,11 @@ interface MobileRouteResultEntry {
 
 const DEFAULT_DOCUMENT_TITLE = () => applicationsText('runtimeTitle');
 const EMPTY_TENANT_LOGIN_DIRECTORIES: readonly LoginDirectoryOption[] = [];
-const SENSITIVE_RUNTIME_QUERY_KEYS = ['token', 'unit'] as const;
 const MOBILE_ROUTE_CACHE_LIMIT = 6;
+const DocumentsShell = lazy(async () => {
+  const module = await import('@shenbi/editor-plugin-documents');
+  return { default: module.DocumentsShell };
+});
 const ReactPageRuntimeView = lazy(async () => {
   const module = await import('@shenbi/editor-plugin-react-page/runtime');
   return { default: module.ReactPageRuntimeView };
@@ -209,266 +235,41 @@ function RuntimeErrorResult({
   );
 }
 
-function parseRuntimePathContext(pathname = window.location.pathname): RuntimeRouteContext {
-  const segments = pathname.split('/').filter(Boolean);
-  const applicationsIndex = segments.lastIndexOf('applications');
-  const routeSegments = applicationsIndex >= 0 ? segments.slice(applicationsIndex + 1) : segments;
-  const context: RuntimeRouteContext = {};
-  let sawApplicationSegment = false;
-
-  for (let index = 0; index < routeSegments.length; index += 1) {
-    const segment = routeSegments[index];
-    const next = routeSegments[index + 1]?.trim();
-    if (index === 0 && segment === 'swagger' && next) {
-      context.swaggerRoute = true;
-      context.applicationId = decodeURIComponent(next);
-      index += 1;
-      continue;
-    }
-    if (segment === 'documents' || segment === 'docs') {
-      context.documentsRoute = true;
-      if (next) {
-        context.applicationId = decodeURIComponent(next);
-        index += 1;
-      }
-      continue;
-    }
-    if (!next) {
-      continue;
-    }
-    if (segment === 'app' || segment === 'apps' || segment === 'application') {
-      context.applicationId = decodeURIComponent(next);
-      sawApplicationSegment = true;
-      index += 1;
-      continue;
-    }
-    if (segment === 'page' || segment === 'pages') {
-      context.pageId = decodeURIComponent(next);
-      if (!sawApplicationSegment) {
-        context.directPageRoute = true;
-      }
-      index += 1;
-    }
-  }
-
-  return context;
-}
-
 export function parseRuntimeRouteContext(
-  search = window.location.search,
-  pathname = window.location.pathname,
-  hash = window.location.hash,
-  browserPathname = window.location.pathname,
-): RuntimeRouteContext {
-  const pathContext = parseRuntimePathContext(pathname);
-  const browserPathContext: RuntimeRouteContext =
-    browserPathname && browserPathname !== pathname ? parseRuntimePathContext(browserPathname) : {};
-  const hashContext = parseRuntimeHashContext(hash);
+  search: string,
+  pathname: string,
+): RuntimeRouteContext | undefined {
+  const route = matchRuntimeEntryPath(pathname);
+  if (!route) return undefined;
   const params = new URLSearchParams(search);
-  const pageId =
-    pathContext.pageId ||
-    browserPathContext.pageId ||
-    hashContext.pageId ||
-    params.get('pageId')?.trim() ||
-    params.get('fileId')?.trim() ||
-    undefined;
-  const applicationId =
-    pathContext.applicationId ||
-    browserPathContext.applicationId ||
-    hashContext.applicationId ||
-    params.get('applicationId')?.trim() ||
-    params.get('id')?.trim() ||
-    undefined;
-  const unit = params.get('unit')?.trim() || hashContext.unit || undefined;
-  const token = params.get('token')?.trim() || hashContext.token || undefined;
-  const docId = params.get('docId')?.trim() || hashContext.docId || undefined;
-  const draftPreview = isRuntimeDraftPreviewSearch(search) || hashContext.draftPreview === true;
-  const directPageRoute = Boolean(
-    pageId &&
-    (pathContext.directPageRoute ||
-      browserPathContext.directPageRoute ||
-      hashContext.directPageRoute),
-  );
-  const swaggerRoute = Boolean(
-    pathContext.swaggerRoute || browserPathContext.swaggerRoute || hashContext.swaggerRoute,
-  );
-  const documentsRoute = Boolean(
-    pathContext.documentsRoute || browserPathContext.documentsRoute || hashContext.documentsRoute,
-  );
-
+  const docId = params.get('docId')?.trim();
   return {
-    ...(pageId ? { pageId } : {}),
-    ...(applicationId ? { applicationId } : {}),
-    ...(unit ? { unit } : {}),
-    ...(token ? { token } : {}),
+    ...route,
+    ...(route.pageId && params.get('view') === 'standalone' ? { directPageRoute: true } : {}),
     ...(docId ? { docId } : {}),
-    ...(draftPreview ? { draftPreview: true } : {}),
-    ...(directPageRoute ? { directPageRoute } : {}),
-    ...(swaggerRoute ? { swaggerRoute } : {}),
-    ...(documentsRoute ? { documentsRoute } : {}),
+    ...(isRuntimeDraftPreviewSearch(search) ? { draftPreview: true } : {}),
   };
 }
 
-function stripSensitiveRuntimeSearchParams(search: string): { search: string; changed: boolean } {
-  if (!search) {
-    return { search, changed: false };
-  }
-  const params = new URLSearchParams(search);
-  let changed = false;
-  for (const key of SENSITIVE_RUNTIME_QUERY_KEYS) {
-    if (params.has(key)) {
-      params.delete(key);
-      changed = true;
-    }
-  }
-  if (!changed) {
-    return { search, changed: false };
-  }
-  const query = params.toString();
-  return { search: query ? `?${query}` : '', changed: true };
-}
-
-function stripSensitiveRuntimeHashParams(hash: string): { hash: string; changed: boolean } {
-  if (!hash) {
-    return { hash, changed: false };
-  }
-  const rawHash = hash.startsWith('#') ? hash.slice(1) : hash;
-  const queryIndex = rawHash.indexOf('?');
-  if (queryIndex < 0) {
-    return { hash, changed: false };
-  }
-
-  const hashPath = rawHash.slice(0, queryIndex);
-  const hashSearch = rawHash.slice(queryIndex);
-  const stripped = stripSensitiveRuntimeSearchParams(hashSearch);
-  if (!stripped.changed) {
-    return { hash, changed: false };
-  }
-  return { hash: `#${hashPath}${stripped.search}`, changed: true };
-}
-
-function scrubSensitiveRuntimeAuthParamsFromUrl(): void {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  const strippedSearch = stripSensitiveRuntimeSearchParams(window.location.search);
-  const strippedHash = stripSensitiveRuntimeHashParams(window.location.hash);
-  if (!strippedSearch.changed && !strippedHash.changed) {
-    return;
-  }
-  window.history.replaceState(
-    window.history.state,
-    document.title,
-    `${window.location.pathname}${strippedSearch.search}${strippedHash.hash}`,
-  );
-}
-
-function parseRuntimeHashContext(hash = window.location.hash): RuntimeRouteContext {
-  const rawHash = hash.startsWith('#') ? hash.slice(1) : hash;
-  if (!rawHash) {
-    return {};
-  }
-
-  const [hashPath = '', hashSearch = ''] = rawHash.split('?');
-  const pathContext = parseRuntimePathContext(hashPath);
-  const params = new URLSearchParams(hashSearch);
-  const pageId =
-    pathContext.pageId || params.get('pageId')?.trim() || params.get('fileId')?.trim() || undefined;
-  const applicationId =
-    pathContext.applicationId ||
-    params.get('applicationId')?.trim() ||
-    params.get('id')?.trim() ||
-    undefined;
-  const unit = params.get('unit')?.trim() || undefined;
-  const token = params.get('token')?.trim() || undefined;
-  const docId = params.get('docId')?.trim() || undefined;
-  const draftPreview = isRuntimeDraftPreviewSearch(hashSearch);
-
-  return {
-    ...(pageId ? { pageId } : {}),
-    ...(applicationId ? { applicationId } : {}),
-    ...(unit ? { unit } : {}),
-    ...(token ? { token } : {}),
-    ...(docId ? { docId } : {}),
-    ...(draftPreview ? { draftPreview: true } : {}),
-    ...(pathContext.swaggerRoute ? { swaggerRoute: true } : {}),
-    ...(pathContext.documentsRoute ? { documentsRoute: true } : {}),
-  };
+// Consume the fragment before creating browser history so credentials never enter workspace tabs.
+export function consumeRuntimeAuthHandoff(): void {
+  const { hash, pathname, search } = window.location;
+  const params = new URLSearchParams(hash.slice(1));
+  if (!params.has('token')) return;
+  const token = params.get('token')?.trim();
+  const routePath = relativeRuntimePath(pathname, runtimePublicBase());
+  window.history.replaceState(window.history.state, '', pathname + search);
+  if (token && matchRuntimeEntryPath(routePath)) setAccessToken(token);
 }
 
 const documentsApiClient = new LocodeApiClient();
 
-function getRuntimeHashSearch(hash: string): { search: string; pathContext: RuntimeRouteContext } {
-  if (!hash) {
-    return { search: '', pathContext: {} };
-  }
-  const rawHash = hash.startsWith('#') ? hash.slice(1) : hash;
-  const queryIndex = rawHash.indexOf('?');
-  if (queryIndex < 0) {
-    return { search: '', pathContext: parseRuntimePathContext(rawHash) };
-  }
-  return {
-    search: rawHash.slice(queryIndex),
-    pathContext: parseRuntimePathContext(rawHash.slice(0, queryIndex)),
-  };
-}
-
-function appendRuntimePageParams(
-  result: Record<string, string>,
-  search: string,
-  stripLegacyApplicationIdKey: boolean,
-): void {
-  if (!search) {
-    return;
-  }
-  Object.assign(result, readRuntimePageQuery(search, stripLegacyApplicationIdKey));
-}
-
-function readRuntimePageParams(
-  search = window.location.search,
-  pathname = window.location.pathname,
-  hash = window.location.hash,
-): Record<string, string> {
-  const pathContext = parseRuntimePathContext(pathname);
-  const hashSearch = getRuntimeHashSearch(hash);
-  const searchParams = new URLSearchParams(search);
-  const hashParams = new URLSearchParams(hashSearch.search);
-  const shouldStripSearchId =
-    !pathContext.applicationId &&
-    !hashSearch.pathContext.applicationId &&
-    !searchParams.get('applicationId')?.trim() &&
-    Boolean(searchParams.get('id')?.trim());
-  const shouldStripHashId =
-    !pathContext.applicationId &&
-    !hashSearch.pathContext.applicationId &&
-    !hashParams.get('applicationId')?.trim() &&
-    Boolean(hashParams.get('id')?.trim());
-  const pageParams: Record<string, string> = {};
-
-  appendRuntimePageParams(pageParams, search, shouldStripSearchId);
-  appendRuntimePageParams(pageParams, hashSearch.search, shouldStripHashId);
-  return pageParams;
-}
-
 function toLocodeShellContext(routeContext: RuntimeRouteContext): LocodeShellContext {
   return {
     source: 'locode',
-    ...(routeContext.applicationId ? { projectId: routeContext.applicationId } : {}),
-    ...(routeContext.applicationId ? { applicationId: routeContext.applicationId } : {}),
-    ...(routeContext.unit ? { bootstrapTopUnit: routeContext.unit } : {}),
-    ...(routeContext.token ? { bootstrapToken: routeContext.token } : {}),
+    projectId: routeContext.applicationId,
+    applicationId: routeContext.applicationId,
   };
-}
-
-function persistRuntimeAuthContext(routeContext: RuntimeRouteContext): void {
-  if (!routeContext.token && !routeContext.unit && !routeContext.applicationId) {
-    return;
-  }
-  setLocodeBootstrapAuth({
-    ...(routeContext.token ? { accessToken: routeContext.token } : {}),
-    ...(routeContext.unit ? { topUnit: routeContext.unit } : {}),
-    ...(routeContext.applicationId ? { applicationId: routeContext.applicationId } : {}),
-  });
 }
 
 function extractErrorMessage(error: unknown): string {
@@ -500,43 +301,29 @@ function getApplicationEntryPageId(application: LocodeApplicationDetail): string
 function replaceApplicationEntryUrl(
   pageId: string,
   applicationId: string,
-  location: Location,
+  search: string,
   navigate: NavigateFunction,
 ): void {
   navigate(
     {
-      pathname: buildRuntimePagePath(applicationId, pageId),
-      search: buildRuntimePageSearch(location.search),
+      pathname: buildRuntimePath('', applicationId, 'page', pageId),
+      search: buildRuntimePageSearch(search),
       hash: '',
     },
     { replace: true },
   );
 }
 
-function serializeRuntimePageParams(params: Record<string, string> | undefined): string {
-  if (!params || Object.keys(params).length === 0) {
-    return '';
-  }
-  return JSON.stringify(
-    Object.keys(params)
-      .sort()
-      .reduce<Record<string, string>>((output, key) => {
-        output[key] = params[key] ?? '';
-        return output;
-      }, {}),
-  );
-}
-
 function buildRuntimeRouteIdentity(
-  routeContext: RuntimeRouteContext,
-  pageParams?: Record<string, string>,
+  routeContext: Partial<RuntimeRouteContext>,
+  entryQuery: string,
 ): string {
   return [
     routeContext.directPageRoute ? 'direct' : 'app',
     routeContext.draftPreview ? 'draft' : 'definition',
     routeContext.applicationId ?? '',
     routeContext.pageId ?? '',
-    serializeRuntimePageParams(pageParams),
+    entryQuery,
   ].join(':');
 }
 
@@ -568,47 +355,45 @@ function defaultUnconfiguredPageReference(
   return value == null || value === '' ? fallback : value;
 }
 
+function RuntimeNotFound({ applicationId }: { applicationId?: string | undefined }) {
+  const scope = applicationId ? encodeURIComponent(applicationId) + '/' : '';
+  const url = new URL(runtimePublicBase() + scope + '404.html', window.location.origin);
+  return <meta httpEquiv="refresh" content={`0;url=${url.href}`} />;
+}
+
 export function App() {
+  const location = useLocation();
+  const routeContext = useMemo(
+    () => parseRuntimeRouteContext(location.search, location.pathname),
+    [location.pathname, location.search],
+  );
+  if (!routeContext) {
+    return (
+      <RuntimeNotFound
+        applicationId={readRuntimeApplicationId(new URL(window.location.href), runtimePublicBase())}
+      />
+    );
+  }
+  return <RuntimeApplication key={routeContext.applicationId} routeContext={routeContext} />;
+}
+
+function RuntimeApplication({ routeContext }: { routeContext: RuntimeRouteContext }) {
   const locale = useCurrentLocale();
   const location = useLocation();
   const navigate = useNavigate();
   const navigationType = useNavigationType();
-  const routeContext = useMemo(
-    () =>
-      parseRuntimeRouteContext(
-        location.search || window.location.search,
-        location.pathname,
-        location.hash,
-        window.location.pathname,
-      ),
-    [location.hash, location.pathname, location.search],
-  );
   const directPageRoute = routeContext.directPageRoute === true;
   const documentsRoute = routeContext.documentsRoute === true;
 
-  const runtimePageParams = useMemo(
-    () =>
-      readRuntimePageParams(
-        location.search || window.location.search,
-        location.pathname,
-        location.hash,
-      ),
-    [location.hash, location.pathname, location.search],
-  );
+  const runtimePageParams = useMemo(() => readRuntimePageQuery(location.search), [location.search]);
+  const entryQuery = runtimePageEntryQuery(location);
+  const applicationEntrySearch = routeContext.pageId ? '' : location.search;
+  const emptyWorkspaceEntry = Boolean(location.state?.__workspaceEmpty);
   const locodeContext = useMemo(
     () => toLocodeShellContext(routeContext),
-    [routeContext.applicationId, routeContext.token, routeContext.unit],
+    [routeContext.applicationId],
   );
-  const routeIdentity = useMemo(
-    () => buildRuntimeRouteIdentity(routeContext, runtimePageParams),
-    [
-      routeContext.applicationId,
-      routeContext.draftPreview,
-      routeContext.directPageRoute,
-      routeContext.pageId,
-      runtimePageParams,
-    ],
-  );
+  const routeIdentity = buildRuntimeRouteIdentity(routeContext, entryQuery);
   const previousRouteIdentityRef = useRef<string | undefined>(undefined);
   const [mobileRouteTransitionDirection, setMobileRouteTransitionDirection] =
     useState<MobileRouteTransitionDirection>('none');
@@ -644,40 +429,23 @@ export function App() {
     setMobileRouteTransitionDirection('none');
   }, []);
 
-  useLayoutEffect(() => {
-    if (!routeContext.token && !routeContext.unit) {
-      return;
-    }
-    persistRuntimeAuthContext(routeContext);
-    scrubSensitiveRuntimeAuthParamsFromUrl();
-  }, [routeContext]);
-
-  const [applicationPreload, setApplicationPreload] = useState<ApplicationPreloadState>({
-    loading: Boolean(routeContext.applicationId && !directPageRoute && !documentsRoute),
-  });
   const [loginRequired, setLoginRequired] = useState(false);
+  // The documents reader resolves its own application and permissions.
+  const skipApplicationPreload = documentsRoute && !loginRequired;
+  const [applicationPreload, setApplicationPreload] = useState<ApplicationPreloadState>({
+    loading: !skipApplicationPreload,
+  });
   const [sessionRevision, setSessionRevision] = useState(0);
   const [workspaceReloadVersion, setWorkspaceReloadVersion] = useState(0);
   const reloadWorkspacePage = useCallback(
     () => setWorkspaceReloadVersion((value) => value + 1),
     [],
   );
-  const applicationAuthContext = useMemo(
-    () => ({
-      ...locodeContext,
-      ...(applicationPreload.application?.topUnit
-        ? { bootstrapTopUnit: applicationPreload.application.topUnit }
-        : {}),
-    }),
-    [locodeContext, applicationPreload.application?.topUnit],
-  );
-  const auth = useLocodeAuth(applicationAuthContext, {
+  const auth = useLocodeAuth(locodeContext, {
     listenUnauthorized: false,
     loadDirectories: false,
     enabled:
-      directPageRoute ||
-      documentsRoute ||
-      !routeContext.applicationId ||
+      skipApplicationPreload ||
       (applicationPreload.applicationId === routeContext.applicationId &&
         !applicationPreload.loading),
   });
@@ -797,22 +565,16 @@ export function App() {
   const loginClient = useMemo(() => new LocodeApiClient(undefined, 'throw'), []);
   const runtimePageCacheRef = useRef(new Map<string, Promise<PageSchema>>());
   const [loadState, setLoadState] = useState<PageLoadState>({ loading: false });
-  const resourceApplicationId = routeContext.applicationId ?? loadState.pageDetail?.applicationId;
-  const gatewayExecutor = useMemo(
-    () =>
-      createLocodeGatewayExecutor(undefined, {
-        applicationId: resourceApplicationId,
-        kind: 'legacy',
-      }),
-    [resourceApplicationId],
-  );
+  const applicationId = routeContext.applicationId;
+  const gatewayScope = useMemo(() => ({ applicationId, kind: 'legacy' as const }), [applicationId]);
+  const gatewayExecutorFor = useMemo(() => {
+    const published = createLocodeGatewayExecutor(undefined, gatewayScope);
+    const draft = createLocodeGatewayExecutor(undefined, gatewayScope, true);
+    return (draftPreview?: boolean) => (draftPreview ? draft : published);
+  }, [gatewayScope]);
   const gatewayDownloader = useMemo(
-    () =>
-      createLocodeGatewayDownloader(undefined, {
-        applicationId: resourceApplicationId,
-        kind: 'legacy',
-      }),
-    [resourceApplicationId],
+    () => createLocodeGatewayDownloader(undefined, gatewayScope),
+    [gatewayScope],
   );
   useEffect(() => {
     runtimePageCacheRef.current = new Map();
@@ -833,20 +595,11 @@ export function App() {
   const mobileRouteResultsRef = useRef(new Map<string, MobileRouteResultEntry>());
   const mobileRouteResultVersionRef = useRef(0);
   const [, setMobileRouteResultTick] = useState(0);
-  const runtimeShellApplicationId =
-    loadState.applicationId ??
-    loadState.pageDetail?.applicationId ??
-    applicationPreload.applicationId ??
-    routeContext.applicationId;
+  const applicationTopUnit = resolveCapabilityTenant(applicationId, applicationPreload.application);
   const capabilityStore = useCapabilityStore(
     auth.state.status === 'authenticated' ? auth.state.user : undefined,
-    resolveCapabilityTenant(
-      runtimeShellApplicationId,
-      applicationPreload.application,
-      loadState.application,
-      loadState.pageDetail,
-    ),
-    runtimeShellApplicationId,
+    applicationTopUnit,
+    applicationId,
     runtimeFetch,
   );
   const runtimeShellApplicationName =
@@ -857,8 +610,7 @@ export function App() {
     !directPageRoute &&
     !documentsRoute &&
     applicationPreload.applicationId === routeContext.applicationId &&
-    !applicationPreload.loading &&
-    runtimeShellApplicationId === routeContext.applicationId
+    !applicationPreload.loading
       ? applicationPreload.application
       : undefined;
   const imConfig = readApplicationImConfig(imApplication?.appSetUp);
@@ -897,17 +649,17 @@ export function App() {
       ) {
         return loadState.page;
       }
-      const cacheKey = `${resourceApplicationId ?? ''}:${routeContext.draftPreview ? 'draft' : 'definition'}:${normalizedFileId}`;
+      const cacheKey = `${applicationId}:${routeContext.draftPreview ? 'draft' : 'definition'}:${normalizedFileId}`;
       const cached = runtimePageCacheRef.current.get(cacheKey);
       if (cached) {
         return cached;
       }
       const cache = runtimePageCacheRef.current;
       while (cache.size >= 64) cache.delete(cache.keys().next().value!);
-      const loading = loadRuntimePageDetailForRoute(normalizedFileId, resourceApplicationId)
+      const loading = loadRuntimePageDetailForRoute(normalizedFileId, applicationId)
         .then((detail) => {
           if (runtimePageCacheRef.current === cache && cache.get(cacheKey) === loading) {
-            const canonicalKey = `${resourceApplicationId ?? ''}:${routeContext.draftPreview ? 'draft' : 'definition'}:${detail.pageId ?? normalizedFileId}`;
+            const canonicalKey = `${applicationId}:${routeContext.draftPreview ? 'draft' : 'definition'}:${detail.pageId ?? normalizedFileId}`;
             if (!cache.has(canonicalKey) && cache.size >= 64)
               cache.delete(cache.keys().next().value!);
             cache.set(canonicalKey, loading);
@@ -926,14 +678,14 @@ export function App() {
       loadState.page,
       loadState.pageId,
       routeContext.draftPreview,
-      resourceApplicationId,
+      applicationId,
       directPageRoute,
       applicationPreload.application?.appSetUp?.frameworkPage,
     ],
   );
 
   useEffect(() => {
-    if (!routeContext.applicationId || directPageRoute || documentsRoute) {
+    if (skipApplicationPreload) {
       setApplicationPreload({ loading: false });
       return;
     }
@@ -973,8 +725,7 @@ export function App() {
       cancelled = true;
     };
   }, [
-    directPageRoute,
-    documentsRoute,
+    skipApplicationPreload,
     routeContext.applicationId,
     auth.state.user?.userCode,
     sessionRevision,
@@ -982,12 +733,7 @@ export function App() {
 
   // 未登录时按应用所属租户拉取企业登录目录，替代全局 LDAP 目录列表
   useEffect(() => {
-    const topUnit =
-      loginRequired &&
-      routeContext.applicationId &&
-      applicationPreload.applicationId === routeContext.applicationId
-        ? applicationPreload.application?.topUnit?.trim() || undefined
-        : undefined;
+    const topUnit = loginRequired ? applicationTopUnit : undefined;
     if (!topUnit) {
       setTenantLoginDirectories(undefined);
       return;
@@ -1017,15 +763,12 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [applicationPreload, loginRequired, loginDirectoriesClient, routeContext.applicationId]);
+  }, [applicationTopUnit, loginRequired, loginDirectoriesClient]);
 
   useEffect(() => {
     if (routeContext.swaggerRoute) {
       document.title = applicationsText('apiDocumentTitle', {
-        value0:
-          runtimeShellApplicationName ??
-          routeContext.applicationId ??
-          applicationsText('application'),
+        value0: runtimeShellApplicationName ?? routeContext.applicationId,
       });
       return;
     }
@@ -1035,10 +778,7 @@ export function App() {
     }
     if (documentsRoute) {
       document.title = applicationsText('helpDocumentTitle', {
-        value0:
-          runtimeShellApplicationName ??
-          routeContext.applicationId ??
-          applicationsText('application'),
+        value0: runtimeShellApplicationName ?? routeContext.applicationId,
       });
       return;
     }
@@ -1060,24 +800,18 @@ export function App() {
     if (auth.state.status === 'checking' || auth.state.status === 'unavailable' || loginRequired) {
       return;
     }
-    if (routeContext.applicationId && applicationPreload.loading) return;
+    if (applicationPreload.loading) return;
     if (routeContext.swaggerRoute || documentsRoute) {
       setLoadState({ loading: false });
-      return;
-    }
-    if (!routeContext.pageId && !routeContext.applicationId) {
       return;
     }
 
     let cancelled = false;
     setLoadState((previous) => {
-      const previousApplicationId = previous.applicationId ?? previous.pageDetail?.applicationId;
-      const isSameApplication =
-        Boolean(routeContext.applicationId) && previousApplicationId === routeContext.applicationId;
+      const isSameApplication = previous.applicationId === routeContext.applicationId;
       const isSamePreviewSource =
         Boolean(previous.draftPreview) === Boolean(routeContext.draftPreview);
-      const shouldKeepPreviousPage =
-        isSamePreviewSource && (directPageRoute ? Boolean(previous.page) : isSameApplication);
+      const shouldKeepPreviousPage = isSamePreviewSource && isSameApplication;
       if (!shouldKeepPreviousPage) {
         return {
           loading: true,
@@ -1090,6 +824,7 @@ export function App() {
       }
       return {
         loading: true,
+        ...(previous.routeIdentity ? { routeIdentity: previous.routeIdentity } : {}),
         ...(previous.page ? { page: previous.page } : {}),
         ...(previous.pageDetail ? { pageDetail: previous.pageDetail } : {}),
         ...(previous.surface ? { surface: previous.surface } : {}),
@@ -1103,14 +838,14 @@ export function App() {
     });
 
     async function loadRuntimeTarget() {
-      if ((location.state as { __workspaceEmpty?: boolean } | null)?.__workspaceEmpty) {
+      if (emptyWorkspaceEntry) {
         setLoadState({ loading: false, emptyEntry: true, routeIdentity });
         return;
       }
       try {
         let pageDetail: LocodeRuntimePageDetail;
-        let application = applicationPreload.application;
-        let resolvedApplicationId = routeContext.applicationId;
+        const application = applicationPreload.application;
+        const applicationId = routeContext.applicationId;
         let resolvedPageId = routeContext.pageId;
 
         if (applicationPreload.error) {
@@ -1124,22 +859,14 @@ export function App() {
           }
           pageDetail = await loadRuntimePageDetailForRoute(resolvedPageId);
           resolvedPageId = pageDetail.pageId ?? resolvedPageId;
-          resolvedApplicationId = directPageRoute
-            ? undefined
-            : (resolvedApplicationId ?? pageDetail.applicationId);
-          if (!directPageRoute && !application && resolvedApplicationId) {
-            application = await loadLocodeRuntimeApplication(resolvedApplicationId).catch(
-              () => undefined,
-            );
-          }
         } else {
           if (!application) {
             throw new Error(applicationsText('applicationInformationFailedToLoad'));
           }
           resolvedPageId = getApplicationEntryPageId(application);
-          if (!resolvedPageId && resolvedApplicationId) {
-            const modules = await loadApplicationMenuModules(resolvedApplicationId);
-            resolvedPageId = findFirstApplicationMenuPageId(modules, resolvedApplicationId);
+          if (!resolvedPageId) {
+            const modules = await loadApplicationMenuModules(applicationId);
+            resolvedPageId = findFirstApplicationMenuPageId(modules, applicationId);
           }
           if (!resolvedPageId) {
             if (!cancelled)
@@ -1147,8 +874,8 @@ export function App() {
                 loading: false,
                 emptyEntry: true,
                 application,
-                ...(resolvedApplicationId ? { applicationId: resolvedApplicationId } : {}),
-                ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+                applicationId,
+                ...(applicationTopUnit ? { topUnit: applicationTopUnit } : {}),
               });
             return;
           }
@@ -1156,19 +883,22 @@ export function App() {
           if (frameworkRef?.source === 'platform' && frameworkRef.id === resolvedPageId) {
             throw new Error(applicationsText('applicationFrameworkRecursiveTarget'));
           }
-          replaceApplicationEntryUrl(resolvedPageId, resolvedApplicationId!, location, navigate);
+          replaceApplicationEntryUrl(
+            resolvedPageId,
+            applicationId,
+            applicationEntrySearch,
+            navigate,
+          );
           return;
         }
 
-        const topUnit = pageDetail.topUnit ?? application?.topUnit ?? routeContext.unit;
         if (!cancelled) {
           const cache = runtimePageCacheRef.current;
-          const scope = routeContext.applicationId ?? pageDetail.applicationId ?? '';
           const source = routeContext.draftPreview ? 'draft' : 'definition';
           const loaded = Promise.resolve(pageDetail.schema);
           for (const id of new Set([resolvedPageId, routeContext.pageId])) {
             if (!id) continue;
-            const key = `${scope}:${source}:${id}`;
+            const key = `${applicationId}:${source}:${id}`;
             if (!cache.has(key) && cache.size >= 64) cache.delete(cache.keys().next().value!);
             cache.set(key, loaded);
           }
@@ -1180,10 +910,10 @@ export function App() {
             pageDetail,
             ...(pageDetail.surface ? { surface: pageDetail.surface } : {}),
             ...(resolvedPageId ? { pageId: resolvedPageId } : {}),
-            ...(resolvedApplicationId ? { applicationId: resolvedApplicationId } : {}),
-            ...(topUnit ? { topUnit } : {}),
+            applicationId,
+            ...(applicationTopUnit ? { topUnit: applicationTopUnit } : {}),
             ...(application ? { application } : {}),
-            pageParams: runtimePageParams,
+            pageParams: readRuntimePageQuery(entryQuery),
             ...(routeContext.draftPreview ? { draftPreview: true } : {}),
           });
         }
@@ -1230,47 +960,36 @@ export function App() {
     applicationPreload.failure,
     directPageRoute,
     documentsRoute,
-    location,
+    emptyWorkspaceEntry,
+    applicationEntrySearch,
+    entryQuery,
     loadRuntimePageDetailForRoute,
     navigate,
     routeContext.applicationId,
     routeContext.draftPreview,
     routeContext.pageId,
     routeContext.swaggerRoute,
-    routeContext.unit,
+    applicationTopUnit,
     routeIdentity,
-    runtimePageParams,
   ]);
 
   const loadedRuntimeSurface =
     loadState.pageDetail?.surface ?? loadState.page?.surface ?? loadState.surface;
   const renderWithoutApplicationShell = directPageRoute;
+  const frameworkPage = defaultUnconfiguredPageReference(
+    applicationPreload.application?.appSetUp?.frameworkPage,
+    DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+  ) as ApplicationPageReference;
   const desktopWorkspaceEnabled =
     !directPageRoute &&
     !isNativeShellRuntime() &&
-    readApplicationWorkspaceConfiguration(applicationPreload.application?.appSetUp?.workspace)
-      .mode === 'tabs';
-  const loadedRuntimeRouteIdentity = useMemo(() => {
-    if (!loadState.page) {
-      return undefined;
-    }
-    return buildRuntimeRouteIdentity(
-      {
-        ...(loadState.applicationId ? { applicationId: loadState.applicationId } : {}),
-        ...(loadState.pageId ? { pageId: loadState.pageId } : {}),
-        ...(loadState.draftPreview ? { draftPreview: true } : {}),
-        ...(directPageRoute ? { directPageRoute: true } : {}),
-      },
-      loadState.pageParams,
-    );
-  }, [
-    directPageRoute,
-    loadState.applicationId,
-    loadState.draftPreview,
-    loadState.page,
-    loadState.pageId,
-    loadState.pageParams,
-  ]);
+    readApplicationWorkspaceConfiguration(
+      applicationPreload.application?.appSetUp?.workspace,
+      readApplicationPageReference(frameworkPage),
+    ).mode === 'tabs';
+  const loadedRuntimeRouteIdentity = loadState.routeIdentity;
+  const runtimeViewParams =
+    loadedRuntimeRouteIdentity === routeIdentity ? runtimePageParams : (loadState.pageParams ?? {});
   const currentMobilePageCacheEntry = useMemo<MobilePageCacheEntry | undefined>(() => {
     if (
       loadState.loading ||
@@ -1279,6 +998,11 @@ export function App() {
       loadedRuntimeSurface !== 'mobile'
     ) {
       return undefined;
+    }
+    if (loadedRuntimeRouteIdentity !== routeIdentity) {
+      return mobilePageCacheEntriesRef.current.find(
+        (entry) => entry.routeIdentity === loadedRuntimeRouteIdentity,
+      );
     }
     return {
       routeIdentity: loadedRuntimeRouteIdentity,
@@ -1289,7 +1013,7 @@ export function App() {
       ...(loadState.pageId ? { pageId: loadState.pageId } : {}),
       ...(loadState.applicationId ? { applicationId: loadState.applicationId } : {}),
       ...(loadState.topUnit ? { topUnit: loadState.topUnit } : {}),
-      ...(loadState.pageParams ? { pageParams: loadState.pageParams } : {}),
+      pageParams: runtimePageParams,
       ...(loadState.draftPreview ? { draftPreview: true } : {}),
     };
   }, [
@@ -1301,7 +1025,8 @@ export function App() {
     loadState.page,
     loadState.pageDetail,
     loadState.pageId,
-    loadState.pageParams,
+    routeIdentity,
+    runtimePageParams,
     loadState.topUnit,
     loadedRuntimeRouteIdentity,
     loadedRuntimeSurface,
@@ -1360,15 +1085,11 @@ export function App() {
       return;
     }
     setMobilePageCacheEntries((previous) => {
-      const sameScopeEntries = previous.filter((entry) => {
-        if (currentMobilePageCacheEntry.directPageRoute) {
-          return entry.directPageRoute;
-        }
-        return (
-          !entry.directPageRoute &&
-          entry.applicationId === currentMobilePageCacheEntry.applicationId
-        );
-      });
+      const sameScopeEntries = previous.filter(
+        (entry) =>
+          entry.applicationId === currentMobilePageCacheEntry.applicationId &&
+          entry.directPageRoute === currentMobilePageCacheEntry.directPageRoute,
+      );
       const nextEntries = [
         ...sameScopeEntries.filter(
           (entry) => entry.routeIdentity !== currentMobilePageCacheEntry.routeIdentity,
@@ -1389,29 +1110,8 @@ export function App() {
     () => mobilePageCacheEntries.find((entry) => entry.routeIdentity === routeIdentity),
     [mobilePageCacheEntries, routeIdentity],
   );
-  const loadingMobilePreviousRouteIdentity = useMemo(() => {
-    if (!loadState.loading || !loadState.page || loadedRuntimeSurface !== 'mobile') {
-      return undefined;
-    }
-    return buildRuntimeRouteIdentity(
-      {
-        ...(loadState.applicationId ? { applicationId: loadState.applicationId } : {}),
-        ...(loadState.pageId ? { pageId: loadState.pageId } : {}),
-        ...(loadState.draftPreview ? { draftPreview: true } : {}),
-        ...(directPageRoute ? { directPageRoute: true } : {}),
-      },
-      loadState.pageParams,
-    );
-  }, [
-    directPageRoute,
-    loadState.applicationId,
-    loadState.draftPreview,
-    loadState.loading,
-    loadState.page,
-    loadState.pageId,
-    loadState.pageParams,
-    loadedRuntimeSurface,
-  ]);
+  const loadingMobilePreviousRouteIdentity =
+    loadState.loading && loadedRuntimeSurface === 'mobile' ? loadedRuntimeRouteIdentity : undefined;
   const cachedMobilePreviousEntry = useMemo(
     () =>
       loadingMobilePreviousRouteIdentity
@@ -1425,20 +1125,26 @@ export function App() {
   // Checking auth
   const isApplicationPreloadPending =
     Boolean(routeContext.applicationId) &&
-    !directPageRoute &&
-    !documentsRoute &&
+    !skipApplicationPreload &&
     (applicationPreload.applicationId !== routeContext.applicationId || applicationPreload.loading);
 
-  const loginTopUnit =
-    routeContext.applicationId && applicationPreload.applicationId === routeContext.applicationId
-      ? applicationPreload.application?.topUnit?.trim() || undefined
-      : undefined;
   const tenantLoginDirectoriesForUnit =
-    tenantLoginDirectories && loginTopUnit && tenantLoginDirectories.topUnit === loginTopUnit
+    tenantLoginDirectories && tenantLoginDirectories.topUnit === applicationTopUnit
       ? tenantLoginDirectories
       : undefined;
   const isTenantLoginDirectoriesPending =
     loginRequired && tenantLoginDirectoriesForUnit?.status === 'loading';
+
+  // GET /app/info/{id} returns business code 701 for a missing application.
+  const applicationFailure = applicationPreload.failure as
+    | { businessCode?: number; httpStatus?: number }
+    | undefined;
+  if (
+    applicationPreload.applicationId === routeContext.applicationId &&
+    (applicationFailure?.businessCode === 701 || applicationFailure?.httpStatus === 404)
+  ) {
+    return <RuntimeNotFound />;
+  }
 
   if (
     isApplicationPreloadPending ||
@@ -1468,7 +1174,7 @@ export function App() {
       />
     );
 
-  if (documentsRoute && routeContext.applicationId) {
+  if (documentsRoute && !loginRequired) {
     const sessionUser = auth.state.status === 'authenticated' ? auth.state.user! : undefined;
     const sessionUserAvatarUrl = resolveLocodeUserAvatarUrl(sessionUser);
     const documentsUser = sessionUser
@@ -1477,26 +1183,21 @@ export function App() {
           ...(sessionUserAvatarUrl ? { avatarUrl: sessionUserAvatarUrl } : {}),
         }
       : undefined;
-    const documentsTopUnit =
-      auth.state.status === 'authenticated'
-        ? (auth.state.loginInfo?.topUnit ?? routeContext.unit)
-        : routeContext.unit;
     return (
       <Layout className="documents-shell">
-        <DocumentsShell
-          status={auth.state.status}
-          user={documentsUser}
-          onLogout={logout}
-          onLogin={() => {
-            navigate({ pathname: '/', search: location.search, hash: '' });
-          }}
-          applicationId={routeContext.applicationId}
-          applicationName={runtimeShellApplicationName}
-          initialDocumentId={routeContext.docId}
-          clientAdapter={documentsApiClient}
-          topUnit={documentsTopUnit}
-          userCode={sessionUser?.userCode}
-        />
+        <Suspense fallback={<RuntimeSpin description={applicationsText('loadingPage')} />}>
+          <DocumentsShell
+            status={auth.state.status}
+            user={documentsUser}
+            onLogout={logout}
+            onLogin={requestLogin}
+            applicationId={routeContext.applicationId}
+            applicationName={runtimeShellApplicationName}
+            initialDocumentId={routeContext.docId}
+            clientAdapter={documentsApiClient}
+            userCode={sessionUser?.userCode}
+          />
+        </Suspense>
       </Layout>
     );
   }
@@ -1557,22 +1258,20 @@ export function App() {
           <PlatformApplicationPage
             pageId={loginReference.id}
             role="login"
-            applicationId={runtimeShellApplicationId}
-            topUnit={loginTopUnit}
+            applicationId={applicationId}
+            topUnit={applicationTopUnit}
             draftPreview={routeContext.draftPreview}
             fetcher={loginFetch}
-            gatewayExecutor={createLocodeGatewayExecutor(loginClient, {
-              applicationId: resourceApplicationId,
-              kind: 'legacy',
-            })}
-            gatewayDownloader={createLocodeGatewayDownloader(loginClient, {
-              applicationId: resourceApplicationId,
-              kind: 'legacy',
-            })}
+            gatewayExecutor={createLocodeGatewayExecutor(
+              loginClient,
+              gatewayScope,
+              routeContext.draftPreview,
+            )}
+            gatewayDownloader={createLocodeGatewayDownloader(loginClient, gatewayScope)}
             fileLoader={async (id) =>
               (
                 await loadLocodeRuntimePageDetail(id, loginClient, {
-                  applicationId: resourceApplicationId,
+                  applicationId,
                   kind: 'resource',
                 })
               ).schema
@@ -1583,27 +1282,6 @@ export function App() {
           <Result status="error" title={applicationsText('applicationPageConfigurationError')} />
         )}
       </ApplicationPageHostProvider>
-    );
-  }
-
-  // Authenticated, no runtime target — show 404 page
-  if (!routeContext.pageId && !routeContext.applicationId) {
-    return (
-      <>
-        <ApplicationHeader
-          user={auth.state.user!}
-          onLogout={logout}
-          onLogin={requestLogin}
-          title={applicationsText('locodePlatform')}
-        />
-        <div className="runtime-center runtime-center-with-header">
-          <Result
-            status="404"
-            title="404"
-            subTitle={applicationsText('noApplicationEntryFoundProvideApplicationIdOr')}
-          />
-        </div>
-      </>
     );
   }
 
@@ -1631,18 +1309,15 @@ export function App() {
   }
 
   // Authenticated, has runtime target — show runtime page
-  const runtimeViewParams = loadState.pageParams ?? runtimePageParams;
   const sourceIssueNo = runtimeViewParams.sourceIssueNo;
   const sourceIssueTaskId = runtimeViewParams.sourceIssueTaskId;
   const sourceIdeOrigin = runtimeViewParams.sourceIdeOrigin;
   const renderIssueReturnAction = (floating: boolean) =>
-    runtimeShellApplicationId && runtimeShellPageId && sourceIssueNo && sourceIssueTaskId ? (
+    runtimeShellPageId && sourceIssueNo && sourceIssueTaskId ? (
       <Space className={`runtime-issue-actions ${floating ? 'is-floating' : 'is-header'}`}>
         <Button
           size="small"
-          onClick={() =>
-            returnToIssue(runtimeShellApplicationId, sourceIssueTaskId, sourceIdeOrigin)
-          }
+          onClick={() => returnToIssue(applicationId, sourceIssueTaskId, sourceIdeOrigin)}
         >
           {applicationsText('backToIssue')}
           {sourceIssueNo}
@@ -1656,6 +1331,7 @@ export function App() {
     mobileRouteTransitionDirection !== 'none';
   const shouldRenderCachedMobileRoute =
     loadState.loading && Boolean(cachedMobileRouteEntry) && Boolean(routeContext.pageId);
+  const assistantDigest = supportedAssistantDigest(loadState);
   const renderRuntimePageShell = (phase: MobileRouteTransitionPhase) => {
     const transitionClassName = getMobileRouteTransitionClassName(
       loadedRuntimeSurface,
@@ -1697,7 +1373,7 @@ export function App() {
           key={`${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}:${loadedRuntimeRouteIdentity ?? routeIdentity}`}
           pageName={loadState.page?.name}
           fetcher={runtimeFetch}
-          gatewayExecutor={gatewayExecutor}
+          gatewayExecutor={gatewayExecutorFor(loadState.draftPreview)}
           gatewayDownloader={gatewayDownloader}
           fileLoader={fileLoader}
           onBack={() => navigate(-1)}
@@ -1715,7 +1391,8 @@ export function App() {
                   modules={reactPageProject?.modules}
                   fileName={`${loadState.page?.name ?? loadState.pageId ?? 'react-page'}.page.tsx`}
                   pageId={loadState.pageId ?? loadState.page?.id}
-                  appId={directPageRoute ? undefined : runtimeShellApplicationId}
+                  appId={applicationId}
+                  draftPreview={loadState.draftPreview}
                   fetcher={access.fetcher}
                   params={{
                     ...loadState.page?.params,
@@ -1728,12 +1405,12 @@ export function App() {
                 capabilityStore={capabilityStore}
                 key={`${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}:${loadedRuntimeRouteIdentity ?? routeIdentity}`}
                 schema={loadState.page!}
+                definitionDigest={assistantDigest}
                 fetcher={access.fetcher}
                 gatewayExecutor={access.gatewayExecutor!}
                 gatewayDownloader={access.gatewayDownloader}
-                {...(!directPageRoute && runtimeShellApplicationId
-                  ? { applicationId: runtimeShellApplicationId }
-                  : {})}
+                applicationId={applicationId}
+                fileApplicationId={loadState.pageDetail?.applicationId}
                 topUnit={loadState.topUnit}
                 fileLoader={access.fileLoader}
                 params={decodePageParameterValues(loadState.page?.paramsSchema, runtimeViewParams)}
@@ -1797,7 +1474,7 @@ export function App() {
           key={`${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}:${entry.routeIdentity}`}
           pageName={entry.page.name}
           fetcher={runtimeFetch}
-          gatewayExecutor={gatewayExecutor}
+          gatewayExecutor={gatewayExecutorFor(entry.draftPreview)}
           gatewayDownloader={gatewayDownloader}
           fileLoader={fileLoader}
           onBack={() => navigate(-1)}
@@ -1811,9 +1488,8 @@ export function App() {
               fetcher={access.fetcher}
               gatewayExecutor={access.gatewayExecutor!}
               gatewayDownloader={access.gatewayDownloader}
-              {...(!entry.directPageRoute && entry.applicationId
-                ? { applicationId: entry.applicationId }
-                : {})}
+              applicationId={entry.applicationId}
+              fileApplicationId={entry.pageDetail?.applicationId}
               topUnit={entry.topUnit}
               fileLoader={access.fileLoader}
               params={decodePageParameterValues(entry.page.paramsSchema, entry.pageParams ?? {})}
@@ -1839,14 +1515,15 @@ export function App() {
       mobileRouteTransition && activeEntry.routeIdentity === mobileRouteTransition.toRouteIdentity
         ? mobileRouteTransition.fromRouteIdentity
         : undefined;
-    const scopedEntries = mobilePageCacheEntries.filter((entry) => {
-      if (activeEntry.directPageRoute) {
-        return entry.directPageRoute;
-      }
-      return !entry.directPageRoute && entry.applicationId === activeEntry.applicationId;
-    });
+    const scopedEntries = mobilePageCacheEntries.filter(
+      (entry) =>
+        entry.applicationId === activeEntry.applicationId &&
+        entry.directPageRoute === activeEntry.directPageRoute,
+    );
     const entries = scopedEntries.some((entry) => entry.routeIdentity === activeEntry.routeIdentity)
-      ? scopedEntries
+      ? scopedEntries.map((entry) =>
+          entry.routeIdentity === activeEntry.routeIdentity ? activeEntry : entry,
+        )
       : [...scopedEntries, activeEntry];
 
     return (
@@ -1881,32 +1558,30 @@ export function App() {
                 loadState.routeIdentity === routeIdentity &&
                 loadState.reloadVersion === workspaceReloadVersion,
               title: loadState.page?.name,
+              assistantDigest,
             }
           : undefined
       }
       onWorkspaceReload={reloadWorkspacePage}
       configuration={applicationPreload.application?.appSetUp}
-      key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}`}
-      frameworkPage={
-        defaultUnconfiguredPageReference(
-          applicationPreload.application?.appSetUp?.frameworkPage,
-          DEFAULT_FRAMEWORK_PAGE_REFERENCE,
-        ) as ApplicationPageReference
-      }
+      key={`${applicationId}:${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}`}
+      frameworkPage={frameworkPage}
+      agentCapabilityStore={capabilityStore}
       roleRuntime={{
-        applicationId: runtimeShellApplicationId,
-        topUnit: imApplication?.topUnit,
+        applicationId,
+        topUnit: applicationTopUnit,
         draftPreview: routeContext.draftPreview,
         fetcher: runtimeFetch,
-        gatewayExecutor,
+        gatewayExecutor: gatewayExecutorFor(routeContext.draftPreview),
         gatewayDownloader,
         fileLoader,
         params: runtimePageParams,
       }}
       imEnabled={imConfig.enabled}
       imPlacement={imConfig.placement}
-      topUnit={imApplication?.topUnit}
-      applicationId={runtimeShellApplicationId}
+      unitAsImGroup={imConfig.unitAsImGroup}
+      topUnit={applicationTopUnit}
+      applicationId={applicationId}
       applicationName={runtimeShellApplicationName}
       logoFileId={runtimeShellLogoFileId}
       currentPageId={runtimeShellPageId}

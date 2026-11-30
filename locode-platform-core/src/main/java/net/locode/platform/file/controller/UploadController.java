@@ -2,7 +2,6 @@ package net.locode.platform.file.controller;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
@@ -15,6 +14,7 @@ import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.service.FileUploadManager;
@@ -70,6 +70,9 @@ public class UploadController extends BaseController {
 
     @Autowired
     protected FileManager fileManager;
+
+    @Autowired
+    private FileFolderManager fileFolderManager;
 
     @Autowired
     private FileLibraryManager fileLibraryManager;
@@ -153,9 +156,9 @@ public class UploadController extends BaseController {
                         || fileLibraryManager.checkWebManageLibraryPower(userInfo, libraryInfo))) {
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_modify_denied"));
             }
-            FileFolderInfo existingFolder = fileLibraryManager.getFileFolderInfoById(existing.getFolderId());
+            FileFolderInfo existingFolder = fileFolderManager.getFileFolderInfoById(existing.getFolderId());
             if (existingFolder == null || !Strings.CS.equals(existingFolder.getLibraryId(), libraryInfo.getLibraryId())
-                    || !fileLibraryManager.checkWebAccessFolderPower(userInfo, existingFolder, "W")) {
+                    || !fileFolderManager.checkWebAccessFolderPower(userInfo, existingFolder, "W")) {
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_modify_denied"));
             }
         }
@@ -169,15 +172,15 @@ public class UploadController extends BaseController {
             fileInfo.setFolderId(libraryInfo.getLibraryId());
         }
         // 保存文件信息，返回文件信息
-        FileFolderInfo folderInfo = fileLibraryManager.getFileFolderInfoById(fileInfo.getFolderId());
+        FileFolderInfo folderInfo = fileFolderManager.getFileFolderInfoById(fileInfo.getFolderId());
         if(folderInfo == null){
             if(StringUtils.isBlank(fileInfo.getFolderPath())){
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_folder_required"));
             }
             if (fileLibraryManager.isStandaloneFileLibrary(libraryInfo)) {
-                folderInfo = fileLibraryManager.getFileFolderByPath(libraryInfo, fileInfo.getFolderPath());
+                folderInfo = fileFolderManager.getFileFolderByPath(libraryInfo, fileInfo.getFolderPath());
                 if (folderInfo != null) {
-                    if (!fileLibraryManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")) {
+                    if (!fileFolderManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")) {
                         throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_upload_denied"));
                     }
                     fileInfo.setFolderId(folderInfo.getFolderId());
@@ -187,8 +190,8 @@ public class UploadController extends BaseController {
                     throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_folder_create_denied"));
                 }
             }
-            folderInfo = fileLibraryManager.getExistFolderByPath(libraryInfo, fileInfo.getFolderPath());
-            if(!fileLibraryManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){
+            folderInfo = fileFolderManager.getExistFolderByPath(libraryInfo, fileInfo.getFolderPath());
+            if(!fileFolderManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_upload_denied"));
             }
             folderInfo = developTaskManager.getFolderByPathNoExistCreate(libraryInfo, fileInfo.getFolderPath());
@@ -197,7 +200,7 @@ public class UploadController extends BaseController {
             if (!Strings.CS.equals(libraryInfo.getLibraryId(), folderInfo.getLibraryId())) {
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_upload_denied"));
             }
-            if(!fileLibraryManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){
+            if(!fileFolderManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_upload_denied"));
             }
         }
@@ -223,7 +226,7 @@ public class UploadController extends BaseController {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         FileInfo fileInfo = fetchFileInfoFromRequest(request);
         fileInfo.setFileOwner(userInfo.getUserCode());
-        fileInfo.setCreator(userInfo.getUserCode());
+        fileInfo.setLastUpdator(userInfo.getUserCode());
         FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
         if(storeInfo == null || !fileStore.checkFile(storeInfo)){
             throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.611.file_not_exist_cannot_instant"));
@@ -236,7 +239,7 @@ public class UploadController extends BaseController {
         fileInfo.setTopUnit(libraryInfo.getTopUnit());
         checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
 
-        String retMsg = fileUploadManager.saveExistingFile(libraryInfo, fileInfo, storeInfo);
+        String retMsg = fileUploadManager.saveExistingFile(fileInfo, storeInfo);
         return completedResponse(fileInfo, retMsg);
     }
 
@@ -260,7 +263,7 @@ public class UploadController extends BaseController {
             throw FileLibraryPaths.invalidPath(fileInfo.getFileMd5());
         }
         fileInfo.setFileOwner(userInfo.getUserCode());
-        fileInfo.setCreator(userInfo.getUserCode());
+        fileInfo.setLastUpdator(userInfo.getUserCode());
         FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(fileInfo.getLibraryId());
         if(libraryInfo == null ){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_not_exist_cannot_upload"));
@@ -272,7 +275,7 @@ public class UploadController extends BaseController {
         FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
         if(storeInfo != null && fileStore.checkFile(storeInfo)) { // 文件已存在
             return completedResponse(fileInfo,
-                    fileUploadManager.saveExistingFile(libraryInfo, fileInfo, storeInfo));
+                    fileUploadManager.saveExistingFile(fileInfo, storeInfo));
         }
 
         String tempFilePath = SystemTempFileUtils.getTempFilePath(fileInfo.getFileMd5(), fileInfo.getFileSize());
@@ -291,7 +294,7 @@ public class UploadController extends BaseController {
                 Path temporaryFile = Path.of(tempFilePath);
                 try {
                     retMsg = fileUploadManager.prepareFile(fileInfo, temporaryFile, retMsg);
-                    fileUploadManager.savePreparedFile(libraryInfo, fileInfo, temporaryFile);
+                    fileUploadManager.savePreparedFile(fileInfo, temporaryFile);
                     return completedResponse(fileInfo, retMsg);
                 } finally {
                     Files.deleteIfExists(temporaryFile);
@@ -327,7 +330,7 @@ public class UploadController extends BaseController {
             String message = fileUploadManager.prepareFile(fileInfo, temporaryFile,
                     I18nSupport.getMessage("info.200.file_upload_success"));
             fileInfo.setFileOwner(userInfo.getUserCode());
-            fileInfo.setCreator(userInfo.getUserCode());
+            fileInfo.setLastUpdator(userInfo.getUserCode());
             FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(fileInfo.getLibraryId());
             if (libraryInfo == null) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -335,7 +338,7 @@ public class UploadController extends BaseController {
             }
             fileInfo.setTopUnit(libraryInfo.getTopUnit());
             checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
-            fileUploadManager.savePreparedFile(libraryInfo, fileInfo, temporaryFile);
+            fileUploadManager.savePreparedFile(fileInfo, temporaryFile);
             OperationLogCenter.log(OperationLog.create().module("file").unit(fileInfo.getLibraryId())
                     .topUnit(libraryInfo.getTopUnit()).loginIp(WebOptUtils.getRequestAddr(request))
                     .user(userInfo.getUserCode()).method("upload").tag(fileInfo.getFileId())
@@ -387,7 +390,6 @@ public class UploadController extends BaseController {
         if (request.getParameter("folderPath") != null) {
             fileInfo.setFolderPath(FileLibraryPaths.normalizeFolderPath(request.getParameter("folderPath")));
         }
-        fileInfo.setCreateTime(DatetimeOpt.currentUtilDate());
         return fileInfo;
     }
 

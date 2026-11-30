@@ -168,7 +168,11 @@ function getTenantLogoPreviewUrl(logoFileId: string | undefined): string {
 }
 
 function resolveLocodeApiPrefix(): string {
-  const env = (import.meta as ImportMeta & { env?: { PROD?: boolean } }).env;
+  const env = (
+    import.meta as ImportMeta & { env?: { PROD?: boolean; VITE_LOCODE_API_PREFIX?: string } }
+  ).env;
+  const configuredPrefix = env?.VITE_LOCODE_API_PREFIX?.trim();
+  if (configuredPrefix) return configuredPrefix.replace(/\/$/, '');
   return env?.PROD ? '/locode2/api' : '/apis/locode';
 }
 

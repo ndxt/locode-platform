@@ -27,6 +27,13 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
     private static final String SESSION_HEADER = "x-auth-token";
     private static final Set<String> COMMON_METHODS =
             Set.of("GET", "POST", "PUT", "PATCH", "DELETE");
+    // The domain service applies current tenant roles and the PAT's scope or explicit delegation.
+    private static final Set<String> SPECIALTY_PAT_PATHS = Set.of(
+            "/specialty/search", "/specialty/read", "/specialty/facets",
+            "/specialty/candidate_list", "/specialty/candidate_read", "/specialty/source_register",
+            "/specialty/candidate_create", "/specialty/candidate_update", "/specialty/candidate_delete",
+            "/specialty/merge_preview", "/specialty/operation_read", "/specialty/release_publish",
+            "/specialty/release_publish_batch", "/specialty/entry_source_region_publish");
     private static final Pattern ONTOLOGY_READ_PATH = Pattern.compile(
             "/app/ontology/(?:candidates/[^/]+/[^/]+(?:/[^/]+)?"
                     + "|draft/generation-context/[^/]+/[^/]+|context/summary/[^/]+"
@@ -47,6 +54,10 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
             "/app/module/menu/[A-Za-z0-9_-]+");
     private static final Pattern PUBLISHED_API_CONTRACT_PATH = Pattern.compile(
             "/dde/info/published/[A-Za-z0-9_-]+");
+    private static final Pattern FLOW_MODULE_READ = Pattern.compile(
+            "/flow/module/(?:context|assignment-context)/[A-Za-z0-9_-]{1,32}");
+    private static final Pattern FLOW_MODULE_WRITE = Pattern.compile(
+            "/flow/module/(?:context|organization-dictionary)/[A-Za-z0-9_-]{1,32}");
     private static final String VERSION_APPLICATION = "[A-Za-z0-9_-]{1,32}/";
     private static final Pattern PROJECT_GIT_READ = Pattern.compile("/app/git/" + VERSION_APPLICATION
             + "(?:status|config|object-history|object-current|commits(?:/[0-9a-f]{40}(?:/files)?)?)");
@@ -109,6 +120,12 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
                     "invalid_token", "MCP访问令牌无效、已过期或已撤销");
             return;
         }
+        if (McpAccessTokenManager.SPECIALTY_SCOPE.equals(principal.getScopes())
+                && !isSpecialtyAllowed(path, request.getMethod())) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN,
+                    "insufficient_scope", "MCP访问令牌不允许访问该接口");
+            return;
+        }
 
         McpAccessTokenAuthenticationContext.setPrincipal(request, principal);
         filterChain.doFilter(request, response);
@@ -140,6 +157,9 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
                 && ("/sys/auth/currentUser".equals(path) || "/sys/auth/userTenants".equals(path))) {
             return true;
         }
+        if (startsWithPath(path, "/specialty")) {
+            return isSpecialtyAllowed(path, method);
+        }
         if (startsWithPath(path, "/app/info")) {
             return "GET".equals(method)
                     || ("POST".equals(method) && "/app/info/resources".equals(path));
@@ -152,6 +172,10 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
         if (path.startsWith("/app/version/")) {
             return ("GET".equals(method) && PROJECT_VERSION_READ.matcher(path).matches())
                     || ("POST".equals(method) && PROJECT_VERSION_WRITE.matcher(path).matches());
+        }
+        if (path.startsWith("/flow/module/")) {
+            return ("GET".equals(method) && FLOW_MODULE_READ.matcher(path).matches())
+                    || ("POST".equals(method) && FLOW_MODULE_WRITE.matcher(path).matches());
         }
         // Development permission tools use only application-bound catalogs and atomic grants.
         // Tenant, role administration and personnel endpoints remain outside PAT scope.
@@ -201,6 +225,11 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
                 || startsWithPath(path, "/flow/manager")
                 || startsWithPath(path, "/flow/view")
                 || startsWithPath(path, "/res");
+    }
+
+    private boolean isSpecialtyAllowed(String path, String method) {
+        return "GET".equals(method) && "/specialty/capabilities".equals(path)
+                || "POST".equals(method) && SPECIALTY_PAT_PATHS.contains(path);
     }
 
     private boolean isAllowedWorkspacePath(String path, String method) {

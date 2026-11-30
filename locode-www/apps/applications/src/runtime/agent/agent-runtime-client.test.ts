@@ -79,6 +79,45 @@ describe('agent runtime client', () => {
     localStorage.clear();
   });
 
+  it('loads the authorized application model catalog and profile default', async () => {
+    const catalog = {
+      defaultProvider: 'one',
+      defaultModel: 'first',
+      providers: [{ provider: 'one', models: ['first', 'second'] }],
+    };
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse(catalog))
+      .mockResolvedValueOnce(jsonResponse({ modelProvider: 'one', model: 'second' }))
+      .mockResolvedValueOnce(jsonResponse({ ...catalog, defaultModel: 'removed' }))
+      .mockResolvedValueOnce(jsonResponse({ providers: [null] }));
+    const client = createAgentRuntimeClient({ fetcher, basePath: '/tenant-proxy/agents/runtime' });
+    await expect(client.listModelOptions('app B')).resolves.toEqual(catalog);
+    await expect(client.getProfileModel('profile/A', 'app B')).resolves.toMatchObject({
+      model: 'second',
+    });
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      '/tenant-proxy/agents/runtime/model/options?applicationId=app+B',
+      '/tenant-proxy/agents/runtime/profiles/profile%2FA/public?applicationId=app+B',
+    ]);
+    await expect(client.listModelOptions('app B')).rejects.toThrow();
+    await expect(client.listModelOptions('app B')).rejects.toThrow();
+  });
+
+  it.each(['https://example.test/service/agents/', 'relative/agents/'])(
+    'keeps the catalog and profile under the configured Agent service %s',
+    async (prefix) => {
+      const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 503 }));
+      const client = createAgentRuntimeClient({ fetcher, basePath: prefix + 'runtime/' });
+      await expect(client.listModelOptions('app B')).rejects.toMatchObject({ status: 503 });
+      await expect(client.getProfileModel('default', 'app')).rejects.toMatchObject({ status: 503 });
+      expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+        prefix + 'runtime/model/options?applicationId=app+B',
+        prefix + 'runtime/profiles/default/public?applicationId=app',
+      ]);
+    },
+  );
+
   it('parses runtime SSE events from the agent API', () => {
     const events = Array.from(
       parseAgentRuntimeSse(
@@ -141,6 +180,8 @@ describe('agent runtime client', () => {
       if (url.endsWith('/sessions/session-1/messages/stream')) {
         expect(JSON.parse(String(init?.body))).toEqual({
           message: '报销要求是什么？',
+          modelProvider: 'alternate',
+          model: 'other',
           attachmentIds: ['attachment-1'],
         });
         return new Response(
@@ -176,6 +217,8 @@ describe('agent runtime client', () => {
     const events = await collect(
       client.streamMessage(session.sessionId, {
         message: '报销要求是什么？',
+        modelProvider: 'alternate',
+        model: 'other',
         attachmentIds: [attachment.attachmentId],
       }),
     );
@@ -225,7 +268,8 @@ describe('agent runtime client', () => {
   });
 
   it('resolves the deployed Locode agent proxy path', () => {
-    window.history.pushState({}, '', '/locode2/applications/');
+    vi.stubEnv('PROD', true);
+    window.history.pushState({}, '', '/applications/');
 
     expect(resolveAgentRuntimeBasePath()).toBe('/locode2/agents/runtime');
   });

@@ -8,6 +8,7 @@ import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
+import com.centit.support.compiler.Lexer;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.utils.*;
 import com.centit.support.report.ExcelExportUtil;
@@ -95,7 +96,7 @@ public class QuerySqlOperation implements BizOperation {
      * timeoutSeconds : "可选查询超时秒数，与节点/API deadline 取较小值",
      * offlineFile : "true|false, 是否将查询结果输出为离线文件，减少大数据量查询的内存占用， 和分页属性互斥",
      * offlineFileFormat : "csv|json|excel, 离线文件格式，默认csv。offlineFile=true时有效",
-     * querySql 仅允许只读 SELECT/WITH 查询（可有外层括号）；禁止多语句、DML/DDL 和带副作用的 CTE。
+     * querySql 仅允许只读 SELECT/WITH 查询（可有外层括号与一个末尾分号）；禁止多语句、DML/DDL 和带副作用的 CTE。
      * extraFilters 只能是字段名/过滤后缀到条件值的结构化 Map（字段名为安全标识符），不能拼接任意 SQL。
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
@@ -121,7 +122,7 @@ public class QuerySqlOperation implements BizOperation {
                 messageSource.getMessage("dde.604.database_not_found",
                     new String[]{databaseCode}, dataOptContext.getLocale()));
         }
-        validateReadOnlySql(querySql);
+        querySql = validateReadOnlySql(querySql);
         boolean isPaging = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isPaging", false);
         boolean firstRowAsObject = OptNodeParamUtil.getBooleanParam(
             bizOptNode, varTrans, "firstRowAsObject", false);
@@ -212,33 +213,114 @@ public class QuerySqlOperation implements BizOperation {
         }
     }
 
-    static void validateReadOnlySql(String sql) {
-        String normalized = sql.trim().toLowerCase(Locale.ROOT);
-        if (normalized.indexOf(';') >= 0) {
-            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                I18nSupport.getMessage("dde.614.sqlquery_single_readonly_only"));
-        }
-        if (!(normalized.startsWith("select") || normalized.startsWith("with")
-            || normalized.startsWith("("))) {
+    static String validateReadOnlySql(String sql) {
+        SqlQueryText text = scanQuerySql(sql.trim());
+        String executableSql = text.executable().toLowerCase(Locale.ROOT).trim();
+        if (!(executableSql.startsWith("select") || executableSql.startsWith("with")
+            || executableSql.startsWith("("))) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                 I18nSupport.getMessage("dde.614.sqlquery_select_only"));
         }
         // A CTE may start with "with" and still finish in an UPDATE/DELETE.  Remove
         // quoted text/comments before checking DML tokens so a literal such as
         // 'update' does not cause a false positive.
-        String executableSql = stripSqlLiteralsAndComments(normalized);
-        if ((normalized.startsWith("with") || normalized.startsWith("("))
-            && executableSql.matches("(?s).*\\b(insert|update|delete|merge|alter|drop|truncate|create)\\b.*")) {
+        if (text.selectInto()
+            || ((executableSql.startsWith("with") || executableSql.startsWith("("))
+            && executableSql.matches("(?s).*\\b(insert|update|delete|merge|alter|drop|truncate|create)\\b.*"))) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                 I18nSupport.getMessage("dde.614.sqlquery_readonly_select_only"));
         }
+        return text.query();
     }
 
-    private static String stripSqlLiteralsAndComments(String sql) {
-        return sql.replaceAll("(?s)--.*?(\\r?\\n|$)", " ")
-            .replaceAll("(?s)/\\*.*?\\*/", " ")
-            .replaceAll("'(?:''|[^'])*'", "''")
-            .replaceAll("\"(?:\"\"|[^\"])*\"", "\"\"");
+    private record SqlQueryText(String query, String executable, boolean selectInto) { }
+
+    /** One scan identifies the final separator and executable keywords without rewriting literals. */
+    private static SqlQueryText scanQuerySql(String sql) {
+        boolean hasSeparator = sql.indexOf(';') >= 0;
+        Lexer lexer = new Lexer(sql, Lexer.LANG_TYPE_SQL);
+        StringBuilder executable = new StringBuilder();
+        int statementEnd = 0;
+        boolean terminated = false;
+        boolean selectInto = false;
+        boolean parameterDescriptor = false;
+        String previousToken = "";
+        while (true) {
+            // Boundary scanning must recognize -- after a separator, not parse signed operands.
+            lexer.setCanAcceptOpt(true);
+            String token = lexer.getARegularWord();
+            if (token == null && hasSeparator) throw invalidQueryStatement();
+            if (token == null || token.isEmpty()) break;
+            int end = lexer.getCurrPos();
+            if ("--".equals(token)) {
+                // -- without following whitespace has different meanings in SQL and MySQL.
+                if (hasSeparator && end < sql.length() && !isSqlCommentWhitespace(sql.charAt(end)))
+                    throw invalidQueryStatement();
+                while (end < sql.length() && sql.charAt(end) != '\r' && sql.charAt(end) != '\n') end++;
+                if (hasSeparator && end < sql.length() && sql.charAt(end) == '\r'
+                    && (end + 1 == sql.length() || sql.charAt(end + 1) != '\n'))
+                    throw invalidQueryStatement();
+                if (end == sql.length()) break;
+                lexer.setPosition(end);
+                continue;
+            }
+            if ("/*".equals(token)) {
+                int close = sql.indexOf("*/", end);
+                int nested = sql.indexOf("/*", end);
+                if (hasSeparator && (close < 0 || (nested >= 0 && nested < close)
+                    || sql.startsWith("!", end) || sql.regionMatches(true, end, "M!", 0, 2)))
+                    throw invalidQueryStatement();
+                if (close < 0 || close + 2 == sql.length()) break;
+                lexer.setPosition(close + 2);
+                continue;
+            }
+            if (terminated) throw invalidQueryStatement();
+            char first = token.charAt(0);
+            boolean quoted = first == '\'' || first == '"' || first == '`';
+            if (hasSeparator && quoted) {
+                int start = end - token.length();
+                // Alternative/escape quote syntaxes and session-dependent backslash escaping
+                // are deliberately not inferred by this small terminator normalizer.
+                if (start > 0 && "qQeE".indexOf(sql.charAt(start - 1)) >= 0) throw invalidQueryStatement();
+                int escapes = 0;
+                for (int at = token.length() - 2; at >= 0 && token.charAt(at) == '\\'; at--) escapes++;
+                if ((escapes & 1) != 0) throw invalidQueryStatement();
+                if (parameterDescriptor && token.indexOf(']') >= 0)
+                    throw invalidQueryStatement();
+            }
+            // # comments/operators depend on the SQL dialect; do not let their quotes hide a separator.
+            if (hasSeparator && "#".equals(token)) throw invalidQueryStatement();
+            if (hasSeparator && "$".equals(token) && (end == sql.length() || sql.charAt(end) != '{'))
+                throw invalidQueryStatement();
+            if (";".equals(token)) {
+                if (statementEnd == 0) throw invalidQueryStatement();
+                terminated = true;
+            } else {
+                statementEnd = end;
+                if (quoted) executable.append(" '' ");
+                else {
+                    executable.append(token).append(' ');
+                    if ("[".equals(token)) parameterDescriptor = true;
+                    else if ("|".equals(token) || "]".equals(token)) parameterDescriptor = false;
+                    // Only actual tokens affect DSL descriptors and named/qualified references.
+                    if ("into".equalsIgnoreCase(token) && !parameterDescriptor
+                        && !":".equals(previousToken) && !".".equals(previousToken)) selectInto = true;
+                }
+            }
+            previousToken = token;
+        }
+        // Drop trailing trivia as well: a final line comment must not swallow paging/count SQL.
+        return new SqlQueryText(hasSeparator ? sql.substring(0, statementEnd).stripTrailing() : sql,
+            executable.toString(), selectInto);
+    }
+
+    private static ObjectException invalidQueryStatement() {
+        return new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+            I18nSupport.getMessage("dde.614.sqlquery_single_readonly_only"));
+    }
+
+    private static boolean isSqlCommentWhitespace(char value) {
+        return value == ' ' || (value >= '\t' && value <= '\r');
     }
 
     static void validateOutputModes(boolean firstRowAsObject, boolean offlineFile,
@@ -366,7 +448,7 @@ public class QuerySqlOperation implements BizOperation {
             int fetchLimit = effectiveFetchLimit(dataOptContext, 0, readOptions.limit());
             // Oracle forbids FOR UPDATE inside the ROWNUM wrapper. Keep the lock query
             // intact and enforce the same budget (+1 sentinel) on the JDBC statement.
-            boolean jdbcRowLimit = isOracleLockQuery(qap.getQuery(), databaseInfo.getDBType());
+            boolean jdbcRowLimit = SqlStatementAnalyzer.isOracleLockQuery(qap.getQuery(), databaseInfo.getDBType());
             String query = fetchLimit > 0 && !jdbcRowLimit
                 ? QueryUtils.buildLimitQuerySQL(qap.getQuery(), 0, fetchLimit, false, databaseInfo.getDBType())
                 : qap.getQuery();
@@ -374,65 +456,6 @@ public class QuerySqlOperation implements BizOperation {
                 conn, query, paramsMap, dataOptContext, readOptions, jdbcRowLimit ? fetchLimit : 0);
             return LeftRightPair.of(PageDesc.createNotPaging(), jsonArray);
         }
-    }
-
-    /** Detect executable keywords without changing SQL, literals, comments or lock modifiers. */
-    static boolean isOracleLockQuery(String sql, DBType databaseType) {
-        if (databaseType != DBType.Oracle || sql == null) return false;
-        boolean previousFor = false;
-        for (int i = 0; i < sql.length();) {
-            char ch = sql.charAt(i);
-            if (Character.isWhitespace(ch)) { i++; continue; }
-            if (ch == '-' && i + 1 < sql.length() && sql.charAt(i + 1) == '-') {
-                i += 2;
-                while (i < sql.length() && sql.charAt(i) != '\n' && sql.charAt(i) != '\r') i++;
-                continue;
-            }
-            if (ch == '/' && i + 1 < sql.length() && sql.charAt(i + 1) == '*') {
-                int end = sql.indexOf("*/", i + 2);
-                i = end < 0 ? sql.length() : end + 2;
-                continue;
-            }
-            // Oracle q'[...]', q'{...}', q'(...)', q'<...>' and custom delimiters.
-            int quotePrefix = (ch == 'n' || ch == 'N') && i + 1 < sql.length() ? i + 1 : i;
-            char prefix = sql.charAt(quotePrefix);
-            if ((prefix == 'q' || prefix == 'Q') && quotePrefix + 2 < sql.length()
-                && sql.charAt(quotePrefix + 1) == '\'') {
-                char opening = sql.charAt(quotePrefix + 2);
-                char closing = switch (opening) { case '[' -> ']'; case '{' -> '}'; case '(' -> ')'; case '<' -> '>'; default -> opening; };
-                int end = sql.indexOf(String.valueOf(closing) + "'", quotePrefix + 3);
-                i = end < 0 ? sql.length() : end + 2;
-                previousFor = false;
-                continue;
-            }
-            if (ch == '\'' || ch == '"') {
-                char quote = ch;
-                i++;
-                while (i < sql.length()) {
-                    if (sql.charAt(i++) == quote) {
-                        if (i < sql.length() && sql.charAt(i) == quote) { i++; }
-                        else { break; }
-                    }
-                }
-                previousFor = false;
-                continue;
-            }
-            if (Character.isLetterOrDigit(ch) || ch == '_' || ch == '$' || ch == '#') {
-                int start = i++;
-                while (i < sql.length()) {
-                    char part = sql.charAt(i);
-                    if (!Character.isLetterOrDigit(part) && part != '_' && part != '$' && part != '#') break;
-                    i++;
-                }
-                String token = sql.substring(start, i);
-                if (previousFor && "update".equalsIgnoreCase(token)) return true;
-                previousFor = "for".equalsIgnoreCase(token);
-            } else {
-                previousFor = false;
-                i++;
-            }
-        }
-        return false;
     }
 
     private static int effectiveFetchLimit(DataOptContext context, int requested, int configuredLimit) {
@@ -498,6 +521,9 @@ public class QuerySqlOperation implements BizOperation {
         if (qap == null) {
             qap = ParamsDrivenSQL.translateQuery(sqlSen, params);
         }
+        // Parameter-driven SQL can emit a different statement. Validate the actual JDBC input
+        // before paging/count wrapping or the shared offline-export path uses it.
+        qap = new QueryAndNamedParams(validateReadOnlySql(qap.getQuery()), qap.getParams());
         if (params != null && Boolean.parseBoolean(StringBaseOpt.castObjectToString(params.get("__debugSql"), "false"))) {
             // 调用方显式要求的 SQL 调试输出，用 info 而非 error，避免污染错误监控
             logger.info("SqlQuery debug apiId={}, nodeId={}, rawSql={}, mergedParamNames={}, translatedSql={}, translatedParamNames={}",

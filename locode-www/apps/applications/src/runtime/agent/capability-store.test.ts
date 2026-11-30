@@ -244,6 +244,42 @@ describe('application capability memory cache', () => {
     expect(query.get('userCode')).toBe('A');
   });
 
+  it('keeps an explicitly named personal task ahead of similarly titled pages', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url) => {
+      if (String(url).includes('/page/meta/entries')) {
+        const entries = Array.from({ length: 4 }, (_, i) => ({
+          applicationId: 'app',
+          topUnit: 'tenant',
+          pageId: `page-${i}`,
+          title: '采购待办办理页',
+          definitionDigest: 'a'.repeat(64),
+        }));
+        return Response.json({
+          code: 0,
+          data: { applicationId: 'app', topUnit: 'tenant', entries, hasMore: false },
+        });
+      }
+      if (String(url).includes('/flow/task/userTasks')) {
+        const objList = ['PO-52', 'PO-520'].map((reference) => ({
+          applicationId: 'app',
+          userCode: 'A',
+          nodeType: 'C',
+          optApiId: 'bound-page',
+          nodeInstId: `task-${reference}`,
+          flowOptName: reference,
+          nodeName: '一审',
+        }));
+        return Response.json({ code: 0, data: { objList } });
+      }
+      return Response.json({ code: 0, data: [] });
+    });
+    const store = new CapabilityStore(scope, fetcher);
+    const ranked = await store.navigationCandidates('请打开采购单号 po-520 的待办办理页');
+    expect(ranked[0]).toEqual({ source: 'task', id: 'task-PO-520' });
+    expect(ranked.slice(0, 3)).toContainEqual({ source: 'page', id: 'page-0' });
+    expect((await store.navigationCandidates('打开采购待办办理页'))[0]?.source).toBe('page');
+  });
+
   it('continues past empty projected pages and refuses an incomplete or foreign catalog', async () => {
     let foreign = false;
     let fail = false;
@@ -285,13 +321,112 @@ describe('application capability memory cache', () => {
     await expect(store.navigationCandidates('项目')).rejects.toThrow('响应不完整');
   });
 
+  it('coalesces directory reads and refreshes tasks independently at 0, 3, 12 and 16 minutes', async () => {
+    let now = 0;
+    const reads = { api: 0, menu: 0, page: 0, task: 0 };
+    const fetcher = vi.fn<typeof fetch>(async (url) => {
+      const path = String(url);
+      if (path.includes('/dde/')) return page([tool(`api-${++reads.api}`)]);
+      if (path.includes('/modules/')) {
+        reads.menu++;
+        return Response.json({ code: 0, data: [] });
+      }
+      if (path.includes('/page/meta/')) {
+        reads.page++;
+        return Response.json({
+          code: 0,
+          data: { applicationId: 'app', topUnit: 'tenant', entries: [], hasMore: false },
+        });
+      }
+      return Response.json({
+        code: 0,
+        data: {
+          objList: [
+            {
+              applicationId: 'app',
+              userCode: 'A',
+              nodeType: 'C',
+              optApiId: 'action',
+              nodeInstId: `task-${++reads.task}`,
+            },
+          ],
+        },
+      });
+    });
+    const store = new CapabilityStore(scope, fetcher, () => now);
+    for (const [index, minute] of [0, 3, 12, 16].entries()) {
+      now = minute * 60_000;
+      const [api, first, second] = await Promise.all([
+        store.load(),
+        store.navigationCandidates('待办'),
+        store.navigationCandidates('入口'),
+      ]);
+      const stableReads = minute < 15 ? 1 : 2;
+      expect(api[0]?.optApiId).toBe(`api-${stableReads}`);
+      expect(first).toEqual([{ source: 'task', id: `task-${index + 1}` }]);
+      expect(second).toEqual(first);
+      expect(reads).toEqual({
+        api: stableReads,
+        menu: stableReads,
+        page: stableReads,
+        task: index + 1,
+      });
+    }
+  });
+
+  it('retries an expired task source without reusing its old rows or reloading pages and menus', async () => {
+    let now = 0;
+    let taskReads = 0;
+    const fetcher = vi.fn<typeof fetch>(async (url) => {
+      if (String(url).includes('/userTasks')) {
+        taskReads++;
+        if (taskReads === 2) return new Response('', { status: 503 });
+        return Response.json({
+          code: 0,
+          data: {
+            objList: [
+              {
+                applicationId: 'app',
+                userCode: 'A',
+                nodeType: 'C',
+                optApiId: 'action',
+                nodeInstId: `task-${taskReads}`,
+              },
+            ],
+          },
+        });
+      }
+      return Response.json({
+        code: 0,
+        data: String(url).includes('/modules/')
+          ? []
+          : { applicationId: 'app', topUnit: 'tenant', entries: [], hasMore: false },
+      });
+    });
+    const store = new CapabilityStore(scope, fetcher, () => now);
+    expect(await store.navigationCandidates('待办')).toEqual([{ source: 'task', id: 'task-1' }]);
+    now = 60_000;
+    await expect(store.navigationCandidates('待办')).rejects.toThrow('暂不可用');
+    expect(await store.navigationCandidates('待办')).toEqual([{ source: 'task', id: 'task-3' }]);
+    expect(fetcher).toHaveBeenCalledTimes(5);
+  });
+
   it('searches large page catalogs by keyword without caching the truncated full list', async () => {
+    let now = 0;
     let fullReads = 0;
     let searchReads = 0;
+    let menuReads = 0;
+    let taskReads = 0;
     const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url) => {
       const path = String(url);
-      if (path.includes('/modules/')) return Response.json({ code: 0, data: [] });
-      if (path.includes('/userTasks')) return Response.json({ code: 0, data: { objList: [] } });
+      if (path.includes('/modules/')) {
+        menuReads++;
+        return Response.json({ code: 0, data: [] });
+      }
+      if (path.includes('/userTasks')) {
+        taskReads++;
+        return Response.json({ code: 0, data: { objList: [] } });
+      }
       const query = new URL(path, 'https://local.invalid').searchParams;
       const searching = query.has('keyword');
       if (searching) searchReads++;
@@ -317,14 +452,28 @@ describe('application capability memory cache', () => {
         },
       });
     });
-    const store = new CapabilityStore(scope, fetcher);
+    const store = new CapabilityStore(scope, fetcher, () => now);
     expect(await store.navigationCandidates('Project')).toEqual([
       { source: 'page', id: 'matched' },
     ]);
     expect(fullReads).toBe(20);
-    await store.navigationCandidates('Project');
-    expect(fullReads).toBe(20);
-    expect(searchReads).toBe(1);
+    await store.navigationCandidates('Project Accounting');
+    now = 12 * 60_000;
+    await store.navigationCandidates('Project Accounting');
+    expect({ fullReads, searchReads, menuReads, taskReads }).toEqual({
+      fullReads: 20,
+      searchReads: 2,
+      menuReads: 1,
+      taskReads: 2,
+    });
+    now = 16 * 60_000;
+    await store.navigationCandidates('Project Accounting');
+    expect({ fullReads, searchReads, menuReads, taskReads }).toEqual({
+      fullReads: 40,
+      searchReads: 4,
+      menuReads: 2,
+      taskReads: 3,
+    });
   });
   it('retrieves purpose and alternate names from authorized menu descriptions without merging equal titles', async () => {
     const menus = Array.from({ length: 8 }, (_, index) => ({
@@ -422,7 +571,7 @@ describe('application capability memory cache', () => {
     expect(fetcher.mock.calls[0]?.[1]?.cache).toBe('no-store');
     await store.load();
     expect(fetcher).toHaveBeenCalledTimes(2);
-    now = 60_000;
+    now = 15 * 60_000;
     expect((await store.load()).map((t) => t.optApiId)).toEqual(['new']);
   });
 
@@ -447,6 +596,50 @@ describe('application capability memory cache', () => {
     expect((await store.load())[0]?.optApiId).toBe('new');
   });
 
+  it('ignores a late task when an invalidation has already refreshed the navigation sources', async () => {
+    let release!: (response: Response) => void;
+    let taskReads = 0;
+    const tasks = (id: string) =>
+      Response.json({
+        code: 0,
+        data: {
+          objList: [
+            {
+              applicationId: 'app',
+              userCode: 'A',
+              nodeType: 'C',
+              optApiId: 'action',
+              nodeInstId: id,
+            },
+          ],
+        },
+      });
+    const fetcher = vi.fn<typeof fetch>(async (url) => {
+      if (String(url).includes('/userTasks')) {
+        if (++taskReads === 1)
+          return new Promise<Response>((resolve) => {
+            release = resolve;
+          });
+        return tasks('current');
+      }
+      return Response.json({
+        code: 0,
+        data: String(url).includes('/modules/')
+          ? []
+          : { applicationId: 'app', topUnit: 'tenant', entries: [], hasMore: false },
+      });
+    });
+    const store = new CapabilityStore(scope, fetcher);
+    const old = store.navigationCandidates('待办');
+    store.invalidate();
+    const fresh = await store.navigationCandidates('待办');
+    release(tasks('old'));
+    await expect(old).rejects.toThrow('状态已变化');
+    expect(fresh).toEqual([{ source: 'task', id: 'current' }]);
+    expect(await store.navigationCandidates('待办')).toEqual(fresh);
+    expect(taskReads).toBe(2);
+  });
+
   it('never falls back to expired data or a partially loaded catalog', async () => {
     let now = 0;
     const fetcher = vi
@@ -457,7 +650,7 @@ describe('application capability memory cache', () => {
       .mockResolvedValueOnce(page([]));
     const store = new CapabilityStore(scope, fetcher, () => now);
     await store.load();
-    now = 60_001;
+    now = 15 * 60_000 + 1;
     await expect(store.candidates('x')).rejects.toThrow('访问被拒绝');
     expect(await store.candidates('x')).toEqual([]);
   });

@@ -3,7 +3,6 @@ package net.locode.platform.file.service.impl;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
-import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileMD5Maker;
@@ -15,6 +14,7 @@ import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.service.FileUploadManager;
@@ -32,6 +32,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -49,8 +50,11 @@ import java.util.zip.CheckedInputStream;
 
 /** 普通上传、秒传及 ZIP 批量上传的内容处理与持久化。 */
 @Service("fileUploadManager")
-@Transactional(rollbackFor = Exception.class)
+@Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
 public class FileUploadManagerImpl implements FileUploadManager {
+    @Autowired
+    private FileFolderManager fileFolderManager;
+
     private static final Logger logger = LoggerFactory.getLogger(FileUploadManagerImpl.class);
 
     @Autowired
@@ -84,7 +88,8 @@ public class FileUploadManagerImpl implements FileUploadManager {
     }
 
     @Override
-    public void savePreparedFile(FileLibraryInfo library, FileInfo fileInfo, Path temporaryFile) throws IOException {
+    public void savePreparedFile(FileInfo fileInfo, Path temporaryFile) throws IOException {
+        lockUploadFolder(fileInfo);
         FileStoreInfo store = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
         boolean existing = store != null && fileStore.checkFile(store);
         if (!existing) {
@@ -103,43 +108,49 @@ public class FileUploadManagerImpl implements FileUploadManager {
                 });
             }
         }
-        saveUploadedFileInfo(library, fileInfo);
-        if (existing) fileManager.increaseFileStoreReference(store);
-        else fileManager.saveFileStoreInfo(store);
+        boolean newReference = fileManager.saveUploadedFileInfo(fileInfo);
+        if (!existing) {
+            fileManager.saveFileStoreInfo(store, newReference);
+        } else if (newReference) {
+            fileManager.increaseFileStoreReference(store);
+        }
     }
 
     @Override
-    public String saveExistingFile(FileLibraryInfo library, FileInfo fileInfo, FileStoreInfo store) {
+    public String saveExistingFile(FileInfo fileInfo, FileStoreInfo store) {
         FileLibraryPaths.validateSegment(fileInfo.getFileName());
         fileInfo.setFileSize(store.getFileSize());
+        fileInfo.setFileMd5(store.getFileMd5());
         String message = I18nSupport.getMessage("info.200.file_instant_upload_success");
         if (UploadDownloadUtils.hasSensitiveExtName(fileInfo.getFileName())) {
             fileInfo.setFileName(fileInfo.getFileName() + ".rn");
             message = I18nSupport.getMessage("info.200.file_instant_upload_success_sensitive_name_renamed",
                     fileInfo.getFileName());
         }
-        saveUploadedFileInfo(library, fileInfo);
-        fileManager.increaseFileStoreReference(store);
+        lockUploadFolder(fileInfo);
+        if (fileManager.saveUploadedFileInfo(fileInfo)) {
+            fileManager.increaseFileStoreReference(store);
+        }
         return message;
     }
 
-    private void saveUploadedFileInfo(FileLibraryInfo library, FileInfo fileInfo) {
-        if (fileLibraryManager.isStandaloneFileLibrary(library)) {
-            // A new upload must not rewrite an attachment already bound to a business record.
-            fileManager.saveNewFileInfo(fileInfo);
-        } else {
-            fileManager.saveFileInfo(fileInfo);
+    private void lockUploadFolder(FileInfo fileInfo) {
+        // Read committed makes the previous upload's metadata visible after this folder lock is acquired.
+        FileFolderInfo folder = fileFolderInfoDao.getFolderByIdForUpdate(fileInfo.getFolderId());
+        if (folder == null || !Strings.CS.equals(folder.getLibraryId(), fileInfo.getLibraryId())) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                    I18nSupport.getMessage("error.403.file_upload_denied"));
         }
     }
 
     @Override
     public JSONObject uploadedFileInfo(FileInfo fileInfo) {
         FileLibraryPaths.validateSegment(fileInfo.getFileName());
-        FileFolderInfo folder = fileLibraryManager.getFileFolderInfoById(fileInfo.getFolderId());
+        FileFolderInfo folder = fileFolderManager.getFileFolderInfoById(fileInfo.getFolderId());
         if (folder == null || !Strings.CS.equals(folder.getLibraryId(), fileInfo.getLibraryId())) {
             throw FileLibraryPaths.invalidPath(fileInfo.getFolderId());
         }
-        String folderPath = fileLibraryManager.getFileFolderPath(folder);
+        String folderPath = fileFolderManager.getFileFolderPath(folder);
         JSONObject result = new JSONObject();
         result.put("fileId", fileInfo.getFileId());
         result.put("fileMd5", fileInfo.getFileMd5());
@@ -151,11 +162,60 @@ public class FileUploadManagerImpl implements FileUploadManager {
 
     private record StagedFile(String path, FileInfo info, Path content) { }
     private record ArchivePlan(List<StagedFile> files, Set<String> directories) { }
+    private record UploadTarget(FileFolderInfo folder, FileLibraryInfo library) { }
+    private record ImportedFiles(List<FileInfo> files, int createdFolders) { }
 
     @Override
     public JSONObject importZip(MultipartFile archive, String folderId, UserInfo user,
                                 String libraryId, String applicationId, String topUnit) throws IOException {
-        FileFolderInfo target = fileLibraryManager.getFileFolderInfoById(folderId);
+        UploadTarget target = importTarget(folderId, user, libraryId, applicationId, topUnit);
+        Path workspace = createImportWorkspace();
+        try {
+            Path compressed = workspace.resolve("archive.zip");
+            try (InputStream input = archive.getInputStream()) {
+                Files.copy(input, compressed);
+            }
+            ArchivePlan plan = stageArchive(compressed, workspace, target.library(), user);
+            ImportedFiles imported = applyArchivePlan(plan, target, user);
+            JSONArray files = new JSONArray();
+            for (FileInfo file : imported.files()) files.add(uploadedFileInfo(file));
+            JSONObject result = new JSONObject();
+            result.put("folderId", folderId);
+            result.put("importedFileCount", files.size());
+            result.put("createdFolderCount", imported.createdFolders());
+            result.put("files", files);
+            return result;
+        } finally {
+            deleteImportWorkspace(workspace);
+        }
+    }
+
+    @Override
+    public int importFiles(Map<String, byte[]> files, String folderId, UserInfo user,
+                           String libraryId, String topUnit) throws IOException {
+        if (files.isEmpty()) return 0;
+        UploadTarget target = importTarget(folderId, user, libraryId, libraryId, topUnit);
+        Path workspace = createImportWorkspace();
+        try {
+            List<StagedFile> staged = new ArrayList<>(files.size());
+            Set<String> directories = archiveDirectories();
+            for (Map.Entry<String, byte[]> entry : files.entrySet()) {
+                String path = validateEntryPath(entry.getKey());
+                String parent = parentPath(path);
+                addDirectories(directories, parent);
+                Path content = Files.createTempFile(workspace, "entry-", ".tmp");
+                Files.write(content, entry.getValue());
+                staged.add(stageFile(path, parent, content, target.library(), user));
+            }
+            return applyArchivePlan(validatedPlan(staged, directories), target, user).files().size();
+        } finally {
+            deleteImportWorkspace(workspace);
+        }
+    }
+
+    private UploadTarget importTarget(String folderId, UserInfo user, String libraryId,
+                                      String applicationId, String topUnit) {
+        FileFolderInfo target = fileFolderManager.getFileFolderInfoById(folderId);
         if (target == null) {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                     I18nSupport.getMessage("error.604.file_folder_not_found"));
@@ -166,41 +226,38 @@ public class FileUploadManagerImpl implements FileUploadManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.tenant_file_space_not_enough", library.getTopUnit()));
         }
+        return new UploadTarget(target, library);
+    }
+
+    private ImportedFiles applyArchivePlan(ArchivePlan plan, UploadTarget target, UserInfo user) throws IOException {
+        String folderId = target.folder().getFolderId();
+        // Re-read and lock the destination before metadata writes. Recheck authorization under that lock.
+        FileFolderInfo locked = fileFolderInfoDao.getFolderByIdForUpdate(folderId);
+        if (locked == null || !Strings.CS.equals(locked.getLibraryId(), target.library().getLibraryId())) {
+            throw invalidZip(folderId);
+        }
+        FileLibraryInfo library = fileLibraryManager.getFileLibraryInfoById(locked.getLibraryId());
+        assertTarget(library, locked, user, target.library().getLibraryId(), null, target.library().getTopUnit());
+        Map<String, FileFolderInfo> folders = preflightDirectories(plan, locked, library, user);
+        int created = createDirectories(folders, library, user);
+        List<FileInfo> files = new ArrayList<>(plan.files().size());
+        for (StagedFile staged : plan.files()) {
+            staged.info().setFolderId(folders.get(parentPath(staged.path())).getFolderId());
+            savePreparedFile(staged.info(), staged.content());
+            files.add(staged.info());
+        }
+        return new ImportedFiles(files, created);
+    }
+
+    private static Path createImportWorkspace() throws IOException {
         Path tempRoot = Path.of(SystemTempFileUtils.getTempDirectory());
         Files.createDirectories(tempRoot);
-        Path workspace = Files.createTempDirectory(tempRoot, "file-zip-");
-        try {
-            Path compressed = workspace.resolve("archive.zip");
-            try (InputStream input = archive.getInputStream(); OutputStream output = Files.newOutputStream(compressed)) {
-                input.transferTo(output);
-            }
-            ArchivePlan plan = stageArchive(compressed, workspace, library, user);
-            // Re-read and lock the destination before metadata writes. Recheck authorization under that lock.
-            FileFolderInfo locked = fileFolderInfoDao.getFolderByIdForUpdate(folderId);
-            if (locked == null || !Strings.CS.equals(locked.getLibraryId(), target.getLibraryId())) {
-                throw invalidZip(folderId);
-            }
-            library = fileLibraryManager.getFileLibraryInfoById(locked.getLibraryId());
-            assertTarget(library, locked, user, libraryId, applicationId, topUnit);
-            Map<String, FileFolderInfo> folders = preflightDirectories(plan, locked, library, user);
-            int created = createDirectories(folders, library, user);
-            JSONArray files = new JSONArray();
-            for (StagedFile staged : plan.files()) {
-                staged.info().setFolderId(folders.get(parentPath(staged.path())).getFolderId());
-                // Keep ordinary-library content deduplication and standalone-library attachment identity rules.
-                savePreparedFile(library, staged.info(), staged.content());
-                files.add(uploadedFileInfo(staged.info()));
-            }
-            JSONObject result = new JSONObject();
-            result.put("folderId", folderId);
-            result.put("importedFileCount", files.size());
-            result.put("createdFolderCount", created);
-            result.put("files", files);
-            return result;
-        } finally {
-            try (var paths = Files.walk(workspace)) {
-                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
-            }
+        return Files.createTempDirectory(tempRoot, "file-import-");
+    }
+
+    private static void deleteImportWorkspace(Path workspace) throws IOException {
+        try (var paths = Files.walk(workspace)) {
+            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
         }
     }
 
@@ -209,11 +266,11 @@ public class FileUploadManagerImpl implements FileUploadManager {
         if (library == null || Boolean.TRUE.equals(library.getIsDeleted()) || user == null
                 || !matches(libraryId, library.getLibraryId()) || !matches(applicationId, library.getLibraryId())
                 || !matches(topUnit, library.getTopUnit())
-                || !fileLibraryManager.checkWebAccessFolderPower(user, target, "W")) {
+                || !fileFolderManager.checkWebAccessFolderPower(user, target, "W")) {
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
                     I18nSupport.getMessage("error.403.file_upload_denied"));
         }
-        fileLibraryManager.getFileFolderPath(target);
+        fileFolderManager.getFileFolderPath(target);
     }
 
     private boolean matches(String supplied, String actual) {
@@ -223,10 +280,8 @@ public class FileUploadManagerImpl implements FileUploadManager {
     private ArchivePlan stageArchive(Path compressed, Path workspace, FileLibraryInfo library, UserInfo user)
             throws IOException {
         List<StagedFile> files = new ArrayList<>();
-        Set<String> directories = new TreeSet<>(Comparator.comparingInt((String value) -> value.split("/").length)
-                .thenComparing(Comparator.naturalOrder()));
+        Set<String> directories = archiveDirectories();
         Set<String> entryPaths = new HashSet<>();
-        Set<String> finalFiles = new HashSet<>();
         try (ZipFile zip = ZipFile.builder().setPath(compressed).setCharset(StandardCharsets.UTF_8).get()) {
             Enumeration<ZipArchiveEntry> entries = zip.getEntries();
             int count = 0;
@@ -255,18 +310,7 @@ public class FileUploadManagerImpl implements FileUploadManager {
                     size = input.transferTo(output);
                 }
                 if (size != entry.getSize() || crc.getValue() != entry.getCrc()) throw invalidZip(path);
-                FileInfo file = new FileInfo();
-                file.setFileName(path.substring(parent.isEmpty() ? 0 : parent.length() + 1));
-                file.setLibraryId(library.getLibraryId());
-                file.setTopUnit(library.getTopUnit());
-                file.setApplicationId(library.getLibraryId());
-                file.setFileOwner(user.getUserCode());
-                file.setCreator(user.getUserCode());
-                file.setCreateTime(DatetimeOpt.currentUtilDate());
-                prepareFile(file, content, I18nSupport.getMessage("info.200.file_upload_success"));
-                String finalPath = parent.isEmpty() ? file.getFileName() : parent + "/" + file.getFileName();
-                if (!finalFiles.add(finalPath)) throw invalidZip(finalPath);
-                files.add(new StagedFile(finalPath, file, content));
+                files.add(stageFile(path, parent, content, library, user));
             }
         } catch (IllegalArgumentException e) {
             throw invalidZip(compressed.getFileName().toString());
@@ -275,9 +319,31 @@ public class FileUploadManagerImpl implements FileUploadManager {
             invalid.initCause(e);
             throw invalid;
         }
-        for (String path : finalFiles) {
-            if (directories.contains(path)) throw invalidZip(path);
-        }
+        return validatedPlan(files, directories);
+    }
+
+    private StagedFile stageFile(String path, String parent, Path content, FileLibraryInfo library, UserInfo user)
+            throws IOException {
+        FileInfo file = new FileInfo();
+        file.setFileName(path.substring(parent.isEmpty() ? 0 : parent.length() + 1));
+        file.setLibraryId(library.getLibraryId());
+        file.setTopUnit(library.getTopUnit());
+        file.setApplicationId(library.getLibraryId());
+        file.setFileOwner(user.getUserCode());
+        file.setLastUpdator(user.getUserCode());
+        prepareFile(file, content, I18nSupport.getMessage("info.200.file_upload_success"));
+        String finalPath = parent.isEmpty() ? file.getFileName() : parent + "/" + file.getFileName();
+        return new StagedFile(finalPath, file, content);
+    }
+
+    private static Set<String> archiveDirectories() {
+        return new TreeSet<>(Comparator.comparingInt((String value) -> value.split("/").length)
+                .thenComparing(Comparator.naturalOrder()));
+    }
+
+    private static ArchivePlan validatedPlan(List<StagedFile> files, Set<String> directories) {
+        Set<String> paths = new HashSet<>(directories);
+        for (StagedFile file : files) if (!paths.add(file.path())) throw invalidZip(file.path());
         if ((long) directories.size() + files.size() > FileLibraryPaths.ZIP_MAX_ENTRIES) throw invalidZip("");
         return new ArchivePlan(files, directories);
     }
@@ -296,6 +362,11 @@ public class FileUploadManagerImpl implements FileUploadManager {
             throw invalidZip(path);
         }
         if (entry.isDirectory()) path = path.substring(0, path.length() - 1);
+        return validateEntryPath(path);
+    }
+
+    private static String validateEntryPath(String path) {
+        if (path == null || path.indexOf('\ufffd') >= 0) throw invalidZip(path);
         String[] segments = path.split("/", -1);
         if (segments.length > FileLibraryPaths.ZIP_MAX_DEPTH) throw invalidZip(path);
         for (String segment : segments) FileLibraryPaths.validateSegment(segment);
@@ -317,20 +388,26 @@ public class FileUploadManagerImpl implements FileUploadManager {
                 || fileLibraryManager.checkWebManageLibraryPower(user, library);
         for (String path : plan.directories()) {
             FileFolderInfo parent = folders.get(parentPath(path));
+            String folderName = path.substring(path.lastIndexOf('/') + 1);
             FileFolderInfo existing = parent == null ? null : fileFolderInfoDao.getObjectByProperties(
                     CollectionsOpt.createHashMap("libraryId", library.getLibraryId(), "parentFolder", parent.getFolderId(),
-                            "folderName", path.substring(path.lastIndexOf('/') + 1)));
-            if (existing != null && (!Strings.CS.equals(existing.getLibraryId(), library.getLibraryId())
-                    || !fileLibraryManager.checkWebAccessFolderPower(user, existing, "W"))) {
-                throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                        I18nSupport.getMessage("error.403.file_upload_denied"));
+                            "folderName", folderName));
+            if (existing != null) {
+                existing = fileFolderInfoDao.getFolderByIdForUpdate(existing.getFolderId());
+                if (existing == null || !folderName.equals(existing.getFolderName())
+                        || !parent.getFolderId().equals(existing.getParentFolder())) throw invalidZip(path);
+                if (!Strings.CS.equals(existing.getLibraryId(), library.getLibraryId())
+                        || !fileFolderManager.checkWebAccessFolderPower(user, existing, "W")) {
+                    throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                            I18nSupport.getMessage("error.403.file_upload_denied"));
+                }
             }
             if (existing == null && !mayCreate) {
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
                         I18nSupport.getMessage("error.403.file_folder_create_denied"));
             }
-            if (existing == null && parent != null && fileLibraryManager.getLastVersionFileByName(
-                    parent.getFolderId(), path.substring(path.lastIndexOf('/') + 1)) != null) {
+            if (existing == null && parent != null
+                    && fileFolderManager.getLastVersionFileByName(parent.getFolderId(), folderName) != null) {
                 throw invalidZip(path);
             }
             folders.put(path, existing);
@@ -360,7 +437,7 @@ public class FileUploadManagerImpl implements FileUploadManager {
             folder.setWritePower(parent.getWritePower());
             folder.setCreator(user.getUserCode());
             folder.setLastUpdator(user.getUserCode());
-            fileLibraryManager.saveFileFolderInfo(folder);
+            fileFolderManager.saveFileFolderInfo(folder);
             entry.setValue(folder);
             created++;
         }

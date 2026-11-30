@@ -74,7 +74,7 @@ dict("unitCode", unitCode)
 四个 Picker 都支持 `keyword`、`pageNo`、`pageSize`。`unitCode`、`includeSubUnits`、
 `formula`、`formulaCode`、`calcParams` 只属于 `UserPicker`、`UnitPicker`、
 `UnitUserPicker`，不能配置在 `DictionaryPicker` 上。权限表达式属性名是 `formula`，不是
-`permissionExpression`。`topUnit` 仅保留旧页面/缓存兼容含义。
+`permissionExpression`。在应用页面，宿主提供目标应用上下文。租户管理页面使用当前所选租户。
 
 表单与搜索的 `Form.Item.name` 使用 code 属性；列表/详情优先显示
 `reference.displayPropertyName`。列表列可以 `dataIndex: "statusDesc"`，但必须保留
@@ -119,8 +119,8 @@ dict("unitCode", unitCode)
 ## 5. 统一选项查询
 
 四类 Picker 统一调用 `POST /res/options/query`（`OptionsController`），`source` 只能是
-`dictionary`、`unit`、`user`、`unitUser`。租户由 PAT 或登录会话的认证上下文确定；
-请求不接受可切换租户的字段。
+`dictionary`、`unit`、`user`、`unitUser`。应用请求传 `applicationId`，服务端由应用确定所属租户。
+没有应用的管理页面传当前选中的 `topUnit`，服务端验证调用者在目标租户的权限。
 
 ### 5.1 为什么不复用管理接口
 
@@ -130,7 +130,7 @@ dict("unitCode", unitCode)
 
 1. **租户上下文来源**。管理接口的 `topUnit` 由请求参数传入（`@CertificateFilter` 做
    结果过滤），适合管理员跨租户操作；运行时页面的使用者是租户普通业务用户，租户必须
-   由服务端从认证上下文推导，请求不接受可切换租户的字段，无法推导时 fail-close。旧
+   由服务端从应用归属确定。服务端无法确定目标租户时会拒绝请求。旧
    字典查询还无法区分"合法空目录"与"不存在或越权目录"，存在性校验也因此改走本接口。
 2. **最小暴露**。管理接口返回 `DataCatalog`、`UserInfo`、`UnitInfo` 完整对象；选项
    查询只投影 `OptionItem`，不向最终用户页面泄露用户、机构编制细节与权限计算内部对象。
@@ -148,8 +148,8 @@ dict("unitCode", unitCode)
 
 ### 5.2 请求与响应契约
 
-应用运行页会传入 `applicationId`，服务端先检查应用有效，再解析该应用的租户。普通登录会话
-须属于该租户，四类 Picker 均无需开发者身份；这只允许读取选项投影，不授予人员或机构管理权限。
+应用运行页会传入 `applicationId`，服务端先检查应用有效，再解析该应用的租户。当前用户
+须是该租户的成员。四类 Picker 均无需开发者身份；这只允许读取选项投影，不授予人员或机构管理权限。
 PAT 仍校验应用开发权限，M2M 仍校验签名中的应用与租户范围。业务接口的角色授权独立于选项查询。
 
 ```json
@@ -206,15 +206,9 @@ PAT 仍校验应用开发权限，M2M 仍校验签名中的应用与租户范围
 }
 ```
 
-默认仅预览。实现按字段 GET 当前值、合并白名单字段并返回字段级 diff；只有
-`confirmWrite: true` 才按字段 PUT。确认写还要求 `locode` 与 `locode-db` Skill 已加载、宿主写权限
-通过。部分失败不自动回滚：清缓存、逐字段回读并返回 `completedCount`、`failureTarget` 和当前
-`after`，供 Agent 基于真实状态继续修复。完全成功后同样清理缓存、回读，并刷新内置工作区，避免
-隐藏 DB AI Context/ER 缓存过期。
+默认预览逐字段读取当前元数据、合并允许更新的字段并计算 diff，同时记录目标资源涉及的应用代际。传 `confirmWrite: true` 时以先前读到的资源代际提交，仅对确有变化的列发送 PUT。发生部分失败，工具清除元数据缓存并逐列回读，返回 `completedCount`、`failureTarget` 和可读到的当前状态；成功后也回读实际列值。[共享数据库服务](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/databaseService.ts)
 
-stdio MCP 通过当前 MCP 会话的 `skill_read` 证明 Skill 就绪；内置 bridge 通过真实 Skill provider
-记录当前 Agent 会话成功加载的 Skill。安装或列出 bundle 不等于已读；宿主无法提供会话级状态时
-必须拒绝确认写。两个入口复用同一服务和工具定义，不能各自维护第二份契约。
+内置助手的确认写经过宿主许可通道，并在派发前复核本次会话选中的数据库资源。外部 stdio 调用与内置工具都使用同一元数据更新服务。相关 Skills 提供字段语义和操作指引；调用权限与资源代际检查由实际工具和后台执行。[内置工具许可](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts) · [目标复核](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts) · [stdio 入口](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/server.ts)
 
 ## 7. 文档与 Skill 真源
 
@@ -224,9 +218,8 @@ stdio MCP 通过当前 MCP 会话的 `skill_read` 证明 Skill 就绪；内置 b
 - 内置 Agent 工具桥：`vendor/claude-lib/packages/locode-bridge`。
 - Agent 指令唯一真源：`locode-www/skills/` 下的 `locode`、`locode-db`、`locode-api`、
   `locode-page`。
-- 通用表达式说明：`document/shenbi/Description/prompt/funcDesc.md`。
-- 发行镜像：`packages/locode-skills` 从 `locode-www/skills/` 构建，`packages/locode-mcp` 精确依赖对应
-  Skill 版本（当前 `workspace:1.3.0`）；不要手工维护另一套 Skill 内容。
+- 通用表达式见 [DDE 表达式](../../dde/Description/expressions.md)，人员和机构筛选见[权限表达式](permission-expressions.md)。
+- 发行镜像：`packages/locode-skills` 从 `locode-www/skills/` 构建，`packages/locode-mcp` 的发行依赖见[包清单](../../../locode-www/packages/locode-mcp/package.json)。
 
 ## 8. 更新顺序与规划
 
@@ -240,7 +233,7 @@ stdio MCP 通过当前 MCP 会话的 `skill_read` 证明 Skill 就绪；内置 b
 6. 跨栈文档、表达式文档、包 README 和 release notes。
 7. 同步发行版本与精确依赖，最后执行目标测试和包内容校验。
 
-短期兼容原则：保留原 code 字段和既有简单字典行为；只新增只读派生属性和可选组件能力。
+写入使用原生 code 字段，显示名称使用只读派生属性。
 不将 `Desc` 放入写请求，不允许客户端切租户，不把普通用户引用隐式升级为 `UnitUserPicker`。
 
 ## 9. 验收与发行基线
@@ -248,7 +241,7 @@ stdio MCP 通过当前 MCP 会话的 `skill_read` 证明 Skill 就绪；内置 b
 - 后端：生成/引用合法性、字典/用户/机构派生、映射/append 二元 `dict`。
 - Schema/runtime：四个 Picker 的单选/多选、过滤、租户隔离、错误状态。
 - Page：表单/搜索提交 code，列表/详情显示 Desc，排序仍提交 code，验证器拒绝错误 props。
-- MCP：完整工具名、preview 无 PUT、确认写 Skill/权限 gate、多字段合并、null diff、字典租户
+- MCP：完整工具名、preview 无 PUT、确认写授权与资源代际、多字段合并、null diff、字典租户
   校验、部分失败回读、成功后工作区刷新。
 - Swagger：simple/type2/type3 Desc、显式 displayPropertyName、JSON 映射键、响应只读、请求排除。
 - 历史发行：2026-08/09该专项的Skills/MCP首发及补发属于当时窗口；当前代码和后续发行口径见ShenBi/MCP testing。本文不证明现在npm registry标签或所有环境部署版本。

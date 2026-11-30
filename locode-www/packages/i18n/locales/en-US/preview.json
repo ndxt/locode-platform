@@ -67,7 +67,6 @@
     "figmaTokenLabel": "Figma PAT",
     "figmaTokenPlaceholder": "Figma Personal Access Token",
     "figmaModeLabel": "Restore mode",
-    "figmaRememberToken": "Remember token in this browser",
     "figmaImport": "Import",
     "figmaImportPackage": "Import export package",
     "figmaCancel": "Cancel",
@@ -97,7 +96,6 @@
     "noRecentProjects": "No recent projects",
     "noProjects": "No recent projects, please create one first",
     "status": {
-      "deleted": "Deleted",
       "cloud": "Cloud",
       "normal": "Normal",
       "opened": "Opened"
@@ -142,6 +140,6 @@
       "creating": "Creating...",
       "localHint": "Project files are saved in this browser."
     },
-    "selectApplication": "Open Another Application"
+    "selectApplication": "Open Application"
   }
 }

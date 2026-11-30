@@ -12,7 +12,7 @@ export interface RuntimeAssistantPolicy {
 
 export class RuntimePolicyError extends Error {
   constructor(
-    public readonly status: 403 | 409 | 413 | 429 | 503,
+    public readonly status: 400 | 403 | 409 | 413 | 429 | 503,
     message: string,
   ) {
     super(message);

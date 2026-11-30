@@ -1,6 +1,6 @@
 import { shellText } from './i18n';
 import { resourceReferenceHeaders, type RuntimeResourceScope } from './resource-reference';
-import type { PageSchema, PageSurface } from '@shenbi/schema';
+import { buildGatewayRunPath, type PageSchema, type PageSurface } from '@shenbi/schema';
 import type {
   GatewayDownloader,
   GatewayExecutor,
@@ -9,12 +9,13 @@ import type {
 } from '@shenbi/engine';
 import { getLocodeApplicationDetail } from './application';
 import {
+  captureLocodeRequestAuth,
   clearLocodeAuthCache,
   locodeRequestIdentity,
   emitLocodeRequestSucceeded,
-  getAccessToken,
   LocodeApiClient,
   resolveLocodeApiPrefix,
+  resolveLocodeAgentPrefix,
   setAccessToken,
 } from './client';
 import { normalizeLocodePageDefinition } from './page-schema-normalize';
@@ -26,8 +27,6 @@ import {
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
 const AGENT_API_PREFIX = '/api/agent';
-const DEPLOYED_LOCODE_PREFIX = '/locode2';
-const DEPLOYED_AGENT_PREFIX = '/locode2/agents';
 
 interface LocodePageDraft {
   pageId?: string;
@@ -111,32 +110,13 @@ function resolveLocodeRuntimePath(path: string, apiPrefix = resolveLocodeApiPref
   if (/^https?:\/\//.test(path)) {
     return path;
   }
-  const agentRuntimePath = resolveAgentRuntimePath(path);
-  if (agentRuntimePath) {
-    return agentRuntimePath;
+  if (path === AGENT_API_PREFIX || path.startsWith(`${AGENT_API_PREFIX}/`)) {
+    return resolveLocodeAgentPrefix() + path.slice(AGENT_API_PREFIX.length);
   }
   if (path.startsWith('/apis/') || path.startsWith('/locode/') || path.startsWith('/locode2/')) {
     return path;
   }
   return `${apiPrefix}${path.startsWith('/') ? path : `/${path}`}`;
-}
-
-function resolveAgentRuntimePath(path: string): string | undefined {
-  if (path !== AGENT_API_PREFIX && !path.startsWith(`${AGENT_API_PREFIX}/`)) {
-    return undefined;
-  }
-  if (isDeployedLocodePath()) {
-    return `${DEPLOYED_AGENT_PREFIX}${path.slice(AGENT_API_PREFIX.length)}`;
-  }
-  return path;
-}
-
-function isDeployedLocodePath(): boolean {
-  if (typeof window === 'undefined') {
-    return false;
-  }
-  const pathname = window.location?.pathname ?? '';
-  return pathname === DEPLOYED_LOCODE_PREFIX || pathname.startsWith(`${DEPLOYED_LOCODE_PREFIX}/`);
 }
 
 function resolveFetchUrl(input: RequestInfo | URL): string | URL {
@@ -291,7 +271,7 @@ export function createLocodeAuthorizedFetch(
   return async (input, init) => {
     const method = init?.method ?? (input instanceof Request ? input.method : undefined) ?? 'GET';
     const headers = readHeaders(input, init);
-    const token = getAccessToken();
+    const { token, canUpdateAuth } = captureLocodeRequestAuth();
     if (token) {
       headers.set('x-auth-token', token);
     }
@@ -313,12 +293,6 @@ export function createLocodeAuthorizedFetch(
       headers,
     });
 
-    // 仅在成功响应上采纳轮换后的 session id，避免 401 附带的匿名 session id
-    // 覆盖本地缓存与 autoLogin 凭证（与 client.ts 保持一致）
-    const nextToken = response.headers.get('x-auth-token');
-    if (nextToken && response.ok) {
-      setAccessToken(nextToken);
-    }
     let requiresLogin = response.status === 401;
     if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
       try {
@@ -328,7 +302,10 @@ export function createLocodeAuthorizedFetch(
         /* Non-wrapped JSON is still a valid response. */
       }
     }
-    if (requiresLogin && options.unauthorizedMode !== 'throw') {
+    const currentAuth = canUpdateAuth();
+    const nextToken = response.headers.get('x-auth-token');
+    if (currentAuth && nextToken && response.ok && !requiresLogin) setAccessToken(nextToken);
+    if (currentAuth && requiresLogin && options.unauthorizedMode !== 'throw') {
       clearLocodeAuthCache();
       window.dispatchEvent(
         new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT, {
@@ -337,7 +314,8 @@ export function createLocodeAuthorizedFetch(
       );
     }
 
-    if (response.ok && !requiresLogin) emitLocodeRequestSucceeded(resolveFetchUrl(input), method);
+    if (currentAuth && response.ok && !requiresLogin)
+      emitLocodeRequestSucceeded(resolveFetchUrl(input), method);
     return response;
   };
 }
@@ -369,13 +347,14 @@ function buildGatewayRequestOptions(request: GatewayExecuteRequest): {
 export function createLocodeGatewayExecutor(
   client = new LocodeApiClient(),
   scope?: RuntimeResourceScope,
+  draftPreview = false,
 ): GatewayExecutor {
   return async (gatewayFileId, request): Promise<GatewayExecuteResult> => {
     const startedAt = Date.now();
     const options = buildGatewayRequestOptions(request);
     if (scope) options.headers = { ...options.headers, ...resourceReferenceHeaders(scope) };
     try {
-      const data = await client.request(`/dde/run/${gatewayFileId}`, options);
+      const data = await client.request(buildGatewayRunPath(gatewayFileId, draftPreview), options);
       return {
         status: 200,
         data,

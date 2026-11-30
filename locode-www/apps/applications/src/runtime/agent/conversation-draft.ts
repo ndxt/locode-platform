@@ -5,7 +5,7 @@ interface ConversationDraft {
   sessionId?: string;
   inputs: Map<string, string>;
 }
-// Only unsent text and a session pointer live here; committed messages are restored from Java.
+// Unsent text and the selected session are scoped to the mounted application's login.
 const drafts = new WeakMap<CapabilityStore, Map<string, ConversationDraft>>();
 export function getConversationDraft(
   scope: CapabilityStore | undefined,

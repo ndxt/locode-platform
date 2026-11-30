@@ -22,6 +22,25 @@ export interface NavigationCandidate {
 interface NavigationEntry extends NavigationCandidate {
   title: string;
   description: string;
+  flowOptName?: string;
+}
+
+function addNavigationEntry(
+  entries: Map<string, NavigationEntry>,
+  source: NavigationEntry['source'],
+  id: unknown,
+  title: unknown,
+  description?: unknown,
+  flowOptName?: unknown,
+): void {
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id) || entries.has(id)) return;
+  entries.set(id, {
+    source,
+    id,
+    title: typeof title === 'string' ? title : id,
+    description: typeof description === 'string' ? description.slice(0, 2000) : '',
+    ...(typeof flowOptName === 'string' ? { flowOptName } : {}),
+  });
 }
 
 /** Rank authorized metadata by both business words and the requested operation, never by IDs. */
@@ -94,22 +113,27 @@ async function readCapabilityResponse(response: Response, label: string): Promis
   return payload.data;
 }
 
+const DIRECTORY_TTL_MS = 15 * 60_000;
+const TASK_TTL_MS = 60_000;
+const MAX_CACHED_KEYWORDS = 8;
+
+interface CachedCatalog<T> {
+  pending: Promise<T[]>;
+  expiresAt: number;
+}
+
+function checkScope(signal: AbortSignal): void {
+  if (signal.aborted) throw new Error(applicationsText('signInOrApplicationStateHasChanged'));
+}
+
 /** Application-shell memory only. A failed or interrupted load never publishes a partial catalog. */
 export class CapabilityStore {
+  private controller = new AbortController();
   private searchOnlyUntil = 0;
-  private searches = new Map<string, { expiresAt: number; pending: Promise<ApiCapability[]> }>();
-  private generation = 0;
-  private expiresAt = 0;
-  private entries: ApiCapability[] | undefined;
-  private pending: Promise<ApiCapability[]> | undefined;
-  private controller: AbortController | undefined;
-  private navigation: { entries: NavigationEntry[]; expiresAt: number } | undefined;
   private navigationSearchOnlyUntil = 0;
-  private navigationSearches = new Map<
-    string,
-    { expiresAt: number; pending: Promise<NavigationEntry[]> }
-  >();
-  private navigationPending: Promise<NavigationEntry[]> | undefined;
+  private apiCatalog = new Map<string, CachedCatalog<ApiCapability>>();
+  private pageCatalog = new Map<string, CachedCatalog<NavigationEntry>>();
+  private navigationSources = new Map<string, CachedCatalog<NavigationEntry>>();
 
   constructor(
     readonly scope: CapabilityScope,
@@ -118,50 +142,125 @@ export class CapabilityStore {
   ) {}
 
   invalidate(): void {
-    this.generation++;
-    this.controller?.abort();
-    this.controller = undefined;
-    this.entries = undefined;
-    this.pending = undefined;
-    this.expiresAt = 0;
-    this.navigation = undefined;
-    this.navigationPending = undefined;
-    this.navigationSearchOnlyUntil = 0;
-    this.navigationSearches.clear();
+    this.controller.abort();
+    this.controller = new AbortController();
+    this.apiCatalog.clear();
+    this.pageCatalog.clear();
+    this.navigationSources.clear();
     this.searchOnlyUntil = 0;
-    this.searches.clear();
+    this.navigationSearchOnlyUntil = 0;
   }
 
-  async navigationCandidates(question: string): Promise<NavigationCandidate[]> {
-    let entries: NavigationEntry[];
-    try {
-      if (this.now() < this.navigationSearchOnlyUntil) throw new RangeError();
-      if (!this.navigation || this.now() >= this.navigation.expiresAt) {
-        if (!this.navigationPending) {
-          const generation = this.generation;
-          this.navigationPending = this.readNavigation()
-            .then((entries) => {
-              if (generation !== this.generation)
-                throw new Error(applicationsText('signInOrApplicationStateHasChanged'));
-              this.navigation = { entries, expiresAt: this.now() + 60_000 };
-              return entries;
-            })
-            .finally(() => {
-              if (generation === this.generation) this.navigationPending = undefined;
-            });
-        }
-        await this.navigationPending;
-      }
-      entries = this.navigation?.entries ?? [];
-    } catch (error) {
-      if (!(error instanceof RangeError)) throw error;
-      this.navigationSearchOnlyUntil = this.now() + 60_000;
-      entries = await this.searchNavigation(question);
+  private cached<T>(
+    cache: Map<string, CachedCatalog<T>>,
+    key: string,
+    ttl: number,
+    load: (signal: AbortSignal) => Promise<T[]>,
+  ): Promise<T[]> {
+    const previous = cache.get(key);
+    if (previous && this.now() < previous.expiresAt) return previous.pending;
+    const signal = this.controller.signal;
+    const entry: CachedCatalog<T> = {
+      // Coalesce even a slow paginated read. Its TTL starts once the last page succeeds.
+      expiresAt: Infinity,
+      pending: load(signal)
+        .then((rows) => {
+          checkScope(signal);
+          entry.expiresAt = this.now() + ttl;
+          if (cache.size > MAX_CACHED_KEYWORDS) {
+            // Keep in-flight reads and the full directory (empty key).
+            for (const [oldKey, older] of cache) {
+              if (oldKey && older.expiresAt !== Infinity) {
+                cache.delete(oldKey);
+                break;
+              }
+            }
+          }
+          return rows;
+        })
+        .catch((error) => {
+          if (cache.get(key) === entry) cache.delete(key);
+          checkScope(signal);
+          throw error;
+        }),
+    };
+    cache.set(key, entry);
+    return entry.pending;
+  }
+
+  /** Optional first-turn hints for a named source, e.g. 查找菜单“项目登记”. */
+  async explicitLookup(question: string): Promise<{
+    candidates?: ApiCandidate[];
+    formCandidates?: ApiCandidate[];
+    navigationCandidates?: NavigationCandidate[];
+  }> {
+    const match =
+      /^(?:请帮我|请|帮我)?(?:查找|搜索|定位|打开)\s*(API|接口|业务菜单|菜单|正式页面|本人待办入口|我的待办入口)\s*(?:[：:\s]+([^，。！？；\n]{1,120})|[“「《"]([^”」》"\n]{1,120})[”」》"])[。！？]?$/iu.exec(
+        question,
+      );
+    if (!match) return {};
+    const name = (match[2] ?? match[3] ?? '').trim();
+    if (!name) return {};
+    const source = match[1]!.toLowerCase();
+    if (source === 'api' || source === '接口') {
+      const [read, write] = await Promise.all([
+        this.candidates(name, 'read', true),
+        this.candidates(name, 'write', true),
+      ]);
+      return { candidates: read.slice(0, 5), formCandidates: write.slice(0, 5) };
     }
-    return [...entries]
-      .sort((a, b) => capabilityScore(question, b) - capabilityScore(question, a))
+    const kind = source === '正式页面' ? 'page' : source.endsWith('菜单') ? 'menu' : 'task';
+    return { navigationCandidates: await this.navigationCandidates(name, kind) };
+  }
+
+  async navigationCandidates(
+    question: string,
+    source?: NavigationCandidate['source'],
+  ): Promise<NavigationCandidate[]> {
+    const signal = this.controller.signal;
+    const [menus, pages, tasks] = await Promise.all([
+      !source || source === 'menu'
+        ? this.cached(this.navigationSources, 'menu', DIRECTORY_TTL_MS, (signal) =>
+            this.readMenus(signal),
+          )
+        : [],
+      !source || source === 'page' ? this.pagesForQuestion(question) : [],
+      !source || source === 'task'
+        ? this.cached(this.navigationSources, 'task', TASK_TTL_MS, (signal) =>
+            this.readTasks(signal),
+          )
+        : [],
+    ]);
+    checkScope(signal);
+    // An explicitly named work item must retain its instance, even when a generic
+    // page title also matches the requested action. Compare the public business
+    // reference as a whole token so two documents with a common prefix stay distinct.
+    const references =
+      source === 'task' || /待办|待处理|\b(?:tasks?|to[- ]?dos?)\b/i.test(question)
+        ? new Set(question.toLowerCase().match(/[a-z0-9]+(?:[._/-][a-z0-9]+)*/g))
+        : undefined;
+    const namedTask = (entry: NavigationEntry) =>
+      Number(Boolean(entry.flowOptName && references?.has(entry.flowOptName.toLowerCase())));
+    return [...menus, ...pages, ...tasks]
+      .map((entry) => ({ entry, exactTask: namedTask(entry), score: capabilityScore(question, entry) }))
+      .filter((item) => !source || item.exactTask || item.score > 0)
+      .sort((a, b) => b.exactTask - a.exactTask || b.score - a.score)
       .slice(0, 5)
-      .map(({ source, id }) => ({ source, id }));
+      .map(({ entry }) => ({ source: entry.source, id: entry.id }));
+  }
+
+  private async pagesForQuestion(question: string): Promise<NavigationEntry[]> {
+    if (this.now() >= this.navigationSearchOnlyUntil) {
+      try {
+        return await this.cached(this.pageCatalog, '', DIRECTORY_TTL_MS, (signal) =>
+          this.readPublishedPages(signal),
+        );
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        this.navigationSearchOnlyUntil = this.now() + DIRECTORY_TTL_MS;
+      }
+    }
+    return this.searchNavigation(question);
   }
 
   private async searchNavigation(question: string): Promise<NavigationEntry[]> {
@@ -179,66 +278,35 @@ export class CapabilityStore {
       ),
     ].slice(0, 6);
     if (!terms.length) throw new Error(applicationsText('thePageCatalogIsLargeProvideA'));
-    const generation = this.generation;
+    const signal = this.controller.signal;
     const entries = new Map<string, NavigationEntry>();
     for (const term of terms) {
-      let cache = this.navigationSearches.get(term);
-      if (!cache || this.now() >= cache.expiresAt) {
-        if (this.navigationSearches.size >= 8)
-          this.navigationSearches.delete(this.navigationSearches.keys().next().value!);
-        const pending = this.readNavigation(term, 5);
-        cache = { pending, expiresAt: this.now() + 60_000 };
-        this.navigationSearches.set(term, cache);
-        void pending.catch(() => {
-          if (this.navigationSearches.get(term)?.pending === pending)
-            this.navigationSearches.delete(term);
-        });
-      }
       let rows: NavigationEntry[];
       try {
-        rows = await cache.pending;
+        rows = await this.cached(this.pageCatalog, term, DIRECTORY_TTL_MS, (signal) =>
+          this.readPublishedPages(signal, term, 5),
+        );
       } catch (error) {
         if (error instanceof RangeError)
           throw new Error(applicationsText('tooManyPagesMatchTheKeywordNarrow'));
         throw error;
       }
-      if (generation !== this.generation)
-        throw new Error(applicationsText('signInOrApplicationStateHasChanged'));
+      checkScope(signal);
       for (const row of rows) entries.set(`${row.source}:${row.id}`, row);
     }
     return [...entries.values()];
   }
 
-  private async readNavigation(keyword?: string, maxPages = 20): Promise<NavigationEntry[]> {
-    const read = async (path: string) => {
-      const response = await this.fetcher(path, {
-        cache: 'no-store',
-        signal: AbortSignal.timeout(15_000),
-      });
-      return readCapabilityResponse(response, applicationsText('capability.navigationCandidates'));
-    };
-    const entries: NavigationEntry[] = [];
-    const seen = new Set<string>();
-    const add = (
-      source: 'page' | 'menu' | 'task',
-      id: unknown,
-      title: unknown,
-      description?: unknown,
-    ) => {
-      if (
-        typeof id !== 'string' ||
-        !/^[A-Za-z0-9_-]{1,128}$/.test(id) ||
-        seen.has(`${source}:${id}`)
-      )
-        return;
-      seen.add(`${source}:${id}`);
-      entries.push({
-        source,
-        id,
-        title: typeof title === 'string' ? title : id,
-        description: typeof description === 'string' ? description.slice(0, 2000) : '',
-      });
-    };
+  private async readNavigationSource(path: string, signal: AbortSignal) {
+    const response = await this.fetcher(path, {
+      cache: 'no-store',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+    });
+    return readCapabilityResponse(response, applicationsText('capability.navigationCandidates'));
+  }
+
+  private async readMenus(signal: AbortSignal): Promise<NavigationEntry[]> {
+    const entries = new Map<string, NavigationEntry>();
     // Menu navigation and direct published-page opening are separate capabilities.
     const visit = (value: any, depth = 0): void => {
       if (!value || typeof value !== 'object' || depth > 30) return;
@@ -247,10 +315,24 @@ export class CapabilityStore {
         (value.isInToolbar === true || value.isInToolbar === 'T') &&
         value.pageCode
       )
-        add('menu', value.moduleId, value.moduleName, value.moduleDesc);
+        addNavigationEntry(entries, 'menu', value.moduleId, value.moduleName, value.moduleDesc);
       for (const child of Object.values(value)) visit(child, depth + 1);
     };
-    visit(await read(`/sys/auth/modules/${encodeURIComponent(this.scope.applicationId)}`));
+    visit(
+      await this.readNavigationSource(
+        `/sys/auth/modules/${encodeURIComponent(this.scope.applicationId)}`,
+        signal,
+      ),
+    );
+    return [...entries.values()];
+  }
+
+  private async readPublishedPages(
+    signal: AbortSignal,
+    keyword?: string,
+    maxPages = 20,
+  ): Promise<NavigationEntry[]> {
+    const entries = new Map<string, NavigationEntry>();
     for (let pageNo = 1; pageNo <= maxPages; pageNo++) {
       const query = new URLSearchParams({
         applicationId: this.scope.applicationId,
@@ -258,7 +340,7 @@ export class CapabilityStore {
         pageSize: '50',
       });
       if (keyword) query.set('keyword', keyword);
-      const data = await read(`/page/meta/entries?${query}`);
+      const data = await this.readNavigationSource(`/page/meta/entries?${query}`, signal);
       if (
         data?.applicationId !== this.scope.applicationId ||
         data?.topUnit !== this.scope.topUnit ||
@@ -272,11 +354,12 @@ export class CapabilityStore {
           page?.topUnit !== this.scope.topUnit ||
           typeof page.pageId !== 'string' ||
           !/^[A-Za-z0-9_-]{1,128}$/.test(page.pageId) ||
-          seen.has(`page:${page.pageId}`) ||
+          entries.has(page.pageId) ||
           !/^[a-f0-9]{64}$/.test(page.definitionDigest)
         )
           throw new Error(applicationsText('thePageCatalogIdentifierIsInvalidRefresh'));
-        add(
+        addNavigationEntry(
+          entries,
           'page',
           page.pageId,
           page.title,
@@ -296,6 +379,11 @@ export class CapabilityStore {
       if (pageNo === maxPages)
         throw new RangeError(applicationsText('thePageCatalogExceedsTheLoadingLimit'));
     }
+    return [...entries.values()];
+  }
+
+  private async readTasks(signal: AbortSignal): Promise<NavigationEntry[]> {
+    const entries = new Map<string, NavigationEntry>();
     for (let pageNo = 1; pageNo <= 20; pageNo++) {
       const query = new URLSearchParams({
         applicationId: this.scope.applicationId,
@@ -303,7 +391,7 @@ export class CapabilityStore {
         pageNo: String(pageNo),
         pageSize: '50',
       });
-      const data = await read(`/flow/task/userTasks?${query}`);
+      const data = await this.readNavigationSource(`/flow/task/userTasks?${query}`, signal);
       if (!Array.isArray(data?.objList))
         throw new Error(applicationsText('theTaskCandidateResponseIsIncomplete'));
       for (const task of data.objList)
@@ -313,12 +401,15 @@ export class CapabilityStore {
           task.nodeType === 'C' &&
           task.optApiId
         )
-          add(
+          addNavigationEntry(
+            entries,
             'task',
             task.nodeInstId,
             [task.flowOptName || task.flowName, task.nodeName].filter(Boolean).join(' / '),
+            undefined,
+            task.flowOptName,
           );
-      if (data.objList.length < 50) return entries;
+      if (data.objList.length < 50) return [...entries.values()];
     }
     throw new Error(applicationsText('theTaskCandidatesExceedTheLoadingLimit'));
   }
@@ -326,16 +417,22 @@ export class CapabilityStore {
   async candidates(
     question: string,
     effect: 'read' | 'write' | 'all' = 'read',
+    requireMatch = false,
   ): Promise<ApiCandidate[]> {
+    const signal = this.controller.signal;
     let entries: ApiCapability[];
-    try {
-      if (this.now() < this.searchOnlyUntil) throw new RangeError('Search required');
-      entries = await this.load();
-    } catch (error) {
-      if (!(error instanceof RangeError)) throw error;
-      this.searchOnlyUntil = this.now() + 60_000;
+    if (this.now() < this.searchOnlyUntil) {
       entries = await this.search(question);
+    } else {
+      try {
+        entries = await this.load();
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        this.searchOnlyUntil = this.now() + DIRECTORY_TTL_MS;
+        entries = await this.search(question);
+      }
     }
+    checkScope(signal);
     return entries
       .filter(
         (entry) =>
@@ -346,6 +443,7 @@ export class CapabilityStore {
         entry,
         score: capabilityScore(question, entry),
       }))
+      .filter(({ score }) => !requireMatch || score > 0)
       .sort((a, b) => b.score - a.score || a.entry.optApiId.localeCompare(b.entry.optApiId))
       .slice(0, 10)
       .map(({ entry }) => ({ optApiId: entry.optApiId, definitionDigest: entry.definitionDigest }));
@@ -381,29 +479,20 @@ export class CapabilityStore {
       ),
     ].slice(0, 6);
     if (!terms.length) throw new Error(applicationsText('theCapabilityCatalogIsLargeProvideA'));
-    const generation = this.generation;
+    const signal = this.controller.signal;
     const found = new Map<string, ApiCapability>();
     for (const term of terms) {
-      let cached = this.searches.get(term);
-      if (!cached || this.now() >= cached.expiresAt) {
-        if (this.searches.size >= 8) this.searches.delete(this.searches.keys().next().value!);
-        const pending = this.readPages(new AbortController().signal, term, 5);
-        cached = { expiresAt: this.now() + 60_000, pending };
-        this.searches.set(term, cached);
-        void pending.catch(() => {
-          if (this.searches.get(term)?.pending === pending) this.searches.delete(term);
-        });
-      }
       let rows: ApiCapability[];
       try {
-        rows = await cached.pending;
+        rows = await this.cached(this.apiCatalog, term, DIRECTORY_TTL_MS, (signal) =>
+          this.readPages(signal, term, 5),
+        );
       } catch (error) {
         if (error instanceof RangeError)
           throw new Error(applicationsText('tooManyBusinessOperationsMatchTheKeyword'));
         throw error;
       }
-      if (generation !== this.generation)
-        throw new Error(applicationsText('signInOrApplicationStateHasChanged'));
+      checkScope(signal);
       for (const row of rows) {
         const prior = found.get(row.optApiId);
         if (prior && prior.definitionDigest !== row.definitionDigest)
@@ -415,28 +504,7 @@ export class CapabilityStore {
   }
 
   load(): Promise<ApiCapability[]> {
-    if (this.entries && this.now() < this.expiresAt) return Promise.resolve(this.entries);
-    if (this.pending) return this.pending;
-    this.entries = undefined;
-    const generation = this.generation;
-    const controller = new AbortController();
-    this.controller = controller;
-    const pending = this.readPages(controller.signal)
-      .then((entries) => {
-        if (generation !== this.generation)
-          throw new Error(applicationsText('signInOrApplicationStateHasChanged'));
-        this.entries = entries;
-        this.expiresAt = this.now() + 60_000;
-        return entries;
-      })
-      .finally(() => {
-        if (generation === this.generation) {
-          this.pending = undefined;
-          this.controller = undefined;
-        }
-      });
-    this.pending = pending;
-    return pending;
+    return this.cached(this.apiCatalog, '', DIRECTORY_TTL_MS, (signal) => this.readPages(signal));
   }
 
   private async readPages(

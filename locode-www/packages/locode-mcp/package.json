@@ -1,6 +1,6 @@
 {
   "name": "@locode2/mcp",
-  "version": "5.0.0",
+  "version": "6.0.0",
   "description": "Standalone Locode MCP server with portable skills for Codex, OpenCode, and Claude Code.",
   "license": "ISC",
   "type": "commonjs",
@@ -30,7 +30,7 @@
     "test:stdio-built": "pnpm run build && node --test test/stdio-built.test.mjs test/stdio-built-pdf.test.mjs"
   },
   "dependencies": {
-    "@locode2/skills": "workspace:5.0.0",
+    "@locode2/skills": "workspace:6.0.0",
     "pdf-parse": "^2.4.5"
   },
   "devDependencies": {

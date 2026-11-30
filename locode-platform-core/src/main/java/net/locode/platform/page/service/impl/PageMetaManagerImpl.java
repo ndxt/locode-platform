@@ -100,7 +100,16 @@ public class PageMetaManagerImpl implements PageMetaManager {
                 Object defaults = structure != null && structure.containsKey("params")
                     ? structure.get("params") : definition.get("params");
                 result.put("params", defaults instanceof JSONObject ? defaults : new JSONObject());
-                result.put("paramsSchema", definition.get("paramsSchema"));
+                Object state = structure != null && structure.containsKey("state")
+                    ? structure.get("state") : definition.get("state");
+                result.put("paramsSchema", PageParameterOptions.project(definition.get("paramsSchema"), state));
+                if (definition == pc && definition.containsKey("assistantActions")) {
+                    try {
+                        result.put("assistantActions", PageAssistantActions.project(definition, structure));
+                    } catch (ObjectException invalidAction) {
+                        // A malformed imported action must never hide an otherwise navigable published page.
+                    }
+                }
             }
             return result;
         } catch (ObjectException malformed) {

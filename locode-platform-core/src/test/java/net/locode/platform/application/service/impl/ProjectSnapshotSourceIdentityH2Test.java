@@ -68,6 +68,7 @@ class ProjectSnapshotSourceIdentityH2Test {
                 JSONObject.of("type", "api-gateway", "nodes", JSONArray.of(JSONObject.of("kind", "dictionary", "config", JSONObject.of("catalog", "referenced")))).toJSONString());
         ProjectSnapshotManagerImpl manager = new ProjectSnapshotManagerImpl();
         ReflectionTestUtils.setField(manager, "applicationInfoDao", env.applications); ReflectionTestUtils.setField(manager, "loader", loader);
+        ReflectionTestUtils.setField(manager, "staticAssets", Mockito.mock(ProjectStaticAssets.class));
         var request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.CURRENT,
                 ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {

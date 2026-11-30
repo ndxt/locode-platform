@@ -1,0 +1,333 @@
+<header id="public-portal-header" class="portal-header" lang="zh-CN" data-portal-host>{{PORTAL_HEADER}}</header>
+<div id="product-homepage" lang="zh-CN" data-home-path="{{HOME}}">
+  <script>
+    // The workbench shares this HTML. Hide the homepage before its content is painted.
+    const productHomepage = document.currentScript.parentElement;
+    productHomepage.hidden =
+      location.pathname.replace(/\/+$/, '') !== productHomepage.dataset.homePath;
+  </script>
+
+  <div class="arch-shell" id="top">
+    <main>
+      <!-- PART 01: SWISS BLUEPRINT HERO + WHISPER-SOFT SILK VEIL -->
+      <div class="hero-zone">
+        <div class="silk-veil" data-silk-veil aria-hidden="true">
+          <img src="{{SILK_RIBBON}}" alt="" decoding="async" />
+        </div>
+
+        <section class="hero" aria-labelledby="home-title">
+          <div class="coord-tag" aria-hidden="true">001 // ENTERPRISE APPLICATION ARCHITECTURE</div>
+          <h1 id="home-title">把业务表、界面与审批流，<br />放进同一张工程图纸。</h1>
+          <p>
+            从一句需求到业务页面与审批流程，内置 Agent 与外部 MCP 协同搭建。 AI
+            生成的页面、接口和流程，都能在设计器里继续修改、验证与发布。
+          </p>
+          <div class="home-actions">
+            <a class="btn-primary" href="{{ADMIN}}">
+              <span>进入研发中心</span>
+            </a>
+            <a class="btn-outline" href="{{DOCS}}">文档中心</a>
+          </div>
+        </section>
+
+        <section class="stage-zone" aria-label="页面设计器预览">
+          <div class="stage-assembly">
+            <aside class="side-sheet side-sheet--left" data-sheet-left aria-hidden="true">
+              <div class="side-sheet__head">
+                <span class="side-sheet__dot"></span>
+                <strong>PAGE.SCHEMA // 结构契约</strong>
+              </div>
+              model: "ATTENDANCE_APPLY"<br />
+              columns: 6 fields bound<br />
+              filterBar: [applicant, dept]<br />
+              permission: tenant_isolated
+              <div class="side-sheet__bar"><i></i></div>
+            </aside>
+
+            <div class="ide-frame" data-ide-unroll>
+              <div class="ide-bar" aria-hidden="true">
+                <div class="ide-dots">
+                  <i></i><i></i><i></i> <span class="ide-bar__title">页面设计器</span> ·
+                  考勤申请审批列表
+                </div>
+                <span class="coord-tag">PAGE SCHEMA · VISUAL PREVIEW</span>
+              </div>
+              <div class="ide-viewport">
+                <img
+                  src="{{DESIGNER_IMAGE}}"
+                  width="1586"
+                  height="992"
+                  fetchpriority="high"
+                  alt="在页面设计器中编辑考勤申请审批列表"
+                />
+              </div>
+            </div>
+
+            <aside class="side-sheet side-sheet--right" data-sheet-right aria-hidden="true">
+              <div class="side-sheet__head">
+                <span class="side-sheet__dot"></span>
+                <strong>GATEWAY.TRACE // 实时调试</strong>
+              </div>
+              POST /attendance/list<br />
+              SQL耗时: 4.2ms · 总计 14ms<br />
+              状态码: 200 OK (多租户已校验)
+              <div class="side-sheet__bar"><i></i></div>
+            </aside>
+          </div>
+        </section>
+      </div>
+
+      <div class="arch-rule" aria-hidden="true"></div>
+
+      <nav class="arch-shortcuts" aria-label="设计器快速入口">
+        <a href="{{DOCS}}guide/database-modeling.html">
+          <span class="coord-tag" aria-hidden="true">01</span>
+          <strong>数据建模</strong>
+        </a>
+        <a href="{{DOCS}}guide/page-designer.html">
+          <span class="coord-tag" aria-hidden="true">02</span>
+          <strong>页面设计</strong>
+        </a>
+        <a href="{{DOCS}}guide/api-gateway.html">
+          <span class="coord-tag" aria-hidden="true">03</span>
+          <strong>接口编排</strong>
+        </a>
+        <a href="{{DOCS}}guide/admin-tools/flow.html">
+          <span class="coord-tag" aria-hidden="true">04</span>
+          <strong>工作流</strong>
+        </a>
+      </nav>
+
+      <div class="arch-rule" aria-hidden="true"></div>
+
+      {{AI_SHOWCASE}}
+
+      <div class="arch-rule" aria-hidden="true"></div>
+
+      <!-- PART 03: SWISS STICKY STACKING 4-MODULE DECK -->
+      <section class="modules-section" id="modules-zone" aria-labelledby="home-modules-title">
+        <div class="modules-head">
+          <div>
+            <div class="coord-tag" aria-hidden="true">003 // FOUR VISUAL WORKBENCHES</div>
+            <h2 id="home-modules-title">四大核心模块，逐层叠合交付。</h2>
+          </div>
+          <p>
+            四个工作台围绕同一套应用元数据精密咬合——向下滚动逐张审阅，并在最后一张直接进入工作流运行验证。
+          </p>
+        </div>
+
+        <div class="stack-list">
+          <!-- Module 01: Pure Porcelain White -->
+          <article class="stack-card stack-card--1" data-stack-card>
+            <div class="sc-copy">
+              <div class="sc-meta" aria-hidden="true">
+                <span>LAYER 01 // ENTITY &amp; SCHEMA</span>
+                <span>01 / 04</span>
+              </div>
+              <h3>数据建模</h3>
+              <p>
+                直连业务数据库，清晰审阅并维护出库单主从表结构、定点字段精度、主外键关系与标准字典，增量
+                SQL 预览确认后发布。
+              </p>
+              <div class="sc-specs" aria-hidden="true">
+                <span>ER 主从关系</span>
+                <span>DDL 增量预览</span>
+                <span>公共枚举字典</span>
+              </div>
+              <a class="sc-link" href="{{DOCS}}guide/database-modeling.html">阅读数据建模指南 ↗</a>
+            </div>
+            <div class="sc-frame" aria-hidden="true">
+              <div class="cad-er">
+                <div class="cad-er-grid">
+                  <div class="cad-tbl">
+                    <strong>TABLE // OUTBOUND_ORDER</strong>
+                    <div class="cad-row"><span>order_id</span><i>VARCHAR(32) PK</i></div>
+                    <div class="cad-row"><span>warehouse_code</span><i>VARCHAR(16)</i></div>
+                    <div class="cad-row"><span>total_amount</span><i>DECIMAL(14,2)</i></div>
+                    <div class="cad-row">
+                      <span>approval_state</span><i class="cad-accent">CHAR(1)</i>
+                    </div>
+                  </div>
+                  <span class="cad-rel">1 ── N</span>
+                  <div class="cad-tbl">
+                    <strong>TABLE // APPROVAL_RECORD</strong>
+                    <div class="cad-row"><span>record_id</span><i>VARCHAR(32) PK</i></div>
+                    <div class="cad-row"><span>order_id</span><i>VARCHAR(32) FK</i></div>
+                    <div class="cad-row"><span>approver_role</span><i>VARCHAR(24)</i></div>
+                    <div class="cad-row"><span>decision</span><i>CHAR(1)</i></div>
+                  </div>
+                </div>
+                <div class="cad-ddl">
+                  <span>SCHEMA.CHECK // 无破坏性字段变更</span>
+                  <strong class="cad-accent">READY TO PUBLISH</strong>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Module 02: Warm Sand Alabaster -->
+          <article class="stack-card stack-card--2" data-stack-card>
+            <div class="sc-copy">
+              <div class="sc-meta" aria-hidden="true">
+                <span>LAYER 02 // DATA ORCHESTRATION</span>
+                <span>02 / 04</span>
+              </div>
+              <h3>接口编排</h3>
+              <p>
+                在 Gateway
+                画布上串联入参校验、多表聚合查询与状态写回步骤，支持在线单步联调、多租户上下文隔离与节点耗时观测。
+              </p>
+              <div class="sc-specs" aria-hidden="true">
+                <span>可视化数据流图</span>
+                <span>单步在线调试</span>
+                <span>自动接口契约</span>
+              </div>
+              <a class="sc-link" href="{{DOCS}}guide/api-gateway.html">阅读接口编排指南 ↗</a>
+            </div>
+            <div class="sc-frame" aria-hidden="true">
+              <img src="{{GATEWAY_IMAGE}}" alt="" loading="lazy" decoding="async" />
+            </div>
+          </article>
+
+          <!-- Module 03: Soft Celadon Mist -->
+          <article class="stack-card stack-card--3" data-stack-card>
+            <div class="sc-copy">
+              <div class="sc-meta" aria-hidden="true">
+                <span>LAYER 03 // PAGE SCHEMA</span>
+                <span>03 / 04</span>
+              </div>
+              <h3>页面设计器</h3>
+              <p>
+                搭建申请表单、多维筛选栏与审批状态列表。ShenBi
+                协助起草页面初稿后，开发者可精细调整布局密度、列宽与动作链事件。
+              </p>
+              <div class="sc-specs" aria-hidden="true">
+                <span>管理后台标准布局</span>
+                <span>事件动作链</span>
+                <span>PC 与移动端适配</span>
+              </div>
+              <a class="sc-link" href="{{DOCS}}guide/page-designer.html">阅读页面设计指南 ↗</a>
+            </div>
+            <div class="sc-frame" aria-hidden="true">
+              <img src="{{DESIGNER_IMAGE}}" alt="" loading="lazy" decoding="async" />
+            </div>
+          </article>
+
+          <!-- Module 04: Deep Architectural Slate-Emerald -->
+          <article class="stack-card stack-card--4" data-stack-card>
+            <div class="sc-copy">
+              <div class="sc-meta" aria-hidden="true">
+                <span>LAYER 04 // BPMN WORKFLOW ENGINE</span>
+                <span>04 / 04</span>
+              </div>
+              <h3>工作流引擎</h3>
+              <p>
+                配置审批角色、并行会签与驳回流转规则，将每一笔待办精准投递至对应负责人——继续向下滚动，直接看它如何驱动一张出库单完成会签。
+              </p>
+              <div class="sc-specs" aria-hidden="true">
+                <span>多人全票/比例会签</span>
+                <span>个人待办投递</span>
+                <span>运行轨迹追踪</span>
+              </div>
+              <a class="sc-link" href="{{DOCS}}guide/admin-tools/flow.html">阅读工作流指南 ↗</a>
+            </div>
+            <div class="sc-frame" aria-hidden="true">
+              <img src="{{WORKFLOW_IMAGE}}" alt="" loading="lazy" decoding="async" />
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <div class="arch-rule" aria-hidden="true"></div>
+
+      <!-- PART 04: SWISS 50/50 STICKY WORKFLOW QUORUM PROOF -->
+      {{APPROVAL_STORY}}
+
+      <div class="arch-rule" aria-hidden="true"></div>
+
+      <!-- PART 05: ASYMMETRIC ARCHITECTURAL BLUEPRINT MATRIX -->
+      <section id="matrix-zone" aria-labelledby="home-matrix-title">
+        <div class="matrix-head">
+          <div>
+            <div class="coord-tag" aria-hidden="true">005 // WORKBENCH DIRECTORY</div>
+            <h2 id="home-matrix-title">这笔业务用到哪些设计器？</h2>
+          </div>
+          <p class="matrix-sub">
+            不再把工具切成孤立小卡片——四个工作台围绕同一套应用元数据精密咬合。
+          </p>
+        </div>
+
+        <div class="matrix-grid">
+          <a class="m-cell m-cell--7 m-cell--border-r" href="{{DOCS}}guide/page-designer.html">
+            <div>
+              <div class="coord-tag" aria-hidden="true">01 · PAGE SCHEMA</div>
+              <h3>页面设计器 ↗</h3>
+              <p>搭建申请表、多维筛选栏与审批状态列表，让经办人直观填写申请、实时追踪办理进度。</p>
+            </div>
+            <div class="m-shot" aria-hidden="true">
+              <img src="{{DESIGNER_IMAGE}}" alt="" loading="lazy" decoding="async" />
+            </div>
+          </a>
+
+          <a class="m-cell m-cell--5" href="{{DOCS}}guide/database-modeling.html">
+            <div>
+              <div class="coord-tag" aria-hidden="true">02 · ENTITY RELATION</div>
+              <h3>数据建模 ↗</h3>
+              <p>直连业务数据库，清晰审阅并维护出库单主从表结构、定点字段精度与主外键关联。</p>
+            </div>
+            <div class="m-shot m-shot--er" aria-hidden="true">
+              <div class="mini-er-box">
+                <div class="mini-er-box__hd">TABLE // OUTBOUND_ORDER</div>
+                <div class="mini-er-box__row"><span>order_id</span><i>VARCHAR(32) PK</i></div>
+                <div class="mini-er-box__row"><span>warehouse_code</span><i>VARCHAR(16)</i></div>
+                <div class="mini-er-box__row"><span>total_amount</span><i>DECIMAL(14,2)</i></div>
+                <div class="mini-er-box__row">
+                  <span>approval_state</span><i class="cad-accent">CHAR(1)</i>
+                </div>
+              </div>
+            </div>
+          </a>
+
+          <a class="m-cell m-cell--5 m-cell--border-r" href="{{DOCS}}guide/api-gateway.html">
+            <div>
+              <div class="coord-tag" aria-hidden="true">03 · DATA ORCHESTRATION</div>
+              <h3>接口编排 ↗</h3>
+              <p>
+                在 Gateway 画布上串联参数校验、取数查询与状态写回步骤，在线单步观测接口执行耗时。
+              </p>
+            </div>
+            <div class="m-shot" aria-hidden="true">
+              <img src="{{GATEWAY_IMAGE}}" alt="" loading="lazy" decoding="async" />
+            </div>
+          </a>
+
+          <a class="m-cell m-cell--7" href="{{DOCS}}guide/admin-tools/flow.html">
+            <div>
+              <div class="coord-tag" aria-hidden="true">04 · BPMN WORKFLOW</div>
+              <h3>工作流引擎 ↗</h3>
+              <p>配置审批角色、并行会签与驳回流转规则，将每一笔待办精准投递至对应负责人。</p>
+            </div>
+            <div class="m-shot" aria-hidden="true">
+              <img src="{{WORKFLOW_IMAGE}}" alt="" loading="lazy" decoding="async" />
+            </div>
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <div class="arch-rule" aria-hidden="true"></div>
+
+    <nav class="foot-cta" aria-label="下一步">
+      <a href="{{DOCS}}quick-start/">
+        <span>第一次使用乐扣？</span>
+        <strong>阅读快速开始指南 →</strong>
+      </a>
+      <a href="{{ADMIN}}">
+        <span>已有业务项目？</span>
+        <strong>直接进入研发中心 →</strong>
+      </a>
+    </nav>
+
+    {{BRAND_FOOTER}}
+  </div>
+</div>

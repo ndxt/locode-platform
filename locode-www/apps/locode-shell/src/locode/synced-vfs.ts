@@ -102,6 +102,7 @@ import {
 import {
   assertWorkflowFlowSaveIntent,
   bindWorkflowFlowSaveIntent,
+  buildGatewayRunPath,
   collectTableDesignStructureIssues,
   normalizeGatewayApiId,
   type PageSchema,
@@ -7708,7 +7709,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       'GET'
     ).toUpperCase();
     const isRunMode = options?.mode === 'run';
-    const path = `/dde/${isRunMode ? 'run' : 'runDraft'}/${remoteId}`;
+    const path = buildGatewayRunPath(remoteId, !isRunMode);
     const query = this.withDebugTargetNode(
       options?.query ?? options?.params ?? this.extractQuery(request),
       isRunMode ? undefined : options?.runTargetNodeId,

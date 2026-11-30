@@ -1,5 +1,7 @@
 # 版本与发布及模块导入整改方案
 
+> 角色说明：本文记录2026-10-27至2026-10-28的整改与验收上下文，保留当时的项目角色名称；现行manager/member角色及成员维护策略以[平台权限合同](../../platform/Description/permission-model.md#项目与工作组角色)为准。
+
 > 过程记录：本文完整保留整改时的代价评估、差异分析、阶段计划、评审建议及验收范围，供追溯决策使用；其中的“当前”“待实现”等描述属于记录当时的上下文，不能单独作为现行实现依据。现行概念与边界见[项目版本与内容交换](../Description/workspace-exchange.md)，格式、映射和执行规则分别见[归档合同](../Description/archive-format.md)、[引用映射合同](../Description/reference-mapping.md)和[操作合同](../Description/operation-contract.md)。后续确认的导入处理决定见[完整评审清单](import-blockers-review.md)。
 
 状态：2026-10-27 首轮重构已有本地回归和部分公司环境验收；2026-10-28 用户批准的[65项导入阻塞整改](import-blockers-review.md)已部署，并完成TestOnt02 → TestImport01全量验收，实际范围与未核验能力见[验证记录](version-validation-records.md)。原整理基线：`88e46c720`。本文按最新确认统一合同、代码、Skills 和测试，不新增兼容分支或第二套导入算法。

@@ -207,6 +207,7 @@ function backendNodeToFrontend(node: Record<string, unknown>): Record<string, un
   const kind = resolveWorkflowFlowKind(node.nodeType, node.optType) ?? String(node.nodeType ?? '');
   const properties: Record<string, unknown> = {
     nodeType: node.nodeType,
+    nodeCode: null, // An uncoded native node must not acquire the authoring default (node.id).
     ...(Object.hasOwn(node, 'editorLabel') ? { label: node.editorLabel } : {}),
   };
   if (node.nodeType === 'R') properties.routerType = node.optType;

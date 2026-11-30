@@ -123,13 +123,13 @@ export class LocodeOptionsClient {
 
   constructor(
     private readonly fetcher: typeof fetch,
-    readonly cacheNamespace = '',
+    private readonly topUnit = '',
     private readonly applicationId = '',
   ) {}
 
   query(input: LocodeOptionQuery): Promise<LocodeOptionQueryResult> {
     const body = normalizeRequest(input);
-    const key = `${this.cacheNamespace}:${JSON.stringify(body)}`;
+    const key = JSON.stringify(body);
     const cached = this.requests.get(key);
     if (cached) return cached;
     const request = this.request(body).catch((error) => {
@@ -154,7 +154,9 @@ export class LocodeOptionsClient {
       },
       body: JSON.stringify({
         ...body,
-        ...(this.applicationId ? { applicationId: this.applicationId } : {}),
+        ...(this.applicationId
+          ? { applicationId: this.applicationId }
+          : { topUnit: this.topUnit || undefined }),
       }),
     });
     const payload = await readResponsePayload(response);

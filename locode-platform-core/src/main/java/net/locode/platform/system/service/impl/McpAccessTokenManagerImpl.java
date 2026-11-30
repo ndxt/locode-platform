@@ -5,6 +5,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.config.AuthProperties;
 import net.locode.platform.config.OnMcpTokenEnabledCondition;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -34,7 +35,6 @@ import java.util.concurrent.TimeUnit;
 public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
 
     public static final String TOKEN_PREFIX = "loc_pat_";
-    public static final String MCP_SCOPE = "locode:mcp";
 
     private static final int SECRET_BYTES = 32;
     private static final long LAST_USED_WRITE_INTERVAL_MILLIS = TimeUnit.MINUTES.toMillis(5);
@@ -59,6 +59,13 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
                 I18nSupport.getMessage("error.611.mcp_token_params_incomplete"));
         }
         UserInfo userInfo = requireActiveUser(userCode);
+        String scope = request.getScope() == null ? MCP_SCOPE : request.getScope();
+        if (SPECIALTY_SCOPE.equals(scope)) {
+            SecurityMetadata.assertResourceAdmin(ConstValueRepo.SYSTEM_TENANT_TOP_UNIT, userCode);
+        } else if (!MCP_SCOPE.equals(scope)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.mcp_token_scope_invalid"));
+        }
         AuthProperties.McpToken config = authProperties.getMcpToken();
         validateConfiguration(config);
 
@@ -83,7 +90,7 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
             token.setUserCode(userInfo.getUserCode());
             token.setTokenName(tokenName);
             token.setClientName(clientName);
-            token.setScopes(MCP_SCOPE);
+            token.setScopes(scope);
             token.setStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
             token.setCreateTime(now);
             token.setExpireTime(new Date(now.getTime() + TimeUnit.DAYS.toMillis(expiresInDays)));
@@ -151,6 +158,12 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
                 || !ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(userInfo.getUserStatus())) {
             return null;
         }
+        String scope = token.getScopes();
+        if (!MCP_SCOPE.equals(scope)
+                && !(SPECIALTY_SCOPE.equals(scope)
+                    && SecurityMetadata.isResourceAdmin(ConstValueRepo.SYSTEM_TENANT_TOP_UNIT, userInfo.getUserCode()))) {
+            return null;
+        }
 
         mcpAccessTokenStore.updateLastUsedIfDue(
                 token.getTokenId(),
@@ -160,7 +173,7 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
         McpAccessTokenPrincipal principal = new McpAccessTokenPrincipal();
         principal.setTokenId(token.getTokenId());
         principal.setClientName(token.getClientName());
-        principal.setScopes(token.getScopes());
+        principal.setScopes(scope);
         principal.setUserInfo(userInfo);
         return principal;
     }
@@ -268,7 +281,7 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
         view.setTokenId(token.getTokenId());
         view.setTokenName(token.getTokenName());
         view.setClientName(token.getClientName());
-        view.setScopes(List.of(MCP_SCOPE));
+        view.setScopes(token.getScopes() == null ? List.of() : List.of(token.getScopes()));
         view.setStatus(resolveViewStatus(token, now));
         view.setCreatedAt(token.getCreateTime());
         view.setExpiresAt(token.getExpireTime());

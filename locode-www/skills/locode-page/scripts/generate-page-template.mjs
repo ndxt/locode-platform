@@ -26,6 +26,7 @@ function usage() {
       '  entityName: business object display name',
       '  apis: { query?, detail?, save?, delete? } where values are api ids or { id, method }',
       '  primaryKey?: metadata propertyName used by params, rowKey, detail, save, and delete',
+      '  paramsSchema?: native declarations for list filters, create prefill or the record key; params?: real defaults',
       '  navigationMode?: "dialog" | "route"; route opens form/detail pages with navigate',
       '  defaultSorter?: { sort|field: string, order: "asc" | "desc" | "ascend" | "descend" }',
       '  fields: [{ propertyName?, name|columnName, label, type?, searchable?, sortable?, table?, form?, detail?, required?, width?, options?, reference?: { kind, catalogCode?, displayPropertyName?, pickerKind?, props? } }]',
@@ -287,6 +288,112 @@ function normalizeApiMethod(label, value, fallback = 'GET') {
   return method;
 }
 
+function prepareEntryParameters(spec) {
+  if (spec.paramsSchema !== undefined && !isObject(spec.paramsSchema))
+    throw new Error('paramsSchema must map parameter names to native field declarations');
+  const schema = { ...spec.paramsSchema };
+  const fields =
+    spec.pageKind === 'detail'
+      ? []
+      : visibleFields(
+          spec.fields,
+          spec.pageKind === 'list' ? 'searchable' : 'form',
+          spec.primaryKey,
+        );
+  const hasRecordKey =
+    spec.pageKind === 'detail' ||
+    (spec.pageKind === 'form' && Boolean(optionalApi(spec, 'detail')));
+  if (hasRecordKey) {
+    const keyField = spec.fields.find((field) => field.isPrimaryKey);
+    schema[spec.primaryKey] = {
+      kind: keyField?.type === 'number' ? 'number' : 'string',
+      ...schema[spec.primaryKey],
+      description:
+        pickStringField(schema[spec.primaryKey] ?? {}, ['description']) ??
+        pickStringField(keyField ?? {}, ['description']) ??
+        `${spec.pageKind === 'form' ? '编辑时传入的' : '详情记录'}${keyField?.label ?? spec.primaryKey}`,
+      required: spec.pageKind === 'detail',
+    };
+  }
+  const optionState = {};
+  const names = [];
+  for (const [name, declaration] of Object.entries(schema)) {
+    if (
+      !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name) ||
+      ['constructor', 'prototype'].includes(name) ||
+      !isObject(declaration) ||
+      typeof declaration.kind !== 'string'
+    )
+      throw new Error(`Invalid native paramsSchema declaration for ${name}`);
+    if (hasRecordKey && name === spec.primaryKey) {
+      if (
+        !['string', 'number'].includes(declaration.kind) ||
+        declaration.enumFromState !== undefined
+      )
+        throw new Error(`paramsSchema.${name} must describe the record key as a string or number`);
+      continue;
+    }
+    const field = fields.find((item) => item.name === name);
+    if (!field) throw new Error(`paramsSchema.${name} must match a visible ${spec.pageKind} input`);
+    if (typeof declaration.description !== 'string' || !declaration.description.trim())
+      schema[name] = {
+        ...declaration,
+        description:
+          pickStringField(field, ['description']) ??
+          `${spec.pageKind === 'list' ? '打开列表时筛选' : '新建时预填'}${field.label}`,
+      };
+    if (
+      spec.pageKind === 'list' &&
+      ['pagination', 'sorter', 'filters', 'pageNo', 'pageSize', 'sort', 'order'].includes(name)
+    )
+      throw new Error(`paramsSchema.${name} conflicts with a generated query parameter`);
+    field.entryKind = declaration.kind;
+    if (declaration.enumFromState !== undefined) {
+      const key = declaration.enumFromState;
+      if (
+        !['string', 'number'].includes(declaration.kind) ||
+        typeof key !== 'string' ||
+        !/^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/.test(key) ||
+        ['__proto__', 'constructor', 'prototype'].includes(key) ||
+        Object.hasOwn(optionState, key) ||
+        declaration.enum !== undefined ||
+        !Array.isArray(field.options) ||
+        !field.options.length ||
+        (field.component && field.component !== 'Select') ||
+        field.reference
+      )
+        throw new Error(
+          `paramsSchema.${name}.enumFromState needs a distinct state key and static Select options`,
+        );
+      optionState[key] = { type: 'array', default: field.options };
+      field.optionStateKey = key;
+    }
+    names.push(name);
+  }
+  if (
+    spec.params !== undefined &&
+    (!isObject(spec.params) ||
+      Object.keys(spec.params).some(
+        (name) => !Object.hasOwn(schema, name) || (hasRecordKey && name === spec.primaryKey),
+      ))
+  )
+    throw new Error(
+      'params defaults must belong to declared input fields; supply a record key at opening',
+    );
+  const values = names.map(
+    (name) => `params.${name} === undefined ? {} : { ${name}: params.${name} }`,
+  );
+  return {
+    schema,
+    optionState,
+    values: values.length ? `{{ Object.assign({}, ${values.join(', ')}) }}` : undefined,
+  };
+}
+
+function hasRecordKeyExpression(spec) {
+  return `{{ params.${spec.primaryKey} != null && params.${spec.primaryKey} !== '' }}`;
+}
+
 function normalizeApiRef(spec, name, { required = false, defaultMethod = 'GET' } = {}) {
   const value = spec.apis?.[name];
   if (value === undefined || value === null || value === '') {
@@ -454,7 +561,7 @@ function buildSaveDataExpression(spec, formFields) {
   const updateDefaults = jsObjectFromEntries(collectHiddenDefaults(spec, formFields, 'update'));
   const primaryKeyPatch = primaryKeyParamObject(
     spec,
-    `state.recordId || params.${spec.primaryKey}`,
+    `state.recordId ?? params.${spec.primaryKey}`,
   );
   return `{{ Object.assign({}, state.isEdit ? {} : ${createDefaults}, params.values, state.isEdit ? ${primaryKeyPatch} : {}, state.isEdit ? ${updateDefaults} : {}) }}`;
 }
@@ -479,6 +586,17 @@ function capitalize(value) {
 
 function inputComponentFor(field, id) {
   const common = { id };
+  if (field.optionStateKey)
+    return {
+      ...common,
+      component: 'Select',
+      props: {
+        placeholder: `请选择${field.label}`,
+        allowClear: true,
+        ...field.props,
+        options: `{{ state.${field.optionStateKey} }}`,
+      },
+    };
   if (field.component) return { ...common, component: field.component, props: field.props ?? {} };
   if (field.reference) {
     const componentByKind = {
@@ -564,11 +682,31 @@ function formItemFor(field, makeId, { search = false } = {}) {
   }
   if (field.type === 'boolean') props.valuePropName = 'checked';
   const itemId = makeId(`${search ? 'filter' : 'field'}-${field.name}`);
+  const input = inputComponentFor(field, makeId(`${field.name}-input`));
+  if (field.entryKind && ['DatePicker', 'DatePicker.RangePicker'].includes(input.component)) {
+    const range = input.component === 'DatePicker.RangePicker';
+    if (field.entryKind !== (range ? 'array' : 'string'))
+      throw new Error(
+        `Date input ${field.name} expects ${range ? 'an array' : 'a string'} in paramsSchema`,
+      );
+    props.getValueProps = {
+      type: 'JSFunction',
+      params: ['value'],
+      body: range
+        ? 'return { value: Array.isArray(value) ? value.map(item => item ? utils.dayjs(item) : null) : null };'
+        : 'return { value: value ? utils.dayjs(value) : null };',
+    };
+    props.getValueFromEvent = {
+      type: 'JSFunction',
+      params: ['date', 'text'],
+      body: 'return date == null ? null : text;',
+    };
+  }
   return {
     id: itemId,
     component: 'Form.Item',
     props,
-    children: [inputComponentFor(field, makeId(`${field.name}-input`))],
+    children: [input],
   };
 }
 
@@ -1314,7 +1452,14 @@ function generateListPage(spec) {
     viewport: fixedListViewport(),
     state,
     methods,
-    lifecycle: { onMount: [{ type: 'callMethod', name: 'query' }] },
+    lifecycle: {
+      onMount: spec.entry.values
+        ? [
+            { type: 'setState', key: 'filterValues', value: spec.entry.values },
+            { type: 'callMethod', name: 'query', params: { filters: spec.entry.values } },
+          ]
+        : [{ type: 'callMethod', name: 'query' }],
+    },
     body: {
       id: 'root',
       component: 'Container',
@@ -1411,10 +1556,13 @@ function generateFormPage(spec) {
       ];
 
   const loadBody = [];
+  const prefill = spec.entry.values
+    ? [{ type: 'setState', key: 'formValues', value: spec.entry.values }]
+    : [];
   if (detailApi) {
     loadBody.push({
       type: 'condition',
-      if: `{{ !!params.${spec.primaryKey} }}`,
+      if: hasRecordKeyExpression(spec),
       then: [
         { type: 'setState', key: 'loading', value: true },
         gatewayAction(detailApi, {
@@ -1433,22 +1581,19 @@ function generateFormPage(spec) {
           onFinally: [{ type: 'setState', key: 'loading', value: false }],
         }),
       ],
+      ...(prefill.length ? { else: prefill } : {}),
     });
-  }
+  } else loadBody.push(...prefill);
 
   return {
     id: spec.pageId,
     name: spec.pageName ?? `${spec.entityName}表单`,
     viewport: contentAutoViewport(),
-    params: { [spec.primaryKey]: '' },
-    paramsSchema: {
-      [spec.primaryKey]: { kind: 'string', description: `编辑时传入的${spec.primaryKey}` },
-    },
     state: {
       loading: { type: 'boolean', default: false },
       submitting: { type: 'boolean', default: false },
       isEdit: { type: 'boolean', default: false },
-      recordId: { type: 'string', default: '' },
+      recordId: { type: spec.entry.schema[spec.primaryKey]?.kind ?? 'string', default: null },
       formValues: { type: 'object', default: {} },
     },
     methods: {
@@ -1582,14 +1727,6 @@ function generateDetailPage(spec) {
     id: spec.pageId,
     name: spec.pageName ?? `${spec.entityName}详情`,
     viewport: contentAutoViewport(),
-    params: { [spec.primaryKey]: '' },
-    paramsSchema: {
-      [spec.primaryKey]: {
-        kind: 'string',
-        description: `详情记录${spec.primaryKey}`,
-        required: true,
-      },
-    },
     state: {
       loading: { type: 'boolean', default: false },
       detail: { type: 'object', default: {} },
@@ -1618,7 +1755,13 @@ function generateDetailPage(spec) {
       {
         watch: `params.${spec.primaryKey}`,
         immediate: true,
-        handler: [{ type: 'callMethod', name: 'fetchDetail' }],
+        handler: [
+          {
+            type: 'condition',
+            if: hasRecordKeyExpression(spec),
+            then: [{ type: 'callMethod', name: 'fetchDetail' }],
+          },
+        ],
       },
     ],
     body: {
@@ -1666,12 +1809,20 @@ function generateDetailPage(spec) {
 
 export function generatePageTemplate(inputSpec) {
   const spec = normalizeSpec(inputSpec);
+  spec.entry = prepareEntryParameters(spec);
   const page =
     spec.pageKind === 'list'
       ? generateListPage(spec)
       : spec.pageKind === 'form'
         ? generateFormPage(spec)
         : generateDetailPage(spec);
+  if (Object.keys(spec.entry.schema).length) page.paramsSchema = spec.entry.schema;
+  if (spec.params) page.params = { ...spec.params };
+  for (const [key, state] of Object.entries(spec.entry.optionState)) {
+    if (Object.hasOwn(page.state, key))
+      throw new Error(`enumFromState conflicts with generated state.${key}`);
+    page.state[key] = state;
+  }
   const purpose = { list: '查询与管理', form: '新增或编辑', detail: '查看详情' }[spec.pageKind];
   page.description =
     typeof spec.description === 'string' && spec.description.trim()

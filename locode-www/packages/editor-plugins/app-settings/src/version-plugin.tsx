@@ -1,13 +1,16 @@
 import { i18n } from './i18n';
-import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
-import { GitBranch } from 'lucide-react';
+import { defineEditorPlugin, type WorkbenchViewContribution } from '@shenbi/editor-plugin-api';
+import { BookOpen, GitBranch } from 'lucide-react';
 import { VersionWorkbenchView } from './VersionWorkbenchView';
 import { FileVersionPanel } from './FileVersionPanel';
 import { FILE_VERSION_PANEL_ID } from './file-version-commands';
 import { FlowReleasePanel } from './FlowReleasePanel';
 import { FLOW_RELEASE_PANEL_ID } from './flow-release-commands';
 import { VersionSidebar } from './VersionSidebar';
-import { VERSION_NAVIGATION_ITEMS } from './version-navigation';
+import { PROJECT_KNOWLEDGE_VIEW_ID, VERSION_NAVIGATION_ITEMS } from './version-navigation';
+import { KnowledgeSubmissionWorkbench } from './KnowledgeSubmissionWorkbench';
+import { SUBMISSION_COMMANDS, submissionText } from './specialty-submission';
+import { saveSubmissionPreview } from './submission-preview';
 export const PROJECT_VERSION_PANEL_ID = 'project-version';
 export function createProjectVersionPlugin() {
   return defineEditorPlugin({
@@ -17,6 +20,15 @@ export function createProjectVersionPlugin() {
     },
     version: '0.1.0',
     contributes: {
+      commands: [
+        {
+          id: SUBMISSION_COMMANDS.preview,
+          get title() {
+            return submissionText('saveDraftItems');
+          },
+          execute: saveSubmissionPreview,
+        },
+      ],
       bottomPanelTabs: [
         {
           id: FILE_VERSION_PANEL_ID,
@@ -56,7 +68,10 @@ export function createProjectVersionPlugin() {
           order: 95,
           section: 'main',
           target: { type: 'panel', panelId: PROJECT_VERSION_PANEL_ID },
-          relatedViewIds: VERSION_NAVIGATION_ITEMS.map((item) => item.viewId),
+          relatedViewIds: [
+            ...VERSION_NAVIGATION_ITEMS.map((item) => item.viewId),
+            PROJECT_KNOWLEDGE_VIEW_ID,
+          ],
         },
       ],
       primaryPanels: [
@@ -74,24 +89,59 @@ export function createProjectVersionPlugin() {
           ),
         },
       ],
-      workbenchViews: VERSION_NAVIGATION_ITEMS.map((item, index) => ({
-        id: item.viewId,
-        keepAlive: true,
-        consolePolicy: 'close-on-enter',
-        useViewLabelForTab: true,
-        get label() {
-          return item.label;
-        },
-        icon: item.icon,
-        order: 95 + index,
-        render: (context) => (
-          <VersionWorkbenchView
-            key={`${context.backend?.applicationId}:${item.id}`}
-            pluginContext={context}
-            section={item.id}
-          />
+      workbenchViews: [
+        ...VERSION_NAVIGATION_ITEMS.map(
+          (item, index): WorkbenchViewContribution => ({
+            id: item.viewId,
+            keepAlive: true,
+            consolePolicy: 'close-on-enter',
+            useViewLabelForTab: true,
+            get label() {
+              return item.label;
+            },
+            icon: item.icon,
+            order: 95 + index,
+            render: (context, tab) => (
+              <VersionWorkbenchView
+                key={`${context.backend?.applicationId}:${item.id}`}
+                pluginContext={context}
+                section={item.id}
+                active={tab.active ?? true}
+                initialTemplateId={
+                  item.id === 'import' && typeof tab.params?.templateId === 'string'
+                    ? tab.params.templateId
+                    : undefined
+                }
+                initialPreparedSource={
+                  item.id === 'import' &&
+                  tab.params?.preparedSource &&
+                  typeof tab.params.preparedSource === 'object'
+                    ? (tab.params.preparedSource as Record<string, unknown>)
+                    : undefined
+                }
+              />
+            ),
+          }),
         ),
-      })),
+        {
+          id: PROJECT_KNOWLEDGE_VIEW_ID,
+          get label() {
+            return submissionText('workspace');
+          },
+          icon: BookOpen,
+          order: 99,
+          keepAlive: true,
+          useViewLabelForTab: true,
+          consolePolicy: 'close-on-enter',
+          render: (context, tab) => (
+            <KnowledgeSubmissionWorkbench
+              key={context.backend?.applicationId}
+              context={context}
+              tab={tab}
+            />
+          ),
+        },
+      ],
     },
   });
 }

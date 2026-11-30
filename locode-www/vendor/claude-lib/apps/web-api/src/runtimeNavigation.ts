@@ -1,5 +1,5 @@
 import type { RuntimeParameterSelection } from './runtimeSelections.js';
-import { preparePageParameters } from './runtimePageParameters.js';
+import { preparePageParameters, type PageParameterOptions } from './runtimePageParameters.js';
 import type { AgentFormObject } from '@shenbi/schema';
 import { createHash } from 'node:crypto';
 import { runtimeCredentialHeaders } from './runtimeIdentity.js';
@@ -8,6 +8,11 @@ import {
   RuntimeScopeError,
   type RuntimeScope,
 } from './runtimeScope.js';
+import {
+  publishedPageActions,
+  type PublishedPageAction,
+  type IssuedPageAction,
+} from './runtimePageActions.js';
 import { RuntimePolicyError } from './runtimePolicy.js';
 import type {
   PersonalTaskQueryService,
@@ -19,6 +24,9 @@ export interface NavigationReference {
   id: string;
 }
 export interface NavigationTarget extends NavigationReference {
+  /** Included only for the assistant workspace's action-discovery request. */
+  assistantActions?: Record<string, PublishedPageAction>;
+  pageAction?: IssuedPageAction;
   navigationId?: string;
   parameterRevision?: string;
   applicationId: string;
@@ -30,7 +38,7 @@ export interface NavigationTarget extends NavigationReference {
   parameterValues?: AgentFormObject;
   parameterIssue?: string;
   selections?: RuntimeParameterSelection[];
-  parameterOptions?: Record<string, RuntimeParameterSelection['options']>;
+  parameterOptions?: PageParameterOptions;
   definitionDigest: string;
 }
 const record = (value: unknown): value is Record<string, any> =>
@@ -192,12 +200,26 @@ export async function listRuntimeBusinessNavigation(
     headers: Headers;
     source: 'menu' | 'task';
     pageNo: number;
+    keyword?: string;
+    signal?: AbortSignal | undefined;
   },
   options: { baseUrl: string; fetch: typeof fetch },
-) {
-  if (!Number.isSafeInteger(input.pageNo) || input.pageNo < 1 || input.pageNo > 20)
+): Promise<{
+  entries: { source: 'menu' | 'task'; id: string; title: string; description?: string }[];
+  nextPage: number | null;
+  truncated?: boolean;
+}> {
+  const maxPages = 20;
+  if (!Number.isSafeInteger(input.pageNo) || input.pageNo < 1 || input.pageNo > maxPages)
     throw new RuntimeScopeError(400);
-  const read = navigationReader(input.scope, input.headers, options);
+  const pagination = (hasMore: boolean) => ({
+    nextPage: hasMore && input.pageNo < maxPages ? input.pageNo + 1 : null,
+    ...(hasMore && input.pageNo === maxPages ? { truncated: true } : {}),
+  });
+  const read = navigationReader(input.scope, input.headers, options, input.signal);
+  const keyword = input.keyword?.trim().toLocaleLowerCase() ?? '';
+  const matches = (entry: { title: string; description?: string }) =>
+    !keyword || `${entry.title} ${entry.description ?? ''}`.toLocaleLowerCase().includes(keyword);
   if (input.source === 'task') {
     const data = await read(
       `/flow/task/userTasks?${new URLSearchParams({
@@ -205,24 +227,31 @@ export async function listRuntimeBusinessNavigation(
         userCode: input.userId,
         pageNo: String(input.pageNo),
         pageSize: '50',
+        orderBy: 'createTime desc,nodeInstId asc',
       })}`,
     );
-    if (!Array.isArray(data?.objList)) throw new RuntimeScopeError(503);
+    if (!Array.isArray(data?.objList) || data.objList.length > PERSONAL_TASK_PAGE_SIZE)
+      throw new RuntimeScopeError(503);
     const entries = data.objList
       .filter(
         (row: any) =>
           row?.userCode === input.userId &&
           row.applicationId === input.scope.applicationId &&
           row.nodeType === 'C' &&
+          (row.instState === undefined || row.instState === 'N') &&
           typeof row.nodeInstId === 'string' &&
           /^[A-Za-z0-9_-]{1,128}$/.test(row.nodeInstId),
       )
       .map((row: any) => ({
         source: 'task' as const,
         id: row.nodeInstId,
-        title: [row.flowOptName || row.flowName, row.nodeName].filter(Boolean).join(' / '),
-      }));
-    return { entries, nextPage: data.objList.length === 50 ? input.pageNo + 1 : null };
+        title: [row.flowOptName || row.flowName, row.nodeName]
+          .filter(Boolean)
+          .join(' / ')
+          .slice(0, 256),
+      }))
+      .filter(matches);
+    return { entries, ...pagination(data.objList.length === 50) };
   }
   const tree = await read(`/sys/auth/modules/${encodeURIComponent(input.scope.applicationId)}`);
   const found = new Map<
@@ -250,11 +279,11 @@ export async function listRuntimeBusinessNavigation(
     for (const child of Object.values(value)) visit(child, depth + 1);
   };
   visit(tree);
-  const entries = [...found.values()];
+  const entries = [...found.values()].filter(matches);
   const offset = (input.pageNo - 1) * 20;
   return {
     entries: entries.slice(offset, offset + 20),
-    nextPage: offset + 20 < entries.length ? input.pageNo + 1 : null,
+    ...pagination(offset + 20 < entries.length),
   };
 }
 
@@ -287,6 +316,7 @@ export async function resolveRuntimeNavigation(
     expectedDigest?: string | undefined;
     params?: unknown;
     requireComplete?: boolean;
+    includePageActions?: boolean;
   },
   options: { baseUrl: string; fetch: typeof fetch },
 ): Promise<NavigationTarget> {
@@ -312,6 +342,9 @@ export async function resolveRuntimeNavigation(
       description: typeof page.description === 'string' ? page.description : '',
       definitionDigest: page.definitionDigest,
       ...preparePageParameters(page, input.params, input.requireComplete),
+      ...(input.includePageActions
+        ? { assistantActions: publishedPageActions(page.assistantActions) }
+        : {}),
     };
   }
   let pageId: string | undefined;
@@ -327,6 +360,7 @@ export async function resolveRuntimeNavigation(
         record(value) &&
         value.moduleId === reference.id &&
         value.moduleType === 'O' &&
+        (value.applicationId === undefined || value.applicationId === scope.applicationId) &&
         (value.isInToolbar === true || value.isInToolbar === 'T')
       ) {
         pageId = typeof value.pageCode === 'string' ? value.pageCode : undefined;
@@ -344,6 +378,7 @@ export async function resolveRuntimeNavigation(
         userCode: input.userId,
         pageNo: String(pageNo),
         pageSize: '50',
+        orderBy: 'createTime desc,nodeInstId asc',
       });
       const data = await read(`/flow/task/userTasks?${query}`);
       if (!Array.isArray(data?.objList)) throw new RuntimeScopeError(503);
@@ -352,7 +387,8 @@ export async function resolveRuntimeNavigation(
           row.nodeInstId === reference.id &&
           row.userCode === input.userId &&
           row.applicationId === scope.applicationId &&
-          row.nodeType === 'C',
+          row.nodeType === 'C' &&
+          (row.instState === undefined || row.instState === 'N'),
       );
       if (task || data.objList.length < 50) break;
       if (pageNo === 20) throw new RuntimeScopeError(503);

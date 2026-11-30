@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { compareGeneratedReferences } from '../../../scripts/check-locode-skill-contract-drift.mjs';
+import { prepareSkillsPackage } from '../scripts/prepare-package.mjs';
 
 test('equal reference counts cannot conceal field/default/event drift or renamed files', async () => {
   const root = await mkdtemp(join(tmpdir(), 'skill-reference-check-'));
@@ -44,6 +45,40 @@ test('reference checks accept CRLF transport but retain nested file and content 
       total: 1,
       differences: [],
     });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('package preparation rejects stale contracts before replacing the previous output', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'skill-package-gate-'));
+  try {
+    const expected = join(root, 'expected');
+    const actual = join(root, 'actual');
+    const outputRoot = join(root, 'dist');
+    for (const directory of [expected, actual, outputRoot]) await mkdir(directory);
+    await writeFile(join(expected, 'define-data.md'), 'input:any\noutput:any\n');
+    await writeFile(join(actual, 'define-data.md'), 'inputs:none\noutput:object\n');
+    await writeFile(join(outputRoot, 'skills-manifest.json'), 'previous package\n');
+    let checked = false;
+    await assert.rejects(
+      () =>
+        prepareSkillsPackage({
+          outputRoot,
+          checkContracts: async () => {
+            checked = true;
+            const { differences } = compareGeneratedReferences(expected, actual);
+            assert.deepEqual(differences, [{ path: 'define-data.md', reason: 'content' }]);
+            throw new Error('Locode Skill generated-reference drift');
+          },
+        }),
+      /generated-reference drift/,
+    );
+    assert.equal(checked, true);
+    assert.equal(
+      await readFile(join(outputRoot, 'skills-manifest.json'), 'utf8'),
+      'previous package\n',
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

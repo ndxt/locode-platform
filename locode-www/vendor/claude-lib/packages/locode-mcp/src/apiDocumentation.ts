@@ -1,6 +1,6 @@
 import type { LocodeApiReviewedMetadata } from './types.js';
 import Ajv from 'ajv';
-import { truncateGatewayApiDescription } from '@shenbi/schema';
+import { compileAgentForm, truncateGatewayApiDescription } from '@shenbi/schema';
 import { isRecord, parseOptionalJsonObject } from './utils.js';
 import type { LocodeBackendClient } from './client.js';
 
@@ -33,6 +33,10 @@ export async function readNativeApiDefinition(
     `/dde/info/${mode}/${encodeURIComponent(fileId)}`,
     applicationId ? { resourceScope: { applicationId, kind: 'resource' } } : {},
   );
+  return checkedApiDefinition(definition, fileId, applicationId);
+}
+
+function checkedApiDefinition(definition: unknown, fileId: string, applicationId?: string) {
   if (!isRecord(definition) || Object.keys(definition).length === 0)
     throw Object.assign(new Error('Selected native API definition is unavailable.'), {
       failureKind: 'protocol',
@@ -48,6 +52,35 @@ export async function readNativeApiDefinition(
       { failureKind: 'protocol' },
     );
   return definition;
+}
+
+export async function readDraftAgentForm(
+  client: LocodeBackendClient,
+  fileId: string,
+  applicationId: string,
+) {
+  const result = await client.request<Record<string, unknown>>(
+    `/dde/info/draft/${encodeURIComponent(fileId)}`,
+    {
+      resourceScope: { applicationId, kind: 'resource' },
+      query: { include: 'agent-input-schema' },
+    },
+  );
+  const draft = checkedApiDefinition(result?.draft, fileId, applicationId);
+  const schemaError = result.agentInputSchemaError;
+  if (
+    isRecord(schemaError) &&
+    typeof schemaError.reason === 'string' &&
+    typeof schemaError.path === 'string'
+  )
+    return {
+      draft,
+      agentForm: { supported: false as const, reason: schemaError.reason, path: schemaError.path },
+    };
+  if (!isRecord(result.agentInputSchema))
+    throw new Error('Draft contract read did not return an agent input schema.');
+  const compiled = compileAgentForm(result.agentInputSchema);
+  return { draft, agentForm: compiled.supported ? { supported: true as const } : compiled };
 }
 
 const nonblankText = { type: 'string', minLength: 1, pattern: '\\S' };

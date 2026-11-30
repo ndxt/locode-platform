@@ -101,6 +101,7 @@ function buildFrontendNode(backendNode: BackendFlowNode): FlowDocumentNode {
   );
   const properties: Record<string, unknown> = {
     nodeType,
+    nodeCode: null, // An uncoded native node must not acquire the authoring default (node.id).
     ...(Object.hasOwn(raw, 'editorLabel') ? { label: raw.editorLabel } : {}),
   };
   if (nodeType === 'R') properties.routerType = backendNode.optType;

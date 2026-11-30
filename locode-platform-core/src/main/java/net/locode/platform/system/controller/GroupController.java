@@ -1,22 +1,13 @@
 package net.locode.platform.system.controller;
 
-import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.file.po.FileLibraryInfo;
-import net.locode.platform.file.service.FileLibraryManager;
-import net.locode.platform.framework.certification.GroupRole;
-import net.locode.platform.framework.certification.SecurityMetadata;
-import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
-import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
-import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.logbook.RecordOperationLog;
@@ -24,8 +15,6 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.WorkGroupManager;
-import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -45,64 +34,18 @@ public class GroupController extends BaseController {
     @Autowired
     private WorkGroupManager workGroupManager;
 
-    @Autowired
-    private FileLibraryManager fileLibraryManager;
-
     @GetMapping(value = "/{groupId}")
     @Operation(summary = "查询工作组成员")
     @WrapUpResponseBody
     public PageQueryResult<WorkGroup> listMembers(@PathVariable String groupId,
                                                   HttpServletRequest request, PageDesc pageDesc) {
-        List<WorkGroup> members = workGroupManager.listMembers(groupId, pageDesc);
+        List<WorkGroup> members = workGroupManager.listAccessibleMembers(
+                groupId, SessionDataUtils.assertGetSessionUser(request), pageDesc);
         if(members==null || members.isEmpty()) {
             return PageQueryResult.createResult(members, pageDesc);
         }
         String topUnit = members.get(0).getTopUnit();
-        SecurityMetadata.assertTenantUser(topUnit, SessionDataUtils.getSessionUserCode(request));
         return PageQueryResult.createResultMapDict(topUnit, members, pageDesc);
-    }
-
-    private boolean checkUserCanManageGroup(UserInfo userInfo, String topUnit, String groupId) {
-        String userCode = userInfo.getUserCode();
-        FileLibraryInfo library = fileLibraryManager.getFileLibraryInfoById(groupId);
-        boolean standaloneLibrary = fileLibraryManager.isStandaloneFileLibrary(library);
-        // Library ownership is not an additional grant of workgroup administration.
-        if (standaloneLibrary) {
-            if (StringUtils.isBlank(topUnit)
-                    || !Strings.CS.equals(topUnit, library.getTopUnit())
-                    || !fileLibraryManager.checkWebManageLibraryPower(userInfo, library)) {
-                throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                        I18nSupport.getMessage("error.403.permission_denied"));
-            }
-        }
-        GroupRole roleAndParams = SecurityMetadata.getUserGroupRole(
-                topUnit, userCode, groupId);
-        if(roleAndParams==null) {
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.not_workgroup_member"));
-        }
-        if(Strings.CS.equalsAny( roleAndParams.getRoleCode(),
-                ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER,
-                ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP,
-                ConstValueRepo.GROUP_ROLE_TENANT_OWNER,
-                ConstValueRepo.GROUP_ROLE_TENANT_ADMIN) ) {
-            return standaloneLibrary;
-        }
-        throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.permission_denied"));
-    }
-
-    private void checkLibraryGroupMember(WorkGroup workGroup) {
-        // Isolated library membership grants file access, not project development roles.
-        if (!ConstValueRepo.GROUP_ROLE_PROJECT_MEMBER.equals(workGroup.getRoleCode())
-                || StringUtils.isNotBlank(workGroup.getAuthParams())) {
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                    I18nSupport.getMessage("error.403.permission_denied"));
-        }
-        SecurityMetadata.assertTenantUser(workGroup.getTopUnit(), workGroup.getUserCode());
-        WorkGroup existing = workGroupManager.getMember(workGroup.getGroupId(), workGroup.getUserCode());
-        if (existing != null && !Strings.CS.equals(existing.getTopUnit(), workGroup.getTopUnit())) {
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                    I18nSupport.getMessage("error.403.permission_denied"));
-        }
     }
 
     @PostMapping
@@ -110,14 +53,7 @@ public class GroupController extends BaseController {
     @WrapUpResponseBody
     @RecordOperationLog(content = "添加工作组成员：{workGroup.userCode}", module = "workGroup", method = "addMember", topUnit = "workGroup.topUnit")
     public WorkGroup createGroupMember(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.getSessionUser(request);
-        if (checkUserCanManageGroup(currentUser, workGroup.getTopUnit(), workGroup.getGroupId())) {
-            checkLibraryGroupMember(workGroup);
-        }
-        workGroup.setCreator(currentUser.getUserCode());
-        workGroup.setCreateTime(DatetimeOpt.currentUtilDate());
-        workGroupManager.createGroupMember(workGroup);
-        return workGroup;
+        return workGroupManager.createGroupMember(workGroup, SessionDataUtils.assertGetSessionUser(request));
     }
 
     /**
@@ -129,11 +65,7 @@ public class GroupController extends BaseController {
     @WrapUpResponseBody
     @RecordOperationLog(content = "修改工作组成员：{workGroup.userCode}", module = "workGroup", method = "update", topUnit = "workGroup.topUnit")
     public void updateGroupMember(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.getSessionUser(request);
-        if (checkUserCanManageGroup(currentUser, workGroup.getTopUnit(), workGroup.getGroupId())) {
-            checkLibraryGroupMember(workGroup);
-        }
-        workGroupManager.updateGroupMember(workGroup);
+        workGroupManager.updateGroupMember(workGroup, SessionDataUtils.assertGetSessionUser(request));
     }
 
     @PostMapping("/handover")
@@ -141,23 +73,7 @@ public class GroupController extends BaseController {
     @WrapUpResponseBody
     @RecordOperationLog(content = "转移工作组组长：{workGroup.userCode}", module = "workGroup", method = "handover", topUnit = "workGroup.topUnit")
     public void leaderHandOver(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.getSessionUser(request);
-        if (fileLibraryManager.isStandaloneFileLibrary(
-                fileLibraryManager.getFileLibraryInfoById(workGroup.getGroupId()))) {
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                    I18nSupport.getMessage("error.403.permission_denied"));
-        }
-        String roleCode = SecurityMetadata.getUserGroupRoleCode(
-                workGroup.getTopUnit(), currentUser.getUserCode(), workGroup.getGroupId());
-
-        if(!ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER.equals(roleCode)){
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.not_workgroup_leader"));
-        }
-        workGroup.setRoleCode(ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
-        workGroup.setCreator(currentUser.getUserCode());
-        // 业务逻辑写入到 service 层
-        workGroupManager.leaderHandOver(workGroup, currentUser.getUserCode(),
-                ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP);
+        workGroupManager.leaderHandOver(workGroup, SessionDataUtils.assertGetSessionUser(request));
     }
 
     /*
@@ -168,13 +84,8 @@ public class GroupController extends BaseController {
     @WrapUpResponseBody
     public void deleteGroupMember(@PathVariable String groupId, @PathVariable String userCode,
                                   HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.getSessionUser(request);
-        WorkGroup workGroup = workGroupManager.getMember(groupId, userCode);
-        if(workGroup == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.404.not_found"));
-        }
-        checkUserCanManageGroup(currentUser, workGroup.getTopUnit(), groupId);
-        workGroupManager.deleteGroupMember(groupId, userCode);
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        WorkGroup workGroup = workGroupManager.deleteGroupMember(groupId, userCode, currentUser);
         OperationLogCenter.log(OperationLog.create()
             .module("workGroup").method("removeMember")
             .user(currentUser.getUserCode())

@@ -1,7 +1,11 @@
+import type { ActiveAssistantPage } from './assistant-page-workspace';
 import { applicationsText } from '../../i18n';
 import type { ApiCandidate, NavigationCandidate } from './capability-store';
 import type { AgentFormObject, AgentParameterOptions, AgentAnalysisView } from '@shenbi/schema';
-import { getAccessToken } from '../../../../locode-shell/src/locode/client';
+import {
+  getAccessToken,
+  resolveLocodeAgentPrefix,
+} from '../../../../locode-shell/src/locode/client';
 
 export interface AgentRuntimeClientOptions {
   fetcher?: typeof fetch;
@@ -35,33 +39,25 @@ export class AgentRuntimeRequestError extends Error {
   }
 }
 
-const DEPLOYED_LOCODE_PREFIX = '/locode2';
-const DEPLOYED_AGENT_PREFIX = '/locode2/agents';
-const AGENT_API_PREFIX = '/api/agent';
-const AGENT_RUNTIME_API_PATH = '/api/agent/runtime';
-
-type ImportMetaWithOptionalEnv = ImportMeta & {
-  env?: {
-    VITE_LOCODE_AGENT_PREFIX?: string | undefined;
-  };
-};
-
-declare const process:
-  | {
-      env?: Record<string, string | undefined>;
-    }
-  | undefined;
-
-export interface CreateAgentRuntimeSessionInput {
-  profileId: string;
-  applicationId?: string | undefined;
+interface AgentRuntimeModelInput {
   modelProvider?: string | undefined;
   model?: string | undefined;
+}
+
+export interface AgentRuntimeModelOptions {
+  defaultProvider: string;
+  defaultModel: string;
+  providers: { provider: string; models: string[] }[];
+}
+
+export interface CreateAgentRuntimeSessionInput extends AgentRuntimeModelInput {
+  profileId: string;
+  applicationId?: string | undefined;
   knowledgeBaseId?: string | undefined;
   knowledgeFileIds?: string[] | undefined;
 }
 
-export interface AgentRuntimeSession {
+export interface AgentRuntimeSession extends AgentRuntimeModelInput {
   workStatus?: string;
   updatedAt?: string;
   formReference?: { formId: string; revision: string };
@@ -90,11 +86,26 @@ export interface AgentRuntimeAttachment {
   error?: string;
 }
 
-export interface AttachLocodeFileInput {
+export interface AttachLocodeFileInput extends AgentRuntimeModelInput {
   fileId: string;
 }
 
+export type PageActionStatus = 'success' | 'partial' | 'failed' | 'stale';
+export type PageActionFilters = Record<string, string | number | boolean | null>;
 export interface AgentNavigationTarget extends NavigationCandidate {
+  pageAction?: {
+    actionId: string;
+    mode: 'open' | 'current';
+    bindingId?: string;
+    values: PageActionFilters;
+    autoOpen?: true;
+    receipt?: { status: PageActionStatus; completedAt: string; sourceApiId?: string };
+    gateways?: {
+      gatewayFileId: string;
+      bindings: Record<string, string>;
+      definitionDigest: string;
+    }[];
+  };
   navigationId?: string;
   parameterRevision?: string;
   parameterOptions?: AgentParameterOptions;
@@ -109,7 +120,10 @@ export interface AgentNavigationTarget extends NavigationCandidate {
   definitionDigest: string;
 }
 
-export interface StreamAgentRuntimeMessageInput {
+export interface StreamAgentRuntimeMessageInput extends AgentRuntimeModelInput {
+  localHistory?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  supportsPageActions?: true;
+  activePage?: ActiveAssistantPage;
   formCandidates?: ApiCandidate[];
   navigationCandidates?: NavigationCandidate[];
   candidates?: ApiCandidate[];
@@ -133,13 +147,14 @@ export interface AgentRuntimeToolSuccess {
 }
 
 export type AgentRuntimeStreamEvent =
+  | { type: 'message_start'; userMessageId: string; assistantMessageId: string }
   | { type: 'analysis'; analysis: AgentAnalysisView }
   | { type: 'progress'; phase: 'working' | 'responding' }
   | { type: 'form_ready'; formId: string }
   | { type: 'navigation'; navigation: AgentNavigationTarget }
   | { type: 'source'; source: AgentRuntimeSource }
   | { type: 'message_delta'; text: string }
-  | { type: 'message_done'; messageId?: string }
+  | { type: 'message_done'; messageId?: string; localHistoryEligible?: true }
   | { type: 'tool_confirmation'; toolId: string; message: string; input?: unknown }
   | ({ type: 'tool_success' } & AgentRuntimeToolSuccess)
   | { type: 'error'; error: string; status?: number };
@@ -159,6 +174,11 @@ export interface AgentRuntimeConversation {
 }
 
 export interface AgentRuntimeClient {
+  listModelOptions(applicationId: string): Promise<AgentRuntimeModelOptions>;
+  getProfileModel(
+    profileId: string,
+    applicationId: string,
+  ): Promise<{ modelProvider?: string; model: string }>;
   submitForm(sessionId: string, revision: string): Promise<{ form: AgentRuntimeForm }>;
   getForm(sessionId: string): Promise<{ form: AgentRuntimeForm | null }>;
   saveForm(
@@ -168,10 +188,7 @@ export interface AgentRuntimeClient {
   ): Promise<{ form: AgentRuntimeForm }>;
   cancelForm(sessionId: string, revision: string): Promise<{ form: null }>;
   getSessionSummary(sessionId: string): Promise<AgentSessionSummary>;
-  deleteSession(
-    sessionId: string,
-    cleanup?: { revision: string; discardFormRevision?: string },
-  ): Promise<void>;
+  deleteSession(summary: AgentSessionSummary): Promise<void>;
   listSessions(
     applicationId: string,
     profileId: string,
@@ -183,6 +200,24 @@ export interface AgentRuntimeClient {
     sessionId: string,
     target: AgentNavigationTarget,
   ): Promise<AgentNavigationTarget>;
+  resolvePageAction(
+    sessionId: string,
+    navigationId: string,
+    bindingId: string,
+  ): Promise<AgentNavigationTarget>;
+  queryPageAction(
+    sessionId: string,
+    navigationId: string,
+    bindingId: string,
+    gatewayFileId: string,
+    values: PageActionFilters,
+  ): Promise<{ data: unknown; answer?: string }>;
+  completePageAction(
+    sessionId: string,
+    navigationId: string,
+    bindingId: string,
+    status: PageActionStatus,
+  ): Promise<{ status: PageActionStatus; message: string; displayAnswer: boolean }>;
   createSession(input: CreateAgentRuntimeSessionInput): Promise<AgentRuntimeSession>;
   uploadAttachment(sessionId: string, file: File): Promise<AgentRuntimeAttachment>;
   attachLocodeFile(
@@ -199,15 +234,90 @@ export function createAgentRuntimeClient(
   options: AgentRuntimeClientOptions = {},
 ): AgentRuntimeClient {
   const transport = options.fetcher ?? fetch;
-  const fetcher: typeof fetch = (input, init) => {
+  const fetcher: typeof fetch = async (input, init) => {
     const headers = new Headers(init?.headers);
     const token = getAccessToken();
     if (token) headers.set('x-auth-token', token);
-    return transport(input, { ...init, credentials: 'include', headers });
+    try {
+      return await transport(input, { ...init, credentials: 'include', headers });
+    } catch (error) {
+      if (error instanceof TypeError) throw new AgentRuntimeRequestError(0, error.message);
+      throw error;
+    }
   };
-  const basePath = options.basePath ?? resolveAgentRuntimeBasePath();
+  const basePath = (options.basePath ?? resolveAgentRuntimeBasePath()).replace(/\/+$/, '');
 
+  async function pageAction<T>(
+    session: string,
+    id: string,
+    operation: string,
+    body: object,
+  ): Promise<T> {
+    const path =
+      basePath +
+      '/sessions/' +
+      encodeURIComponent(session) +
+      '/page-actions/' +
+      encodeURIComponent(id) +
+      '/' +
+      operation;
+    return readJsonResponse<T>(
+      await fetcher(path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    );
+  }
   return {
+    resolvePageAction: (session, id, bindingId) =>
+      pageAction(session, id, 'resolve', { bindingId }),
+    queryPageAction: (session, id, bindingId, gatewayFileId, values) =>
+      pageAction(session, id, 'query', { bindingId, gatewayFileId, values }),
+    completePageAction: (session, id, bindingId, status) =>
+      pageAction(session, id, 'complete', { bindingId, status }),
+    async listModelOptions(applicationId) {
+      const query = new URLSearchParams({ applicationId });
+      const catalogPath = `${basePath}/model/options?${query}`;
+      const catalog = await readJsonResponse<AgentRuntimeModelOptions>(
+        await fetcher(catalogPath, { cache: 'no-store' }),
+      );
+      if (
+        !Array.isArray(catalog?.providers) ||
+        !catalog.providers.every(
+          (group) =>
+            typeof group?.provider === 'string' &&
+            group.provider.trim() &&
+            Array.isArray(group.models) &&
+            group.models.length > 0 &&
+            group.models.every((name) => typeof name === 'string' && name.trim()),
+        ) ||
+        !catalog.providers.some(
+          (group) =>
+            group.provider === catalog.defaultProvider &&
+            group.models.includes(catalog.defaultModel),
+        )
+      ) {
+        throw new Error(applicationsText('agentModelResponseIncomplete'));
+      }
+      return catalog;
+    },
+    async getProfileModel(profileId, applicationId) {
+      const query = new URLSearchParams({ applicationId });
+      const profile = await readJsonResponse<{ modelProvider?: string; model: string }>(
+        await fetcher(`${basePath}/profiles/${encodeURIComponent(profileId)}/public?${query}`, {
+          cache: 'no-store',
+        }),
+      );
+      if (
+        typeof profile?.model !== 'string' ||
+        !profile.model.trim() ||
+        (profile.modelProvider !== undefined && typeof profile.modelProvider !== 'string')
+      ) {
+        throw new Error(applicationsText('agentModelResponseIncomplete'));
+      }
+      return profile;
+    },
     async submitForm(sessionId, revision) {
       return readJsonResponse(
         await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}/form/submit`, {
@@ -249,22 +359,31 @@ export function createAgentRuntimeClient(
         }),
       );
     },
-    async deleteSession(sessionId, cleanup) {
+    async deleteSession({ sessionId, revision, formRevision }) {
       await readJsonResponse(
         await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}`, {
           method: 'DELETE',
-          ...(cleanup
-            ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(cleanup) }
-            : {}),
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            revision,
+            ...(formRevision ? { discardFormRevision: formRevision } : {}),
+          }),
         }),
       );
     },
     async listSessions(applicationId, profileId, cursor) {
       const query = new URLSearchParams({ applicationId, profileId });
       if (cursor) query.set('cursor', cursor);
-      return readJsonResponse(
+      const list = await readJsonResponse<Awaited<ReturnType<AgentRuntimeClient['listSessions']>>>(
         await fetcher(`${basePath}/sessions?${query}`, { cache: 'no-store' }),
       );
+      if (!Array.isArray(list?.sessions))
+        throw new Error(
+          applicationsText('catalogIncomplete', {
+            value0: applicationsText('businessConversation'),
+          }),
+        );
+      return list;
     },
     async getConversation(sessionId) {
       return readJsonResponse(
@@ -386,21 +505,7 @@ export function createAgentRuntimeClient(
 }
 
 export function resolveAgentRuntimeBasePath(): string {
-  return resolveAgentApiPath(AGENT_RUNTIME_API_PATH);
-}
-
-export function parseAgentRuntimeModelSelection(
-  selection: string | undefined,
-): Pick<CreateAgentRuntimeSessionInput, 'modelProvider' | 'model'> | undefined {
-  const value = selection?.trim();
-  if (!value) return undefined;
-  const separatorIndex = value.indexOf('::');
-  if (separatorIndex <= 0 || separatorIndex >= value.length - 2) {
-    return undefined;
-  }
-  const modelProvider = decodeModelSelectionPart(value.slice(0, separatorIndex)).trim();
-  const model = decodeModelSelectionPart(value.slice(separatorIndex + 2)).trim();
-  return modelProvider && model ? { modelProvider, model } : undefined;
+  return `${resolveLocodeAgentPrefix()}/runtime`;
 }
 
 export function* parseAgentRuntimeSse(input: string): Generator<AgentRuntimeStreamEvent> {
@@ -484,10 +589,25 @@ function parseAgentRuntimeSseFrame(frame: string): AgentRuntimeStreamEvent | und
   if (eventName === 'message_delta') {
     return { type: 'message_delta', text: typeof data.text === 'string' ? data.text : '' };
   }
+  if (
+    eventName === 'message_start' &&
+    typeof data.userMessageId === 'string' &&
+    typeof data.assistantMessageId === 'string' &&
+    data.userMessageId &&
+    data.assistantMessageId &&
+    data.userMessageId !== data.assistantMessageId
+  ) {
+    return {
+      type: 'message_start',
+      userMessageId: data.userMessageId,
+      assistantMessageId: data.assistantMessageId,
+    };
+  }
   if (eventName === 'message_done') {
     return {
       type: 'message_done',
       ...(typeof data.messageId === 'string' ? { messageId: data.messageId } : {}),
+      ...(data.localHistoryEligible === true ? { localHistoryEligible: true } : {}),
     };
   }
   if (eventName === 'tool_success' && typeof data.toolId === 'string') {
@@ -546,7 +666,15 @@ async function readJsonResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     throw new AgentRuntimeRequestError(response.status, await readResponseError(response));
   }
-  return (await response.json()) as T;
+  const payload = await response.json();
+  // A reverse proxy can respond with an authentication envelope over HTTP 200.
+  const status = Number(payload?.code);
+  if ([302, 401, 403, 404].includes(status))
+    throw new AgentRuntimeRequestError(
+      status === 302 ? 401 : status,
+      extractErrorMessage(payload) || applicationsText('requestFailed'),
+    );
+  return payload as T;
 }
 
 async function readResponseError(response: Response): Promise<string> {
@@ -569,52 +697,4 @@ function extractErrorMessage(value: unknown): string | undefined {
   }
   const record = value as Record<string, unknown>;
   return extractErrorMessage(record.message) ?? extractErrorMessage(record.error);
-}
-
-function decodeModelSelectionPart(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
-
-function resolveAgentApiPath(path: string): string {
-  if (isAbsoluteUrl(path)) return path;
-  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  if (normalizedPath.startsWith(AGENT_API_PREFIX)) {
-    const suffix = normalizedPath.slice(AGENT_API_PREFIX.length);
-    const configuredPrefix = resolveConfiguredAgentPrefix();
-    if (configuredPrefix) {
-      return `${configuredPrefix}${suffix}`;
-    }
-    if (isDeployedLocodePath()) {
-      return `${DEPLOYED_AGENT_PREFIX}${suffix}`;
-    }
-  }
-  return normalizedPath;
-}
-
-function resolveConfiguredAgentPrefix(): string | undefined {
-  const configuredPrefix =
-    (import.meta as ImportMetaWithOptionalEnv).env?.VITE_LOCODE_AGENT_PREFIX ??
-    (typeof process !== 'undefined' ? process.env?.VITE_LOCODE_AGENT_PREFIX : undefined);
-  return normalizePathPrefix(configuredPrefix);
-}
-
-function normalizePathPrefix(prefix: string | undefined): string | undefined {
-  const trimmed = prefix?.trim();
-  if (!trimmed) return undefined;
-  const normalized = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
-  return normalized.replace(/\/+$/g, '');
-}
-
-function isDeployedLocodePath(): boolean {
-  if (typeof window === 'undefined') return false;
-  const pathname = window.location?.pathname ?? '';
-  return pathname === DEPLOYED_LOCODE_PREFIX || pathname.startsWith(`${DEPLOYED_LOCODE_PREFIX}/`);
-}
-
-function isAbsoluteUrl(path: string): boolean {
-  return /^[a-z][a-z\d+\-.]*:\/\//i.test(path) || path.startsWith('//');
 }

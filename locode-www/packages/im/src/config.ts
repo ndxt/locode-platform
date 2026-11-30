@@ -3,6 +3,7 @@ export type ApplicationImPlacement = 'right-bottom' | 'left-bottom' | 'header';
 export interface ApplicationImConfig {
   enabled: boolean;
   placement: ApplicationImPlacement;
+  unitAsImGroup: boolean;
 }
 
 /** The backend returns appSetUp as either an object or serialized JSON. */
@@ -12,7 +13,7 @@ export function readApplicationImConfig(appSetUp: unknown): ApplicationImConfig 
     try {
       setup = JSON.parse(setup);
     } catch {
-      return { enabled: false, placement: 'right-bottom' };
+      setup = undefined;
     }
   }
   const im =
@@ -27,5 +28,6 @@ export function readApplicationImConfig(appSetUp: unknown): ApplicationImConfig 
       config.placement === 'left-bottom' || config.placement === 'header'
         ? config.placement
         : 'right-bottom',
+    unitAsImGroup: config.unitAsImGroup === true,
   };
 }

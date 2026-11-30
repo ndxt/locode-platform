@@ -7,7 +7,7 @@ import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
-import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.impl.FileUploadManagerImpl;
 import org.junit.jupiter.api.Test;
@@ -34,6 +34,28 @@ class OptNodeParamUtilExpressionTest {
         JSONObject evaluatedParams = (JSONObject) param("p", JSONObject.of("now",
             JSONObject.of("__type__", "variable", "value", "currentDatetime()")));
         assertInstanceOf(java.util.Date.class, evaluatedParams.get("now"));
+    }
+
+    @Test
+    void indexedFieldBindingsPreserveTheScalarInQueryParams() {
+        JSONObject row = JSONObject.of("code", "A1", "name", "Sample");
+        JSONArray rows = JSONArray.of(row);
+        var model = bizModel();
+        model.putDataSet("node_sql", rows);
+        OptNode query = node(jsonObject("""
+            {"queryParams": {
+              "typed": {"__type__": "variable", "value": "${node_sql[0].code}"},
+              "formulaTemplate": {"__type__": "template", "value": "=${node_sql[0].code}"},
+              "bare": {"__type__": "variable", "value": "node_sql[0].code"},
+              "interpolated": {"__type__": "template", "value": "${node_sql[0].code}"}
+            }}
+            """));
+
+        Map<String, Object> params = OptNodeParamUtil.getMapParam(query, transform(model), "queryParams");
+        assertEquals("A1", params.get("typed"));
+        assertEquals("A1", params.get("formulaTemplate"));
+        assertEquals(rows, params.get("bare"));
+        assertEquals(row, JSONObject.parseObject(assertInstanceOf(String.class, params.get("interpolated"))));
     }
 
     @Test
@@ -323,11 +345,11 @@ class OptNodeParamUtilExpressionTest {
         FileFolderInfo folder = new FileFolderInfo();
         folder.setFolderId("templates-folder");
         folder.setLibraryId("APP1");
-        FileLibraryManager libraries = mock(FileLibraryManager.class);
+        FileFolderManager libraries = mock(FileFolderManager.class);
         when(libraries.getFileFolderInfoById("templates-folder")).thenReturn(folder);
         when(libraries.getFileFolderPath(folder)).thenReturn("static/templates");
         FileUploadManagerImpl uploads = new FileUploadManagerImpl();
-        ReflectionTestUtils.setField(uploads, "fileLibraryManager", libraries);
+        ReflectionTestUtils.setField(uploads, "fileFolderManager", libraries);
         JSONObject response = uploads.uploadedFileInfo(uploaded);
 
         FileManager files = mock(FileManager.class);

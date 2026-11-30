@@ -6,6 +6,7 @@ describe('application settings configuration persistence', () => {
   it.each(['right-bottom', 'left-bottom', 'header'] as const)(
     'round trips %s without losing the application entry or unknown fields',
     (placement) => {
+      const imSettings = { enabled: true, placement, unitAsImGroup: true };
       const original = {
         appSetUp: {
           pageCode: 'home',
@@ -19,7 +20,7 @@ describe('application settings configuration persistence', () => {
         original,
         { appName: 'New title' },
         { cssCode: 'new' },
-        { enabled: true, placement },
+        imSettings,
       );
       expect(enabled).toEqual({
         appSetUp: {
@@ -28,17 +29,25 @@ describe('application settings configuration persistence', () => {
           appName: 'New title',
           futureScriptOption: 'keep',
           cssCode: 'new',
-          im: { futureOption: 2, enabled: true, placement },
+          im: { futureOption: 2, ...imSettings },
         },
       });
       expect(enabled).not.toHaveProperty('gitConfig');
       expect(readApplicationImConfig(enabled.appSetUp).enabled).toBe(true);
-      const disabled = mergeSettingsConfiguration(enabled, {}, {}, { enabled: false, placement });
+      const disabled = mergeSettingsConfiguration(
+        enabled,
+        {},
+        {},
+        {
+          ...imSettings,
+          enabled: false,
+        },
+      );
       expect(disabled.appSetUp.pageCode).toBe('home');
-      expect(disabled.appSetUp.im).toEqual({ futureOption: 2, enabled: false, placement });
+      expect(disabled.appSetUp.im).toEqual({ futureOption: 2, ...imSettings, enabled: false });
       const reread = readApplicationImConfig(JSON.stringify(disabled.appSetUp));
       const reenabled = mergeSettingsConfiguration(disabled, {}, {}, { ...reread, enabled: true });
-      expect(readApplicationImConfig(reenabled.appSetUp)).toEqual({ enabled: true, placement });
+      expect(readApplicationImConfig(reenabled.appSetUp)).toEqual(imSettings);
       expect(original.appSetUp.im).toEqual({ futureOption: 2 });
     },
   );

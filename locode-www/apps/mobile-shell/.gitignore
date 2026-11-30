@@ -1,2 +1,9 @@
 .expo/
 expo-env.d.ts
+/android/
+/output/
+/.native/
+/.apk-build.lock
+*.apk
+*.keystore
+*.jks

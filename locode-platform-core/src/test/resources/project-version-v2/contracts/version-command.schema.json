@@ -252,64 +252,7 @@
         }
       }
     },
-    "snapshotExecute": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "planId": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{22}$"
-        },
-        "fingerprint": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "idempotencyKey": {
-          "type": "string",
-          "pattern": "^[!-~]{1,64}$",
-          "maxLength": 64
-        },
-        "expectedRevision": {
-          "type": "string",
-          "pattern": "^(0|[1-9][0-9]*)$",
-          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
-        },
-        "expectedGeneration": {
-          "type": "string",
-          "pattern": "^(0|[1-9][0-9]*)$",
-          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
-        },
-        "expectedHead": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "pattern": "^[0-9a-f]{40}$"
-        },
-        "configRevision": {
-          "type": "string",
-          "pattern": "^(0|[1-9][0-9]*)$",
-          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
-        },
-        "note": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 2000,
-          "pattern": "^[^\\u0000]*$"
-        }
-      },
-      "required": [
-        "planId",
-        "fingerprint",
-        "idempotencyKey",
-        "expectedRevision",
-        "expectedGeneration",
-        "expectedHead"
-      ]
-    },
-    "releasePlan": {
+    "trackedPlanCommand": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -319,23 +262,6 @@
           "maxLength": 200,
           "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
         },
-        "note": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 2000,
-          "pattern": "^[^\\u0000]*$"
-        }
-      },
-      "required": [
-        "versionLabel"
-      ]
-    },
-    "releaseExecute": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
         "planId": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{22}$"
@@ -370,6 +296,14 @@
           "type": "string",
           "pattern": "^(0|[1-9][0-9]*)$",
           "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000,
+          "pattern": "^[^\\u0000]*$"
         }
       },
       "required": [
@@ -378,6 +312,35 @@
         "idempotencyKey",
         "expectedRevision",
         "expectedGeneration"
+      ]
+    },
+    "snapshotExecute": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/trackedPlanCommand"
+        }
+      ],
+      "required": [
+        "expectedHead"
+      ],
+      "not": {
+        "required": [
+          "versionLabel"
+        ]
+      }
+    },
+    "releasePlan": {
+      "type": "null",
+      "$comment": "No HTTP body. The plan freezes the release content before the user chooses a version."
+    },
+    "releaseExecute": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/trackedPlanCommand"
+        }
+      ],
+      "required": [
+        "versionLabel"
       ]
     },
     "retry": {
@@ -909,60 +872,7 @@
           ]
         },
         "command": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "planId": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{22}$"
-            },
-            "fingerprint": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{64}$"
-            },
-            "idempotencyKey": {
-              "type": "string",
-              "pattern": "^[!-~]{1,64}$",
-              "maxLength": 64
-            },
-            "expectedRevision": {
-              "type": "string",
-              "pattern": "^(0|[1-9][0-9]*)$",
-              "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
-            },
-            "expectedGeneration": {
-              "type": "string",
-              "pattern": "^(0|[1-9][0-9]*)$",
-              "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
-            },
-            "expectedHead": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "pattern": "^[0-9a-f]{40}$"
-            },
-            "configRevision": {
-              "type": "string",
-              "pattern": "^(0|[1-9][0-9]*)$",
-              "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
-            },
-            "note": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "maxLength": 2000,
-              "pattern": "^[^\\u0000]*$"
-            }
-          },
-          "required": [
-            "planId",
-            "fingerprint",
-            "idempotencyKey",
-            "expectedRevision",
-            "expectedGeneration"
-          ]
+          "$ref": "#/definitions/trackedPlanCommand"
         },
         "sessionId": {
           "type": "string",
@@ -972,7 +882,34 @@
       "required": [
         "kind",
         "command"
-      ]
+      ],
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "release"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "command": {
+            "required": [
+              "versionLabel"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "command": {
+            "not": {
+              "required": [
+                "versionLabel"
+              ]
+            }
+          }
+        }
+      }
     },
     "operationReconciliation": {
       "type": "object",

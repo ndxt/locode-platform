@@ -1,3 +1,5 @@
+import { buildDefaults } from './build-config';
+
 export interface ShellSettings {
   apiBaseUrl: string;
   h5BaseUrl: string;
@@ -5,13 +7,22 @@ export interface ShellSettings {
   entryPageId?: string;
 }
 
-/** Emulator defaults. The virtual Wi-Fi gateway 10.0.2.2 is this computer. */
-export const defaultShellSettings: ShellSettings = {
-  apiBaseUrl: 'http://10.0.2.2:8080/apis',
-  h5BaseUrl: 'http://10.0.2.2:8890/applications',
-  applicationId: 'Pntkpkaw',
-  entryPageId: 'b47297c03c5fccc96f7f39babff17790',
-};
+/** Build defaults apply on first launch; saved server settings keep their precedence. */
+export function createDefaultShellSettings(values: Partial<ShellSettings>): ShellSettings {
+  const applicationId = values.applicationId || 'Pntkpkaw';
+  return {
+    apiBaseUrl: values.apiBaseUrl || 'http://10.0.2.2:8080/apis',
+    h5BaseUrl: values.h5BaseUrl || 'http://10.0.2.2:8890/applications',
+    applicationId,
+    ...(values.entryPageId
+      ? { entryPageId: values.entryPageId }
+      : applicationId === 'Pntkpkaw'
+        ? { entryPageId: 'b47297c03c5fccc96f7f39babff17790' }
+        : {}),
+  };
+}
+
+export const defaultShellSettings = createDefaultShellSettings(buildDefaults);
 
 export type ShellSettingsError = 'apiBaseUrlInvalid' | 'h5BaseUrlInvalid' | 'applicationIdRequired';
 

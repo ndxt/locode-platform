@@ -1,5 +1,11 @@
-import type { LocodeArtifactDiffChange, LocodeArtifactDiffValue } from './types.js';
+import type {
+  LocodeArtifactDiffChange,
+  LocodeArtifactDiffValue,
+  LocodeArtifactType,
+} from './types.js';
 import { sha256Hex } from './sha256.js';
+
+const MAX_PREVIEW_LENGTH = 160;
 
 // Browser-safe, content-bound pagination. These are comparison digests, not native publication versions.
 export async function artifactDiffDigest(value: unknown): Promise<string> {
@@ -25,31 +31,39 @@ export function projectArtifactDiff(
   after: unknown,
   offset: number,
   limit: number,
+  docType?: LocodeArtifactType,
 ) {
   let total = 0;
   const changes: LocodeArtifactDiffChange[] = [];
-  function add(path: string, left: unknown, right: unknown) {
+  function add(path: string, left: unknown, right: unknown, elementId?: string) {
     const index = total++;
     if (index < offset || changes.length >= limit) return;
     changes.push({
       path,
+      ...(elementId ? { elementId } : {}),
       type: left === undefined ? 'added' : right === undefined ? 'removed' : 'changed',
       ...(left !== undefined ? { beforeValue: summarize(left) } : {}),
       ...(right !== undefined ? { afterValue: summarize(right) } : {}),
     });
   }
-  function visit(left: unknown, right: unknown, path: string) {
+  function visit(left: unknown, right: unknown, path: string, elementId?: string) {
     if (Object.is(left, right)) return;
     if (isContainer(left) && isContainer(right) && Array.isArray(left) === Array.isArray(right)) {
       const leftRecord = left as Record<string, unknown>;
       const rightRecord = right as Record<string, unknown>;
+      const flowElements =
+        docType === 'flow' && Array.isArray(left) && (path === '$.nodes' || path === '$.edges');
       for (const key of [...new Set([...Object.keys(left), ...Object.keys(right)])].sort()) {
         const child = Array.isArray(left) ? `${path}[${key}]` : `${path}.${key}`;
-        if (!Object.hasOwn(left, key)) add(child, undefined, rightRecord[key]);
-        else if (!Object.hasOwn(right, key)) add(child, leftRecord[key], undefined);
-        else visit(leftRecord[key], rightRecord[key], child);
+        const hasLeft = Object.hasOwn(left, key);
+        const hasRight = Object.hasOwn(right, key);
+        const leftValue = hasLeft ? leftRecord[key] : undefined;
+        const rightValue = hasRight ? rightRecord[key] : undefined;
+        const childId = flowElements ? flowElementId(leftValue, rightValue) : elementId;
+        if (!hasLeft || !hasRight) add(child, leftValue, rightValue, childId);
+        else visit(leftValue, rightValue, child, childId);
       }
-    } else add(path, left, right);
+    } else add(path, left, right, elementId);
   }
   visit(before, after, '$');
   return {
@@ -65,6 +79,19 @@ export function projectArtifactDiff(
   };
 }
 
+function flowElementId(before: unknown, after: unknown): string | undefined {
+  const element = before === undefined ? after : before;
+  if (!isContainer(element) || !('id' in element) || typeof element.id !== 'string') return;
+  // Positional comparison can put two different elements at the same index after a reorder.
+  if (
+    before !== undefined &&
+    after !== undefined &&
+    (!isContainer(after) || !('id' in after) || after.id !== element.id)
+  )
+    return;
+  if (element.id.length <= MAX_PREVIEW_LENGTH) return element.id;
+}
+
 function isContainer(value: unknown): value is object {
   return value !== null && typeof value === 'object';
 }
@@ -77,8 +104,8 @@ function summarize(value: unknown): LocodeArtifactDiffValue {
     return {
       kind: 'string',
       length: value.length,
-      preview: value.slice(0, 160),
-      truncated: value.length > 160,
+      preview: value.slice(0, MAX_PREVIEW_LENGTH),
+      truncated: value.length > MAX_PREVIEW_LENGTH,
     };
   }
   if (Array.isArray(value)) return { kind: 'array', length: value.length };

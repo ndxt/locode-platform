@@ -102,6 +102,28 @@ describe('TableDataPanel', () => {
     expect(await screen.findByText('已保存 2 条修改')).toBeInTheDocument();
   });
 
+  it('displays fixed-point response text and reopens the exact saved value', async () => {
+    const initial = '9999999999999999.98';
+    const changed = '9999999999999999.99';
+    const onUpdate = vi.fn().mockResolvedValue(undefined);
+    const result = (amount: string) => ({ rows: [{ ...row, amount }], pageNo: 1, pageSize: 20 });
+    const view = render(panel({ onUpdate, result: result(initial) }));
+    expect(cell('amount')).toHaveTextContent(initial);
+    fireEvent.doubleClick(cell('amount'));
+    const input = screen.getByLabelText('amount 值');
+    expect(input).toHaveValue(initial);
+    fireEvent.change(input, { target: { value: changed } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    save();
+    await waitFor(() =>
+      expect(onUpdate).toHaveBeenCalledExactlyOnceWith({ id: row.id }, { amount: changed }),
+    );
+    view.unmount();
+    render(panel({ result: result(changed) }));
+    fireEvent.doubleClick(cell('amount'));
+    expect(screen.getByLabelText('amount 值')).toHaveValue(changed);
+  });
+
   it('validates the whole batch before any write and points to the invalid cell', async () => {
     const onUpdate = vi.fn();
     render(panel({ onUpdate, result: { rows: [row, second], pageNo: 1, pageSize: 20 } }));

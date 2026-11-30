@@ -1,11 +1,50 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LocodeApiClient } from './client';
+import { getAccessToken, LocodeApiClient, setLocodeCache } from './client';
 import { createLocodeAuthorizedFetch } from './runtime-api';
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('runtime authentication signals', () => {
+  it('only rotates or clears credentials for the login that sent the request', async () => {
+    const required = vi.fn();
+    const succeeded = vi.fn();
+    window.addEventListener('locode-auth-required', required);
+    window.addEventListener('locode-request-succeeded', succeeded);
+    try {
+      for (const response of [
+        new Response('', { headers: { 'x-auth-token': 'late-A' } }),
+        new Response('', { status: 401 }),
+        Response.json({ code: 401 }, { headers: { 'x-auth-token': 'anonymous' } }),
+      ]) {
+        setLocodeCache({ user: { userCode: 'A' }, accessToken: 'A-login' });
+        let finish!: (value: Response) => void;
+        const transport: typeof fetch = (_, init) => {
+          expect(new Headers(init?.headers).get('x-auth-token')).toBe('A-login');
+          return new Promise((resolve) => {
+            finish = resolve;
+          });
+        };
+        const pending = createLocodeAuthorizedFetch(transport)('/api/agent/sessions');
+        setLocodeCache({ user: { userCode: 'B' }, accessToken: 'B-login' });
+        finish(response);
+        await pending;
+        expect(getAccessToken()).toBe('B-login');
+      }
+      expect(required).not.toHaveBeenCalled();
+      expect(succeeded).not.toHaveBeenCalled();
+      await createLocodeAuthorizedFetch(
+        async () => new Response('', { headers: { 'x-auth-token': 'B-renewed' } }),
+      )('/api/agent/sessions');
+      expect(getAccessToken()).toBe('B-renewed');
+      expect(succeeded).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener('locode-auth-required', required);
+      window.removeEventListener('locode-request-succeeded', succeeded);
+      localStorage.clear();
+    }
+  });
+
   it('emits wrapped unauthenticated responses but never permission denied or silent probes', async () => {
     const required = vi.fn();
     window.addEventListener('locode-auth-required', required);

@@ -53,6 +53,13 @@ test('manifest exposes all registered Locode skills', async () => {
   assert.ok(manifest.skills.some((skill) => skill.name === 'locode-ontology'));
   assert.ok(manifest.skills.some((skill) => skill.name === 'locode-requirements'));
   assert.deepEqual(manifest.routing.requirements, ['locode-requirements']);
+  const curation = 'locode-domain-knowledge-curation';
+  assert.deepEqual(manifest.routing.domainKnowledgeCuration, [curation]);
+  assert.deepEqual(
+    Object.keys(manifest.routing).filter((route) => manifest.routing[route].includes(curation)),
+    ['domainKnowledgeCuration'],
+  );
+  assert.ok(manifest.skills.some((skill) => skill.name === curation));
   assert.equal(
     manifest.skills.some((skill) => skill.name === 'locode-application-map'),
     false,

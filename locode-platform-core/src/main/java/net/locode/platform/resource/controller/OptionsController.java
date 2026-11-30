@@ -20,7 +20,6 @@ import net.locode.platform.resource.dto.OptionQueryRequest;
 import net.locode.platform.resource.service.OptionQueryManager;
 import net.locode.platform.system.dao.UserUnitDao;
 import net.locode.platform.system.dto.ApiClientPrincipal;
-import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -40,8 +39,8 @@ import java.util.List;
  *
  * <p>1. 租户上下文来源不同。管理接口的 topUnit 由请求参数传入（{@code @CertificateFilter}
  *    做结果过滤），适合管理员跨租户操作；本接口面向最终用户页面和 Agent，topUnit 由
- *    服务端从认证上下文推导（应用归属 → API Client → 登录会话 → 唯一租户），请求体
- *    不接受任何可切换租户的字段，无法推导时 fail-close 拒绝。
+ *    服务端从应用归属确定。无应用时，管理页面可选择当前用户有权访问的租户；
+ *    API Client 限定签发租户，其他无明确上下文的调用须属于唯一租户。
  * 2. 暴露面不同。管理接口返回 DataCatalog、UserInfo、UnitInfo 等完整领域对象；本接口
  *    只返回 OptionItem（value、label、group、selected、disabled）最小投影，不向租户
  *    最终用户泄露用户、机构编制细节和权限计算内部对象。
@@ -87,15 +86,19 @@ public class OptionsController extends BaseController {
             return resolveApplicationTopUnit(request, currentUser, applicationId);
         }
 
+        String selectedTenant = queryRequest == null ? null : StringUtils.trimToNull(queryRequest.getTopUnit());
         ApiClientPrincipal apiClient = ApiClientAuthenticationContext.getPrincipal(request);
-        if (apiClient != null && StringUtils.isNotBlank(apiClient.getTopUnit())) {
+        if (apiClient != null) {
+            if (StringUtils.isBlank(apiClient.getTopUnit()) ||
+                    (selectedTenant != null && !selectedTenant.equals(apiClient.getTopUnit()))) {
+                throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                        getI18nMessage("error.403.m2m_client_app_forbidden", request));
+            }
             return apiClient.getTopUnit();
         }
-
-        LoginInfo loginInfo = SessionDataUtils.getSessionLoginInfo(request);
-        if (loginInfo != null && StringUtils.isNotBlank(loginInfo.getTopUnit())) {
-            SecurityMetadata.assertTenantUser(loginInfo.getTopUnit(), currentUser.getUserCode());
-            return loginInfo.getTopUnit();
+        if (selectedTenant != null) {
+            SecurityMetadata.assertTenantUser(selectedTenant, currentUser.getUserCode());
+            return selectedTenant;
         }
 
         List<String> tenantCodes = userUnitDao.listUserTenantCodes(currentUser.getUserCode());

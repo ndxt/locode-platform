@@ -5,8 +5,22 @@ import { useVditorTheme } from './useVditorTheme';
 import { getVditorContentTheme } from './vditor-theme';
 import { getVditorAssetBase } from './vditor-assets';
 
+function scrollToAnchor(element: HTMLDivElement | null, fragment: string | undefined) {
+  if (!element || !fragment?.startsWith('#')) return;
+  try {
+    const anchor = decodeURIComponent(fragment.slice(1));
+    Array.from(element.querySelectorAll('[id]'))
+      .find((heading) => heading.id === anchor)
+      ?.scrollIntoView({ block: 'start' });
+  } catch {
+    // A malformed fragment cannot identify a heading.
+  }
+}
+
 export function VditorPreview({
   value,
+  linkBase,
+  activeAnchor,
   className = '',
   style,
   theme,
@@ -15,6 +29,7 @@ export function VditorPreview({
 }: VditorPreviewProps) {
   const elementRef = useRef<HTMLDivElement>(null);
   const renderVersionRef = useRef(0);
+  const activeAnchorRef = useRef(activeAnchor);
   const resolvedTheme = useVditorTheme(theme);
 
   useEffect(() => {
@@ -27,7 +42,10 @@ export function VditorPreview({
       mode: resolvedTheme === 'dark' ? 'dark' : 'light',
       theme: { current: getVditorContentTheme(resolvedTheme) },
       hljs: { style: resolvedTheme === 'dark' ? 'native' : 'github' },
-      markdown: { sanitize: true },
+      markdown: { sanitize: true, ...(linkBase ? { linkBase } : {}) },
+      after: () => {
+        if (version === renderVersionRef.current) scrollToAnchor(element, activeAnchorRef.current);
+      },
     }).catch((error: unknown) => {
       if (version !== renderVersionRef.current) return;
       element.textContent = value || '';
@@ -36,7 +54,12 @@ export function VditorPreview({
     return () => {
       renderVersionRef.current += 1;
     };
-  }, [onRenderError, resolvedTheme, value]);
+  }, [linkBase, onRenderError, resolvedTheme, value]);
+
+  useEffect(() => {
+    activeAnchorRef.current = activeAnchor;
+    scrollToAnchor(elementRef.current, activeAnchor);
+  }, [activeAnchor]);
 
   useEffect(() => {
     const element = elementRef.current;

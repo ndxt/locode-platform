@@ -127,6 +127,9 @@ its `config` follow the listed props, port ids, and max-instance limits; do not 
 ## Edge Rules
 
 - Each edge has `id`, `source`, `sourceHandle`, `target`, and `targetHandle`.
+- Omit `edgeType` (or set `"T"`) for execution order. Sequential nodes can have different port
+  types and read their inputs independently. Set `edgeType: "P"` for a parameter dependency;
+  its output and input port types must match or allow `any`.
 - `source` and `target` must be existing node ids.
 - Connect request/data flow from `start` through processing nodes to `end`.
 - Keep ids readable, for example `edge_start_query`.
@@ -149,9 +152,8 @@ its `config` follow the listed props, port ids, and max-instance limits; do not 
 - POST/PUT object payloads (`"P"` / `"U"` with `meta.requestBodyType: "obj"`): read payload fields from `__request_body`.
 - POST/PUT file payloads (`"P"` / `"U"` with `meta.requestBodyType: "file"`): read upload data from `__request_file`.
 - HTTP metadata roots `__request_url_params`, `__request_headers`, and `__request_cookies` are available for HTTP task types.
-- Current login context is already present: read current user fields from `__session_user` and
-  login metadata such as the top unit from `__session_login`. Do not use legacy `__session.*`, and
-  do not add `session-data` just to read session fields.
+- Read the authenticated user from `__session_user`. See [Context Roots](value-expressions.md#context-roots)
+  for the target API and login audit fields. Do not use legacy `__session.*` or add `session-data` just to read these fields.
 - Timer (`"T"`): read default params from `__request_params`.
 - Message trigger (`"M"`): read message content from `__queue_message`.
 - Sub route (`"S"`): read call parameters from `__module_params`; inherited `__request_params`, headers, cookies, and session may also be present.

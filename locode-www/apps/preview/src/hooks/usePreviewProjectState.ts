@@ -12,18 +12,24 @@ import { navigateToProjectConfig } from './useProjectIdFromUrl';
 interface UsePreviewProjectStateOptions {
   /** Project ID parsed from the URL path. When set, overrides stored state. */
   urlProjectId?: string | null | undefined;
+  localPreview?: boolean;
+  hostProject?: ActiveProjectConfig | undefined;
 }
 
 export function usePreviewProjectState({
   urlProjectId,
+  localPreview = true,
+  hostProject,
 }: UsePreviewProjectStateOptions = {}): PreviewProjectState {
-  const [activeProjectConfig, setActiveProjectConfig] = useState<ActiveProjectConfig | null>(null);
+  const [localProject, setActiveProjectConfig] = useState<ActiveProjectConfig | null>(null);
   const [projectLoaded, setProjectLoaded] = useState(false);
+  const activeProjectConfig = localPreview ? localProject : (hostProject ?? null);
   const activeProjectId = activeProjectConfig?.vfsProjectId ?? null;
-  const isFirstLaunch = projectLoaded && activeProjectConfig === null;
+  const isFirstLaunch = (!localPreview || projectLoaded) && activeProjectConfig === null;
 
   // Load initial project from IndexedDB on mount
   useEffect(() => {
+    if (!localPreview) return;
     let cancelled = false;
 
     async function resolve() {
@@ -70,10 +76,14 @@ export function usePreviewProjectState({
     };
     // Only run on mount / when urlProjectId changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlProjectId]);
+  }, [localPreview, urlProjectId]);
 
   const handleSelectProject = useCallback(
     (config: ActiveProjectConfig) => {
+      if (!localPreview) {
+        navigateToProjectConfig(config);
+        return;
+      }
       const previousProjectId = activeProjectConfig?.vfsProjectId;
       // Always update local state immediately so the UI reflects the selection.
       setActiveProjectConfig(config);
@@ -100,7 +110,7 @@ export function usePreviewProjectState({
 
       void persistAndNavigate();
     },
-    [activeProjectConfig?.vfsProjectId],
+    [activeProjectConfig?.vfsProjectId, localPreview],
   );
 
   return {

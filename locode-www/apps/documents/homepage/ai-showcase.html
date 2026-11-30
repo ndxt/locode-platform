@@ -1,0 +1,231 @@
+<section class="ai-section" id="ai-zone" data-ai-showcase aria-labelledby="home-ai-title">
+  <div class="ai-heading">
+    <div class="coord-tag" aria-hidden="true">002 // AI CONNECTED WORKSPACE</div>
+    <h2 id="home-ai-title">把你的 <span>AI</span>，接到这张画布上。</h2>
+    <p>
+      输入一个问题，看 AI
+      边输出、边搭建。页面组件、接口节点、审批分支，随着生成过程在同一张画布上逐步成形。
+    </p>
+  </div>
+
+  <div class="ai-stage-shell">
+    <div class="ai-case-tabs" role="group" aria-label="选择 AI 生成案例">
+      <button type="button" data-ai-case="page" aria-pressed="true" class="is-active">
+        <span aria-hidden="true">▦</span><strong>搭建页面</strong><small>PAGE</small><i></i>
+      </button>
+      <button type="button" data-ai-case="gateway" aria-pressed="false">
+        <span aria-hidden="true">⌘</span><strong>编排接口</strong><small>GATEWAY</small><i></i>
+      </button>
+      <button type="button" data-ai-case="workflow" aria-pressed="false">
+        <span aria-hidden="true">⑂</span><strong>设计工作流</strong><small>WORKFLOW</small><i></i>
+      </button>
+    </div>
+
+    <div
+      class="ai-demo"
+      data-ai-demo
+      data-ai-state="2"
+      data-ai-case-active="page"
+      data-ai-playing="false"
+      data-ai-phase="complete"
+    >
+      <div class="ai-demo__bar">
+        <div class="ai-demo__identity">
+          <span class="ai-spark" aria-hidden="true">✦</span
+          ><strong data-ai-source>ShenBi · 内置 Agent</strong
+          ><span class="ai-live-tag">DEMO / 流式生成</span>
+        </div>
+        <div class="ai-modes" role="group" aria-label="选择 AI 协作方式">
+          <button type="button" data-ai-mode="agent" aria-pressed="true">
+            内置 Agent <span>ShenBi</span>
+          </button>
+          <button type="button" data-ai-mode="mcp" aria-pressed="false">
+            外部 AI <span>MCP 接入</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="ai-prompt">
+        <div class="ai-prompt__icon" aria-hidden="true">↗</div>
+        <div>
+          <span class="coord-tag">YOU ASK</span>
+          <p>
+            <span data-ai-question>帮我搭一个考勤审批页面，有部门筛选、状态统计和申请列表。</span
+            ><i class="ai-typing-caret" aria-hidden="true"></i>
+          </p>
+        </div>
+        <span class="ai-prompt__enter" aria-hidden="true">↵</span>
+      </div>
+
+      <div class="ai-demo__body">
+        <div class="ai-output">
+          <div class="ai-output__header">
+            <span class="ai-output__avatar" aria-hidden="true">✦</span>
+            <div>
+              <strong>AI OUTPUT</strong><span data-ai-context>读取当前应用与页面上下文</span>
+            </div>
+            <span class="ai-output__status" data-ai-stream-status>生成完成</span>
+          </div>
+          <p class="ai-response" data-ai-response>
+            我会沿用当前应用的数据字段，先搭建统计区和筛选栏，再补上申请列表。生成的页面可以继续在画布中编辑。
+          </p>
+          <div class="ai-code-window">
+            <div class="ai-code-window__bar">
+              <span class="ai-code-window__dot"></span
+              ><strong data-ai-file>考勤审批.page.json</strong
+              ><span data-ai-language>PAGE SCHEMA</span>
+            </div>
+            <div
+              class="ai-code-viewport"
+              tabindex="0"
+              aria-label="AI 正在输出的结构代码片段"
+              data-ai-code-viewport
+            >
+              <pre data-ai-code><code>{
+  "name": "考勤审批工作台",
+  "body": { "component": "Container",
+    "children": [
+      { "component": "Statistic" },
+      { "component": "Select" },
+      { "component": "Table" }
+    ]
+  }
+}</code></pre>
+              <span class="ai-code-caret" aria-hidden="true"></span>
+            </div>
+            <div class="ai-code-window__foot">
+              <span><i></i><span data-ai-tool-status>结构输出已呈现</span></span
+              ><span data-ai-line-count>JSON / 结构片段</span>
+            </div>
+          </div>
+          <div class="ai-output__foot">
+            <span data-ai-task-status>统计卡片、部门筛选与审批列表已呈现</span
+            ><span aria-hidden="true">↗</span>
+          </div>
+        </div>
+
+        <div class="ai-canvas" data-ai-canvas>
+          <div class="ai-canvas__bar">
+            <span class="ai-canvas__dots" aria-hidden="true"><i></i><i></i><i></i></span
+            ><strong data-ai-canvas-title>考勤审批工作台</strong
+            ><span class="ai-preview-status" data-ai-preview-status>画布预览</span>
+          </div>
+          <div class="ai-canvas__surface">
+            <div class="ai-canvas__scan" aria-hidden="true"></div>
+            <div class="ai-empty-hint" data-ai-empty>
+              等待 AI 落下第一个组件<span>FROM INTENT TO INTERFACE</span>
+            </div>
+            <div
+              class="ai-page"
+              data-ai-page-scene
+              role="img"
+              aria-label="页面组件随 AI 输出逐步生成"
+            >
+              <div class="ai-page__heading ai-build-item is-built" data-ai-build="1">
+                <span class="ai-component-tag">Typography.Title</span>
+                <div>
+                  <small>工作台 / 考勤管理</small>
+                  <h3>考勤审批工作台</h3>
+                </div>
+                <span class="ai-page__action">新建申请 <i>＋</i></span>
+              </div>
+              <div class="ai-statistics ai-build-item is-built" data-ai-build="2">
+                <div>
+                  <span>全部申请</span><strong>48<small>笔</small></strong
+                  ><i></i>
+                </div>
+                <div>
+                  <span>待审批</span><strong>12<small>笔</small></strong
+                  ><i></i>
+                </div>
+                <div>
+                  <span>已通过</span><strong>36<small>笔</small></strong
+                  ><i></i>
+                </div>
+              </div>
+              <div class="ai-filter ai-build-item is-built" data-ai-build="3">
+                <span>所属部门</span><span class="ai-filter__select">全部部门 <i>⌄</i></span
+                ><span class="ai-filter__select">审批状态 <i>⌄</i></span
+                ><span class="ai-filter__action">查询</span>
+              </div>
+              <div class="ai-table ai-build-item is-built" data-ai-build="4">
+                <div class="ai-table__row ai-table__head">
+                  <span>申请单号</span><span>申请人</span><span>所属部门</span><span>审批状态</span>
+                </div>
+                <div class="ai-table__row ai-build-item is-built" data-ai-build="5">
+                  <span>KQ-2026-0108</span><span>张明</span><span>研发部</span
+                  ><span><i class="ai-badge ai-badge--pending">待审批</i></span>
+                </div>
+                <div class="ai-table__row ai-build-item is-built" data-ai-build="6">
+                  <span>KQ-2026-0109</span><span>李娜</span><span>运营部</span
+                  ><span><i class="ai-badge">已通过</i></span>
+                </div>
+                <div class="ai-table__row ai-build-item is-built" data-ai-build="7">
+                  <span>KQ-2026-0110</span><span>陈浩</span><span>财务部</span
+                  ><span><i class="ai-badge">已通过</i></span>
+                </div>
+              </div>
+              <div class="ai-page__footer ai-build-item is-built" data-ai-build="8">
+                <span>共 48 条 · 每页 10 条</span><span><b>1</b> 2 3 4 5 ›</span>
+              </div>
+            </div>
+            <svg
+              class="ai-graph"
+              data-ai-graph
+              viewBox="0 0 720 470"
+              role="img"
+              aria-label="节点与连线随 AI 输出逐步生成"
+              hidden
+            ></svg>
+            <div class="ai-ghost-cursor" aria-hidden="true">
+              <svg viewBox="0 0 24 28"><path d="M3 2L21 17L12 18L8 26Z" /></svg><span>AI</span>
+            </div>
+            <div class="ai-complete-stamp">
+              <span>✓</span>
+              <div><strong>生成过程已呈现</strong><small>可回到设计器继续调整</small></div>
+            </div>
+          </div>
+          <div class="ai-canvas__foot">
+            <span class="ai-canvas__light"></span
+            ><span data-ai-canvas-note>页面、接口和流程，始终保留在同一个工作区。</span
+            ><span class="ai-build-count" data-ai-build-count>8 / 8</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="ai-playback">
+        <div class="ai-playback__controls">
+          <button type="button" data-ai-play aria-label="播放 AI 生成演示">
+            <span data-ai-play-icon aria-hidden="true">▶</span
+            ><span data-ai-play-label>播放</span></button
+          ><button type="button" data-ai-replay aria-label="重播当前 AI 生成演示">
+            <span aria-hidden="true">↺</span>重播
+          </button>
+        </div>
+        <div class="ai-timeline" aria-hidden="true">
+          <i data-ai-progress></i><span data-ai-time>00:16</span>
+        </div>
+        <span class="ai-demo-note">演示输出 · 不修改实际项目</span>
+      </div>
+      <div class="ai-steps" role="group" aria-label="查看 AI 修改页面的三个步骤">
+        <button type="button" data-ai-step="0" aria-pressed="false">
+          <span>01</span><strong>理解当前页面</strong><small>打出需求，读取上下文</small>
+        </button>
+        <button type="button" data-ai-step="1" aria-pressed="false">
+          <span>02</span><strong>生成修改草稿</strong><small>代码流式输出，画布同步生长</small>
+        </button>
+        <button type="button" data-ai-step="2" aria-pressed="true" class="is-active">
+          <span>03</span><strong>回到画布接着改</strong><small>页面、接口与流程，连续协作</small>
+        </button>
+      </div>
+      <p class="ai-assistive" data-ai-announcement role="status" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <div class="ai-section__foot">
+    <p>内置 Agent 直接协作；通过 MCP，也能让 Codex、Claude Code、Cursor 接入同一应用。</p>
+    <a href="{{DOCS}}guide/ai-agents-mcp.html"
+      >了解 AI 协作与 MCP 接入 <span aria-hidden="true">↗</span></a
+    >
+  </div>
+</section>

@@ -17,7 +17,8 @@ A page document is a JSON object. Common fields:
 - `aliases`: optional string array of business synonyms supported by the requirements.
 - `viewport`: editor simulation viewport. Omit only for legacy compatibility; new standard pages must set it. List/table management pages use `{ "mode": "fixed", "width": 1200, "height": 800 }`. Form/detail content pages use `{ "mode": "content", "widthMode": "fill" }`; content mode height is always treated as `auto`.
 - `state`: page-local state fields with `type` and `default`.
-- `params`: runtime default values passed from parent pages, usually through `Model.props.params`.
+- `params`: genuine page defaults. A host can supply opening values through a route or
+  `Model.props.params`. Omit defaults for inputs whose values come from the caller.
 - `paramsSchema`: parameter type descriptions; for metadata-backed form/detail pages, use the real
   primary key param such as `params.userCode` instead of forcing every page to `params.id`.
   Use `ContextValueSchema` (`kind`, `description`, `required`, `enum`, `properties`, `items`), not
@@ -95,6 +96,22 @@ do not add another input-level `value`/`onChange` store or mutate fields from th
   or initialization action, not a harmless recomputation.
 - Dictionary loading may resolve labels/options; it must not clear already initialized dependent
   values. User-triggered changes can run the page's existing dependent-field reset actions.
+- Describe the wire format and identifier meaning in each input's `description`. Resolve a
+  display name or application-defined alias through the application's authoritative options or
+  an authorized lookup. If the name is ambiguous or unknown, preserve the other supplied
+  filters and let the user choose. Keep the stable value for the request.
+- For a static choice shared with a page control, a top-level `string` or `number` parameter
+  can use `enumFromState`. Give it the bare key of a page state array whose `default` contains
+  `{ value, label, aliases? }` entries, with optional aliases expressed as strings in an array.
+  For example, `"mode": { "kind": "string", "enumFromState": "modeOptions" }` and
+  `Select.props.options = "{{ state.modeOptions }}"` share one published list. Omit `enum` on
+  that parameter. For dynamic objects, resolve candidates through a read operation authorized
+  for the current user. A control's available options alone do not declare an entry contract.
+- For a list or report that should show results on entry, adapt the declared inputs to the
+  controls and pass the same resolved filters to the existing read-only query once on opening.
+  Wait for any required context or selection first. Verify that opening with filters shows
+  them in the controls and sends them on the first request, and that opening from the menu
+  preserves its original behavior.
 - For edit/detail pages, load the real record using the declared key. Route defaults must not
   overwrite the loaded record. Reusing a mounted page for another record/opening needs an explicit
   initialization transition, preserving the existing unsaved-change handling.
@@ -176,3 +193,31 @@ do not add another input-level `value`/`onChange` store or mutate fields from th
 - Read dialog payload inside `dialogs` with `dialogPayload`.
 
 For optional workspace titles, dirty declarations and save-to-list data refresh, read [workspace tabs](skill://locode-page/references/workspace-tabs.md). Existing routes and embedded Model callbacks remain valid.
+
+## Assistant-operated report filters
+
+A desktop JSON report can opt in to queries from the assistant workspace. Add an
+`assistantActions` entry only when the requirement includes operating a report and the
+published API contracts support its filters. Keep aliases, date conventions, department
+choices, units and metric definitions in the application.
+
+- Declare `label`, `effect: "query"`, the id of the mounted root `Form` in `formRef`,
+  `inputs` referencing scalar fields of `paramsSchema`, and a named `method` whose
+  `params` array matches those inputs in order.
+- Use a fixed synchronous published read-only GET once per source, with literal
+  query bindings such as `{"q":"{{ params.keyword }}"}`. An optional success callback
+  can copy `{{ response }}` or an explicit response path into a declared state field.
+  Shape display data in the application. Check manual and assistant requests against
+  the same API semantics for absent filters, dates and sentinel values.
+- A newly opened controlled report starts from its static state and form defaults.
+  Its first query is the declared action. A report depending on lifecycle scripts to
+  initialize permissions, required options or effective filters needs an application
+  adaptation first. A current-page action reads actual form values and preserves
+  fields omitted by the user. Watchers, URL synchronization and reactive data sources
+  are outside this execution contract. Use `Button.onClick` or `Form.onFinish` for
+  manual actions. Embedded page modules and component callbacks that run on mount,
+  focus or visibility changes cannot participate in a declared assistant report.
+- Add `result: {apiId, path, label, unit}` only for a scalar justified by the formal
+  output schema and metric definition. Verify the same user can query the same
+  filters independently. Grouped rows, partial pages and chart text do not establish a
+  total. A report without a declared output can still return query status.

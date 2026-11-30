@@ -30,7 +30,6 @@ export function createBridgeScript(token: string, safeArea?: ShellBridgeSafeArea
     } catch (error) {}
     if (window.__LOCODE_NATIVE_SHELL_INSTALLED__) return;
     window.__LOCODE_NATIVE_SHELL_INSTALLED__ = true;
-    window.__LOCODE_NATIVE_SHELL__ = true;
     let shellToken = ${tokenLiteral};
     const storageKey = 'locode2_store';
     const post = (message) => {
@@ -130,7 +129,7 @@ export function parseBridgeMessage(raw: unknown): ShellBridgeMessage | undefined
 }
 
 export const CLEAR_SHELL_STORAGE_SCRIPT =
-  "try{localStorage.removeItem('locode2_store');sessionStorage.clear();}catch(error){} true;";
+  "try{localStorage.removeItem('locode2_store');sessionStorage.clear();}catch(error){}try{document.cookie='locodeShell=; Max-Age=0; path=/';}catch(error){} true;";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);

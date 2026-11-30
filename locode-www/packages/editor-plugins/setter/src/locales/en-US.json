@@ -224,7 +224,7 @@
     "maxLoopTimes": "Max Loop Times",
     "endType": "End Type",
     "agentProfileId": "Agent profile",
-    "modelSelection": "Model",
+    "modelSelection": "Default model",
     "knowledgeBaseId": "Knowledge base",
     "knowledgeFileIds": "Knowledge files",
     "toolSetId": "Tool set",

@@ -16,9 +16,15 @@ import {
   type LocodeAgentPanelProps,
 } from '../packages/locode-bridge/src/LocodeAgentPanel.js';
 
+import { publishLocodeAgentCompose } from '../packages/locode-bridge/src/composeBridge.js';
+import { buildAtSuggestions } from '../packages/web-ui/src/chat/atSuggestions.js';
+import { LocodeSpecialtySession } from '../packages/locode-bridge/src/locodeSpecialtyTools.js';
+
 const state = vi.hoisted(() => ({
   createHost: vi.fn(),
   nativeCommand: vi.fn(),
+  workspaceRead: undefined as Promise<void> | undefined,
+  workspaceFiles: [] as { name: string; path: string; isFile: boolean; isDirectory: boolean }[],
   snapshot: undefined as ChatSnapshot | undefined,
   bus: undefined as WebUiEventBus | undefined,
   attachment: { type: 'file', name: 'notes.txt', uri: 'attachment://notes' } as RuntimeAttachment,
@@ -32,7 +38,10 @@ vi.mock('../packages/locode-bridge/src/locodeWorkspaceAdapter.js', () => ({
   isLocodeDatabaseSnapshotReference: () => false,
   createLocodeWorkspaceAdapter: () => ({
     cwd: () => '/workspace',
-    listFiles: async () => [],
+    listFiles: async () => {
+      await state.workspaceRead;
+      return state.workspaceFiles;
+    },
     dispose() {},
   }),
 }));
@@ -74,6 +83,8 @@ afterEach(async () => {
   state.nativeCommand.mockReset();
   state.snapshot = undefined;
   state.bus = undefined;
+  state.workspaceFiles = [];
+  state.workspaceRead = undefined;
   state.attachment = { type: 'file', name: 'notes.txt', uri: 'attachment://notes' };
   vi.unstubAllGlobals();
 });
@@ -115,6 +126,166 @@ async function mount(
 }
 
 describe('Locode Panel running supplementary input', () => {
+  it('adds ordinary workspace mentions alongside typed text and uploads without starting a workflow', async () => {
+    const session = new LocodeSpecialtySession(
+      'app',
+      async () => ({}),
+      async () => {},
+    );
+    state.workspaceFiles = [
+      {
+        path: 'workspace/材料/检索领域知识 规则甲',
+        name: '检索领域知识 规则甲.md',
+        isFile: true,
+        isDirectory: false,
+      },
+      {
+        path: '材料/检索领域知识 规则甲',
+        name: '检索领域知识 规则甲.md',
+        isFile: true,
+        isDirectory: false,
+      },
+    ];
+    const host = Object.assign(fakeHost(), {
+      specialty: session,
+    });
+    await renderPanel(host);
+    await publish({ type: 'chat.prompt.change', value: '请核对' });
+    await publish({
+      type: 'chat.attachFiles',
+      files: [new File(['补充条款'], 'notes.txt')],
+      source: 'uploaded',
+    });
+    await act(async () => {
+      await publishLocodeAgentCompose(
+        {
+          applicationId: 'app',
+          append: true,
+          workspacePaths: ['/workspace/材料/检索领域知识 规则甲', '材料/检索领域知识 规则甲'],
+        },
+        'alice',
+      );
+    });
+    expect(host.session.send).not.toHaveBeenCalled();
+    expect(state.snapshot?.prompt).toBe(
+      '请核对 @workspace/材料/检索领域知识 规则甲 @材料/检索领域知识 规则甲 ',
+    );
+    const attachment = {
+      type: 'document',
+      name: '检索领域知识 规则甲.md',
+      uri: 'workspace/材料/检索领域知识 规则甲',
+      mimeType: 'text/markdown',
+      metadata: { source: 'workspace', path: 'workspace/材料/检索领域知识 规则甲' },
+    };
+    expect(state.snapshot?.attachments).toEqual([
+      state.attachment,
+      attachment,
+      expect.objectContaining({ uri: '材料/检索领域知识 规则甲' }),
+    ]);
+    await publish({ type: 'chat.attachment.clear', index: 2 });
+    await publish({
+      type: 'chat.prompt.change',
+      value: '请核对 @workspace/材料/检索领域知识 规则甲 和上传的附件',
+    });
+    await publish({ type: 'chat.send' });
+    const input = host.session.send.mock.calls[0]?.[0] as {
+      text: string;
+      attachments?: RuntimeAttachment[];
+      executionPolicy?: { preloadSkills?: string[] };
+    };
+    expect(input.text).toContain('@workspace/材料/检索领域知识 规则甲');
+    await expect(
+      session.run('search', { query: 'test' }, host.session.id, new AbortController().signal),
+    ).rejects.toThrow(/public catalog|requires a request/i);
+    expect(input.text).not.toContain(' @材料/检索领域知识 规则甲');
+    expect(input.text).not.toContain('<locode_structured_task>');
+    expect(input.attachments).toEqual([state.attachment, attachment]);
+    expect(input.executionPolicy?.preloadSkills).toBeUndefined();
+    await publish({ type: 'chat.stop' });
+  });
+
+  it('appends the same @ reference as the menu after a cold file read preserves intervening typing', async () => {
+    const file = {
+      path: 'workspace/规范/名称 含空格',
+      name: '名称 含空格.db.json',
+      isFile: true,
+      isDirectory: false,
+    };
+    const hidden = { ...file, path: '.agent-runtime/native.db.json' };
+    state.workspaceFiles = [file, hidden];
+    await renderPanel(fakeHost());
+    let resolveRead!: () => void;
+    state.workspaceRead = new Promise<void>((resolve) => {
+      resolveRead = resolve;
+    });
+    const pending = publishLocodeAgentCompose(
+      {
+        applicationId: 'app',
+        workspacePaths: ['/' + file.path, hidden.path, '已移除文件'],
+        append: true,
+      },
+      'alice',
+    );
+    await publish({ type: 'chat.prompt.change', value: '加载文件期间已输入' });
+    await act(async () => {
+      resolveRead();
+      await pending;
+    });
+    const imported = { text: state.snapshot?.prompt, attachments: state.snapshot?.attachments };
+    expect(imported.text).toBe('加载文件期间已输入 @' + file.path + ' ');
+    expect(imported.attachments).toHaveLength(1);
+    await publish({ type: 'chat.attachment.clear', index: 0 });
+    const before = '加载文件期间已输入 @';
+    await publish({ type: 'chat.prompt.change', value: before });
+    const [suggestion] = buildAtSuggestions({ files: [file], attachments: [], query: file.path });
+    await publish({
+      type: 'chat.atSuggestion.select',
+      suggestion: suggestion!,
+      match: { query: '', start: before.length - 1, end: before.length },
+    });
+    expect({ text: state.snapshot?.prompt, attachments: state.snapshot?.attachments }).toEqual(
+      imported,
+    );
+  });
+
+  it.each(['claude', 'pi'] as const)(
+    'passes curation instructions and file mentions as ordinary input (%s)',
+    async (engineId) => {
+      const search = vi.fn(async () => ({ items: [], total: 0, confirmedSeq: 2, watermark: 2 }));
+      const session = new LocodeSpecialtySession('app', search, async () => {});
+      const reference = 'workspace/材料/不要检索领域知识 需求.md';
+      state.workspaceFiles = [
+        { name: '不要检索领域知识 需求.md', path: reference, isFile: true, isDirectory: false },
+      ];
+      const host = Object.assign(fakeHost(engineId), { specialty: session });
+      await renderPanel(host, {}, { activeEngineId: engineId });
+      await act(async () => {
+        await publishLocodeAgentCompose(
+          {
+            applicationId: 'app',
+            prompt: '请根据以下材料生成项目领域知识。',
+            workspacePaths: [reference],
+            append: true,
+          },
+          'alice',
+        );
+      });
+      expect(state.snapshot?.prompt).toContain('请根据以下材料生成项目领域知识。');
+      expect(state.snapshot?.prompt).toContain('@' + reference);
+      await publish({ type: 'chat.send' });
+      const input = host.session.send.mock.calls[0]?.[0] as {
+        executionPolicy?: { preloadSkills?: string[] };
+      };
+      expect(input.executionPolicy?.preloadSkills).toBeUndefined();
+      const lookup = () =>
+        session.run('search', { query: '草稿' }, host.session.id, new AbortController().signal);
+      await expect(lookup()).resolves.toMatchObject({ total: 0 });
+      await publish({ type: 'chat.prompt.change', value: '请停止，不要再检索领域知识' });
+      await publish({ type: 'chat.send' });
+      await expect(lookup()).rejects.toThrow(/public catalog|requires a request/i);
+      await publish({ type: 'chat.stop' });
+    },
+  );
   it.each(['claude', 'pi'] as const)(
     '%s Stop closes pending root and child permissions and ignores stale approval actions',
     async (engineId) => {
@@ -523,6 +694,8 @@ function fakeHost(engineId: 'claude' | 'pi' = 'claude') {
   return {
     projectId: 'app',
     userCode: 'alice',
+    provider: 'openai',
+    model: 'fixture',
     engineId,
     workspace: {
       cwd: () => '/workspace',

@@ -1,5 +1,7 @@
 # 模块导入阻塞全路径评审清单
 
+> 角色说明：本文保留2026-10-28评审现场的角色名称；现行manager/member角色及成员维护策略以[平台权限合同](../../platform/Description/permission-model.md#项目与工作组角色)为准。
+
 > 过程记录：本文完整保留 65 项评审的现场基线、用户决定、源码证据与阶段结论。表内“当前阻塞原因”“建议”“尚未实现”等内容反映评审时点，不作为现行行为或已通过验收的独立证明。现行概念与边界见[项目版本与内容交换](../Description/workspace-exchange.md)，身份与引用规则见[引用映射合同](../Description/reference-mapping.md)，会话、处理出口和执行规则见[操作合同](../Description/operation-contract.md)。
 
 评审日期：2026-10-28。状态：**已确认、整改已部署，本次全量验收通过**。用户明确调整 B09、B11、C03、C04、C11，其余项目按建议实施；原暂停要求已解除。专项回归和TestOnt02 → TestImport01实际FULL结果见[验证记录](version-validation-records.md)，不把一次实测扩成所有组合均已实测。

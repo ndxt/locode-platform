@@ -259,7 +259,7 @@ function artifactReview(): BusinessProgressArtifactPublicationReview {
   };
 }
 
-it.each(['api', 'page', 'mobile', 'flow'] as const)(
+it.each(['api', 'page', 'mobile', 'react-page', 'flow'] as const)(
   'maps confirmed %s publication with independent native digest and opaque status revision',
   (docType) => {
     const expected = binding();

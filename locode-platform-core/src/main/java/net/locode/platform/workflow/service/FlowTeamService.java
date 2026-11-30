@@ -16,14 +16,9 @@ public interface FlowTeamService {
                             List<String> userCodeSet);
 
     /**
-     * 删除流程实例中指定角色和用户的办件成员。
+     * 删除指定角色的办件成员；runToken 为 null 时覆盖所有令牌，userCode 为 null 时删除范围内的所有成员。
      */
-    void deleteFlowWorkTeam(String flowInstId, String roleCode, String userCode);
-
-    /**
-     * 删除流程实例中指定角色的全部办件成员。
-     */
-    void deleteFlowWorkTeam(String flowInstId, String roleCode);
+    void deleteFlowWorkTeam(String flowInstId, String roleCode, String runToken, String userCode);
 
     /**
      * 查看流程实例的全部办件成员。

@@ -1,5 +1,38 @@
 import { isProjectCounter } from './workspace-sync-protocol';
 
+export type ProjectVersionTrackingScope = {
+  environment: string;
+  topUnit: string;
+  userCode: string;
+  applicationId: string;
+  projectIdentity: string;
+};
+export function isProjectVersionTrackingScope(
+  scope: ProjectVersionTrackingScope,
+  applicationId: string,
+): boolean {
+  return (
+    scope.applicationId === applicationId &&
+    [scope.environment, scope.applicationId, scope.userCode, scope.topUnit].every(
+      (value) => typeof value === 'string' && value.trim() !== '',
+    ) &&
+    /^[A-Za-z0-9_-]{22}$/.test(scope.projectIdentity)
+  );
+}
+export function projectVersionTrackingKey(
+  scope: ProjectVersionTrackingScope,
+  fileId?: string,
+): string {
+  return `locode:project-version:${JSON.stringify([
+    scope.environment,
+    scope.topUnit,
+    scope.userCode,
+    scope.applicationId,
+    scope.projectIdentity,
+    ...(fileId === undefined ? [] : [fileId]),
+  ])}`;
+}
+
 /** Table design preparation writes content, without replacing the editor epoch. */
 export function isProjectImportDesignReceipt(
   receipt: Record<string, unknown>,

@@ -11,7 +11,7 @@ Source: `packages/schema/contracts/gateway`
 ## Config Props
 
 - `optType`: enum; enum=create | delete; setter=enum - 操作类型：create(创建用户角色关系) | delete(删除用户角色关系)
-- `userRole`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 用户角色关系（userCode, roleCode）；create 保存已有关系时可更新 changeDesc 并保留原创建人、创建时间；delete 撤销不存在的关系时不报错
+- `userRole`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 用户角色关系（userCode, roleCode）。人员须为应用所属租户的有效成员，角色须为当前执行应用的专属业务角色。create 可更新已有关系的 changeDesc 并保留原创建人和时间；delete 可重复撤销。
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。

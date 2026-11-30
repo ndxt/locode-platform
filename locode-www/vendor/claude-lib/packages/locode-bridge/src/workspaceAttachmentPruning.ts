@@ -18,6 +18,38 @@ export function getWorkspaceAttachmentPath(attachment: RuntimeAttachment): strin
   return normalizeWorkspaceAttachmentSourcePath(stringValue(metadata.path) ?? attachment.uri);
 }
 
+// Mentions are file references, even when a file name happens to read like an instruction.
+export function textWithoutFileMentions(
+  text: string,
+  attachments: RuntimeAttachment[],
+  files: DirEntry[],
+): string {
+  if (!text.includes('@')) return text;
+  const labels = new Set<string>();
+  for (const attachment of attachments) {
+    for (const label of [
+      getWorkspaceAttachmentPath(attachment),
+      attachment.name ?? attachment.uri,
+    ]) {
+      if (label && text.includes('@' + label)) labels.add(label);
+    }
+  }
+  for (const file of files) {
+    if (file.isFile && text.includes('@' + file.path)) labels.add(file.path);
+  }
+  if (!labels.size) return text;
+  const alternatives = [...labels]
+    .sort((a, b) => b.length - a.length)
+    .map((label) => label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return text.replace(
+    new RegExp(
+      '@(?:' + alternatives.join('|') + ')(?=$|[\\s,!?;:)，。！？、；：）】]|\\.(?=\\s|$))',
+      'gu',
+    ),
+    ' ',
+  );
+}
+
 export function normalizeWorkspaceContextPath(path: string | undefined): string | undefined {
   if (!path) return undefined;
   const trimmed = path.trim();

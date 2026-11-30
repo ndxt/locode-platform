@@ -3,10 +3,19 @@ package net.locode.platform.dde.engine.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.dde.utils.BizModelJSONTransform;
+import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.system.po.LoginInfo;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -70,14 +79,29 @@ public class BizOptFlowModuleCallTest extends BizOptFlowTestBase {
         apiInfo.setExitWhenError(true);
         apiInfo.setLogLevel(1);
 
-        // 直接调用runInner逻辑来验证模块调度行为
-        // 因为moduleSchedule需要DAO，这里通过验证子模块可独立运行来间接验证
+        OptApiInfoDao apiDao = Mockito.mock(OptApiInfoDao.class);
+        Mockito.when(apiDao.getObjectById(subModule.getOptApiId())).thenReturn(subModule);
+        ReflectionTestUtils.setField(bizOptFlow, "optApiInfoDao", apiDao);
+        LoginInfo login = new LoginInfo();
+        login.setTopUnit("login-tenant");
+        subModule.getDataOptDescJson().getJSONArray("nodes").getJSONObject(1).put("type", "tenantProbe");
+        bizOptFlow.registerOperation("tenantProbe", (model, node, childContext) -> {
+            BizModelJSONTransform expressions = new BizModelJSONTransform(model);
+            assertEquals("T0000001", expressions.getVarValue("__topUnit"));
+            assertSame(subModule, expressions.getVarValue("__api_info"));
+            assertSame(login, childContext.getCurrentLoginInfo());
+            assertEquals("login-tenant", expressions.getVarValue("__session_login.topUnit"));
+            assertEquals(List.of("reader"), childContext.getDataScopeRoleCodes());
+            return ResponseData.makeSuccessResponse();
+        });
         DataOptContext context = createContext();
-        DataOptResult subResult = bizOptFlow.run(subModule, context);
+        context.setStackData(ConstantValue.SESSION_LOGIN_INFO_TAG, login);
+        context.setDataScopeRoleCodes(List.of("reader"));
+        DataOptResult result = bizOptFlow.run(apiInfo, context);
 
-        assertNotNull(subResult);
-        assertFalse(subResult.hasErrors(), "子模块不应该有错误");
-        assertEquals(DataOptResult.RETURN_OPT_DATA, subResult.getResultType());
+        assertFalse(result.hasErrors(), "子模块不应该有错误");
+        assertSame(apiInfo, context.getStackData(ConstantValue.API_INFO_TAG));
+        Mockito.verify(apiDao).getObjectById(subModule.getOptApiId());
     }
 
     /**

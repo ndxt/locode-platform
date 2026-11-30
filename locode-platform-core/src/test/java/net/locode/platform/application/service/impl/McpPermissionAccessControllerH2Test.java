@@ -22,7 +22,9 @@ import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.system.controller.RolePowerController;
 import net.locode.platform.system.dao.RoleInfoDao;
 import net.locode.platform.system.dto.McpAccessTokenPrincipal;
+import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.RoleInfo;
+import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.McpAccessTokenManager;
 import net.locode.platform.system.service.impl.RolePowerManagerImpl;
 import org.junit.jupiter.api.AfterEach;
@@ -126,9 +128,49 @@ class McpPermissionAccessControllerH2Test {
     void closeSecurity() { if (logs != null) logs.close(); if (security != null) security.close(); }
 
     @Test
+    void memberCatalogExposesOnlyExclusiveBusinessRolesAndIgnoresSuppliedTenant() throws Exception {
+        UserInfo member = new UserInfo();
+        member.setUserCode("member");
+        LoginInfo login = new LoginInfo();
+        login.setTopUnit("login-tenant");
+        security.when(() -> SecurityMetadata.assertTenantUser("tenant", "member")).thenAnswer(call -> null);
+        environment.jdbc.update("update F_ROLE_INFO set ROLE_NAME='operator' where ROLE_CODE='current'");
+        environment.jdbc.update("update F_ROLE_INFO set TOP_UNIT='tenant',APPLICATION_ID='app',ROLE_TYPE='S' "
+                + "where ROLE_CODE in ('anonymous','public','logged')");
+        environment.jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,TOP_UNIT,APPLICATION_ID,ROLE_TYPE) "
+                + "values('forbidden','tenant','app','S')");
+        MvcResult result = mvc.perform(MockMvcRequestBuilders.get("/apis/sys/power/appRole/app").contextPath("/apis")
+                .sessionAttr("userInfo", member).sessionAttr("loginInfo", login)
+                .param("topUnit", "untrusted-tenant")).andReturn();
+        JSONArray catalog = list(result);
+        Assertions.assertEquals(1, catalog.size());
+        JSONObject role = catalog.getJSONObject(0);
+        Assertions.assertEquals("current", role.getString("roleCode"));
+        Assertions.assertEquals("operator", role.getString("roleName"));
+        Assertions.assertEquals("tenant", role.getString("topUnit"));
+        Assertions.assertEquals("app", role.getString("applicationId"));
+        Assertions.assertEquals("S", role.getString("roleType"));
+        security.verify(() -> SecurityMetadata.assertAdminOrDeveloper("tenant", "app", "member"), Mockito.never());
+
+        for (String applicationId : List.of("foreign", "deleted", "missing")) {
+            MvcResult unavailable = mvc.perform(MockMvcRequestBuilders.get("/apis/sys/power/appRole/" + applicationId)
+                    .contextPath("/apis").sessionAttr("userInfo", member).sessionAttr("loginInfo", login)
+                    .param("topUnit", "tenant")).andReturn();
+            JSONObject response = JSON.parseObject(unavailable.getResponse().getContentAsString());
+            Assertions.assertEquals("foreign".equals(applicationId) ? ResponseData.ERROR_FORBIDDEN : ResponseData.ERROR_NOT_FOUND,
+                    response.getIntValue("code"), applicationId);
+            Assertions.assertFalse(response.get("data") instanceof JSONArray, applicationId);
+        }
+        MvcResult anonymous = mvc.perform(MockMvcRequestBuilders.get("/apis/sys/power/appRole/app")
+                .contextPath("/apis")).andReturn();
+        Assertions.assertEquals(401, anonymous.getResponse().getStatus());
+        Assertions.assertEquals(403, get("/sys/power/appRole/app").getResponse().getStatus());
+    }
+
+    @Test
     void patCatalogReturnsOnlyActualAssignableRowsAndScopesStayWithinTheApplication() throws Exception {
         JSONArray catalog = list(get("/sys/power/application/app/roles"));
-        Assertions.assertEquals(List.of("anonymous", "current", "public", "tenant-empty", "tenant-null"),
+        Assertions.assertEquals(List.of("anonymous", "bound-general", "current", "public", "tenant-empty", "tenant-null"),
                 catalog.toJavaList(RoleInfo.class).stream().map(RoleInfo::getRoleCode).toList());
         RoleInfo publicRole = catalog.toJavaList(RoleInfo.class).stream().filter(role -> "public".equals(role.getRoleCode())).findFirst().orElseThrow();
         Assertions.assertEquals("system", publicRole.getTopUnit()); Assertions.assertEquals("F", publicRole.getRoleType());
@@ -152,14 +194,14 @@ class McpPermissionAccessControllerH2Test {
 
     @Test
     void actualGeneralAndBuiltInRolesRetainAtomicNullAndAllScopeBehavior() throws Exception {
-        for (String role : List.of("tenant-null", "tenant-empty", "public", "anonymous")) {
+        for (String role : List.of("tenant-null", "tenant-empty", "bound-general", "public", "anonymous")) {
             JSONObject request = JSONObject.of("expectedFingerprint", data(get("/sys/power/rolePower/" + role + "/application/app")).getString("fingerprint"),
                     "managedApiIds", List.of("api-a"), "powers", List.of(JSONObject.of("optApiId", "api-a", "powerType", "A", "optScopeCodes", "public".equals(role) ? "all" : null)));
             Assertions.assertEquals(0, JSON.parseObject(put(role, request, "7").getResponse().getContentAsString()).getIntValue("code"), role);
             Assertions.assertEquals("public".equals(role) ? "all" : null,
                     environment.jdbc.queryForObject("select OPT_SCOPE_CODES from F_ROLE_POWER where ROLE_CODE=?", String.class, role));
         }
-        environment.assertCounters(7, 7);
+        environment.assertCounters(8, 7);
         environment.jdbc.update("update F_ROLE_INFO set ROLE_TYPE='D',TOP_UNIT='tenant',APPLICATION_ID='' where ROLE_CODE='public'");
         Assertions.assertTrue(roles.listAssignableRolesByApplication("app", "tenant").stream().noneMatch(role -> "public".equals(role.getRoleCode())));
     }
@@ -184,9 +226,9 @@ class McpPermissionAccessControllerH2Test {
             Assertions.assertEquals("scope-b", environment.jdbc.queryForObject("select OPT_SCOPE_CODES from F_ROLE_POWER where ROLE_CODE='current'", String.class));
             environment.assertCounters(4, 7);
         }
-        for (String role : List.of("another", "wrong-tenant", "bound-general", "global-role", "virtual-role", "logged")) {
-            Assertions.assertNotEquals(0, JSON.parseObject(get("/sys/power/rolePower/" + role + "/application/app").getResponse().getContentAsString()).getIntValue("code"));
-            Assertions.assertNotEquals(0, JSON.parseObject(put(role, request, "7").getResponse().getContentAsString()).getIntValue("code"));
+        for (String role : List.of("another", "wrong-tenant", "foreign-general", "global-role", "virtual-role", "logged")) {
+            Assertions.assertNotEquals(0, JSON.parseObject(get("/sys/power/rolePower/" + role + "/application/app").getResponse().getContentAsString()).getIntValue("code"), role);
+            Assertions.assertNotEquals(0, JSON.parseObject(put(role, request, "7").getResponse().getContentAsString()).getIntValue("code"), role);
         }
         environment.jdbc.update("update F_ROLE_INFO set TOP_UNIT='tenant' where ROLE_CODE='public'");
         Assertions.assertNotEquals(0, JSON.parseObject(put("public", request, "7").getResponse().getContentAsString()).getIntValue("code"));

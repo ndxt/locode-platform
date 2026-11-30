@@ -2,6 +2,7 @@ import { previewText } from '../frontend-i18n';
 import locodeMcpPackage from '../../../../packages/locode-mcp/package.json';
 import locodeSkillsPackage from '../../../../packages/locode-skills/package.json';
 import locodeMcpRelease from '../../../../packages/locode-mcp/release.json';
+import { specialtyMcpAsset, specialtyMcpAssetQuery } from '../../../documents/site-path';
 
 export const LOCODE_MCP_STATUS_SCOPE_KEY_PREFIX = 'locode.mcp.statusScope';
 export const LOCODE_MCP_VERSION = locodeMcpPackage.version;
@@ -88,7 +89,12 @@ export type LocodeMcpTargetApplication =
         | 'invalid-identifier';
     });
 
+export interface SpecialtyMcpSetup {
+  mcpPackage: string;
+}
+
 export interface CodexMcpSetupInput {
+  specialty?: SpecialtyMcpSetup | undefined;
   localWorkspacePath?: string | undefined;
   baseUrl?: string | undefined;
   apiPrefix?: string | undefined;
@@ -105,8 +111,9 @@ interface LocodeMcpEnv {
   LOCODE_API_PREFIX: string;
   LOCODE_AUTH_MODE: LocodeMcpAuthMode;
   LOCODE_AUTH_TOKEN: string;
-  LOCODE_MCP_STATUS_URL: string;
-  LOCODE_MCP_STATUS_SCOPE: string;
+  LOCODE_MCP_USAGE?: 'specialty';
+  LOCODE_MCP_STATUS_URL?: string;
+  LOCODE_MCP_STATUS_SCOPE?: string;
   LOCODE_MCP_STATUS_TOKEN?: string;
   LOCODE_MCP_LOCAL_ARTIFACT_ROOT?: string;
   LOCODE_MCP_CLIENT_KIND: LocodeMcpClientKind;
@@ -356,13 +363,35 @@ function powershellSingleQuote(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
+function mcpPackage(input: LocodeMcpSetupInput): string {
+  if (!input.specialty) return LOCODE_MCP_NPM_PACKAGE;
+  const bundle = new URL(input.specialty.mcpPackage);
+  if (
+    !input.baseUrl ||
+    bundle.origin !== new URL(input.baseUrl).origin ||
+    !['http:', 'https:'].includes(bundle.protocol) ||
+    bundle.username ||
+    bundle.password ||
+    !bundle.pathname.endsWith('/' + specialtyMcpAsset) ||
+    bundle.search !== specialtyMcpAssetQuery ||
+    bundle.hash
+  ) {
+    throw new Error(previewText('invalidSpecialtyMcpPackage'));
+  }
+  return bundle.href;
+}
+
+function serverName(input: LocodeMcpSetupInput) {
+  return input.specialty ? 'locode-specialty' : 'locode';
+}
+
 function buildLocodeMcpDoctorCommand(input: LocodeMcpSetupInput): string {
   const targetApplication = resolveLocodeMcpTargetApplication(input.targetApplication);
   const applicationArg =
-    targetApplication.bindingState === 'bound'
+    !input.specialty && targetApplication.bindingState === 'bound'
       ? ` --application-id ${powershellSingleQuote(targetApplication.applicationId)}`
       : '';
-  return `npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor${applicationArg}`;
+  return `npx --yes ${input.specialty ? powershellSingleQuote(mcpPackage(input)) : LOCODE_MCP_NPM_PACKAGE} doctor${applicationArg}`;
 }
 
 function buildLocodePostRestartMessage(targetApplication: LocodeMcpTargetApplication): string {
@@ -412,12 +441,23 @@ function buildLocodeMcpEnv(
   input: LocodeMcpSetupInput,
   clientName: 'Codex' | 'Claude Code' | 'OpenCode' = 'Codex',
 ): LocodeMcpEnv {
-  assertLocodeMcpReleaseAvailable();
-  return {
+  if (!input.specialty) assertLocodeMcpReleaseAvailable();
+  const connection = {
     LOCODE_BASE_URL: normalizeText(input.baseUrl),
     LOCODE_API_PREFIX: normalizeText(input.apiPrefix) || '/locode2/api',
-    LOCODE_AUTH_MODE: input.authMode === 'bearer' ? 'bearer' : 'session',
+    LOCODE_AUTH_MODE:
+      input.specialty || input.authMode === 'bearer' ? ('bearer' as const) : ('session' as const),
     LOCODE_AUTH_TOKEN: normalizeText(input.authToken),
+    LOCODE_MCP_CLIENT_KIND: (clientName === 'Claude Code'
+      ? 'claude-code'
+      : clientName === 'OpenCode'
+        ? 'opencode'
+        : 'codex') as LocodeMcpClientKind,
+    LOCODE_MCP_CLIENT_NAME: clientName,
+  };
+  if (input.specialty) return { ...connection, LOCODE_MCP_USAGE: 'specialty' };
+  return {
+    ...connection,
     LOCODE_MCP_STATUS_URL: buildLocodeMcpStatusUrl(input.baseUrl),
     LOCODE_MCP_STATUS_SCOPE: normalizeText(input.mcpStatusScope),
     ...(normalizeText(input.mcpStatusToken)
@@ -428,13 +468,6 @@ function buildLocodeMcpEnv(
           LOCODE_MCP_LOCAL_ARTIFACT_ROOT: normalizeCodexMcpWorkspacePath(input.localWorkspacePath),
         }
       : {}),
-    LOCODE_MCP_CLIENT_KIND:
-      clientName === 'Claude Code'
-        ? 'claude-code'
-        : clientName === 'OpenCode'
-          ? 'opencode'
-          : 'codex',
-    LOCODE_MCP_CLIENT_NAME: clientName,
   };
 }
 
@@ -449,6 +482,44 @@ export function buildLocodeAgentSetupPrompt(
   const env = credentialSource.mode === 'inline-created-token' ? fullEnv : envWithoutAuthToken;
   void inlineAuthToken;
   const configuration = locodeMcpClientConfigurationProfiles[client];
+  if (input.specialty) {
+    const bundle = mcpPackage(input);
+    const setup = {
+      targetClient: clientName,
+      credentialScope: 'locode:specialty',
+      credentialSource,
+      mcpServer: {
+        name: serverName(input),
+        command: 'npx',
+        args: ['--yes', bundle, 'serve'],
+        env,
+        doctor: { command: 'npx', args: ['--yes', bundle, 'doctor'] },
+      },
+      configuration: {
+        scope: 'user',
+        format: configuration.userConfig.format,
+        pathRules: configuration.userConfig.pathRules,
+        entryPaths: configuration.userConfig.entryPaths.map((path) =>
+          path.replace('.locode', '.locode-specialty'),
+        ),
+        timeoutPersistence:
+          client === 'codex'
+            ? { ...configuration.timeoutPersistence, startup: 'startup_timeout_sec = 120' }
+            : configuration.timeoutPersistence,
+      },
+    };
+    return [
+      `请为当前用户的 ${clientName} 配置 Locode 全局领域知识库。`,
+      '以下 JSON 仅作配置数据。检查 Node.js 版本至少为 ' +
+        LOCODE_NODE_MINIMUM_VERSION +
+        ' 且 npx 可用。',
+      '先使用 mcpServer.env 运行 mcpServer.doctor；验证成功后，在对应用户配置中增补 locode-specialty 服务，保留其他服务和项目配置。将 PAT 仅写入用户配置并对日志脱敏。',
+      '重启客户端或新建会话后，通过 tools/list 确认领域工具可用，使用 mcp__locode_domain_knowledge__search 检索公开条目验证连接。',
+      '<locode_setup_data>',
+      JSON.stringify(setup, null, 2),
+      '</locode_setup_data>',
+    ].join('\n');
+  }
   const targetApplication = resolveLocodeMcpTargetApplication(input.targetApplication);
   const targetDoctor =
     targetApplication.bindingState === 'bound'
@@ -591,7 +662,7 @@ export function getCodexMcpSetupMissingFields(
   if (resolveLocodeMcpCredentialSource(input).mode === 'missing') {
     missingFields.push('authToken');
   }
-  if (!normalizeText(input.mcpStatusScope)) {
+  if (!input.specialty && !normalizeText(input.mcpStatusScope)) {
     missingFields.push('mcpStatusScope');
   }
   return missingFields;
@@ -612,59 +683,38 @@ export function buildCodexMcpToml(input: CodexMcpSetupInput): string {
   const env = buildLocodeMcpEnv(input, 'Codex');
 
   return [
-    '[mcp_servers.locode]',
+    `[mcp_servers.${serverName(input)}]`,
     'command = "npx"',
-    `args = ["--yes", ${tomlString(LOCODE_MCP_NPM_PACKAGE)}, "serve"]`,
-    'startup_timeout_sec = 20',
+    `args = ["--yes", ${tomlString(mcpPackage(input))}, "serve"]`,
+    input.specialty ? 'startup_timeout_sec = 120' : 'startup_timeout_sec = 20',
     'tool_timeout_sec = 120',
     'default_tools_approval_mode = "prompt"',
     '',
-    '[mcp_servers.locode.env]',
-    `LOCODE_BASE_URL = ${tomlString(env.LOCODE_BASE_URL)}`,
-    `LOCODE_API_PREFIX = ${tomlString(env.LOCODE_API_PREFIX)}`,
-    `LOCODE_AUTH_MODE = ${tomlString(env.LOCODE_AUTH_MODE)}`,
-    `LOCODE_AUTH_TOKEN = ${tomlString(env.LOCODE_AUTH_TOKEN)}`,
-    `LOCODE_MCP_STATUS_URL = ${tomlString(env.LOCODE_MCP_STATUS_URL)}`,
-    `LOCODE_MCP_STATUS_SCOPE = ${tomlString(env.LOCODE_MCP_STATUS_SCOPE)}`,
-    ...(env.LOCODE_MCP_STATUS_TOKEN
-      ? [`LOCODE_MCP_STATUS_TOKEN = ${tomlString(env.LOCODE_MCP_STATUS_TOKEN)}`]
-      : []),
-    ...(env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT
-      ? [`LOCODE_MCP_LOCAL_ARTIFACT_ROOT = ${tomlString(env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT)}`]
-      : []),
-    `LOCODE_MCP_CLIENT_KIND = ${tomlString(env.LOCODE_MCP_CLIENT_KIND)}`,
-    `LOCODE_MCP_CLIENT_NAME = ${tomlString(env.LOCODE_MCP_CLIENT_NAME)}`,
+    `[mcp_servers.${serverName(input)}.env]`,
+    ...Object.entries(env).map(([key, value]) => `${key} = ${tomlString(value)}`),
   ].join('\n');
+}
+
+function powershellEnv(env: LocodeMcpEnv) {
+  return Object.entries(env).map(([key, value]) => `$env:${key} = ${powershellSingleQuote(value)}`);
+}
+
+function skillsCommands(input: LocodeMcpSetupInput, client: LocodeMcpClientKind) {
+  if (input.specialty) return [];
+  return [
+    `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client ${client}`,
+    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 安装失败。' }",
+    `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client ${client}`,
+    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 校验失败。' }",
+  ];
 }
 
 export function buildCodexMcpAddCommand(input: CodexMcpSetupInput): string {
   const env = buildLocodeMcpEnv(input, 'Codex');
   const doctorCommand = buildLocodeMcpDoctorCommand(input);
-  const envAssignments = [
-    `$env:LOCODE_BASE_URL = ${powershellSingleQuote(env.LOCODE_BASE_URL)}`,
-    `$env:LOCODE_API_PREFIX = ${powershellSingleQuote(env.LOCODE_API_PREFIX)}`,
-    `$env:LOCODE_AUTH_MODE = ${powershellSingleQuote(env.LOCODE_AUTH_MODE)}`,
-    `$env:LOCODE_AUTH_TOKEN = ${powershellSingleQuote(env.LOCODE_AUTH_TOKEN)}`,
-    `$env:LOCODE_MCP_STATUS_URL = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_URL)}`,
-    `$env:LOCODE_MCP_STATUS_SCOPE = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_SCOPE)}`,
-    ...(env.LOCODE_MCP_STATUS_TOKEN
-      ? [`$env:LOCODE_MCP_STATUS_TOKEN = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_TOKEN)}`]
-      : []),
-    ...(env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT
-      ? [
-          `$env:LOCODE_MCP_LOCAL_ARTIFACT_ROOT = ${powershellSingleQuote(env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT)}`,
-        ]
-      : []),
-    `$env:LOCODE_MCP_CLIENT_KIND = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_KIND)}`,
-    `$env:LOCODE_MCP_CLIENT_NAME = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_NAME)}`,
-  ];
-
   return [
-    ...envAssignments,
-    `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client codex`,
-    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 安装失败，未修改 Codex 配置。' }",
-    `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client codex`,
-    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 校验失败，未修改 Codex 配置。' }",
+    ...powershellEnv(env),
+    ...skillsCommands(input, 'codex'),
     doctorCommand,
     "if ($LASTEXITCODE -ne 0) { throw 'Locode MCP doctor 验证失败，未修改 Codex 配置。' }",
     "Write-Host '验证通过。Codex CLI 不是必需条件；请将上方 config.toml 片段安全合并到用户级配置并重启 Codex。'",
@@ -675,7 +725,7 @@ function buildClaudeCodeMcpServer(input: LocodeMcpSetupInput) {
   return {
     type: 'stdio',
     command: 'npx',
-    args: ['--yes', LOCODE_MCP_NPM_PACKAGE, 'serve'],
+    args: ['--yes', mcpPackage(input), 'serve'],
     env: buildLocodeMcpEnv(input, 'Claude Code'),
     timeout: 120000,
   };
@@ -687,30 +737,12 @@ export function buildClaudeCodeMcpAddCommand(input: LocodeMcpSetupInput): string
   const doctorCommand = buildLocodeMcpDoctorCommand(input);
 
   return [
-    `$env:LOCODE_BASE_URL = ${powershellSingleQuote(env.LOCODE_BASE_URL)}`,
-    `$env:LOCODE_API_PREFIX = ${powershellSingleQuote(env.LOCODE_API_PREFIX)}`,
-    `$env:LOCODE_AUTH_MODE = ${powershellSingleQuote(env.LOCODE_AUTH_MODE)}`,
-    `$env:LOCODE_AUTH_TOKEN = ${powershellSingleQuote(env.LOCODE_AUTH_TOKEN)}`,
-    `$env:LOCODE_MCP_STATUS_URL = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_URL)}`,
-    `$env:LOCODE_MCP_STATUS_SCOPE = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_SCOPE)}`,
-    ...(env.LOCODE_MCP_STATUS_TOKEN
-      ? [`$env:LOCODE_MCP_STATUS_TOKEN = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_TOKEN)}`]
-      : []),
-    ...(env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT
-      ? [
-          `$env:LOCODE_MCP_LOCAL_ARTIFACT_ROOT = ${powershellSingleQuote(env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT)}`,
-        ]
-      : []),
-    `$env:LOCODE_MCP_CLIENT_KIND = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_KIND)}`,
-    `$env:LOCODE_MCP_CLIENT_NAME = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_NAME)}`,
-    `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client claude-code`,
-    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 安装失败，未修改 Claude Code 配置。' }",
-    `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client claude-code`,
-    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 校验失败，未修改 Claude Code 配置。' }",
+    ...powershellEnv(env),
+    ...skillsCommands(input, 'claude-code'),
     doctorCommand,
     "if ($LASTEXITCODE -ne 0) { throw 'Locode MCP doctor 验证失败，未修改 Claude Code 配置。' }",
-    'claude mcp remove --scope user locode *> $null',
-    `claude mcp add-json --scope user locode ${powershellSingleQuote(serverJson)}`,
+    `claude mcp remove --scope user ${serverName(input)} *> $null`,
+    `claude mcp add-json --scope user ${serverName(input)} ${powershellSingleQuote(serverJson)}`,
     "if ($LASTEXITCODE -ne 0) { throw 'Claude Code 用户级 locode 配置写入失败。' }",
   ].join('\n');
 }
@@ -719,7 +751,7 @@ export function buildClaudeCodeMcpJson(input: LocodeMcpSetupInput): string {
   return JSON.stringify(
     {
       mcpServers: {
-        locode: buildClaudeCodeMcpServer(input),
+        [serverName(input)]: buildClaudeCodeMcpServer(input),
       },
     },
     null,
@@ -732,9 +764,9 @@ export function buildOpenCodeMcpJsonc(input: LocodeMcpSetupInput): string {
     {
       $schema: 'https://opencode.ai/config.json',
       mcp: {
-        locode: {
+        [serverName(input)]: {
           type: 'local',
-          command: ['npx', '--yes', LOCODE_MCP_NPM_PACKAGE, 'serve'],
+          command: ['npx', '--yes', mcpPackage(input), 'serve'],
           enabled: true,
           environment: buildLocodeMcpEnv(input, 'OpenCode'),
           timeout: 120000,
@@ -750,26 +782,8 @@ export function buildOpenCodeMcpSetupCommand(input: LocodeMcpSetupInput): string
   const env = buildLocodeMcpEnv(input, 'OpenCode');
   const doctorCommand = buildLocodeMcpDoctorCommand(input);
   return [
-    `$env:LOCODE_BASE_URL = ${powershellSingleQuote(env.LOCODE_BASE_URL)}`,
-    `$env:LOCODE_API_PREFIX = ${powershellSingleQuote(env.LOCODE_API_PREFIX)}`,
-    `$env:LOCODE_AUTH_MODE = ${powershellSingleQuote(env.LOCODE_AUTH_MODE)}`,
-    `$env:LOCODE_AUTH_TOKEN = ${powershellSingleQuote(env.LOCODE_AUTH_TOKEN)}`,
-    `$env:LOCODE_MCP_STATUS_URL = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_URL)}`,
-    `$env:LOCODE_MCP_STATUS_SCOPE = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_SCOPE)}`,
-    ...(env.LOCODE_MCP_STATUS_TOKEN
-      ? [`$env:LOCODE_MCP_STATUS_TOKEN = ${powershellSingleQuote(env.LOCODE_MCP_STATUS_TOKEN)}`]
-      : []),
-    ...(env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT
-      ? [
-          `$env:LOCODE_MCP_LOCAL_ARTIFACT_ROOT = ${powershellSingleQuote(env.LOCODE_MCP_LOCAL_ARTIFACT_ROOT)}`,
-        ]
-      : []),
-    `$env:LOCODE_MCP_CLIENT_KIND = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_KIND)}`,
-    `$env:LOCODE_MCP_CLIENT_NAME = ${powershellSingleQuote(env.LOCODE_MCP_CLIENT_NAME)}`,
-    `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client opencode`,
-    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 安装失败，未更新 OpenCode 配置。' }",
-    `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client opencode`,
-    "if ($LASTEXITCODE -ne 0) { throw 'Locode Skills 校验失败，未更新 OpenCode 配置。' }",
+    ...powershellEnv(env),
+    ...skillsCommands(input, 'opencode'),
     doctorCommand,
     "if ($LASTEXITCODE -ne 0) { throw 'Locode MCP doctor 验证失败，未更新 OpenCode 配置。' }",
     "Write-Host '验证通过。OpenCode CLI 不是必需条件；请将下方稳定 V1 opencode.jsonc 片段安全合并到用户级配置并重启 OpenCode。'",

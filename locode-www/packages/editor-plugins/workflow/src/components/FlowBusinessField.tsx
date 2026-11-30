@@ -7,6 +7,7 @@ import {
   type PluginContext,
 } from '@shenbi/editor-plugin-api';
 import { SelectField } from './FlowFields';
+import { FlowBusinessOptionsContext } from './flow-business-options-context';
 import type {
   FlowBusinessFieldProps,
   FlowBusinessOption,
@@ -14,8 +15,6 @@ import type {
   FlowBusinessOptionsProviderProps,
   FlowBusinessSource,
 } from '../types';
-
-export const FlowBusinessOptionsContext = React.createContext<FlowBusinessOptionsContextValue>({});
 
 const EMPTY_OPTION_LABEL_BY_SOURCE: Record<FlowBusinessSource, string> = {
   get page() {

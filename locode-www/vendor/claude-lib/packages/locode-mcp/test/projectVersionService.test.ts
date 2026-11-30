@@ -177,16 +177,16 @@ test('project save preview freezes a native plan without creating a Git snapshot
   assert.equal(calls[0]!.url.pathname, `${apiPrefix}/app/git/${applicationId}/snapshot-plans`);
 });
 
-test('release preview sends the version label and note only to the native plan endpoint', async () => {
-  const plan = { ...command(), versionLabel: '2.4.0', note: 'Release notes\nSecond line' };
+test('release preview returns the frozen content counts without a version label', async () => {
+  const plan = { ...command(), counts: { objects: 5, files: 3 } };
   const { service, calls } = fixture(() => response(plan));
-  const result = object(await service.publish({ versionLabel: '2.4.0', note: plan.note }));
+  const result = object(await service.publish());
   assert.equal(result.preview, true);
   assert.deepEqual(result.plan, plan);
   assert.equal(calls.length, 1);
   assert.equal(calls[0]!.method, 'POST');
   assert.equal(calls[0]!.url.pathname, `${apiPrefix}/app/version/${applicationId}/release-plans`);
-  assert.deepEqual(calls[0]!.body, { versionLabel: '2.4.0', note: plan.note });
+  assert.equal(calls[0]!.body, undefined);
 });
 
 test('snapshot execution preserves original CAS strings and verifies the returned operation', async () => {
@@ -212,7 +212,12 @@ test('snapshot execution preserves original CAS strings and verifies the returne
 });
 
 test('release execution uses the frozen command without republishing individual resources', async () => {
-  const nativeCommand = { ...command(), idempotencyKey: 'original-release-key' };
+  const nativeCommand = {
+    ...command(),
+    idempotencyKey: 'original-release-key',
+    versionLabel: '2.4.0',
+    note: 'Release notes\nSecond line',
+  };
   const receipt = operation({ operationType: 'RELEASE', tagName: 'V2.4.0' });
   const { service, calls } = fixture((call) =>
     response(call.url.pathname.endsWith('/operations') ? null : receipt),
@@ -443,15 +448,15 @@ test('a native incomplete execution stays incomplete with its exact counts and s
   assert.equal(calls.filter((call) => call.method === 'POST').length, 1);
 });
 
-test('release execution rejects label or note overrides before network IO', async () => {
+test('release execution requires a valid label and checks the optional note before network IO', async () => {
   const { service, calls } = fixture(() => response(null));
-  for (const override of [
-    { versionLabel: 'new-label' },
-    { note: 'Changed after review' },
-    { command: { ...command(), note: 'Not a release command field' } },
+  for (const fields of [
+    { versionLabel: '' },
+    { versionLabel: ' 2.4.0' },
+    { versionLabel: '2.4.0', note: 'x'.repeat(2001) },
   ]) {
     await assert.rejects(() =>
-      service.publish({ confirmWrite: true, command: command(), ...override }),
+      service.publish({ confirmWrite: true, command: { ...command(), ...fields } }),
     );
   }
   assert.equal(calls.length, 0);

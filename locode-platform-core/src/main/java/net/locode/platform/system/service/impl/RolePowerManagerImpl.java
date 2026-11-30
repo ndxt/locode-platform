@@ -27,6 +27,8 @@ import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -100,8 +102,8 @@ public class RolePowerManagerImpl implements RolePowerManager {
     }
 
     @Override
-    public List<RoleInfo> listRolesByApplication(String applicationId) {
-        return roleInfoDao.listAllRoleByApplication(applicationId);
+    public List<RoleInfo> listRolesByApplication(String applicationId, String topUnit) {
+        return roleInfoDao.listMemberAssignableApplicationRoles(applicationId, topUnit);
     }
 
     @Override
@@ -412,6 +414,42 @@ public class RolePowerManagerImpl implements RolePowerManager {
     @Override
     public void saveUserRole(UserRole userRole) {
         UserRole existing = userRoleDao.getUserRoleById(userRole.getUserCode(), userRole.getRoleCode());
+        saveUserRole(userRole, existing);
+    }
+
+    @Override
+    public void saveApplicationUserRole(String applicationId, UserRole userRole) {
+        UserRole existing = requireApplicationMembership(applicationId, userRole.getTopUnit(),
+                userRole.getUserCode(), userRole.getRoleCode());
+        saveUserRole(userRole, existing);
+    }
+
+    @Override
+    public void deleteApplicationUserRole(String applicationId, String topUnit, String userCode, String roleCode) {
+        UserRole existing = requireApplicationMembership(applicationId, topUnit, userCode, roleCode);
+        if (existing != null) removeUserRole(existing);
+    }
+
+    private UserRole requireApplicationMembership(String applicationId, String topUnit, String userCode, String roleCode) {
+        if (StringUtils.isAnyBlank(applicationId, topUnit, userCode, roleCode)) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.permission_denied"));
+        }
+        RoleInfo role = roleInfoDao.getRoleByCodeForUpdate(roleCode);
+        if (role == null
+                || !"S".equals(role.getRoleType()) || !applicationId.equals(role.getApplicationId())
+                || !topUnit.equals(role.getTopUnit()) || Strings.CS.equalsAny(roleCode, ConstValueRepo.ROLE_CODE_PUBLIC,
+                ConstValueRepo.ROLE_CODE_ANONYMOUS, ConstValueRepo.ROLE_CODE_LOGGED_IN, ConstValueRepo.ROLE_CODE_FORBIDDEN)
+                || !userRoleDao.lockActiveMember(topUnit, userCode)) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.permission_denied"));
+        }
+        UserRole existing = userRoleDao.lockUserRole(userCode, roleCode);
+        if (existing != null && !topUnit.equals(existing.getTopUnit())) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.permission_denied"));
+        }
+        return existing;
+    }
+
+    private void saveUserRole(UserRole userRole, UserRole existing) {
         if (existing != null) {
             userRole.setCreator(existing.getCreator());
             userRole.setCreateTime(existing.getCreateTime());
@@ -419,8 +457,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
             userRole.setCreateTime(DatetimeOpt.currentUtilDate());
         }
         userRoleDao.mergeObject(userRole);
-        CodeRepositoryCache.evictCache("RoleUser", userRole.getTopUnit());
-        SecurityMetadata.evictUserPowerInfo(userRole.getUserCode());
+        evictMembershipAfterCommit(userRole);
     }
 
     @Override
@@ -432,9 +469,26 @@ public class RolePowerManagerImpl implements RolePowerManager {
     public void deleteUserRole(String userCode, String roleCode) {
         UserRole userRole = getUserRoleById(userCode, roleCode);
         if (userRole == null) { return; }
-        userRoleDao.deleteUserRoleById(userCode, roleCode);
-        CodeRepositoryCache.evictCache("RoleUser", userRole.getTopUnit());
-        SecurityMetadata.evictUserPowerInfo(userRole.getUserCode());
+        removeUserRole(userRole);
+    }
+
+    private void removeUserRole(UserRole userRole) {
+        userRoleDao.deleteUserRoleById(userRole.getUserCode(), userRole.getRoleCode());
+        evictMembershipAfterCommit(userRole);
+    }
+
+    private void evictMembershipAfterCommit(UserRole userRole) {
+        Runnable evict = () -> {
+            CodeRepositoryCache.evictCache("RoleUser", userRole.getTopUnit());
+            SecurityMetadata.evictUserPowerInfo(userRole.getUserCode());
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() { evict.run(); }
+            });
+        } else {
+            evict.run();
+        }
     }
 
     @Override
@@ -460,7 +514,11 @@ public class RolePowerManagerImpl implements RolePowerManager {
                 "select a.USER_CODE, a.ROLE_CODE, a.CHANGE_DESC, a.CREATE_TIME, a.creator," +
                         " b.ROLE_NAME, b.TOP_UNIT, b.APPLICATION_ID " +
                         " from F_USER_ROLE a join F_ROLE_INFO b on a.ROLE_CODE = b.ROLE_CODE " +
-                        " where b.TOP_UNIT = ?  and b.APPLICATION_ID = ? and a.USER_CODE = ? ",
-                new Object[]{topUnit, applicationId, userCode});
+                        " where b.TOP_UNIT = ? and a.TOP_UNIT=b.TOP_UNIT and b.APPLICATION_ID = ? and a.USER_CODE = ?" +
+                        " and b.ROLE_TYPE='S' and b.ROLE_CODE not in (?,?,?,?)" +
+                        " and exists (select 1 from F_USER_UNIT m join F_USER_INFO u on u.USER_CODE=m.USER_CODE" +
+                        " where m.USER_CODE=a.USER_CODE and m.TOP_UNIT=a.TOP_UNIT and u.USER_STATUS='T') order by b.ROLE_CODE",
+                new Object[]{topUnit, applicationId, userCode, ConstValueRepo.ROLE_CODE_PUBLIC,
+                        ConstValueRepo.ROLE_CODE_ANONYMOUS, ConstValueRepo.ROLE_CODE_LOGGED_IN, ConstValueRepo.ROLE_CODE_FORBIDDEN});
     }
 }

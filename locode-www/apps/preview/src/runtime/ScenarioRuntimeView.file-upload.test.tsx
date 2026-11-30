@@ -27,8 +27,8 @@ function makeFileUploadSchema(): PageSchema & { body: SchemaNode } {
 }
 
 describe('ScenarioRuntimeView FileUpload', () => {
-  it('在 preview 画布中注册 FileUpload，避免显示未知组件', () => {
-    render(<ScenarioRuntimeView schema={makeFileUploadSchema()} designMode />);
+  it.each(['page', 'mobile'] as const)('在 %s 画布中显示文件选择按钮', (surface) => {
+    render(<ScenarioRuntimeView schema={makeFileUploadSchema()} surface={surface} designMode />);
 
     expect(screen.queryByText('未知组件: FileUpload')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '选择文件' })).toBeInTheDocument();

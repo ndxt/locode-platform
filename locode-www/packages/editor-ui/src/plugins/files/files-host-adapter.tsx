@@ -295,10 +295,10 @@ function WorkspaceSyncBadge({
     <span
       title={config.title}
       aria-label={config.title}
-      style={{ display: 'inline-flex', color: config.color, flexShrink: 0 }}
+      style={{ display: 'inline-flex', alignItems: 'center', color: config.color, flexShrink: 0 }}
     >
       {dot ? (
-        <span style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: config.color }} />
+        <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: config.color }} />
       ) : (
         <config.Icon size={12} className={status === 'syncing' ? 'animate-spin' : undefined} />
       )}

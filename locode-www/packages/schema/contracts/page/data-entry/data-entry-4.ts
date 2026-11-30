@@ -639,7 +639,7 @@ export const fileUploadContract: ComponentContract = {
       type: 'string',
       allowExpression: true,
       setter: 'text',
-      description: '租户/顶级机构编码；作为上传接口的租户上下文传给后台',
+      description: '无应用宿主时的上传租户。应用内上传使用应用所属租户，跨应用上传由目标文件库确定租户。',
       setterGroup: 'storage',
     },
     uploadMode: {

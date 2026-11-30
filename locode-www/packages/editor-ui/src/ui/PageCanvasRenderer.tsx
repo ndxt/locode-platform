@@ -891,7 +891,9 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
                   style={{
                     width: `${stageWidth}px`,
                     minHeight: `${viewportConfig.height}px`,
-                    height: `${stageViewportHeight}px`,
+                    ...(viewportConfig.heightMode === 'fixed'
+                      ? { height: `${stageViewportHeight}px` }
+                      : {}),
                   }}
                 >
                   {stageDebugIndicator}
@@ -915,7 +917,9 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
                 style={{
                   width: `${stageWidth}px`,
                   minHeight: `${viewportConfig.height}px`,
-                  height: `${stageViewportHeight}px`,
+                  ...(viewportConfig.heightMode === 'fixed'
+                    ? { height: `${stageViewportHeight}px` }
+                    : {}),
                 }}
               >
                 {stageDebugIndicator}

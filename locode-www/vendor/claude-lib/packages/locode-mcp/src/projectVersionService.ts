@@ -29,9 +29,9 @@ export interface ProjectVersionSaveInput {
   command?: ProjectVersionCommand;
 }
 
-export interface ProjectVersionPublishInput extends ProjectVersionSaveInput {
-  versionLabel?: string;
-  note?: string;
+export interface ProjectVersionPublishInput {
+  confirmWrite?: boolean;
+  command?: ProjectVersionCommand & { versionLabel: string };
 }
 
 export interface FileVersionReadInput {
@@ -191,37 +191,26 @@ export class LocodeProjectVersionService {
     }
   }
 
-  async save(input: ProjectVersionSaveInput = {}): Promise<unknown> {
-    if (input.confirmWrite !== true) {
-      if (input.command !== undefined)
-        invalid('A command is only accepted with confirmWrite:true.');
-      const plan = await this.client.request<unknown>(`${this.git}/snapshot-plans`, {
-        method: 'POST',
-      });
-      return { applicationId: this.applicationId, preview: true, plan };
-    }
-    return this.execute(`${this.git}/snapshots`, this.command(input.command, false), 'SNAPSHOT');
+  save(input: ProjectVersionSaveInput = {}): Promise<unknown> {
+    return this.planOrExecute(input, 'SNAPSHOT');
   }
 
-  async publish(input: ProjectVersionPublishInput = {}): Promise<unknown> {
+  publish(input: ProjectVersionPublishInput = {}): Promise<unknown> {
+    return this.planOrExecute(input, 'RELEASE');
+  }
+
+  private async planOrExecute(
+    input: ProjectVersionSaveInput,
+    type: 'SNAPSHOT' | 'RELEASE',
+  ): Promise<unknown> {
+    const resource = type === 'RELEASE' ? `${this.versions}/release` : `${this.git}/snapshot`;
     if (input.confirmWrite !== true) {
       if (input.command !== undefined)
         invalid('A command is only accepted with confirmWrite:true.');
-      const versionLabel = identity(input.versionLabel, 'versionLabel', 200);
-      if (versionLabel !== versionLabel.trim())
-        invalid('versionLabel must not start or end with whitespace.');
-      note(input.note);
-      const plan = await this.client.request<unknown>(`${this.versions}/release-plans`, {
-        method: 'POST',
-        body: { versionLabel, ...(input.note === undefined ? {} : { note: input.note }) },
-      });
+      const plan = await this.client.request<unknown>(`${resource}-plans`, { method: 'POST' });
       return { applicationId: this.applicationId, preview: true, plan };
     }
-    if (input.versionLabel !== undefined || input.note !== undefined)
-      invalid(
-        'Release execution uses the frozen plan; edit the label or note by preparing a new preview.',
-      );
-    return this.execute(`${this.versions}/releases`, this.command(input.command, true), 'RELEASE');
+    return this.execute(`${resource}s`, this.command(input.command, type === 'RELEASE'), type);
   }
 
   async fileRead(input: FileVersionReadInput): Promise<unknown> {
@@ -330,12 +319,13 @@ export class LocodeProjectVersionService {
 
   private command(value: unknown, release: boolean): Record<string, unknown> {
     if (!isRecord(value)) return invalid('The original preview command is required.');
-    const fields = release ? COMMAND_FIELDS : [...COMMAND_FIELDS, 'note'];
+    const fields = [...COMMAND_FIELDS, 'note'];
+    if (release) fields.push('versionLabel');
     if (
       Object.keys(value).some((key) => !fields.includes(key)) ||
       COMMAND_FIELDS.some((key) => !Object.hasOwn(value, key))
     )
-      invalid('The command must contain only the original native plan fields and idempotencyKey.');
+      invalid('Invalid command fields for this project version operation.');
     if (
       typeof value.planId !== 'string' ||
       !/^[A-Za-z0-9_-]{22}$/.test(value.planId) ||
@@ -352,6 +342,10 @@ export class LocodeProjectVersionService {
       invalid('expectedHead must be the original commitId or null.');
     idempotencyKey(value.idempotencyKey);
     note(value.note);
+    if (release) {
+      const label = identity(value.versionLabel, 'versionLabel', 200);
+      if (label !== label.trim()) invalid('versionLabel must not start or end with whitespace.');
+    }
     return { ...value };
   }
 

@@ -41,6 +41,7 @@ public class FileFolderInfo {
     //       T ： tenant 这个要求是相同租户的用户才能访问 :: 读取 默认值
     //       W ： workgroup 这个要求在同一个工作组下的用户才能访问，比如项目的开发人员 :: 研发文档 ： 写默认值
     //       U ： unit 对 libraryType = 'U' 考虑用户属于 library.ownUnit 这个机构才可以访问
+    //       D ： direct unit 仅限U库所属租户中有效机构的直接任职成员，不含机构层级或所有者捷径
     //       O ： owner 这个要求是文件夹的所有者 才可以访问
     //       P ： private 这个只能通过平台组件操作，不能直接通过文件服务器接口获得。项目
     @Column(name = "read_power")

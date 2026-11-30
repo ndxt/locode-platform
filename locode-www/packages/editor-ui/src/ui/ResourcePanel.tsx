@@ -42,23 +42,34 @@ type ResourceKind =
   | 'pbix'
   | 'sketch';
 
-type ResourceItem = {
+type ResourceItemBase = {
   id: string;
   uiKey: string;
   name: string;
-  kind: ResourceKind;
   typeLabel: string;
   size: string;
   lastUpdateTime: string | number | null;
-  createTime: string | number | null;
-  creator: string;
   parentFolderId?: string;
   previewUrl?: string;
   downloadUrl?: string;
   readPower?: string;
   writePower?: string;
-  versions?: ResourceItem[];
 };
+
+type ResourceFolderItem = ResourceItemBase & {
+  kind: 'folder';
+  createTime: string | number | null;
+  creator: string;
+  versions?: never;
+};
+
+type ResourceFileItem = ResourceItemBase & {
+  kind: Exclude<ResourceKind, 'folder'>;
+  lastUpdator: string;
+  versions?: ResourceFileItem[];
+};
+
+type ResourceItem = ResourceFolderItem | ResourceFileItem;
 
 type ResourceAction = {
   id: string;
@@ -165,6 +176,12 @@ const folderWritePowerOptions = [
     value: 'U',
     get label() {
       return i18n.t('resourcePanel.permission.unit', { ns: 'editorUi' });
+    },
+  },
+  {
+    value: 'D',
+    get label() {
+      return i18n.t('resourcePanel.permission.directUnit', { ns: 'editorUi' });
     },
   },
   {
@@ -1143,7 +1160,7 @@ function ResourceList({
           </div>
           <div>{i18n.t('resourcePanel.type', { ns: 'editorUi' })}</div>
           <div>{i18n.t('resourcePanel.size', { ns: 'editorUi' })}</div>
-          <div>{i18n.t('resourcePanel.created', { ns: 'editorUi' })}</div>
+          <div>{i18n.t('resourcePanel.updated', { ns: 'editorUi' })}</div>
         </div>
         {items.map((item) => (
           <ResourceContextMenu
@@ -1167,7 +1184,7 @@ function ResourceList({
               <div className="truncate text-text-secondary">{getTypeLabelForKind(item.kind)}</div>
               <div className="truncate text-text-secondary">{item.size}</div>
               <div className="truncate text-text-secondary">
-                {formatCreationTime(item.createTime)}
+                {formatResourceTime(item.lastUpdateTime)}
               </div>
             </div>
           </ResourceContextMenu>
@@ -1316,7 +1333,7 @@ function ResourceCard({
             </div>
           )}
           <div className="whitespace-nowrap text-[12px] leading-4 text-text-secondary">
-            {formatCreationTime(item.kind === 'folder' ? item.lastUpdateTime : item.createTime)}
+            {formatResourceTime(item.lastUpdateTime)}
           </div>
         </div>
       </div>
@@ -1420,22 +1437,16 @@ function ResourceFileGroupPropertiesDialog({
             >
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-text-secondary">
                 <span>
-                  {i18n.t('resourcePanel.uploadedPrefix', { ns: 'editorUi' })}
-                  {formatCreationTime(version.createTime)}
-                </span>
-                <span>
-                  {i18n.t('resourcePanel.modifiedPrefix', { ns: 'editorUi' })}
-                  {version.lastUpdateTime === null
-                    ? '—'
-                    : formatCreationTime(version.lastUpdateTime)}
+                  {i18n.t('resourcePanel.updatedPrefix', { ns: 'editorUi' })}
+                  {formatResourceTime(version.lastUpdateTime)}
                 </span>
                 <span>
                   {i18n.t('resourcePanel.sizePrefix', { ns: 'editorUi' })}
                   {version.size}
                 </span>
                 <span>
-                  {i18n.t('resourcePanel.creatorPrefix', { ns: 'editorUi' })}
-                  {version.creator || '-'}
+                  {i18n.t('resourcePanel.updatedByPrefix', { ns: 'editorUi' })}
+                  {version.lastUpdator || '—'}
                 </span>
               </div>
               <div className="mt-1 break-all text-text-secondary">
@@ -1538,14 +1549,7 @@ function ResourceBasicProperties({
 }) {
   useCurrentLocale();
   const fullPath = buildResourcePath(item.name, trail);
-  const createTime =
-    typeof info?.createTime === 'string' || typeof info?.createTime === 'number'
-      ? info.createTime
-      : item.createTime;
-  const lastUpdateTime =
-    typeof info?.lastUpdateTime === 'string' || typeof info?.lastUpdateTime === 'number'
-      ? info.lastUpdateTime
-      : item.lastUpdateTime;
+  const lastUpdateTime = recordTime(info, 'lastUpdateTime') ?? item.lastUpdateTime;
   const rows = [
     [
       item.kind === 'folder'
@@ -1553,15 +1557,23 @@ function ResourceBasicProperties({
         : i18n.t('resourcePanel.fileId', { ns: 'editorUi' }),
       item.id,
     ],
-    [
-      item.kind === 'folder' ? i18n.t('resourcePanel.created', { ns: 'editorUi' }) : '上传时间',
-      formatCreationTime(createTime),
-    ],
-    ['修改时间', lastUpdateTime === null ? '—' : formatCreationTime(lastUpdateTime)],
-    ['创建人', recordText(info, 'creator') || item.creator || '—'],
+    [i18n.t('resourcePanel.updated', { ns: 'editorUi' }), formatResourceTime(lastUpdateTime)],
     ...(item.kind === 'folder'
-      ? []
+      ? [
+          [
+            i18n.t('resourcePanel.created', { ns: 'editorUi' }),
+            formatResourceTime(recordTime(info, 'createTime') ?? item.createTime),
+          ],
+          [
+            i18n.t('resourcePanel.createdBy', { ns: 'editorUi' }),
+            recordText(info, 'creator') || item.creator || '—',
+          ],
+        ]
       : [
+          [
+            i18n.t('resourcePanel.updatedBy', { ns: 'editorUi' }),
+            recordText(info, 'lastUpdator') || item.lastUpdator || '—',
+          ],
           [
             i18n.t('resourcePanel.size', { ns: 'editorUi' }),
             typeof info?.fileSize === 'number' ? formatFileSize(info.fileSize) : item.size,
@@ -1861,9 +1873,9 @@ function ResourceOperationDialog({
               : ''}
             {state.type === 'delete' && state.isVersion ? (
               <div className="mt-2 break-all">
-                {i18n.t('resourcePanel.creationTime', {
+                {i18n.t('resourcePanel.updateTime', {
                   ns: 'editorUi',
-                  time: formatCreationTime(state.item.createTime),
+                  time: formatResourceTime(state.item.lastUpdateTime),
                 })}
                 <br />
                 {i18n.t('resourcePanel.fileIdPrefix', { ns: 'editorUi' })}
@@ -2053,7 +2065,7 @@ function getFileIconStyle(kind: ResourceKind): {
   }
 }
 
-function getResourceKindFromFileName(fileName: string): ResourceKind {
+function getResourceKindFromFileName(fileName: string): ResourceFileItem['kind'] {
   const extension = fileName.split('.').pop()?.toLowerCase() ?? '';
   switch (extension) {
     case 'pdf':
@@ -2114,21 +2126,26 @@ function recordText(record: ResourceMetadata | null, key: string): string {
   return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 }
 
-function formatCreationTime(value: string | number | null): string {
-  if (typeof value === 'number')
-    return new Date(value).toLocaleString(i18n.language, { hour12: false });
-  return value || '-';
+function recordTime(record: ResourceMetadata | null, key: string): string | number | null {
+  const value = record?.[key];
+  return typeof value === 'string' || typeof value === 'number' ? value : null;
 }
 
-function creationTimestamp(value: string | number | null): number {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
-  if (!value) return 0;
+function formatResourceTime(value: string | number | null): string {
+  if (typeof value === 'number')
+    return new Date(value).toLocaleString(i18n.language, { hour12: false });
+  return value || '—';
+}
+
+function updateTimestamp(value: string | number | null): number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : -Infinity;
+  if (!value) return -Infinity;
   const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) ? timestamp : 0;
+  return Number.isFinite(timestamp) ? timestamp : -Infinity;
 }
 
 function groupResourceItems(items: ResourceItem[]): ResourceItem[] {
-  const groups = new Map<string, ResourceItem[]>();
+  const groups = new Map<string, ResourceFileItem[]>();
   for (const item of items) {
     if (item.kind === 'folder') continue;
     const key = JSON.stringify([item.parentFolderId, item.name]);
@@ -2139,7 +2156,7 @@ function groupResourceItems(items: ResourceItem[]): ResourceItem[] {
   for (const versions of groups.values())
     versions.sort((left, right) => {
       const timeDifference =
-        creationTimestamp(right.createTime) - creationTimestamp(left.createTime);
+        updateTimestamp(right.lastUpdateTime) - updateTimestamp(left.lastUpdateTime);
       return timeDifference || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
     });
   const emitted = new Set<string>();
@@ -2188,30 +2205,29 @@ function normalizeHostResource(item: Record<string, unknown>): ResourceItem {
   const id = isFolder ? folderId : fileId;
   if (!id) throw new Error(i18n.t('resourcePanel.missingId', { ns: 'editorUi' }));
   const name = String(isFolder ? item.folderName : item.fileName);
-  const createTime =
-    typeof item.createTime === 'string' || typeof item.createTime === 'number'
-      ? item.createTime
-      : null;
   const kind = isFolder ? 'folder' : getResourceKindFromFileName(name);
-  return {
+  const resource: ResourceItemBase = {
     id,
     uiKey: `${isFolder ? 'folder' : 'file'}:${id}`,
     name,
-    kind,
     typeLabel: getTypeLabelForKind(kind),
     size: isFolder ? '-' : formatFileSize(Number(item.fileSize ?? 0)),
-    createTime,
-    creator: typeof item.creator === 'string' ? item.creator : '',
-    lastUpdateTime:
-      typeof item.lastUpdateTime === 'string' || typeof item.lastUpdateTime === 'number'
-        ? item.lastUpdateTime
-        : null,
+    lastUpdateTime: recordTime(item, 'lastUpdateTime'),
     parentFolderId: isFolder ? recordText(item, 'parentFolder') : folderId,
     ...(typeof item.previewUrl === 'string' ? { previewUrl: item.previewUrl } : {}),
     ...(typeof item.downloadUrl === 'string' ? { downloadUrl: item.downloadUrl } : {}),
     ...(typeof item.readPower === 'string' ? { readPower: item.readPower } : {}),
     ...(typeof item.writePower === 'string' ? { writePower: item.writePower } : {}),
   };
+  if (kind === 'folder') {
+    return {
+      ...resource,
+      kind,
+      createTime: recordTime(item, 'createTime'),
+      creator: recordText(item, 'creator'),
+    };
+  }
+  return { ...resource, kind, lastUpdator: recordText(item, 'lastUpdator') };
 }
 
 function getTypeLabelForKind(kind: ResourceKind): string {

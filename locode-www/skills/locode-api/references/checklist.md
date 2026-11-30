@@ -62,7 +62,7 @@ Use this checklist before finalizing Gateway API JSON.
   `reference.displayPropertyName` (normally `*Desc`); Swagger marks display fields read-only and
   request/update payloads exclude them. Explicit mapping outputs do not receive an invented Desc.
 - Any manual dictionary derivation uses at least `dict(catalogCode, value)`; ordinary catalogs were
-  verified for the authenticated tenant, and `topUnit` was not accepted as a client tenant switch.
+  verified for the target API's tenant, and `topUnit` was not accepted as a client tenant switch.
 - Hidden `database-er-ai-context` index and the target `database-er-ai-table-context` file were the only bound-resource DB contexts used for metadata state.
 - ER raw graph JSON, module `table-design`, old `__db` / `__meta` sidecars, screenshots, workspace search misses, and non-target table files were not used to infer metadata state.
 - Tables with `classification: "metadata_backed"` were treated as metadata-backed even when `hasPhysical: true`.
@@ -73,9 +73,11 @@ Use this checklist before finalizing Gateway API JSON.
 - Metadata list APIs use explicit `queryParams` for filters, default `isAppendRequestParams` to `false`, bind `sort/order` only in the node sorting fields, use request-with-default templates unless fixed sorting was explicitly requested, and bind `pageNo/pageSize` only in the node paging fields.
 - Metadata query filter keys use backend suffixes such as `_lk` and `_eq`; no `_like`, `{{ ... }}`, `request.query`, or `request.body` remains.
 - Single-table create/update/delete APIs use `update`; create/update defaults to `updateType: "merge"` when possible.
-- Metadata detail `queryType: "get"` nodes omit `queryParams`, set `isAppendRequestParams: true`,
-  and receive raw primary key request params; no `id_eq`, `userCode_eq`, or other filter suffix key
-  is used there.
+- Metadata `queryType: "get"` nodes use the actual raw primary key fields without filter suffixes.
+  Explicit `queryParams` may bind `__request_body`, prior node datasets, or URL params; the source
+  and execution order match the API's purpose. Appending only merges `__request_params`.
+- Standard detail GET nodes whose URL params match the primary key may omit `queryParams` and set
+  `isAppendRequestParams: true`; this recipe is not imposed on intermediate single-object queries.
 - Cross-table or join queries use `sql-query`.
 - SQL query nodes were checked against `sql-query-base.md` and the smallest matching SQL recipe.
 - Excel download APIs were checked against `excel-download.md`; business exports use
@@ -139,9 +141,10 @@ Use this checklist before finalizing Gateway API JSON.
 - A check node that is intended to block a write has a branch/error-response path before any
   write/deduct node; it is not connected unconditionally to mutation nodes.
 - List query API returns `objList` and `pageDesc`; metadata list `pageDesc` uses `pageNo`, `pageSize`, and `totalRows`, not `current` or `total`. Detail `queryType: "get"` returns the single object directly from the query node.
-- Detail API accepts the real metadata primary key field, omits `queryParams`, enables
-  `isAppendRequestParams: true`, and keeps the same request param name; for example `userCode`.
-  Use `id` only when the actual primary key is `id`.
+- Standard detail GET accepts the real metadata primary key field and keeps its request name, for
+  example `userCode`. Matching URL keys can use append behavior without duplicate `queryParams`;
+  renamed, derived, body or prior dataset inputs keep their explicit mappings. Use `id` only when
+  the actual primary key is `id`.
 - Save API reads `__request_body`.
 - Delete API reads the real metadata primary key field from `__request_params` for `DELETE`; for
   example `userCode`, not an invented `id` alias and not `userCode_eq`.

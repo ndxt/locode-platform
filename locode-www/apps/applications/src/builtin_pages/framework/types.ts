@@ -1,0 +1,41 @@
+import type { ReactNode } from 'react';
+
+export interface BuiltinFrameworkProps {
+  configuration?: Record<string, unknown> | undefined;
+  layoutClassName: string;
+  layoutStyle: React.CSSProperties;
+  showIm: boolean;
+  imPlacement: import('@shenbi/im/config').ApplicationImPlacement;
+  isTopNavigation: boolean;
+  collapsed: boolean;
+  logoFileId: string | undefined;
+  sideMenuTheme: 'dark' | 'light';
+  setCollapsed: (value: boolean) => void;
+  handleResizeKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void;
+  handleResizeStart: (event: React.PointerEvent<HTMLDivElement>) => void;
+  applicationName: string | undefined;
+  applicationId?: string | undefined;
+  topUnit?: string | undefined;
+  projectDocumentsUrl?: string | undefined;
+  siderWidth: number;
+  menuLoading: boolean;
+  menuItems: NonNullable<import('antd').MenuProps['items']>;
+  openKeys: string[];
+  currentPageId: string | undefined;
+  menuPageId: string | undefined;
+  menuSelectedKeys?: string[] | undefined;
+  handleRuntimeMenuClick: (key: string) => void;
+  setOpenKeys: (keys: string[]) => void;
+  setImHeaderContainer: (node: HTMLDivElement | null) => void;
+  topMenuTheme: 'dark' | 'light';
+  settings: import('../../runtime/application_pages/application-layout-settings').ApplicationLayoutSettings;
+  user: import('../../../../locode-shell/src/locode/auth').LocodeSessionUser | undefined;
+  onLogout: () => Promise<void>;
+  onLogin: (() => void) | undefined;
+  setAppearanceOpen: (value: boolean) => void;
+  feedbackAvailable: boolean;
+  setFeedbackSession: (value: { scope: string }) => void;
+  feedbackScope: string;
+  agentWorkspace?: { assistant: ReactNode; businessRequest: number } | undefined;
+  children: ReactNode;
+}

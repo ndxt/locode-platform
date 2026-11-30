@@ -24,6 +24,11 @@ idempotency keys/tables or format/legality-validation subgraphs by default. Keep
 rules and selected components' required parameters, including stable synchronization keys, quality
 checks and scan-completeness gates. A missing native capability is a concrete gap to report, not
 a reason to invent extra platform infrastructure. Preserve honest handling of unknown results.
+For the authenticated user, target tenant or login record, see the Context Roots section of
+[Value expressions](references/value-expressions.md).
+Do not generate permission-check or tenant-matching nodes, branches, or Script guards that duplicate
+platform authorization. In particular, never require the login tenant to equal the target API tenant.
+One login can open applications in different tenants. Read the current user when a business field needs it.
 
 Prefer native operators for a clear, small graph. When native composition poorly fits the business
 logic, supported Script can be used without an extra approval or a special user phrase. Verify its

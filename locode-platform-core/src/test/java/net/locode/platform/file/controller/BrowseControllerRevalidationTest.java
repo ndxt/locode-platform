@@ -3,7 +3,7 @@ package net.locode.platform.file.controller;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileStoreInfo;
-import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import org.junit.jupiter.api.Assertions;
@@ -20,14 +20,14 @@ import java.util.List;
 
 class BrowseControllerRevalidationTest {
     private final FileManager files = Mockito.mock(FileManager.class);
-    private final FileLibraryManager libraries = Mockito.mock(FileLibraryManager.class);
+    private final FileFolderManager libraries = Mockito.mock(FileFolderManager.class);
     private final FileStore storage = Mockito.mock(FileStore.class);
     private final BrowseController controller = new BrowseController();
 
     @BeforeEach
     void setup() {
         ReflectionTestUtils.setField(controller, "fileManager", files);
-        ReflectionTestUtils.setField(controller, "fileLibraryManager", libraries);
+        ReflectionTestUtils.setField(controller, "fileFolderManager", libraries);
         ReflectionTestUtils.setField(controller, "fileStore", storage);
     }
 

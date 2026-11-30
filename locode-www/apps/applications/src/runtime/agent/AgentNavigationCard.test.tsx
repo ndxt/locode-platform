@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { AgentNavigationCard } from './AgentNavigationCard';
 import type { AgentNavigationTarget } from './agent-runtime-client';
 import { CapabilityStore } from './capability-store';
+import { AssistantPageWorkspace } from './assistant-page-workspace';
 
 class ResizeObserverStub {
   observe() {}
@@ -61,6 +62,54 @@ const target: AgentNavigationTarget = {
     additionalProperties: false,
   },
 };
+
+it('offers a restored report action only when this workspace can run it', () => {
+  const workspace = new AssistantPageWorkspace();
+  const onOpen = vi.fn();
+  const openProposal: AgentNavigationTarget = {
+    ...target,
+    pageAction: { mode: 'open', actionId: 'query', values: {} },
+  };
+  const { rerender } = render(<AgentNavigationCard target={openProposal} onOpen={onOpen} />);
+  const button = screen.getByRole('button', { name: /应用并查询/ });
+  expect(button).toBeDisabled();
+  expect(screen.getByText(/此入口未连接业务工作区/)).toBeVisible();
+  fireEvent.click(button);
+  expect(onOpen).not.toHaveBeenCalled();
+
+  rerender(<AgentNavigationCard target={openProposal} pageWorkspace={workspace} onOpen={onOpen} />);
+  expect(button).toBeEnabled();
+  workspace.register('tab', {
+    pageId: target.pageId,
+    definitionDigest: target.definitionDigest,
+    actions: ['query'],
+    instance: { revision: 0, snapshot: () => ({}), execute: vi.fn() },
+  });
+  act(() => workspace.select('tab'));
+  const currentProposal: AgentNavigationTarget = {
+    ...target,
+    pageAction: {
+      mode: 'current',
+      actionId: 'query',
+      values: {},
+      bindingId: workspace.capture()!.bindingId,
+    },
+  };
+  rerender(
+    <AgentNavigationCard target={currentProposal} pageWorkspace={workspace} onOpen={onOpen} />,
+  );
+  expect(button).toBeEnabled();
+  act(() => workspace.select(undefined));
+  expect(button).toBeDisabled();
+  expect(screen.getByText(/请重新提出查询/)).toBeVisible();
+
+  const otherWorkspace = new AssistantPageWorkspace();
+  rerender(
+    <AgentNavigationCard target={currentProposal} pageWorkspace={otherWorkspace} onOpen={onOpen} />,
+  );
+  expect(button).toBeDisabled();
+  expect(onOpen).not.toHaveBeenCalled();
+});
 
 it('fills only the missing page parameter and opens once without a save or confirmation step', async () => {
   const open = vi.fn().mockResolvedValue(undefined);

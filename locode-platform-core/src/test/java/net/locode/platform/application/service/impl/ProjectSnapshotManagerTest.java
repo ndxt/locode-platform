@@ -11,6 +11,7 @@ import net.locode.platform.application.dto.ProjectSnapshotRequest;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.utils.ProjectArchiveIO;
+import net.locode.platform.application.utils.ProjectArchiveLayout;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.system.po.UserInfo;
@@ -30,8 +31,10 @@ class ProjectSnapshotManagerTest {
     void captureAuthorizesLoadedTenantAndRejectsUnavailableProjectBeforeAnyDomainRead() {
         ApplicationInfoDao applicationDao = Mockito.mock(ApplicationInfoDao.class);
         ProjectSnapshotDatabaseLoader loader = Mockito.mock(ProjectSnapshotDatabaseLoader.class);
+        ProjectStaticAssets staticAssets = Mockito.mock(ProjectStaticAssets.class);
         ReflectionTestUtils.setField(manager, "applicationInfoDao", applicationDao);
         ReflectionTestUtils.setField(manager, "loader", loader);
+        ReflectionTestUtils.setField(manager, "staticAssets", staticAssets);
         LoadedProject loaded = mixed(); ApplicationInfo app = loaded.application(); app.setAppStatus("T");
         UserInfo user = new UserInfo(); user.setUserCode("developer");
         ProjectSnapshotRequest request = all(ProjectSnapshotRequest.SnapshotType.DRAFT);
@@ -41,19 +44,56 @@ class ProjectSnapshotManagerTest {
             ProjectArchiveIO.validate(manager.capture("app", request, user));
             security.verify(() -> SecurityMetadata.assertAdminOrDeveloper("tenant", "app", "developer"));
             Mockito.verify(loader).load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
-            Mockito.clearInvocations(loader);
+            Mockito.verify(staticAssets).capture(app, user);
+            Mockito.clearInvocations(loader, staticAssets);
             app.setAppStatus("F");
             Assertions.assertThrows(ObjectException.class, () -> manager.capture("app", request, user));
-            Mockito.verifyNoInteractions(loader);
+            Mockito.verifyNoInteractions(loader, staticAssets);
             app.setAppStatus("T");
             security.when(() -> SecurityMetadata.assertAdminOrDeveloper("tenant", "app", "developer"))
                     .thenThrow(new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Synthetic permission denial"));
             Assertions.assertThrows(ObjectException.class, () -> manager.capture("app", request, user));
-            Mockito.verifyNoInteractions(loader);
+            Mockito.verifyNoInteractions(loader, staticAssets);
             Mockito.when(applicationDao.getApplicationForUpdate("missing")).thenReturn(null);
             Assertions.assertThrows(ObjectException.class, () -> manager.capture("missing", request, user));
-            Mockito.verifyNoInteractions(loader);
+            Mockito.verifyNoInteractions(loader, staticAssets);
         }
+    }
+
+    @Test
+    void projectCapturesAndFrozenSelectionsIncludeStaticBytes() {
+        ApplicationInfoDao applicationDao = Mockito.mock(ApplicationInfoDao.class);
+        ProjectSnapshotDatabaseLoader loader = Mockito.mock(ProjectSnapshotDatabaseLoader.class);
+        ProjectStaticAssets staticAssets = Mockito.mock(ProjectStaticAssets.class);
+        ReflectionTestUtils.setField(manager, "applicationInfoDao", applicationDao);
+        ReflectionTestUtils.setField(manager, "loader", loader);
+        ReflectionTestUtils.setField(manager, "staticAssets", staticAssets);
+        LoadedProject loaded = mixed();
+        ApplicationInfo app = loaded.application();
+        app.setAppStatus("T");
+        UserInfo user = new UserInfo();
+        user.setUserCode("developer");
+        String path = ProjectArchiveLayout.STATIC_PREFIX + "图片/logo.png";
+        byte[] image = {(byte) 0x89, 0x50, 0x4e, 0x47};
+        Mockito.when(applicationDao.getApplicationForUpdate("app")).thenReturn(app);
+        Mockito.when(loader.load(Mockito.same(app), Mockito.any())).thenReturn(loaded);
+        Mockito.when(staticAssets.capture(app, user)).thenReturn(Map.of(path, image));
+        try (var ignored = Mockito.mockStatic(SecurityMetadata.class)) {
+            for (ProjectSnapshotRequest.SnapshotType type : ProjectSnapshotRequest.SnapshotType.values()) {
+                ProjectArchivePackage full = manager.capture("app", all(type), user);
+                Assertions.assertArrayEquals(image, full.files().get(path));
+                ProjectSnapshotRequest selection = new ProjectSnapshotRequest(type,
+                        ProjectSnapshotRequest.SelectionMode.SELECTED, List.of(), List.of(key("module", "moduleId", "business")));
+                ProjectArchivePackage partial = manager.selectArchive(full, selection, user.getUserCode());
+                Assertions.assertEquals("PARTIAL", partial.manifest().getString("packageScope"));
+                Assertions.assertArrayEquals(image, partial.files().get(path));
+                Assertions.assertEquals(ProjectArchiveSupport.sha256(image),
+                        partial.manifest().getJSONArray("files").stream().map(value -> (JSONObject) value)
+                                .filter(file -> path.equals(file.getString("path"))).findFirst().orElseThrow().getString("sha256"));
+            }
+            Assertions.assertFalse(manager.captureForObjectCommit("app", user).files().containsKey(path));
+        }
+        Mockito.verify(staticAssets, Mockito.times(ProjectSnapshotRequest.SnapshotType.values().length)).capture(app, user);
     }
 
     @Test

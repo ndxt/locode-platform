@@ -26,6 +26,7 @@ import net.locode.platform.system.dao.UserBindInfoDao;
 import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.dao.UserRoleDao;
 import net.locode.platform.system.dto.LoginContext;
+import net.locode.platform.system.dto.AutoLoginDto;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserBindInfo;
@@ -164,25 +165,17 @@ public class UserAuthManagerImpl implements UserAuthManager {
     }
 
     @Override
-    public UserInfo userAutoLogin(LoginDto loginUser, HttpServletRequest request){
-        LoginInfo loginInfo = loginInfoDao.fetchLoginInfo(loginUser.getUserCode(), loginUser.getAccessToken());
+    public UserInfo userAutoLogin(AutoLoginDto credential, HttpServletRequest request){
+        LoginInfo loginInfo = StringUtils.isNoneBlank(credential.getUserCode(), credential.getAccessToken())
+                ? loginInfoDao.fetchLoginInfo(credential.getUserCode(), credential.getAccessToken()) : null;
         if(loginInfo == null){
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
                 I18nSupport.getMessage("error.611.autologin_error"));
         }
-        // 自动登录凭证已经通过 userCode + accessToken 校验；必须以凭证中的
-        // userCode 取用户，不能再信任客户端提交的 username，否则有效 token
-        // 持有者可以把另一个用户写入当前 Session。
         UserInfo userInfo = userInfoDao.getObjectById(loginInfo.getUserCode());
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.604.user_not_exist"));
-        }
-        if(StringUtils.isNotBlank(loginUser.getTopUnit())) {
-            loginInfo.setTopUnit(loginUser.getTopUnit());
-        }
-        if(StringUtils.isNotBlank(loginUser.getApplicationId())) {
-            loginInfo.setApplicationId(loginUser.getApplicationId());
         }
         loginInfo.setLoginIp(WebOptUtils.getRequestAddr(request));
         loginInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_AUTO_LOGIN);

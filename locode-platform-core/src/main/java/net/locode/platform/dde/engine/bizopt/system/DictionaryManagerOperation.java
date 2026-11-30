@@ -26,7 +26,7 @@ import java.util.Map;
  * optObject: "item(条目，默认) | catalog(目录)",
  * optType: "create | update | delete，必填",
  * catalogCode: "目录代码；仅 catalog/create 可省略并自动生成",
- * dataCode: "条目代码；item 操作必填",
+ * dataCode: "条目代码；item 操作必填，目录须为执行接口所属应用的同租户 W 关联",
  * data: "create/update 的属性对象；省略字段保持，显式 null 清空可空字段"
  */
 @Service("dictionaryManagerOperation")
@@ -50,6 +50,8 @@ public class DictionaryManagerOperation implements BizOperation {
         if (StringUtils.isBlank(action)) return missing("optType", context);
         if (!List.of("item", "catalog").contains(object)) return invalid("optObject", context);
         if (!List.of("create", "update", "delete").contains(action)) return invalid("optType", context);
+        String applicationId = context.getOptApiInfo() == null ? null : context.getOptApiInfo().getApplicationId();
+        if ("item".equals(object) && StringUtils.isBlank(applicationId)) return missing("applicationId", context);
         String topUnit = context.fetchTopUnit();
         if (StringUtils.isBlank(topUnit)) return missing("topUnit", context);
         String catalogCode = OptNodeParamUtil.getStringParam(node, transform, "catalogCode", null);
@@ -71,10 +73,10 @@ public class DictionaryManagerOperation implements BizOperation {
             dictionary.setCatalogCode(catalogCode);
             dictionary.setDataCode(dataCode);
             result = switch (action) {
-                case "create" -> dictionaryManager.createDataDictionary(topUnit, dictionary);
-                case "update" -> dictionaryManager.updateDataDictionary(topUnit, dictionary,
+                case "create" -> dictionaryManager.createDataDictionary(applicationId, topUnit, dictionary);
+                case "update" -> dictionaryManager.updateDataDictionary(applicationId, topUnit, dictionary,
                         fields(data, ITEM_FIELDS));
-                default -> dictionaryManager.deleteDataDictionary(topUnit, catalogCode, dataCode);
+                default -> dictionaryManager.deleteDataDictionary(applicationId, topUnit, catalogCode, dataCode);
             };
         } else {
             JSONObject metadata = new JSONObject(data);

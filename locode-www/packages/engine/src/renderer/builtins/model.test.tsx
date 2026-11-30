@@ -13,6 +13,7 @@ function renderModel(
   props: Record<string, unknown>,
   options: {
     mode?: 'design' | 'runtime';
+    assistantPage?: ReturnType<typeof createMockRuntime>['assistantPage'];
     modelFileChain?: string[];
     fileLoader?: ((fileId: string) => Promise<any>) | undefined;
     nestedModuleRegistry?: Map<string, any>;
@@ -25,6 +26,7 @@ function renderModel(
   } = {},
 ) {
   const runtime = createMockRuntime();
+  if (options.assistantPage) runtime.assistantPage = options.assistantPage;
   if (options.fetcher) runtime.fetcher = options.fetcher;
   if (options.workspace) runtime.workspace = options.workspace;
   const resolver = createMockResolver(options.components ?? {});
@@ -63,6 +65,19 @@ function createOverlayStub(name: string) {
 }
 
 describe('Model builtin', () => {
+  it('skips child page loading for a Model resolved at runtime on a declared assistant report', () => {
+    const fileLoader = vi.fn();
+    const view = renderModel(
+      { fileId: 'child' },
+      {
+        mode: 'runtime',
+        fileLoader,
+        assistantPage: { revision: 0, snapshot: vi.fn(), execute: vi.fn() },
+      },
+    );
+    expect(fileLoader).not.toHaveBeenCalled();
+    expect(view.container.firstChild).toBeNull();
+  });
   it('contributes child dirty state to its tab without replacing the root title or refresh handler', async () => {
     const workspace: RuntimeWorkspaceAdapter = {
       instanceId: 'contract-a',

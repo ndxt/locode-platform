@@ -15,6 +15,7 @@ import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileFolderManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.AbstractOfficeToPdf;
@@ -62,11 +63,13 @@ public class DownloadController extends BaseController {
     private FileManager fileManager;
 
     @Autowired
+    private FileFolderManager fileFolderManager;
+
+    @Autowired
     private FileLibraryManager fileLibraryManager;
 
     @Autowired
     protected FileStore fileStore;
-
 
     private static void writeDownloadFileLog(FileManager fileManager, FileLibraryManager fileLibraryManager,
                                              FileInfo fileInfo, UserInfo userInfo, HttpServletRequest request) {
@@ -94,7 +97,7 @@ public class DownloadController extends BaseController {
             throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
         UserInfo userInfo = SessionDataUtils.getSessionUser(request);
-        boolean writeLog = fileLibraryManager.checkWebAccessFilePower(userInfo, fileInfo);
+        boolean writeLog = fileFolderManager.checkWebAccessFilePower(userInfo, fileInfo);
         FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
 
         if (fileStoreInfo != null) {
@@ -121,11 +124,11 @@ public class DownloadController extends BaseController {
     }
 
     public static void viewFileInBrowser(FileManager fileManager, FileLibraryManager fileLibraryManager,
-                                         FileStore fileStore,  FileInfo fileInfo,
+                                         FileFolderManager fileFolderManager, FileStore fileStore,  FileInfo fileInfo,
                                          HttpServletRequest request, HttpServletResponse response,
                                          boolean pathResource){
         UserInfo userInfo = SessionDataUtils.getSessionUser(request);
-        boolean writeLog = fileLibraryManager.checkWebAccessFilePower(userInfo, fileInfo);
+        boolean writeLog = fileFolderManager.checkWebAccessFilePower(userInfo, fileInfo);
         try {
             String fileName = fileInfo.getFileName();
             FileStoreInfo fileStoreInfo = null;
@@ -213,7 +216,7 @@ public class DownloadController extends BaseController {
         if(fileInfo == null){
             throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
-        DownloadController.viewFileInBrowser(fileManager, fileLibraryManager, fileStore,
+        DownloadController.viewFileInBrowser(fileManager, fileLibraryManager, fileFolderManager, fileStore,
                 fileInfo, request, response, false);
     }
 
@@ -225,11 +228,11 @@ public class DownloadController extends BaseController {
                             HttpServletResponse response){
         // 设置缓存控制头，例如 "Cache-Control: public, max-age=604800" //一周 604800 一个与 3794400
         response.setHeader("Cache-Control", "public, max-age=604800");
-        FileInfo fileInfo = fileLibraryManager.getLastVersionFileByName(folderId, fileName);
+        FileInfo fileInfo = fileFolderManager.getLastVersionFileByName(folderId, fileName);
         if(fileInfo == null){
             throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
-        DownloadController.viewFileInBrowser(fileManager, fileLibraryManager, fileStore,
+        DownloadController.viewFileInBrowser(fileManager, fileLibraryManager, fileFolderManager, fileStore,
                 fileInfo, request, response, false);
     }
 
@@ -264,7 +267,7 @@ public class DownloadController extends BaseController {
                     getI18nMessage("error.404.file_not_found", request, "{fileInfo is null}"), response);
                 return;
             }
-            boolean writeLog = fileLibraryManager.checkWebAccessFilePower(userInfo, fileInfo);
+            boolean writeLog = fileFolderManager.checkWebAccessFilePower(userInfo, fileInfo);
             FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
             if (fileStoreInfo == null) {
                 JsonResultUtils.writeHttpErrorMessage(
@@ -288,7 +291,7 @@ public class DownloadController extends BaseController {
         Arrays.sort(fileIds, String::compareTo);
         for (String fid : fileIds) { // 检查权限
             FileInfo fileInfo = fileManager.getFileInfoById(fid);
-            fileLibraryManager.checkWebAccessFilePower(userInfo, fileInfo);
+            fileFolderManager.checkWebAccessFilePower(userInfo, fileInfo);
             fileIdSb.append(fid);
         }
         // 用所有的fileid（排序）的md5 作为文件名保存在临时目录中
@@ -315,7 +318,7 @@ public class DownloadController extends BaseController {
                                   @RequestParam(value = "latestOnly", defaultValue = "true") boolean latestOnly,
                                   HttpServletRequest request,
                                   HttpServletResponse response) throws IOException {
-        FileFolderInfo folderInfo = fileLibraryManager.getFileFolderInfoById(folderId);
+        FileFolderInfo folderInfo = fileFolderManager.getFileFolderInfoById(folderId);
         if(folderInfo == null){
             JsonResultUtils.writeErrorMessageJson(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     getI18nMessage("error.701.field_is_blank", request, "folderId"),
@@ -327,7 +330,7 @@ public class DownloadController extends BaseController {
         if(StringUtils.isBlank(fileName)){
             fileName = folderInfo.getFolderName() + ".zip";
         }
-        DirectoryZipArchive archive = new DirectoryZipArchive(folderInfo, fileLibraryManager,
+        DirectoryZipArchive archive = new DirectoryZipArchive(folderInfo, fileFolderManager,
                 fileManager, fileStore, userInfo, latestOnly);
         Path file = archive.materialize();
         UploadDownloadUtils.revalidate(response, archive.entityTag());

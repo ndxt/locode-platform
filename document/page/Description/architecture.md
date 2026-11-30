@@ -21,4 +21,6 @@ React页由react-page插件保存TSX模块/依赖与其独立project格式，编
 
 PageController提供/page/info/draft创建/更新/查询与草稿正文、/publish/{pageId}发布、/definition/{pageId}正式正文、publication-status，以及回收/恢复。草稿可视化编辑、本地会话保存、原生草稿同步和正式发布是不同阶段，读取草稿不等于读取业务运行页面。
 
+正式定义响应的顶层 `pageName` 来自已发布的页面记录。应用工作区用它显示默认页签名称，即使页面正文省略了 `name`，从助手打开或刷新恢复的页面也能显示正式名称。
+
 workspace身份、应用代数、版本导入恢复与模块权限链接 [application](../../application/README.md)。页面领域保存正文与发布规则，不在前端根据目录或标题猜测资源授权。

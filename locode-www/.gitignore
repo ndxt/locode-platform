@@ -32,6 +32,8 @@ skills/*.zip
 !packages/editor-plugins/admin/src/vite-env.d.ts
 !packages/expression-dialog/src/vite-env.d.ts
 !packages/locode-skills/src/index.d.ts
+!specialty/src/crypto-js.d.ts
+!vendor/claude-lib/packages/locode-bridge/src/import-meta.d.ts
 packages/schema/contracts/*.js
 packages/schema/contracts/**/*.js
 

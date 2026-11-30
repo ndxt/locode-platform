@@ -4,6 +4,14 @@
 
 会话仓库配置与 HTTP 会话解析器由 `locode-platform-core` 共享，主 API 与独立定时任务服务使用同一装配。`framework.session-redis.enabled` 缺省或为 `true` 时启用带用户索引的 Redis 会话仓库，只有显式为 `false` 才使用 H2 JDBC 会话仓库。
 
+## Java 配置归属
+
+| 模块 | 配置及使用方 |
+| --- | --- |
+| 主 API（`locode-background-apis`） | `SpecialtyConfiguration` 按开关装配领域中心，并在指定环境调用 `SpecialtyCatalogStartup` 同步知识仓。`LlmPlatformProperties` 绑定 `platform.llm`，供主 API 的模型配置管理和 Agent 连接解析接口使用。 |
+| 共享核心（`locode-platform-core`） | `ApplicationProperties` 供主 API、独立定时服务和离线安装器读取平台参数。`AuthProperties` 及 USBKey、M2M、MCP 令牌的启用条件由 core 中的认证实现直接引用。 |
+| 两个进程的会话配置（`locode-platform-core`） | `SessionPersistenceConfig` 提供 HTTP 会话解析器，`H2SessionPersistenceConfig` 和 `RedisSessionPersistenceConfig` 按配置提供会话仓库，Redis 使用 `SafeRedisSessionMapper` 处理不完整的会话。定时服务装配的 DDE `sessionData` 算子依赖会话管理器。 |
+
 ## 通用分组
 
 | 分组 | 关注内容 |
@@ -21,7 +29,7 @@
 
 LOCODE_LOGIN_CAPTCHA_ENABLED映射auth.login-captcha.enabled，默认true；false只改变普通/目录登录图形验证码策略，改密与注册有独立规则。修改部署参数需对应容器更新，不由文件编辑自动影响已运行服务。
 
-IDE/appplications代理核查实际/apis前缀、目标后台和rewrite，Node核查Agent health与模型可选项。登录成功、接口code0与代理实际请求分别验证；首页200不证明受保护API可用。
+IDE 与 applications 的代理要核对实际 `/apis` 前缀、目标后端和路径重写。Node 服务检查 Agent 健康接口和模型选项；用登录态访问目标应用的受保护接口，核对实际代理请求和业务返回码。
 
 ## 平台统一配置与扩展
 
